@@ -71,6 +71,8 @@ ks_json_antworten(static function (): array {
         'manual_open' => static fn(): array => $link($app->manualOpen()),
         'inbox_visit' => static fn(): array => $link($app->inboxVisit($text('invoice_id')), 'kassieren'),
         'inbox_tag' => static fn(): array => $app->inboxTag($text('invoice_id'), $text('tag', 12), (bool)($eingabe['on'] ?? false)),
+        // „Bezahlt laut T2med“ zurücknehmen: ein Klick, danach hakt der Abgleich diese Rechnung nicht wieder von selbst ab.
+        't2med_doch_offen' => static fn(): array => (new \PraxisherzKasse\T2medBezahlt($app->db, $app->config))->dochOffen($text('invoice_id'), Suite::modul()->benutzer()),
         'day_stats' => static fn(): array => $app->dayStats(),
         // Rote Zahl am Zahnrad: offene Pflichtpunkte und Fehler des Einrichtungs-Überblicks (nur für Admins: Nur sie können sie erledigen).
         'setup_count' => static function () use ($app): array {
@@ -104,7 +106,7 @@ ks_json_antworten(static function (): array {
             $recht('paid', 'Zum Abhaken fehlt das Recht „T2med-Rechnungen in den Vorgängen abhaken“.');
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
             $geaendert = [];
-            $zahl = $vorgaenge()->markDone($eingabe['ids'], (bool)($eingabe['done'] ?? false), $geaendert);
+            $zahl = $vorgaenge()->markDone($eingabe['ids'], (bool)($eingabe['done'] ?? false), $geaendert, Suite::modul()->benutzer());
             return ['count' => $zahl, 'ids' => $geaendert];
         },
         'inbox_delete' => static function () use ($app, $text, $recht): array {

@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 23;
+    public const VERSION = 24;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -288,6 +288,11 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('marke', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN marke TEXT NOT NULL DEFAULT ''");
             $pdo->exec("UPDATE einladungen SET marke = '{\"t\":{\"PDF\":[\"unklar\",' || unklar || '],\"Akteneintrag\":[\"\",0],\"Kontaktdaten\":[\"\",0]},\"v\":1,\"z\":' || unklar || '}' WHERE status = 'ausgefuellt' AND unklar > 0 AND marke = ''");
+        }
+        if ($v < 24) {
+            // Wie viele Geräte ein Tablet in den letzten Tagen nebeneinander nutzten (meldet der Briefkasten); mehr als eines = Koppel-Code auch anderswo in Gebrauch
+            $spalten = array_column($pdo->query('PRAGMA table_info(tablets)')->fetchAll(), 'name');
+            if (!in_array('geraete', $spalten, true)) $pdo->exec('ALTER TABLE tablets ADD COLUMN geraete INTEGER NOT NULL DEFAULT 1');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

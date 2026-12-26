@@ -10,7 +10,7 @@ final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
         'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen',
-        'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
+        'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'sicherung-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /**
      * Eigene Klassen mit weiteren Knöpfen, jede mit RECHTE, RUECK, tun(), zurueck(), rueckgaengig(), nachVergeben() und nachAbsagen(). Das Recht ist schon geprüft, wenn tun() dran ist.
@@ -85,7 +85,10 @@ final class Aktionen {
                 Rueckgaengig::merken($login, 'zeit-freigeben', [], [], Zeitsperre::freigeben($id, $am), $id);
                 return ['Zeit freigegeben.', $seite(Zeit::tag($in['von_tag'] ?? null) ?? Zeit::heute())];
             case 'zurueckholen': Termine::zurueckholen($k, $id, $wer, !empty($in['einschieben'])); return ['Termin zurückgeholt. Bitte den Patienten informieren.', $tag($id)];
-            case 'stand': Termine::stand($k, $id, $text('stand'), $wer); return ['', $tag($id)];
+            case 'stand':
+                Termine::stand($k, $id, $text('stand'), $wer);
+                if ($text('stand') === 'da') OffeneZiffern::melden($k, $id, $_SERVER);
+                return ['', $tag($id)];
             case 'stand-zurueck': Termine::standZurueck($k, $id, $wer); return ['', $tag($id)];
             case 'angaben':
                 $hinweise = Termine::angabenAendern($k, $id, $in, $wer);
@@ -113,6 +116,7 @@ final class Aktionen {
             case 'aufbewahrung': Pflege::tageSpeichern($in['tage'] ?? null); return ['Löschfrist gespeichert.', '/einstellungen#aufbewahrung'];
             case 'online-anhalten': Online::anhalten($k, $wer); return ['Online-Buchung angehalten.', $heim];
             case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
+            case 'sicherung-geprueft': Sicherungshalt::bestaetigen($k); return ['Anrufe und Warteliste laufen wieder.', $text('zurueck') === 'einstellungen' ? '/einstellungen' : '/'];
             case 'online-zuruecknehmen': return [Online::zuruecknehmen($k, $wer) . ' Zeiten zurückgenommen. Die Online-Buchung ist angehalten.', '/einstellungen#online'];
             case 'online-speichern': return [Online::speichern($k, $text('art'), $in, $wer), '/einstellungen#online'];
             case 'verzug':                                                                           // minuten = 0: aufgeholt

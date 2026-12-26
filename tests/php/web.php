@@ -818,6 +818,41 @@ function test_diagnose_paket(): void {
     check($c->get('/verwaltung/sicherheit/diagnose.txt')->status !== 200, 'ohne Verwaltungsrecht kein Diagnose-Paket');
 }
 
+function test_neues_recht_wie_ein_anderes(): void {
+    // Ein Modul trennt „Beträge“ von „ansehen“ ab (module.toml: wie). Niemand verliert etwas, der Admin wird gefragt.
+    $env = new Env();
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
+    $g->set('Arzt', [], ['beispiel:ansehen', 'kasse:paid']);
+    $g->set('MFA', [], ['kasse:paid']);
+    $g->set('Büro', [], ['beispiel:ansehen']);
+    [$a] = $env->user('arzt1'); [$b] = $env->user('extra'); [$c] = $env->user('ohne'); $env->users->setRoles($a, ['Arzt']); $env->users->setRoles($b, ['MFA']); $env->users->setRoles($c, ['Arzt']);
+    $env->users->setAccess($b, 'beispiel', false, ['ansehen']); $env->users->setAccess($c, 'beispiel', false, []);
+    $mods = $env->modules->all();
+    $mods['beispiel']['rights'] = [['id' => 'ansehen', 'label' => 'Beispiel: ansehen', 'mfa' => false, 'wie' => ''], ['id' => 'betraege', 'label' => 'Beispiel: Beträge', 'mfa' => false, 'wie' => 'ansehen']];
+    $env->modules = Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
+    $darf = static fn(int $id): array => $env->users->access($id)['beispiel']['rights'] ?? [];
+    check($darf($a) === ['ansehen', 'betraege'] && $darf($b) === ['ansehen', 'betraege'] && $darf($c) === [], 'nach der Aktualisierung hat jeder, was er vorher sah: ' . json_encode([$darf($a), $darf($b), $darf($c)]));
+    $v = array_values(array_filter($g->vorschlaege(), fn($x) => $x['behalten']));
+    check(array_column($v, 'gruppe') === ['Arzt', 'Büro'] && $v[0]['rechte'] === ['beispiel:betraege'] && $v[0]['texte'] === ['Beispiel: Beträge'], 'gefragt wird für beide Gruppen: ' . json_encode($v));
+    [$s] = admin_browser($env);
+    $seite = $s->get('/verwaltung/benutzer')->body;
+    check(str_contains($seite, 'id="rechte-neu"') && str_contains($seite, '>Behalten</button>') && str_contains($seite, '>Entziehen</button>'), 'Kasten auf der Seite');
+    $s->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-nein', 'name' => 'Arzt', 'modul' => 'beispiel']);
+    $s->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-ja', 'name' => 'Büro', 'modul' => 'beispiel']);
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
+    check($g->get('Arzt')['rechte'] === ['beispiel:ansehen', 'kasse:paid'] || $g->get('Arzt')['rechte'] === ['kasse:paid', 'beispiel:ansehen'], 'entzogen: nur das neue Recht: ' . json_encode($g->get('Arzt')));
+    check(in_array('beispiel:betraege', $g->get('Büro')['rechte'], true) && $darf($a) === ['ansehen'] && !array_filter($g->vorschlaege(), fn($x) => $x['behalten']), 'entschieden: keine Frage mehr');
+    // Einzeln: ansehen ja, Beträge nein
+    $env->users->setAccess($b, 'beispiel', false, ['ansehen']);
+    check($darf($b) === ['ansehen'], 'Einzeländerung ohne Beträge'); $env->users->setAccess($b, 'beispiel', false, ['betraege', 'ansehen']); check($darf($b) === ['ansehen', 'betraege'], 'mit Beträgen');
+    $env->users->setAccess($b, 'beispiel', false, []); check($darf($b) === [], 'nichts');
+    $env->users->setAccess($a, 'beispiel', false, []); check($darf($a) === [], 'Rolle einzeln entzogen'); $env->users->setAccess($a, 'beispiel', false, ['betraege']); check($darf($a) === ['betraege'], 'nur Beträge');
+    // Wer eine Gruppe speichert, hat entschieden
+    $g->set('MFA', [], ['beispiel:ansehen']); check($g->get('MFA')['rechte'] === ['beispiel:ansehen'] && !array_filter($g->vorschlaege(), fn($x) => $x['behalten']), 'gespeichert ohne Beträge bleibt ohne Beträge');
+}
+
 function test_rechte_vorlagen_fuer_neue_module(): void {
     // Module schlagen mit „mfa = true“ vor, was die MFA braucht. Unveränderte Gruppen enthalten es von selbst; für angepasste Gruppen
     // fragt die Basis nach dem Installieren nach (übernehmen oder ablehnen).

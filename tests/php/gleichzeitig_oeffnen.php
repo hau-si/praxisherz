@@ -97,7 +97,7 @@ $arten = [
     'kontaktliste' => ['kontaktliste.sqlite', 0, 'DROP TABLE punkte'],
     'dokumente' => ['dokumente.db', 24, 'DROP TABLE uebergaben; DROP TABLE merkblatt_versand; DROP TABLE merkblatt_favoriten; DROP TABLE merkblaetter; DROP TABLE mitteilungen; '
         . 'ALTER TABLE dokumente DROP COLUMN frist; ALTER TABLE dokumente DROP COLUMN frist_ki; ALTER TABLE dokumente DROP COLUMN frist_von; ALTER TABLE dokumente DROP COLUMN beantwortet_von; ALTER TABLE dokumente DROP COLUMN frist_zeit; ALTER TABLE dokumente DROP COLUMN beantwortet; ALTER TABLE dokumente DROP COLUMN dok_bestaetigt'],
-    'auswertung' => ['auswertung.db', 0, 'DROP TABLE anteile; DROP TABLE zeilen; DROP TABLE einlesungen; DROP TABLE vorschau; DROP TABLE geprueft; DROP TABLE einstellungen'],
+    'auswertung' => ['auswertung.db', 1, 'DROP TABLE pruefstatistik; DROP TABLE sicherung; ALTER TABLE zeilen DROP COLUMN offen; ALTER TABLE einlesungen DROP COLUMN offen; ALTER TABLE einlesungen DROP COLUMN zuordnung; ALTER TABLE einlesungen DROP COLUMN inhalt; ALTER TABLE einlesungen DROP COLUMN quelle'],
     'kalender' => ['kalender.db', 9, 'DROP TABLE menue; DROP TABLE menue_auftraege; ALTER TABLE termine DROP COLUMN menue; '
         . 'ALTER TABLE anliegen DROP COLUMN bogen_titel; DROP TABLE terminboegen; DROP TABLE anrufe; DROP TABLE anruf_ja; DROP TABLE wochen; ALTER TABLE termine DROP COLUMN angemeldet; ALTER TABLE warteliste DROP COLUMN zeit; ALTER TABLE warteliste DROP COLUMN wer; ALTER TABLE warteliste DROP COLUMN abgelehnt; ALTER TABLE warteliste DROP COLUMN beendet'],
     'fragebogen' => ['fragebogen.db', 19, 'ALTER TABLE einladungen DROP COLUMN pvs_offen'],
@@ -130,10 +130,10 @@ $dir = tmpdir();
 alle('hausbesuche', $dir, 1);
 $db = $pdo("$dir/hausbesuche.sqlite");
 [$jetzt, $soll] = [$fassung($db), spalten($db)];
-check($jetzt === 6, "hausbesuche: Fassung $jetzt – neue Fassung hier eintragen");
+check($jetzt === 7, "hausbesuche: Fassung $jetzt – neue Fassung hier eintragen");
 $db = null;
-$ab = [5 => 'DROP TABLE dokus', 4 => 'DROP TABLE berichte', 3 => 'DROP TABLE ziffern; DROP TABLE merker', 2 => 'DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von', 1 => 'DROP TABLE orte'];
-foreach ([5, 4, 3, 2, 1] as $von) {
+$ab = [6 => 'ALTER TABLE angaben DROP COLUMN hzv_stand; ALTER TABLE angaben DROP COLUMN hzv_quartal; ALTER TABLE angaben DROP COLUMN hzv_name; ALTER TABLE angaben DROP COLUMN hzv_quelle; ALTER TABLE angaben DROP COLUMN chronisch', 5 => 'DROP TABLE dokus', 4 => 'DROP TABLE berichte', 3 => 'DROP TABLE ziffern; DROP TABLE merker', 2 => 'DROP TABLE angaben; DROP TABLE heime; DROP TABLE stockwerke; ALTER TABLE besuche DROP COLUMN bestellt; ALTER TABLE besuche DROP COLUMN besucht; ALTER TABLE besuche DROP COLUMN von', 1 => 'DROP TABLE orte'];
+foreach ([6, 5, 4, 3, 2, 1] as $von) {
     $dir = tmpdir(); alle('hausbesuche', $dir, 1);
     $db = $pdo("$dir/hausbesuche.sqlite");
     $db->exec("INSERT INTO besuche (rid, grund, erstellt, geaendert) VALUES (7, 'Kontrolle', 1, 1)");

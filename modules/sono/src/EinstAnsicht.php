@@ -24,16 +24,19 @@ final class EinstAnsicht {
             foreach ($liste as $g) {
                 $plaetze = implode(', ', array_column($g['plaetze'], 'name'));
                 $o .= '<li><span><strong>' . self::h($g['name']) . '</strong><small>Gerätename ' . self::h($g['ae']) . ' · Servername ' . self::h($g['server_ae']) . ($plaetze !== '' ? ' · vorgewählt an: ' . self::h($plaetze) : '')
-                    . '</small></span>' . ($g['aktiv'] && $g['gesehen'] ? '<small class="so-zuletzt">zuletzt ' . Ansicht::zeit($g['gesehen']) . '</small>' : '<span class="tag' . ($g['aktiv'] ? ' warn' : '') . '">' . ($g['aktiv'] ? 'Noch nichts empfangen' : 'Aus') . '</span>') . '<span class="so-zk">'
+                    . ($g['ip'] !== '' ? ' · nur von ' . self::h($g['ip']) : '') . '</small></span>' . ($g['aktiv'] && $g['ip'] === '' ? '<span class="tag warn">IP-Adresse fehlt</span>' : '') . ($g['aktiv'] && $g['gesehen'] ? '<small class="so-zuletzt">zuletzt ' . Ansicht::zeit($g['gesehen']) . '</small>' : '<span class="tag' . ($g['aktiv'] ? ' warn' : '') . '">' . ($g['aktiv'] ? 'Noch nichts empfangen' : 'Aus') . '</span>') . '<span class="so-zk">'
                     . '<a class="ib" href="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete" title="Bearbeiten und Anleitung" aria-label="' . self::h($g['name']) . ' bearbeiten">' . Ansicht::ico('bearbeiten') . '</a>'
                     . '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="geraet-loeschen"><input type="hidden" name="g" value="' . $g['id'] . '">'
                     . '<button class="ib rot" type="submit" title="Entfernen" aria-label="' . self::h($g['name']) . ' entfernen" data-loeschen="Gerät entfernen?">' . Ansicht::ico('loeschen') . '</button></form></span></li>';
             }
             $o .= '</ul>';
         } else $o .= '<p class="leerstand">Noch kein Gerät eingerichtet.</p>';
+        foreach ($liste as $g) if ($g['aktiv'] && $g['ip'] !== '' && $g['ip_fremd'] !== '' && $g['ip_fremd_zeit'] > time() - 7 * 86400)
+            $o .= '<p class="error">„' . self::h($g['name']) . '“ hat sich von der Adresse ' . self::h($g['ip_fremd']) . ' gemeldet (' . Ansicht::zeit($g['ip_fremd_zeit']) . '), eingetragen ist ' . self::h($g['ip']) . '. Die Verbindung wurde nicht angenommen. '
+                . 'Hat das Gerät eine neue Adresse bekommen, tragen Sie sie hier ein: <a href="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete">Gerät bearbeiten</a></p>';
         if (count($liste) > 1) $o .= self::wahlPlaetze($platz);
         foreach (Geraete::unbekannte() as $u) {
-            $o .= '<p class="error">Ein Gerät mit dem Namen „' . self::h($u['ae']) . '“ hat ' . (int)$u['zahl'] . ' Bild(er) geschickt (zuletzt ' . Ansicht::zeit((int)$u['zeit']) . '), ist aber nicht eingerichtet. Die Bilder wurden nicht angenommen. '
+            $o .= '<p class="error">Ein Gerät mit dem Namen „' . self::h($u['ae']) . '“ hat sich ' . (int)$u['zahl'] . '-mal gemeldet (zuletzt ' . Ansicht::zeit((int)$u['zeit']) . '), ist aber nicht eingerichtet. Warteliste und Bilder bleiben ihm verschlossen. '
                 . (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', $u['ae']) ? '<a href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu', 'ae' => $u['ae']])) . '#geraete">Als Gerät einrichten</a>' : '') . '</p>';
         }
         $gid = (string)($q['g'] ?? '');
@@ -42,6 +45,8 @@ final class EinstAnsicht {
         $o .= '<div class="so-kasten"><h3>' . ($g ? self::h($g['name']) . ' bearbeiten' : 'Gerät hinzufügen') . '</h3>' . self::form('geraet', 'geraete') . '<input type="hidden" name="g" value="' . ($g['id'] ?? 0) . '"><div class="so-felder">'
             . '<label>Bezeichnung in Praxisherz<input name="name" required maxlength="40" value="' . self::h($g['name'] ?? '') . '" placeholder="z. B. Sono Zimmer 2"></label>'
             . '<label>Name des Geräts (AE-Titel) ' . Ansicht::hilfe('Diesen Namen tragen Sie auch am Gerät als dessen „AE Title“ ein. Großbuchstaben, Ziffern, „_“ und „-“, höchstens 16 Zeichen, z. B. HS40.') . '<input name="ae" required maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" value="' . self::h($g['ae'] ?? (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', (string)($q['ae'] ?? '')) ? strtoupper((string)$q['ae']) : '')) . '" placeholder="HS40"></label>'
+            . '<label>IP-Adresse des Geräts ' . Ansicht::hilfe('Nur von dieser Adresse nimmt der Server Bilder an und zeigt die Warteliste mit den Namen der Patienten. Ohne Adresse genügt jedem Gerät im Praxisnetz, das die Namen kennt. Das Gerät braucht dafür eine feste Adresse (am Gerät eingestellt oder im Router fest zugeteilt); sie steht am Gerät bei den Netzwerk-Einstellungen.')
+            . '<input name="ip" maxlength="15" inputmode="decimal" value="' . self::h($g['ip'] ?? '') . '" placeholder="z. B. 192.0.2.50">' . ($g && $g['ip'] === '' && $g['ip_gesehen'] !== '' ? '<small>Zuletzt kam das Gerät von ' . self::h($g['ip_gesehen']) . '. Stimmt das mit der Anzeige am Gerät überein, tragen Sie diese Adresse ein.</small>' : '') . '</label>'
             . '<label class="so-lang">Umlaute in Patientennamen<select name="zeichensatz">';
         foreach (Geraete::ZEICHENSAETZE as $id => $t) $o .= '<option value="' . $id . '"' . (($g['zeichensatz'] ?? 'latin1') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
         $o .= '</select></label></div>' . ($g ? '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($g['aktiv'] ? ' checked' : '') . '> Gerät ist in Betrieb</label>' : '')

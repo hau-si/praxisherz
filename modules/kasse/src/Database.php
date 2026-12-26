@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 40;
+    private const STAND = 41;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -62,6 +62,9 @@ final class Database {
                 'ohne_umsatz_seit' => 'INTEGER', 'geklaert' => $t,
                 // Seit Stand 37: Ausstellung der eigenen Rechnung (= Rechnungsdatum), ändert sich danach nie mehr; NULL bei früheren Rechnungen (App::ausgestellt).
                 'issued_at' => 'INTEGER',
+                // Seit Stand 41: wer den Haken „in T2med gebucht“ gesetzt hat, und was die letzte Datensicherung von T2med zu dieser Rechnung sagt
+                // ('' | bezahlt | teilweise | offen | storniert | betrag | fehlt | unklar, T2medBezahlt); t2med_rest = was dort noch fehlt, in Cent.
+                't2med_done_von' => $t, 't2med_stand' => $t, 't2med_rest' => $z,
             ],
             'admin_sessions' => [
                 'role' => "TEXT NOT NULL DEFAULT 'admin'", 'remember' => $z, 'net' => $t, 'label' => $t,
@@ -71,6 +74,8 @@ final class Database {
                 'parked_at' => 'INTEGER', 'transfer_at' => 'INTEGER', 'printed_at' => 'INTEGER',
                 'lxp_status' => $t, 'lxp_job_id' => $t, 'lxp_sent_at' => 'INTEGER', 'lxp_mode' => $t, 'lxp_error' => $t,
                 'lxp_duplikat' => $z, 'mail_status' => $t, 'mail_sent_at' => 'INTEGER', 'mail_weg' => $t,
+                // Seit Stand 41: „bezahlt laut T2med“ (T2medBezahlt): wann abgehakt, Tag der Zahlung, zurückgenommen (dann nie wieder von selbst), Auffälliges
+                't2med_bezahlt' => 'INTEGER', 't2med_bezahlt_am' => $t, 't2med_bezahlt_nein' => $z, 't2med_hinweis' => $t,
                 'pdf' => 'BLOB', 'export_status' => $t, 'export_error' => $t, 'export_path' => $t,
             ],
             'patient_versand' => ['quelle' => $t],

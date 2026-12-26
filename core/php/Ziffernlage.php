@@ -154,7 +154,7 @@ final class Ziffernlage {
         $l['geri'] = match (true) {
             $p['geri'] === 'demenz' => true, $l['alter'] === null => null, $l['alter'] < 70 => false, $p['geri'] === 'syndrom' || $p['pflegegrad'] === 1 => true, $p['geri'] === 'nein' && $p['pflegegrad'] === 0 => false, default => null,
         };
-        $l['chronisch'] = $a['chronisch'] ?? null;
+        $l['chronisch'] = $a['chronisch'] ?? (($p['chronisch'] ?? 0) > 0 ? true : null);          // Kennzeichen aus der Akte; eine Angabe am Besuch geht vor
         if (($r['assess'] ?? '') !== '' && $tag !== '') $l['assess_quartale'] = max(0, Ziffern::quartal($tag) - Ziffern::quartal($r['assess']));
         // Heim mit Kooperationsvertrag
         if ($h !== null && $tag !== '') {

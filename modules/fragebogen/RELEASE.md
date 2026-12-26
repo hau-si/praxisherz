@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.117
+
+- **Tablet:** Nutzen mehrere Geräte denselben Koppel-Code, steht das rot in den Einstellungen, mit dem Weg „Neu koppeln“.
+- **„Verbindung trennen“** holt vorher alles ab und leert den Briefkasten. Offene Links öffnen sich dann nicht mehr; nach dem erneuten Verbinden gelten sie wieder.
+- Lange Listen lassen sich weiterblättern („Ältere zeigen“).
+- Die Prüfung des Briefkastens umfasst auch die Abmeldeseite der Erinnerungen und meldet Ordner, die offen im Internet liegen.
+- **Bitte den Briefkasten auf dem Webspace auf 0.1.0-beta.31 aktualisieren.** Nicht mit echtem iPad oder Webspace geprüft.
+
 ## 0.1.0-beta.116
 
 - **Fragebogen zum Termin:** Der Kalender kann beim Vergeben einen Ihrer eingeschalteten Bögen per SMS schicken. Die Antworten stehen danach verschlüsselt am Termin.

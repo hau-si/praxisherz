@@ -1,0 +1,108 @@
+//go:build !windows
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func prozessLeise(*exec.Cmd)     {}
+func besitzerAdmin(string) error { return nil } // gehört schon root (sudo)
+func dateiFrei(pfad string) bool { return true }
+
+// sBesitzer: Kennung, der Programm und Ordner gehören müssen (root; Tests setzen die eigene)
+var sBesitzer uint32
+
+// nurAdminAendert: Datei und alle Ordner darüber gehören root, niemand sonst darf schreiben.
+func nurAdminAendert(pfad string) bool {
+	p, err := filepath.EvalSymlinks(pfad)
+	if err != nil || !filepath.IsAbs(p) {
+		return false
+	}
+	for {
+		st, err := os.Stat(p)
+		if err != nil {
+			return false
+		}
+		s, ok := st.Sys().(*syscall.Stat_t)
+		if !ok || s.Uid != 0 && s.Uid != sBesitzer || st.Mode().Perm()&0o022 != 0 && (sBesitzer == 0 || st.Mode()&os.ModeSticky == 0) {
+			return false
+		}
+		if p == filepath.Dir(p) {
+			return true
+		}
+		p = filepath.Dir(p)
+	}
+}
+
+func werkzeugVorbereiten(_, werkzeug string) error {
+	if st, err := os.Stat(werkzeug); err != nil || !st.Mode().IsRegular() {
+		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Bitte den Ort in der Zuordnungsdatei prüfen.", werkzeug)
+	}
+	if !nurAdminAendert(werkzeug) {
+		return fmt.Errorf("Das Leseprogramm %s oder ein Ordner darüber gehört nicht root oder darf von anderen geändert werden. So wird es nicht benutzt.", werkzeug)
+	}
+	return nil
+}
+
+// sicherungBefehl: --sicherung-einrichten <Zuordnungsdatei>, --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
+func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer) int {
+	fehler := func(err error) int { fmt.Fprintln(aus, "Fehler:", err); return 1 }
+	if os.Geteuid() != 0 && sBesitzer == 0 {
+		fmt.Fprintln(aus, "Bitte mit sudo ausführen.")
+		return 1
+	}
+	switch {
+	case args[0] == "--sicherung-einrichten" && len(args) == 2:
+		roh, z, err := zuordnungOeffnen(args[1])
+		if err != nil {
+			return fehler(err)
+		}
+		fmt.Fprintf(aus, "%s\n\nEinspielen? Bitte „ja“ eingeben: ", sWarnung(z))
+		if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
+			fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
+			return 1
+		}
+		text, err := einspielen(ordner, roh, z, time.Now())
+		if err != nil {
+			return fehler(err)
+		}
+		fmt.Fprintln(aus, text)
+	case args[0] == "--sicherung-datei" && len(args) <= 2:
+		ziel := summenDateiName(time.Now())
+		if len(args) == 2 {
+			ziel = args[1]
+		}
+		fmt.Fprintln(aus, "Die letzte Datensicherung wird gelesen, das kann einige Minuten dauern …")
+		if err := summenDatei(context.Background(), ordner, ziel, time.Now(), prozessNamen); err != nil {
+			return fehler(err)
+		}
+		// Mit sudo gestartet: Die Datei gehört der Person, sonst könnte ihr Browser sie nicht lesen.
+		uid, e1 := strconv.Atoi(os.Getenv("SUDO_UID"))
+		gid, e2 := strconv.Atoi(os.Getenv("SUDO_GID"))
+		if e1 == nil && e2 == nil && os.Lchown(ziel, uid, gid) != nil {
+			fmt.Fprintln(aus, "Hinweis: Die Datei gehört root. Bitte beim Einlesen darauf achten.")
+		}
+		fmt.Fprintln(aus, "Gespeichert:", ziel)
+		fmt.Fprintln(aus, "Diese Datei in Praxisherz unter Auswertung → Einlesen hineinziehen.")
+	case args[0] == "--sicherung-aus" && len(args) == 1:
+		if err := sicherungAus(ordner); err != nil {
+			return fehler(err)
+		}
+		fmt.Fprintln(aus, "Entfernt. Der Agent aktualisiert sich wieder von selbst.")
+	default:
+		fmt.Fprintln(aus, "Aufruf: --sicherung-einrichten <Zuordnungsdatei> | --sicherung-datei [Ziel] | --sicherung-aus")
+		return 2
+	}
+	return 0
+}

@@ -15,6 +15,7 @@ final class Klaeren {
         'angaben' => 'hat keinen Namen angegeben. Bitte anrufen.',
         'link' => 'hat über einen Terminlink gebucht, der für diese Zeit nicht galt. Bitte beim Patienten nachfragen.',
         'ohne_sms' => 'hat keine gültige Handynummer angegeben und deshalb keine Bestätigung.',
+        'oft' => 'hat keine Bestätigung bekommen. An diese Handynummer gingen in den letzten 24 Stunden schon mehrere.',
         'platz' => 'hat online gebucht, die Zeit war aber schon vergeben. Der Termin ist eingeschoben.',
         'spaet' => 'hat online gebucht, die Buchung kam erst nach der Uhrzeit an.',
         'unlesbar' => 'Die Angaben dazu sind nicht lesbar. Die Zeit ist gesperrt.',

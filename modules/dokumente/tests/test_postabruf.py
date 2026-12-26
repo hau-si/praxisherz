@@ -312,6 +312,25 @@ class Server(socketserver.ThreadingTCPServer):
         pass
 
 
+class Echtheit(unittest.TestCase):
+    def test_nur_die_angabe_des_eigenen_servers(self):
+        sys.path.insert(0, str(SKRIPT.parent))
+        import postabruf
+
+        def echt(*angaben: str) -> str:
+            m = EmailMessage(policy=email.policy.default)
+            for a in angaben:
+                m['Authentication-Results'] = a
+            return postabruf.echtheit(m)
+        self.assertEqual(echt(), '')
+        self.assertEqual(echt('mx.example.org; spf=pass; dkim=pass'), 'ja')
+        self.assertEqual(echt('mx.example.org; spf=fail'), 'nein')
+        self.assertEqual(echt('mx.example.org; none', 'mx.example.net; dkim=pass'), '')          # weiter unten: nicht vom eigenen Server
+        self.assertEqual(echt('mx.example.org; none', 'mx.example.org; dkim=pass'), '')
+        self.assertEqual(echt('mx.example.org; dkim=fail', 'mx.example.net; dkim=pass'), 'nein')
+        self.assertEqual(echt('mx.example.org; dkim=pass', 'mx.example.org; spf=fail'), 'nein')    # ein Server, zwei Angaben
+
+
 class Abruf(unittest.TestCase):
     def setUp(self) -> None:
         self.ordner = tempfile.mkdtemp(prefix='dk-post-')

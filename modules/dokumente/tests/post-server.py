@@ -30,6 +30,8 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
     elif befehl == 'brief2':
         box.nachrichten['n6'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n6', 'application/pdf')])
+    elif befehl == 'brief3':
+        box.nachrichten['n7'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n7', 'application/pdf')])
     elif befehl == 'messdaten':
         def geraet(roh):
             return roh.replace(b'Dr. Erika Beispiel <erika.beispiel@example.org>', b'Messportal <bericht@example.org>')

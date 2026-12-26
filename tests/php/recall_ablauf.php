@@ -165,4 +165,42 @@ $env->db->store('recall.tagesliste', ''); $pdo->exec('DELETE FROM posten'); $r->
 $p = $b->get('/verwaltung/recall')->body; check(str_contains($p, '1 Erinnerung geht ab ') && str_contains($p, 'Heute nicht') && str_contains($p, 'title="Nicht schicken"'), 'Tagesliste oben auf der Seite');
 $p = $b->post('/verwaltung/recall', ['aktion' => 'anlass', 'id' => '2', 'name' => '', 'art' => 'abstand', 'abstand' => '36', 'auto_da' => '1'])->body; check(str_contains($p, 'name="auto"') && !preg_match('/name="auto"[^>]* checked/', $p), 'weggenommener Haken bleibt nach einem Fehler weg');
 check($b->post('/verwaltung/recall', ['aktion' => 'heute-nicht'])->status === 303 && $r->wartend() === 0, 'heute nicht');
+
+// ---- Verstorben oder „nicht mehr bei uns“: nichts mehr, was die Praxis von sich aus anbietet -------------------------------------
+$weg = static fn(int $rid, string $feld, string $wert) => (new PDO('sqlite:' . Verzeichnis::datei()))->exec("UPDATE patienten SET $feld = '$wert' WHERE rid = $rid");
+$pdo->exec('DELETE FROM posten'); $pdo->exec('DELETE FROM vorschlag_weg'); $arten(true); array_map('unlink', glob("$dir/kal/recall-*"));
+foreach ([['weg', 'pin'], ['weg', 'hand'], ['gestorben', '2026-01-02']] as [$feld, $wert]) {
+    $vorher = $r->passtZu($ben); $weg($ben, $feld, $wert);
+    check($vorher === [2, 4] && $r->passtZu($ben) === [] && $namen(4) === [] && !in_array('Ben', $namen(2), true) && $r->vorschlagVormerken(4, [$ben], $heute, 'x') === 0, "$feld $wert: kein Vorschlag, auch nicht aus einer alten Seite");
+    $weg($ben, $feld, '');
+}
+$r->anlassSpeichern(2, ['auto_da' => '1', 'auto' => '1'] + $r->anlaesse()[2], true); $env->db->store('recall.tagesliste', '');
+$r->vormerken($eva, 2, $heute, 'Carla'); $r->vormerken($ben, 2, $heute, 'Carla'); $weg($eva, 'weg', 'pin'); $s = $werktag($w2 + 400 * 86400);
+check($lauf($s)['auf der Tagesliste'] === 1 && array_column($r->heuteVonSelbst($s), 'vorname') === ['Ben'], 'steht nicht auf der Tagesliste');
+$weg($ben, 'weg', 'hand'); check($lauf($s + 4 * 3600)['uebergeben'] === 0 && !$jobs() && $r->wartend() === 0 && $link() === [], 'in der Bedenkzeit gekennzeichnet: keine Nachricht, kein Terminlink');
+$weg($eva, 'weg', ''); $weg($ben, 'weg', ''); check($r->zahlen()[2]['faellig'] === 2, 'Kennzeichen weg: wieder fällig');
+
+// ---- Kontrolldatum geändert, obwohl schon ein Termin vergeben ist: nichts Zweites, nach einer Absage mit dem neuen Datum wieder offen ---------
+$pdo->exec('DELETE FROM posten'); array_map('unlink', glob("$dir/kal/recall-*")); array_map('unlink', glob("$dir/sono/*")); $s = time();
+$sono = static function (string $termin, string $art = 'abdomen') use ($dir, &$s): void { file_put_contents("$dir/sono/recall-abcdefabcdefabce.json", json_encode(['format' => 1, 'kennung' => 'abcdefabcdefabce', 'nummer' => '1', 'geburt' => '1970-02-01', 'art' => $art, 'untersucht' => Zeiten::heute(), 'termin' => $termin, 'zeit' => $s])); };
+$stehen = static fn(): array => $pdo->query("SELECT zusatz || ' ' || stand || ' ' || faellig || ' ' || wer FROM posten ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+$am = static fn(int $n): string => Zeiten::plus(Zeiten::heute(), $n);
+$meint = static function (string $stand) use ($sagt): void { $sagt(['was' => 'termin', 'sono' => 'abcdefabcdefabce', 'nummer' => '1', 'geburt' => '1970-02-01', 'stand' => $stand]); };
+$sono($am(90)); $meint('vergeben'); $lauf($s); check($stehen() === ["abdomen erledigt {$am(90)} Kalender"], 'Termin vergeben: ' . json_encode($stehen()));
+$sono($am(120)); $lauf($s + 60); $sono($am(120)); $lauf($s + 120); check($stehen() === ["abdomen erledigt {$am(120)} Kalender"], 'anderes Datum: keine zweite Erinnerung: ' . json_encode($stehen()));
+$sono($am(120), 'schilddruese'); $lauf($s + 180); check($stehen() === ["schilddruese erledigt {$am(120)} Kalender"], 'Organ berichtigt: ebenso');
+$meint('abgesagt'); $lauf($s + 240); check($stehen() === ["schilddruese offen {$am(120)} Kalender"], 'abgesagt: offen mit dem neuen Datum: ' . json_encode($stehen()));
+$meint('vergeben'); $lauf($s + 300); $pdo->exec("UPDATE posten SET faellig = '{$am(-3)}'"); $sono($am(200), 'schilddruese'); $lauf($s + 360);
+check($stehen() === ["schilddruese erledigt {$am(-3)} Kalender", "schilddruese offen {$am(200)} Sono"], 'altes Datum schon vorbei: eine neue Kontrolle: ' . json_encode($stehen()));
+
+// ---- Daten aus einer Sicherung: nichts geht von selbst hinaus, bis ein Admin bestätigt --------------------------------------------
+$pdo->exec('DELETE FROM posten'); $r->anhalten(false); $marke = "$datei/wiederhergestellt";
+$r->vormerken($eva, 1, $heute, 'Carla'); $r->schicken(1, 'Carla'); file_put_contents($marke, "1\n"); $s = $werktag($s + 500 * 86400);
+check($lauf($s)['uebergeben'] === 0 && !$jobs() && $r->wartend() === 1 && str_contains($r->hindernis($s), 'Sicherung'), 'steht: ' . $r->hindernis($s));
+$r2 = new Recall($env->db, new Zeiten($env->db), $datei); $r2->anlassSpeichern(2, ['auto' => '1'] + $r2->anlaesse()[2], true); $r2->vormerken($ben, 2, $heute, 'Carla');
+check($lauf($s + 60)['auf der Tagesliste'] === 0, 'auch keine Tagesliste');
+check(str_contains($h = $b->get('/')->body, 'id="recall-halt"') && str_contains($h, 'Geprüft, weiter verschicken') && str_contains($b->get('/verwaltung/recall')->body, 'Geprüft, weiter verschicken'), 'Startseite und Recall sagen es');
+check(str_contains(\Praxisherz\Core\RecallSeite::startHinweis($r, false, 'x'), 'Das bestätigt ein Admin.') && !str_contains(\Praxisherz\Core\RecallSeite::startHinweis($r, false, 'x'), '<form'), 'ohne Admin kein Knopf');
+check($b->post('/verwaltung/recall', ['aktion' => 'weiter'])->status === 303 && !is_file($marke) && $r->angehalten() === '' && !str_contains($b->get('/')->body, 'recall-halt'), 'bestätigt');
+check($lauf($s + 120)['uebergeben'] === 1, 'läuft wieder');
 echo "recall_ablauf ok\n";

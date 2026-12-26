@@ -342,11 +342,14 @@ final class Post {
                     $von = self::zeile($n['von'] ?? '', 120);
                     $betreff = self::zeile($n['betreff'] ?? '', 150);
                     $da = 0;
+                    // Virenprüfung (nur mit ClamAV auf dem Server): erst alle Anhänge, dann ablegen. Gelingt sie gerade nicht, kommt die ganze Nachricht später wieder.
+                    $geprueft = Virenscan::alle(array_map(static fn($d): string => is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '', array_values((array)($n['dateien'] ?? []))));
+                    if (in_array('spaeter', $geprueft, true)) continue;
                     foreach ((array)($n['dateien'] ?? []) as $d) {
                         $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
                         if ($datei === '' || !is_file($datei) || is_link($datei)) { $fehlt++; continue; }
-                        // Virenprüfung (nur mit ClamAV auf dem Server): Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
-                        if (Virenscan::bereit() && Virenscan::pruefen($datei) === 'virus') { @unlink($datei); $fehlt++; continue; }
+                        // Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
+                        if (($geprueft[$datei] ?? '') === 'virus') { @unlink($datei); $fehlt++; continue; }
                         try {
                             $pdf = Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1));
                             // E-Mail: ohne Skripte und eingebettete Dateien neu schreiben (KIM kommt geprüft und unterschrieben, bleibt also unverändert)
@@ -357,6 +360,7 @@ final class Post {
                                 $neu++;
                                 // KIM-Arztbrief: Absender, Datum, Titel und Patient stehen in der beiliegenden Datei und gelten vor der KI.
                                 if ($p['art'] === 'kim' && is_array($n['brief'] ?? null)) Dokumente::setzen($dok, ['vorgabe' => (string)json_encode(self::brief($n['brief']), JSON_UNESCAPED_UNICODE)]);
+                                if (($geprueft[$datei] ?? '') === 'ungeprueft') Dokumente::vermerken($dok, '', 'Nicht auf Viren geprüft: Der Virenschutz des Servers antwortete nicht. Bitte nur öffnen, wenn Sie den Absender kennen');
                                 if ($sauber === null) Dokumente::vermerken($dok, '', 'Die PDF ließ sich nicht bereinigen (zum Beispiel mit Kennwort geschützt)');
                                 elseif ($sauber['rechnung']) Dokumente::vermerken($dok, '', 'E-Rechnung: Das Original mit den Rechnungsdaten bleibt im Postfach');
                                 $anhang = self::zeile($d['name'] ?? '', 120);

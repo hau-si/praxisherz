@@ -8,11 +8,12 @@ Zuerst das Gerät in Praxisherz anlegen (Sono → Einstellungen → Sonogerät �
 
 | Wofür | AE Title des Servers | IP-Adresse (Host) | Port |
 |---|---|---|---|
-| Warteliste (Worklist) | z. B. `PHSONO1` | Adresse des Praxisherz-Servers, z. B. `192.0.2.10` | `11112` |
-| Bilder und Messwerte (Storage) | z. B. `PHSONO1` | wie oben | `11113` |
+| Warteliste (Worklist) | z. B. `PHK7M2QXWA` | Adresse des Praxisherz-Servers, z. B. `192.0.2.10` | `11112` |
+| Bilder und Messwerte (Storage) | z. B. `PHK7M2QXWA` | wie oben | `11113` |
 | Das Gerät selbst (eigener AE Title) | z. B. `HS40` | | |
 
-- Jedes Gerät bekommt in Praxisherz einen eigenen Servernamen (`PHSONO1`, `PHSONO2` …). So sieht jedes Gerät nur seine Warteliste.
+- Jedes Gerät bekommt in Praxisherz einen eigenen, zufälligen Servernamen (früher eingerichtete behalten `PHSONO1`, `PHSONO2` …). So sieht jedes Gerät nur seine Warteliste.
+- Tragen Sie in Praxisherz auch die **IP-Adresse des Geräts** ein. Dann bekommt nur dieses Gerät die Warteliste mit den Namen der Patienten, und nur von dort kommen Bilder an. Das Gerät braucht dafür eine feste Adresse (am Gerät eingestellt oder im Router fest zugeteilt).
 - Als IP-Adresse die Adresse des Servers eintragen, nicht den Namen.
 - Unter **Einrichtung → Sicherheit → Firewall** müssen die Ports 11112 und 11113 für das Netz freigegeben sein, in dem das Gerät steht.
 - Für Messwerte im Befund muss das Gerät den Messbericht mitschicken („Structured Report“, „Storage SR“).

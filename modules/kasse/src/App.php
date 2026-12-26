@@ -677,6 +677,7 @@ final class App {
                 i.mail_status, i.mail_sent_at, i.mail_weg, CASE WHEN i.pdf IS NULL THEN NULL ELSE '%PDF-' END AS pdf
             FROM invoice_inbox i
             WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER)
+              AND i.t2med_bezahlt IS NULL
               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
             ORDER BY i.received_at DESC", [$frist])->fetchAll();
         $out = [];
@@ -706,6 +707,7 @@ final class App {
         $zeilen = $this->db->query("SELECT i.id, i.amount_cents, i.patient_name, i.patient_birthdate FROM invoice_inbox i
             WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.patient_birthdate = ? AND i.transfer_at IS NULL AND i.printed_at IS NULL
               AND COALESCE(i.lxp_status, '') != 'sent' AND COALESCE(i.mail_status, '') NOT IN ('sent', 'simulated')
+              AND i.t2med_bezahlt IS NULL
               AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice = i.invoice_number AND p.storno_at IS NULL AND p.payment_status IN (" . self::AKTIV_SQL . "))
             ORDER BY i.received_at DESC", [$frist, $patient['geburtsdatum']])->fetchAll();
         $offen = array_values(array_filter($zeilen, static fn(array $r): bool => $r['id'] !== $vorgang
@@ -803,7 +805,7 @@ final class App {
                 'nur_tag' => self::nurTag($p, $this->zone()), 'rechnungstag' => $this->rechnungstag($p), 'bezahlt' => $p['payment_status'] === 'successful',
                 't2med' => $p['t2med_invoice'] !== null, 'storno' => $p['sid'] ? ['id' => $p['sid'], 'number' => $p['snumber'], 'at' => (int)$p['sat']] : null];
         }
-        return $out;
+        return [...$out, ...(new T2medBezahlt($this->db, $this->config))->zuletzt($this->jetzt() - $days * 86400)];
     }
     /** Tag der Rechnung (JJJJ-MM-TT): Ausstellung der eigenen Rechnung, sonst Beginn der Zahlung. */
     private function rechnungstag(array $p): string { return (new \DateTimeImmutable('@' . (int)($p['issued_at'] ?? $p['created_at'])))->setTimezone($this->zone())->format('Y-m-d'); }
@@ -1506,13 +1508,15 @@ final class App {
             // Eine bereits bezahlte oder gerade laufende Rechnung nie erneut anbieten.
             $paid = $this->db->one("SELECT payment_status FROM payments WHERE t2med_invoice=? AND payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND storno_at IS NULL LIMIT 1", [$number]);
             if ($paid) throw new Problem($paid['payment_status'] === 'successful' ? 'Rechnung ' . $number . ' ist bereits per Karte bezahlt.' : 'Rechnung ' . $number . ' wird gerade am Terminal kassiert.', 409);
-            // Erneuter Druck derselben Rechnungsnummer ersetzt die ältere Fassung.
+            // Erneuter Druck derselben Rechnungsnummer ersetzt die ältere Fassung. „Doch offen“ (T2medBezahlt) gilt weiter.
+            $nein = $this->db->one('SELECT 1 FROM invoice_inbox WHERE invoice_number=? AND t2med_bezahlt_nein=1 LIMIT 1', [$number]) !== null;
             $this->db->query('UPDATE invoice_inbox SET superseded_at=? WHERE invoice_number=? AND superseded_at IS NULL', [time(), $number]);
             $id = self::id();
             $stmt = $this->db->pdo->prepare('INSERT INTO invoice_inbox(id,invoice_number,invoice_date,amount_cents,patient_name,patient_birthdate,received_at,pdf) VALUES(?,?,?,?,?,?,?,?)');
             foreach ([$id, $number, $invoice['invoice_date'], $invoice['amount_cents'], $invoice['patient_name'], $invoice['patient_birthdate'], time()] as $i => $value) $stmt->bindValue($i + 1, $value);
             $stmt->bindValue(8, $keep, $keep === null ? \PDO::PARAM_NULL : \PDO::PARAM_LOB);
             $stmt->execute();
+            if ($nein) $this->db->query('UPDATE invoice_inbox SET t2med_bezahlt_nein=1 WHERE id=?', [$id]);
             // Antwort an den Druckserver ohne Patientendaten.
             return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'],
                 'message' => 'Rechnung ' . $number . ' über ' . Money::format($invoice['amount_cents']) . ' liegt zum Kassieren bereit.'];
@@ -1660,9 +1664,9 @@ final class App {
         if (!$this->config->get('invoice_inbox', 'enabled', false) || $visit['patient_birthdate'] === '') return [];
         $this->versand->uebernehmen();   // Versandwahl aus Fragebogen/Signatur, auch wenn der Rechnungseingang nicht geöffnet wurde
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=?
+        $rows = $this->db->query("SELECT i.id,i.invoice_number,i.invoice_date,i.amount_cents,i.patient_name,i.patient_birthdate,i.lxp_status,i.lxp_sent_at,i.lxp_mode,i.lxp_job_id,i.lxp_error,i.lxp_duplikat,i.mail_status,i.mail_sent_at,i.mail_weg,i.printed_at,(i.pdf IS NOT NULL) AS has_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= ? AND i.patient_birthdate=? AND (i.t2med_bezahlt IS NULL OR 'inbox-' || i.id = ?)
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL AND p.created_at < CAST(? AS INTEGER))
-            ORDER BY i.received_at DESC", [$limit, $visit['patient_birthdate'], Versand::zahlungVor($seit)])->fetchAll();
+            ORDER BY i.received_at DESC", [$limit, $visit['patient_birthdate'], (string)($visit['context_id'] ?? ''), Versand::zahlungVor($seit)])->fetchAll();
         $result = [];
         foreach ($rows as $row) {
             if (!T2medInvoice::matches($row, $visit['patient_name'], $visit['patient_birthdate'])) continue;

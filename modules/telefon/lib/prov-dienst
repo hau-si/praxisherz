@@ -34,6 +34,8 @@ HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 IPV4 = re.compile(r'^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute
 fehler: dict[str, list[float]] = {}
+SUCHEN_MAX = 30                 # Suchen im Telefonbuch je Telefon und Minute: reichlich zum Arbeiten, zu wenig, um das Verzeichnis abzulesen
+suchen: dict[str, list[float]] = {}
 
 
 BUCH_MAX, BUCH_ALLE = 30, 200   # Treffer je Suche; ohne Suchwort höchstens so viele Telefone der Praxis und feste Einträge
@@ -143,6 +145,16 @@ def fehlversuch(ip: str) -> None:
         fehler.clear()
 
 
+def zu_oft_gesucht(ip: str) -> bool:
+    jetzt = time.monotonic()
+    if len(suchen) > 5000:
+        suchen.clear()
+    liste = [t for t in suchen.get(ip, []) if jetzt - t < FENSTER]
+    voll = len(liste) >= SUCHEN_MAX
+    suchen[ip] = liste if voll else [*liste, jetzt]
+    return voll
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = 'Praxisherz'
     sys_version = ''
@@ -204,6 +216,9 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 eigene = ''
             werte = urllib.parse.parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '', keep_blank_values=True).get('q')
+            if werte and werte[0].strip() and zu_oft_gesucht(ip):
+                log(f'{ip}: zu viele Suchen im Telefonbuch, abgewiesen')
+                return self.antwort(429)
             try:
                 text = buch_xml(bu.group(1), eigene if IPV4.match(eigene) else (self.headers.get('Host') or '').rsplit(':', 1)[0], werte[0] if werte else None)
             except Exception:   # noqa: BLE001  nie den Dienst stören

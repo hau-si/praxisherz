@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.20.0
+ * Version: 0.21.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -52,7 +52,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.20.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.21.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -1424,13 +1424,13 @@ function praxisherz_termin_annehmen($d, int $jetzt, string $ip): string {
     praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_ZAEHLER, $jetzt);
     if (praxisherz_termin_offen() >= PRAXISHERZ_TERMIN_OFFEN) return 'zu';
     if (!praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_TICKET . $m[2], sprintf('%010d', (int)$m[1] + 7300))) return 'zu';
-    // Eigene Zähler, getrennt von Anfragen und Bewerbungen; Buchung und Absage zusammen.
+    // Eigene Zähler, getrennt von Anfragen und Bewerbungen. Je Anschluss zählen Buchung und Absage zusammen, alle zusammen je für sich: Viele Absagen sperren das Buchen nicht und umgekehrt.
     $a = praxisherz_anfrage_anschluss($ip, $jetzt);
     $std = intdiv($jetzt, HOUR_IN_SECONDS);
     $g = '';
     $belegt = [];
     foreach ([['th_' . $a . '_' . $std, PRAXISHERZ_TERMIN_GRENZEN['stunde'], ($std + 1) * HOUR_IN_SECONDS], ['td_' . $a, PRAXISHERZ_TERMIN_GRENZEN['tag'], $jetzt + DAY_IN_SECONDS],
-        ['tg_' . $std, PRAXISHERZ_TERMIN_GRENZEN['alle'], ($std + 1) * HOUR_IN_SECONDS]] as [$name, $grenze, $bis]) {
+        [($platz === '' ? 'ta_' : 'tg_') . $std, PRAXISHERZ_TERMIN_GRENZEN['alle'], ($std + 1) * HOUR_IN_SECONDS]] as [$name, $grenze, $bis]) {
         $zeile = praxisherz_anfrage_platz_zeile($name, $grenze, $bis);
         if ($zeile === '') { $g = 'zu'; break; }
         $belegt[] = $zeile;
@@ -1970,6 +1970,7 @@ define('PRAXISHERZ_BEWERBUNG_DATEI', 5242880);       // je höchstens 5 MB
 define('PRAXISHERZ_BEWERBUNG_TEIL', 1048576);        // Teile zu höchstens 1 MB (verschlüsselt)
 define('PRAXISHERZ_BEWERBUNG_MAX', 30);              // höchstens so viele nicht abgeholte Bewerbungen
 define('PRAXISHERZ_BEWERBUNG_TAGE', 14);
+define('PRAXISHERZ_BEWERBUNG_UNFERTIG', 30);         // höchstens so viele angefangene, noch ohne alle Dateien; eigene Grenze, damit sie keine fertige aussperren
 define('PRAXISHERZ_BEWERBUNG_EINTRAG', 'praxisherz_bwe_');   // + 16 Hex; Wert: Zeit, „:“, JSON {paket, teile, token}
 define('PRAXISHERZ_BEWERBUNG_STUECK', 'praxisherz_bwt_');    // + Kennung _ Datei _ Teil; Wert: Zeit, „:“, Base64
 define('PRAXISHERZ_BEWERBUNG_FERTIG', 'praxisherz_bwf_');    // + Kennung; Wert: Zeit
@@ -2243,10 +2244,10 @@ function praxisherz_bewerbung_weg(string $id): void {
     praxisherz_ablage_aelter(PRAXISHERZ_BEWERBUNG_STUECK . $id . '_', 9999999999);
 }
 
-/** Unvollständige nach einer Stunde, alle nach PRAXISHERZ_BEWERBUNG_TAGE löschen. */
+/** Unvollständige nach einer halben Stunde, alle nach PRAXISHERZ_BEWERBUNG_TAGE löschen. */
 function praxisherz_bewerbungen_aufraeumen(int $jetzt): void {
     foreach (praxisherz_bewerbungen_liste() as $id => $b) {
-        if ($b['zeit'] < $jetzt - PRAXISHERZ_BEWERBUNG_TAGE * 86400 || ($b['zeit'] < $jetzt - 3600 && !praxisherz_bewerbung_fertig($id))) praxisherz_bewerbung_weg($id);
+        if ($b['zeit'] < $jetzt - PRAXISHERZ_BEWERBUNG_TAGE * 86400 || ($b['zeit'] < $jetzt - 1800 && !praxisherz_bewerbung_fertig($id))) praxisherz_bewerbung_weg($id);
     }
     praxisherz_ablage_aelter(PRAXISHERZ_BEWERBUNG_STUECK, $jetzt - PRAXISHERZ_BEWERBUNG_TAGE * 86400);
 }
@@ -2273,7 +2274,8 @@ function praxisherz_bewerbung_pruefen($d, int $jetzt, string $ip): array {
     if (count($teile) > PRAXISHERZ_BEWERBUNG_DATEIEN) return ['fehler', 'Höchstens ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' Dateien.'];
     praxisherz_bewerbungen_aufraeumen($jetzt);
     praxisherz_anfragen_aufraeumen($jetzt);
-    if (praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_EINTRAG) >= PRAXISHERZ_BEWERBUNG_MAX) return ['fehler', praxisherz_text('bw_voll')];
+    $fertig = praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_FERTIG);
+    if ($fertig >= PRAXISHERZ_BEWERBUNG_MAX || praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_EINTRAG) - $fertig >= PRAXISHERZ_BEWERBUNG_UNFERTIG) return ['fehler', praxisherz_text('bw_voll')];
     $a = praxisherz_anfrage_anschluss($ip, $jetzt);
     $viele = ['fehler', praxisherz_text('bw_viele')];
     if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'b_' . $a . '_') >= 3) return $viele;

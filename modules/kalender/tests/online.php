@@ -218,7 +218,7 @@ Online::schritt($k);
 check(!Online::halt(), 'derselbe Fall hält nicht noch einmal an');
 
 // ---- Unlesbar, fehlend, Zeit weg, zu spät ----
-bote();
+Zeit::$jetzt += 1; bote();
 $b3 = bucht('10:05');
 eingang($b3, $wp['buchungen'][$b3], null);
 Online::schritt($k);
@@ -233,7 +233,7 @@ Online::schritt($k);
 check(gruende() === ['unlesbar'], 'fremder Inhalt gilt als unlesbar');
 Klaeren::freigeben($k, Klaeren::offen()[0]['id'], 'x');
 bote(); Online::schritt($k);
-// Dritte unlesbare am selben Tag: anhalten
+// Dritte unlesbare nacheinander: anhalten
 $b5 = bucht('10:55');
 eingang($b5, $wp['buchungen'][$b5], null);
 Online::schritt($k);
@@ -324,6 +324,16 @@ foreach (array_slice(angebot('2027-01-13'), 0, 3) as $i => $uhr) {
     $bild[] = gruende();
 }
 check($bild === [[], [], ['viele']], 'der dritte Name mit derselben Nummer steht unter „Bitte klären“: ' . json_encode($bild));
+// Eine Nummer, die bei keinem Patienten steht, bekommt am Tag nur wenige Bestätigungen; der Termin gilt trotzdem
+$nr4 = bucht(angebot('2027-01-13')[0], ['nachname' => 'Vierte', 'handy' => '+491609998877'], '2027-01-13');
+Online::schritt($k);
+$t4 = (int)Speicher::zeile('SELECT termin FROM online_eingang WHERE buchung = ?', [$nr4])['termin'];
+check(Speicher::zahl("SELECT COUNT(*) FROM termine WHERE id = ? AND stand = 'gebucht'", [$t4]) === 1 && Speicher::zahl('SELECT COUNT(*) FROM nachrichten WHERE termin = ?', [$t4]) === 0 && in_array('oft', gruende(), true), 'vierte am selben Tag: Termin ja, SMS nein, das Team sieht es');
+for ($n = 0; $n < 9 && !$wp['angebot']; $n++) { Zeit::$jetzt += 601; bote(); Online::schritt($k); bote(); }
+$z1 = reset($wp['angebot']);
+$nr5 = bucht(Zeit::uhrVon($z1['beginn']), ['nachname' => 'Andere', 'handy' => '+491609998866'], Zeit::tagVon($z1['beginn']));
+Online::schritt($k);
+check(Speicher::zahl('SELECT COUNT(*) FROM nachrichten WHERE termin = (SELECT termin FROM online_eingang WHERE buchung = ?)', [$nr5]) === 1, 'andere Nummer: wie immer');
 
 // ---- Datenbank der veröffentlichten Fassung 4: online eingeschaltet, eine Buchung verlegt und wieder verlegt, eine SMS wartet
 const RUECKBAU = 'DROP TABLE wochen; DROP TABLE anrufe; DROP TABLE anruf_ja; DROP TABLE terminboegen; ALTER TABLE anliegen DROP COLUMN bogen_titel; ALTER TABLE termine DROP COLUMN angemeldet; ALTER TABLE warteliste DROP COLUMN zeit; ALTER TABLE warteliste DROP COLUMN wer; ALTER TABLE warteliste DROP COLUMN abgelehnt; ALTER TABLE warteliste DROP COLUMN beendet;

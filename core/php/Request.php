@@ -13,7 +13,7 @@ final class Request {
         public readonly array $cookies = [],
         public readonly array $headers = [],
         public readonly string $remote = '',
-        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, /patienten/akte, /patienten/karte, /patienten/suche, /notruf, /starter-notruf, höchstens 64 KB), /unterwegs/api/… (900 KB) und das Einlesen der Patientenliste
+        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/… – /agent/verzeichnis bis 1 MB –, /arbeitsplatz/akte, /patienten/akte, /patienten/karte, /patienten/suche, /notruf, /starter-notruf, höchstens 64 KB), /unterwegs/api/… (900 KB) und das Einlesen der Patientenliste
         // Zertifikat, das ein Agent am Zertifikats-Port vorgelegt hat (nginx $ssl_client_escaped_cert, URL-kodiertes PEM).
         // null = Anfrage kam nicht über diesen Port; '' = dort ohne Zertifikat. Ein Browser kann den Wert nicht setzen (kein HTTP_-Kopf).
         public readonly ?string $agentZert = null,
@@ -24,7 +24,9 @@ final class Request {
         foreach ($_SERVER as $k => $v) if (str_starts_with($k, 'HTTP_') && is_string($v)) $headers[strtolower(str_replace('_', '-', substr($k, 5)))] = $v;
         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        $body = $method === 'POST' && (str_starts_with($path, '/agent/') || in_array($path, ['/arbeitsplatz/akte', '/patienten/akte', '/patienten/karte', '/patienten/suche', '/notruf', '/starter-notruf', '/starter-arbeitsplatz'], true)) ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
+        $body = $method === 'POST' && ((str_starts_with($path, '/agent/') && $path !== '/agent/verzeichnis') || in_array($path, ['/arbeitsplatz/akte', '/patienten/akte', '/patienten/karte', '/patienten/suche', '/notruf', '/starter-notruf', '/starter-arbeitsplatz'], true)) ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
+        // Patientenverzeichnis aus der Datensicherung: verschlüsselte Teile, größer als die übrigen Meldungen des Agents
+        if ($method === 'POST' && $path === '/agent/verzeichnis') $body = (string)file_get_contents('php://input', false, null, 0, VerzeichnisAbgleich::KOERPER + 1);
         // „Unterwegs“ (Hausbesuche am Handy): Umschläge aller Besuche auf einmal
         if ($method === 'POST' && str_starts_with($path, '/unterwegs/api/')) $body = (string)file_get_contents('php://input', false, null, 0, Unterwegs::KOERPER_MAX + 1);
         // Liste aus T2med fürs Verzeichnis und den Recall: roh in Teilen (Verzeichnis::TEIL_MAX), nur diese Pfade

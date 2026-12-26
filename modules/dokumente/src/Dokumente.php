@@ -890,6 +890,9 @@ final class Dokumente {
             $gestoert = Post::gestoert();
             if ($gestoert > 0) $h[] = ['titel' => $gestoert === 1 ? 'Ein Postfach wird nicht abgerufen' : $gestoert . ' Postfächer werden nicht abgerufen', 'text' => 'E-Mail oder KIM: Der Abruf scheitert seit mehr als 30 Minuten',
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
+            $viren = Virenscan::gestoertSeit();
+            if ($viren > 0 && time() - $viren >= 600) $h[] = ['titel' => 'Virenschutz antwortet nicht', 'text' => 'Anhänge aus E-Mail und KIM warten oder kommen ungeprüft an. Bitte unter Einrichtung → Sicherheit → Virenschutz nachsehen',
+                'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
             $teil = array_sum(Post::unvollstaendig());
             if ($teil > 0) $h[] = ['titel' => $teil === 1 ? 'Eine Nachricht nicht vollständig übernommen' : $teil . ' Nachrichten nicht vollständig übernommen',
                 'text' => 'E-Mail oder KIM: zu viele oder zu große Anhänge. Bitte im Postfach von Hand ansehen; die Nachricht wird nicht gelöscht.',

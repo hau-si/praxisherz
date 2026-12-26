@@ -1,18 +1,19 @@
 # Auswertung: liest die Statistiken aus T2med (EBM, HZV, Privat) je Quartal ein und vergleicht sie. Gespeichert werden nur Summen, nie Patientendaten, nie die Datei selbst.
-# Fachrichtung und HZV-Bundesland sind Pakete (pakete/fach, pakete/hzv); ein weiteres Paket ist nur eine Datei mehr. Diese enthalten nie Beträge.
-# Abrechnungsregeln mit Beträgen, Schwellen und Quellen liegen je KV bzw. HZV-Land und Gültigkeit in pakete/regeln (Pflege: README.md, „Regelstand pflegen“).
+# Freiwillig und ab Werk aus: Hinweise je Patient aus der T2med-Sicherung, verschlüsselt in einer eigenen Datei (patient/patient.db), nur der letzte Stand, nicht in der Datensicherung.
+# Regeln, Beträge und Quellen liegen je Bund, KV und HZV-Vertrag in pakete/ (Aufbau: docs/REGELPAKETE.md, Pflege: README.md, „Regelpakete pflegen“).
 
 [module]
 id = "auswertung"
 name = "Auswertung"
-version = "0.1.0-beta.1"
-core_api = "19"
-description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Nur Summen, ohne Patientendaten."
+version = "0.1.0-beta.2"
+core_api = "21"
+description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Auf Wunsch auch: Bei wem fehlt etwas in der Abrechnung?"
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "poppler-utils"]
 user = "ph-auswertung"
 data = "/var/lib/praxisherz/auswertung"
+services = ["praxisherz-auswertung-pflege.service", "praxisherz-auswertung-pflege.timer"]
 
 [web]
 path = "/auswertung"
@@ -21,10 +22,16 @@ protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 hinweise = true
+# Summen aus der T2med-Sicherung: der Agent des gewählten Rechners schickt sie an POST /agent/auswertung
+agent = true
+# Fenster „Offene Ziffern“ am PC: POST /agent/auswertung/fenster, nur wenn dort jemand mit dem Recht „patienten“ angemeldet ist
+agent_fenster = true
+# Patientenkarte: sagt nur, dass es etwas zu prüfen gibt, und nur mit dem Recht „patienten“
+patient = true
 # Für die freiwillige Zuordnung der Kürzel aus T2med zu Personen (Einstellungen)
 personen = "alle"
 
-# Beide bewusst ohne Vorgabe für MFA: Die Statistik enthält die Umsätze der Praxis.
+# „ansehen“ und „einlesen“ bewusst ohne Vorgabe für MFA: Die Statistik enthält die Umsätze der Praxis.
 [[rights]]
 id = "ansehen"
 label = "Auswertung: Statistik der Abrechnung ansehen"
@@ -33,13 +40,61 @@ label = "Auswertung: Statistik der Abrechnung ansehen"
 id = "einlesen"
 label = "Auswertung: Statistikdateien aus T2med einlesen und entfernen"
 
+# Bewusst ohne Vorgabe für MFA: zeigt je Patient abgerechnete Ziffern und den Grund der Frage, auch eine Diagnose.
+[[rights]]
+id = "patienten"
+label = "Auswertung: Hinweise je Patient ansehen und erledigen"
+
+# Euro der Praxis und Zahlen je Arzt sind eigene Rechte. „wie“: Wer schon „ansehen“ hat, behält beides, bis ein Admin unter Benutzer und Gruppen entscheidet.
+[[rights]]
+id = "betraege"
+label = "Auswertung: Geldbeträge der Praxis sehen"
+wie = "ansehen"
+
+[[rights]]
+id = "aerzte"
+label = "Auswertung: Zahlen je Arzt sehen"
+wie = "ansehen"
+
+# Name, Alter und Geschlecht zu den Hinweisen; nur lesend
+[[connections]]
+id = "patienten"
+purpose = "Namen, Alter und Geschlecht zu den Hinweisen je Patient anzeigen"
+required = false
+
+# Fenster „Offene Ziffern“ über FHIR statt GDT: nur Patientennummer, Geburtsdatum und Name zum Aufruf; ab Werk aus (Einrichtung → T2med → Zugang je Modul)
+[[connections]]
+id = "t2med"
+purpose = "Patient der geöffneten Akte für das Fenster „Offene Ziffern“"
+required = false
+
+# Reiner Hinweg: Der Agent zeigt am PC ein Fenster, nie den Browser
+[[starters]]
+aktion = "auswertung-offen"
+label = "Offene Ziffern"
+
 [[connections]]
 id = "zeiten"
-purpose = "Bundesland für die HZV vorschlagen (an den Feiertagen erkannt) und Sprechstunden zu Randzeiten für die Vorhaltepauschale"
+purpose = "Bundesland für die Regelpakete und Sprechstunden zu Randzeiten für die Vorhaltepauschale"
 required = false
+
+# Angehakte Patienten an Praxis → Recall geben (nur Patientennummer und Anlass)
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Angehakte Patienten in den Recall oder auf die Anrufliste geben (nur Patientennummer und Anlass)"
+required = false
+
+[[exchange]]
+module = "kasse"
+purpose = "Zahlungsstand der T2med-Rechnungen an die Kasse geben (Nummer, Betrag, Stand; ohne Namen), ab Werk aus"
+
+[[exchange]]
+module = "kalender"
+purpose = "Tag des nächsten Termins je Patientennummer aus dem Praxisherz-Kalender lesen"
 
 [backup]
 paths = ["/var/lib/praxisherz/auswertung"]
+exclude = ["/var/lib/praxisherz/auswertung/patient", "/var/lib/praxisherz/auswertung/lauf"]
 
 [setup]
 overview = "bin/setup-overview"

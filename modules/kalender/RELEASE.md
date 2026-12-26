@@ -1,5 +1,14 @@
 # Kalender – Release-Notizen
 
+## 0.1.0-beta.11
+
+- **Nach dem Wiederherstellen einer Datensicherung** stehen automatische Anrufe und die SMS der Warteliste. Der Kalender weiß dann nicht, was seitdem abgesagt oder schon verschickt wurde. Ein Admin sieht kurz nach und klickt oben auf „Geprüft, weiter“.
+- **Fenster „Offene Ziffern“:** „Ist da“ kann es am selben PC öffnen (ab Werk aus, geschaltet unter Einrichtung → T2med).
+- **Nächster Termin für die Auswertung:** nur der Tag je Patientennummer, ohne Uhrzeit und Terminart, und nur, wenn die Auswertung Termine lesen darf (ab Werk aus).
+- **Online-Buchung:** Eine Handynummer, die nicht beim Patienten steht, bekommt höchstens drei Bestätigungen in 24 Stunden. Der Termin gilt trotzdem und steht unter „Bitte klären“.
+- Eine unlesbare Buchung sperrt nur noch ihre eigene Zeit. Angehalten wird erst nach dreien nacheinander.
+- Nicht mit echter Homepage, echten Anrufen, echter SMS oder auf der VM geprüft.
+
 ## 0.1.0-beta.10
 
 Alles, was nach außen geht oder von selbst handelt, ist ab Werk aus.

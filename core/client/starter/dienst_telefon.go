@@ -5,7 +5,7 @@ package main
 //   - POST /telefon      Fragen (einschalten, Lebenszeichen, Telefone …)
 //   - GET  /telefon/ws   die Verbindung zur Telefonanlage (WebSocket)
 // Fragen darf nur, wer gerade am Bildschirm sitzt (kanal_*.go). Wechselt die Person, enden offene Verbindungen der vorigen sofort.
-// Der Dienst schreibt dazu nichts ins Protokoll und behält nichts.
+// Der Dienst schreibt dazu nichts ins Protokoll und behält nichts. Über denselben Kanal kommt das Fenster „Offene Ziffern“ (/offen, offen.go).
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,6 +35,7 @@ type uidSchluessel struct{}
 type TelefonKanal struct {
 	ziel   atomic.Pointer[telefonZiel]
 	person func() (uint32, bool) // wer sitzt am Bildschirm? (Tests: Ersatz)
+	ziffer *OffenHalter          // Fenster „Offene Ziffern“
 	mu     sync.Mutex
 	offen  map[*context.CancelFunc]uint32 // offene Verbindungen zur Anlage
 }
@@ -65,6 +67,10 @@ func (k *TelefonKanal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	uid, ok := k.darf(r)
 	if !ok {
 		http.Error(w, "", http.StatusForbidden)
+		return
+	}
+	if k.ziffer != nil && strings.HasPrefix(r.URL.Path, "/offen") {
+		k.ziffer.bedienen(w, r, uid)
 		return
 	}
 	z := k.ziel.Load()
@@ -162,7 +168,7 @@ func (k *TelefonKanal) starten(l net.Listener, stop <-chan struct{}) {
 // telefonPflegen (Schleife des Dienstes): Kanal einmal öffnen und dem Zugang folgen.
 func (a *Agent) telefonPflegen(stop <-chan struct{}) {
 	if a.telefon == nil {
-		if a.telefonPfad == "" {
+		if a.telefonPfad == "" && a.offenPfad == "" {
 			return
 		}
 		l, err := kanalOeffnen(telefonSocket(a.Ordner))
@@ -170,15 +176,23 @@ func (a *Agent) telefonPflegen(stop <-chan struct{}) {
 			if err != errKeinKanal {
 				protokoll(a.Ordner, "Telefon im Agent: %v", err)
 			}
-			a.telefonPfad = "" // erst nach dem nächsten Sollzustand noch einmal
+			a.telefonPfad, a.offenPfad = "", "" // erst nach dem nächsten Sollzustand noch einmal
 			return
 		}
-		a.telefon = &TelefonKanal{person: personAmBildschirm}
+		if a.offen == nil {
+			a.offen = offenStarten(a.Ordner, stop)
+		}
+		a.telefon = &TelefonKanal{person: personAmBildschirm, ziffer: a.offen}
 		a.telefon.starten(l, stop)
 	}
 	if a.ac.Gebunden && a.mtls != nil {
 		a.telefon.Setzen(mtlsAdresse(a.cfg.ServerAdresse, AgentPort), a.telefonPfad, a.ac.Token, a.mtls)
 	} else {
 		a.telefon.Setzen("", "", "", nil)
+	}
+	if a.ac.Gebunden && a.mtls != nil && a.offenPfad != "" {
+		a.offen.Setzen(&offenZiel{adresse: mtlsAdresse(a.cfg.ServerAdresse, AgentPort) + a.offenPfad, token: a.ac.Token, client: a.mtls})
+	} else {
+		a.offen.Setzen(nil)
 	}
 }

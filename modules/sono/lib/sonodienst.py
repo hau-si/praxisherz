@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Praxisherz, Modul Sono: Hintergrunddienst (läuft als ph-sono).
 
-- startet die DICOM-Warteliste (wlmscpfs, Port 11112) und den Bildempfang (storescp, Port 11113) aus dem Ubuntu-Paket dcmtk,
+- nimmt an den Ports 11112 (Warteliste) und 11113 (Bilder) nur eingerichtete Sonogeräte an (sonotor.py) und gibt sie an die Programme
+  wlmscpfs und storescp aus dem Ubuntu-Paket dcmtk weiter,
 - schreibt je Sonogerät die Warteliste aus den offenen Aufträgen der Datenbank,
 - wandelt empfangene Bilder in JPEG bzw. MP4, ordnet sie der Untersuchung zu und liest Messberichte,
 - stößt die Ablage im Netzwerkordner an (lib/haken.php ablage) und räumt auf.
@@ -14,7 +15,9 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -26,6 +29,7 @@ from pydicom.dataset import Dataset, FileMetaDataset  # noqa: E402
 
 import sonobild  # noqa: E402
 import sonosr  # noqa: E402
+import sonotor  # noqa: E402
 
 DATEN = os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/sono')
 PORT_WL = int(os.environ.get('SONO_PORT_WARTELISTE', '11112'))
@@ -71,6 +75,15 @@ def uid(text: str) -> str:
 
 
 # ---- Warteliste -------------------------------------------------------------------------------------------------------------
+
+GEHEIM: dict[str, str] = {}                    # Servername eines Geräts → Zufallsname seiner Warteliste, solange der Dienst läuft (sonotor.py)
+
+
+def geheimname(server_ae: str) -> str:
+    if server_ae not in GEHEIM:
+        GEHEIM[server_ae] = ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(16))
+    return GEHEIM[server_ae]
+
 
 def _pn(s, zeichensatz: str) -> str:
     nach, vor = (s['nachname'] or '').strip(), (s['vorname'] or '').strip()
@@ -126,7 +139,7 @@ def wartelisten_eintrag(s, geraet) -> bytes:
 
 
 def warteliste_abgleichen(c, daten: str = DATEN, jetzt=time.time) -> int:
-    """Schreibt je Gerät die Dateien der Warteliste (<daten>/warteliste/<Servername des Geräts>/<Auftrag>.wl) und entfernt erledigte. Rückgabe: Zahl der Einträge."""
+    """Schreibt je Gerät die Dateien der Warteliste (<daten>/warteliste/<Zufallsname des Geräts>/<Auftrag>.wl) und entfernt erledigte. Rückgabe: Zahl der Einträge."""
     wurzel = os.path.join(daten, 'warteliste')
     os.makedirs(wurzel, mode=0o700, exist_ok=True)
     stunden = max(1, min(72, int(wert(c, 'warteliste_stunden', '16') or 16)))
@@ -135,7 +148,7 @@ def warteliste_abgleichen(c, daten: str = DATEN, jetzt=time.time) -> int:
     geraete = c.execute('SELECT * FROM geraete WHERE aktiv=1').fetchall()
     soll: dict[str, dict[str, bytes]] = {}
     for g in geraete:
-        soll[g['server_ae']] = {s['nr'] + '.wl': wartelisten_eintrag(s, g) for s in offen if int(s['geraet']) in (0, int(g['id']))}
+        soll[geheimname(g['server_ae'])] = {s['nr'] + '.wl': wartelisten_eintrag(s, g) for s in offen if int(s['geraet']) in (0, int(g['id']))}
     zahl = 0
     for ae, dateien in soll.items():
         ordner = os.path.join(wurzel, ae)
@@ -182,9 +195,23 @@ def _text(ds, name: str, laenge: int = 80) -> str:
 def studie_finden(c, ds, geraet: int, jetzt: int):
     """Untersuchung zu einer empfangenen Datei: über die Kennung der Warteliste, die Auftragsnummer oder die Patientennummer; sonst eine neue ohne Auftrag."""
     u, nr, pid = _text(ds, 'StudyInstanceUID', 64), _text(ds, 'AccessionNumber', 16), _text(ds, 'PatientID', 64)
+    # Die Warteliste nennt dem Gerät die Patientennummer bzw. ohne eine die Auftragsnummer: Steht in der Datei etwas anderes, gehört sie nicht zu diesem Auftrag.
+    # Eine Untersuchung ohne Auftrag kennt nur das Gerät selbst (seine eigene Kennung); dort darf der Patient inzwischen von Hand zugeordnet sein.
+    kurz = pid.lstrip('0') if pid.isalnum() else ''
+
+    def passt(z) -> bool:
+        if not z:
+            return False
+        if z['uid'] == u and (z['quelle'] == 'geraet' or not kurz):
+            return True
+        return kurz != '' and kurz in (str(z['nummer']).lstrip('0'), z['nr'])
     z = c.execute('SELECT * FROM studien WHERE uid=?', (u,)).fetchone() if u else None
-    if not z and nr:
-        z = c.execute('SELECT * FROM studien WHERE nr=?', (nr,)).fetchone()
+    if not passt(z):
+        z = c.execute('SELECT * FROM studien WHERE nr=?', (nr,)).fetchone() if nr else None
+        z = z if passt(z) else None
+    ersatz = uid(f'ohne:{u}:{pid}')              # Kennung schon an einen anderen Patienten vergeben: eigene Untersuchung, alle ihre Bilder zusammen
+    if not z and u:
+        z = c.execute('SELECT * FROM studien WHERE uid=?', (ersatz,)).fetchone()
     if not z and pid:
         z = c.execute("SELECT * FROM studien WHERE nummer=? AND status IN ('warteliste', 'bilder') AND geraet IN (0, ?) AND erstellt > ? ORDER BY erstellt DESC LIMIT 1",
                       (pid, geraet, jetzt - 16 * 3600)).fetchone()
@@ -198,7 +225,7 @@ def studie_finden(c, ds, geraet: int, jetzt: int):
     geb = f'{geb[:4]}-{geb[4:6]}-{geb[6:8]}' if len(geb) == 8 and geb.isdigit() else ''
     c.execute('BEGIN IMMEDIATE')
     lauf = int(c.execute('SELECT COALESCE(MAX(id), 0) + 1 FROM studien').fetchone()[0])
-    kennung = u if u and not c.execute('SELECT 1 FROM studien WHERE uid=?', (u,)).fetchone() else uid(f'ohne:{lauf}:{jetzt}')
+    kennung = u if u and not c.execute('SELECT 1 FROM studien WHERE uid=?', (u,)).fetchone() else ersatz if u else uid(f'ohne:{lauf}:{jetzt}')
     c.execute("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, status, erstellt, bilder_zeit) "
               "VALUES (?, ?, 'frei', ?, 'geraet', ?, ?, ?, ?, ?, ?, 'bilder', ?, ?)",
               (f'PH{lauf:08d}', kennung, geraet, pid if pid.isalnum() else '', name, vor, nach, geb,
@@ -446,9 +473,81 @@ def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
     return weg
 
 
-def befehle(daten: str = DATEN) -> dict[str, list[str]]:
-    return {'warteliste': ['/usr/bin/wlmscpfs', '-dfp', os.path.join(daten, 'warteliste'), '-dfr', '-csk', '-dhl', '--max-associations', '20', str(PORT_WL)],
-            'bilder': ['/usr/bin/storescp', '+xa', '-od', os.path.join(daten, 'eingang'), '+uf', '-fe', '.dcm', '-dhl', '--fork', str(PORT_BILD)]}
+def befehle(daten: str = DATEN, port_wl: int = 0) -> dict[str, list[str]]:
+    return {'warteliste': ['/usr/bin/wlmscpfs', '-dfp', os.path.join(daten, 'warteliste'), '-dfr', '-csk', '-dhl', '--max-associations', '20', str(port_wl)],
+            'bilder': ['/usr/bin/storescp', '+xa', '-od', os.path.join(daten, 'eingang'), '+uf', '-fe', '.dcm', '-dhl', '--inetd']}
+
+
+def geraet_pruefen(c, ip: str, name: str, jetzt=time.time):
+    """Darf diese Verbindung? Zeile des Geräts oder None. Zählt, von welcher Adresse es kommt, damit die Einstellungen sie zeigen können."""
+    nun = int(jetzt())
+    g = c.execute('SELECT * FROM geraete WHERE aktiv=1 AND UPPER(ae)=UPPER(?)', (name[:16],)).fetchone()
+    if not g:
+        return None
+    if g['ip'] and g['ip'] != ip:
+        c.execute('UPDATE geraete SET ip_fremd=?, ip_fremd_zeit=? WHERE id=?', (ip, nun, g['id']))
+        return None
+    if g['ip_gesehen'] != ip:
+        c.execute('UPDATE geraete SET ip_gesehen=? WHERE id=?', (ip, g['id']))
+    return g
+
+
+def unbekannt_merken(c, name: str) -> None:
+    """Name eines nicht eingerichteten Geräts für den Hinweis in den Einstellungen (höchstens 200 verschiedene)."""
+    ae = name[:16] or '(ohne Namen)'
+    if c.execute('SELECT 1 FROM geraete WHERE UPPER(ae)=UPPER(?)', (ae,)).fetchone():
+        return
+    if c.execute('SELECT COUNT(*) FROM unbekannt WHERE ae!=?', (ae,)).fetchone()[0] < 200:
+        c.execute('INSERT INTO unbekannt (ae, zeit, zahl) VALUES (?, ?, 1) ON CONFLICT(ae) DO UPDATE SET zeit=excluded.zeit, zahl=zahl+1', (ae, int(time.time())))
+
+
+def warteliste_erlaubt(ip: str, server: str, name: str, daten: str = DATEN) -> str:
+    """Zufallsname der Warteliste, die dieses Gerät sehen darf, sonst ''. Der Servername gehört genau zu einem Gerät; Gerätename und Adresse müssen dazu passen."""
+    c = db(daten)
+    try:
+        s = c.execute('SELECT * FROM geraete WHERE aktiv=1 AND server_ae=?', (server,)).fetchone()
+        g = geraet_pruefen(c, ip, name)
+        # Fragt das Gerät mit einem anderen eigenen Namen als eingetragen, gilt es nur von seiner eingetragenen Adresse
+        if s and not (g and g['id'] == s['id']) and not (s['ip'] and s['ip'] == ip):
+            if not g:
+                unbekannt_merken(c, name)
+            return ''
+        return geheimname(s['server_ae']) if s else ''
+    finally:
+        c.close()
+
+
+def bilder_erlaubt(ip: str, server: str, name: str, daten: str = DATEN) -> str:
+    c = db(daten)
+    try:
+        if geraet_pruefen(c, ip, name):
+            return 'ja'
+        unbekannt_merken(c, name)
+        return ''
+    finally:
+        c.close()
+
+
+def platz_da(daten: str = DATEN) -> bool:
+    try:
+        return shutil.disk_usage(daten).free >= PLATZ_MIN
+    except OSError:
+        return False
+
+
+INNEN = {'port': 0}                            # Port des laufenden wlmscpfs, bei jedem Start ein freier
+
+
+def freier_port() -> int:
+    with socket.socket() as s:
+        s.bind(('', 0))
+        return s.getsockname()[1]
+
+
+def tore(daten: str = DATEN) -> dict[str, sonotor.Tor]:
+    """Die beiden Ports, an denen die Sonogeräte ankommen."""
+    return {'warteliste': sonotor.Tor(PORT_WL, lambda *x: warteliste_erlaubt(*x, daten), sonotor.an_warteliste(lambda: INNEN['port']), log=log),
+            'bilder': sonotor.Tor(PORT_BILD, lambda *x: bilder_erlaubt(*x, daten), sonotor.an_programm(befehle(daten)['bilder']), lambda: platz_da(daten), log=log)}
 
 
 GESCHRIEBEN: dict[str, tuple[dict, float, str]] = {}
@@ -490,19 +589,24 @@ def haupt() -> int:
     while not os.path.exists(os.path.join(DATEN, 'sono.db')):       # legt der Haken „install“ bzw. der erste Seitenaufruf an
         time.sleep(5)
     c = db()
-    kinder: dict[str, subprocess.Popen | None] = {'warteliste': None, 'bilder': None}
-    neustart = {'warteliste': 0.0, 'bilder': 0.0}
+    while 'ip' not in [z['name'] for z in c.execute('PRAGMA table_info(geraete)')]:      # die Datenbank ergänzt der Haken „update“
+        time.sleep(2)
+    kinder: dict[str, subprocess.Popen | None] = {'warteliste': None}
+    neustart = {'warteliste': 0.0}
+    eingaenge = tore()
     log(f'Sono-Dienst gestartet (Warteliste Port {PORT_WL}, Bilder Port {PORT_BILD}).')
     try:
         while True:
-            for name, befehl in befehle().items():
+            offen = {name: tor.oeffnen() for name, tor in eingaenge.items()}
+            for name in kinder:
                 p = kinder[name]
                 if (p is None or p.poll() is not None) and time.monotonic() >= neustart[name]:
                     if p is not None:
                         log(f'Dienst „{name}“ beendet (Code {p.returncode}); Neustart.')
                     neustart[name] = time.monotonic() + 5
                     try:
-                        kinder[name] = subprocess.Popen(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        INNEN['port'] = freier_port()
+                        kinder[name] = subprocess.Popen(befehle(DATEN, INNEN['port'])[name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     except OSError as exc:
                         log(f'Dienst „{name}“ startet nicht: {exc.strerror}')
             try:
@@ -517,7 +621,7 @@ def haupt() -> int:
                     aufraeumen(c)
                 if time.monotonic() - ZUSTAND['stand'] > 10:
                     ZUSTAND['stand'] = time.monotonic()
-                    stand_schreiben(DATEN, {n: p is not None and p.poll() is None for n, p in kinder.items()})
+                    stand_schreiben(DATEN, {n: offen[n] and (n not in kinder or kinder[n] is not None and kinder[n].poll() is None) for n in offen})
             except (sqlite3.Error, OSError) as exc:          # OSError: z. B. volle Platte beim Schreiben von Warteliste oder Stand
                 if c.in_transaction:
                     c.execute('ROLLBACK')
@@ -525,6 +629,8 @@ def haupt() -> int:
                 time.sleep(5)
             time.sleep(1)
     finally:
+        for tor in eingaenge.values():
+            tor.schliessen()
         for p in kinder.values():
             if p is not None and p.poll() is None:
                 p.terminate()

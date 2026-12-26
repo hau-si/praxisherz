@@ -171,3 +171,10 @@ body main.modul { padding-bottom: calc(48px + var(--ks-rueck, 0px)); }
 /* „Rechnung … abgehakt [Rückgängig]“ (core.js) steht darüber, nie auf dem „Rückgängig“ eines Versands. */
 .zieh-meldung { bottom: calc(24px + var(--ks-rueck, 0px)); }
 @media (max-width: 760px) { .zieh-meldung { bottom: calc(76px + env(safe-area-inset-bottom) + var(--ks-rueck, 0px)); } }
+.vorgaenge tr.vg-pruefen th { text-align: left; padding-top: 18px; font-size: 14px; color: #5c6e69; }
+/* Liste „Noch in T2med buchen“ auf Papier: Kästchen vorn, ohne Knöpfe und Filter */
+@media print {
+  .vorgaenge .ks-vg-filter, .vorgaenge .ks-vg-actions, .vorgaenge td.vg-knoepfe, .unter-reiter, .seitenkopf .start-tools, .mnav { display: none !important; }
+  .vorgaenge input[type=checkbox] { display: none; } .vorgaenge #vg-table th button { display: inline !important; } .vorgaenge .ks-vg-scroll { overflow: visible; } .vorgaenge tr { break-inside: avoid; }
+  .vorgaenge[data-ansicht="buchen"] td:first-child::before { content: ''; display: inline-block; width: 12px; height: 12px; border: 1px solid; }
+}

@@ -871,8 +871,7 @@ try {
                     fb_weiter($base . '/einstellungen#rechtliches', $s['ok'] ? 'einst' : '', $s['ok'] ? '' : 'Gespeichert, aber der Abgleich scheiterte: ' . $s['meldung']);
                 case 'briefkasten-trennen':
                     $darf($r['admin']);
-                    Postfach::trennen();
-                    fb_weiter($base . '/einstellungen#briefkasten', 'bk-weg');
+                    fb_weiter($base . '/einstellungen#briefkasten', Einladungen::trennen($k, $praxis) ? 'bk-weg' : 'bk-weg-rest');
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }

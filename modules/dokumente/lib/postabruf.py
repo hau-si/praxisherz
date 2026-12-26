@@ -292,12 +292,16 @@ def reiner_text(m) -> tuple[str, int, bool]:
 
 def echtheit(m) -> str:
     """Was der eigene Mailserver über den Absender festgestellt hat (Kopfzeile Authentication-Results): ja | nein | '' (keine Angabe)."""
-    zeilen = ' '.join(str(z) for z in (m.get_all('Authentication-Results') or [])).lower()
-    if not zeilen:
+    # Der empfangende Server setzt seine Angabe ganz oben ein; was darunter steht, kann schon der Absender mitgeschickt haben. Bestätigt ist ein
+    # Absender deshalb nur durch die oberste Angabe; ein „nicht bestätigt“ zählt auch aus weiteren Angaben desselben Servers.
+    alle = [str(z).lower() for z in (m.get_all('Authentication-Results') or [])]
+    if not alle:
         return ''
-    if re.search(r'\b(dmarc|spf)=(fail|softfail)\b', zeilen) or (re.search(r'\bdkim=fail\b', zeilen) and 'dkim=pass' not in zeilen):
+    server = alle[0].split(';', 1)[0].split()[:1]
+    eigene = ' '.join(z for z in alle if z.split(';', 1)[0].split()[:1] == server)
+    if re.search(r'\b(dmarc|spf)=(fail|softfail)\b', eigene) or (re.search(r'\bdkim=fail\b', eigene) and 'dkim=pass' not in alle[0]):
         return 'nein'
-    return 'ja' if re.search(r'\b(dmarc|dkim|spf)=pass\b', zeilen) else ''
+    return 'ja' if re.search(r'\b(dmarc|dkim|spf)=pass\b', alle[0]) else ''
 
 
 def spam_bewerten(m, klar: str, links: int, nur_html: bool, gesperrt: list) -> dict:

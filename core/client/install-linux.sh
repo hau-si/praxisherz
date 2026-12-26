@@ -138,6 +138,7 @@ place "$dienst" "$einheit" 644 'Dienst praxisherz-agent'
 rm -f -- "$dienst"
 sudo systemctl daemon-reload
 sudo systemctl enable --now praxisherz-agent.service >/dev/null 2>&1 || fehler 'Der Dienst praxisherz-agent ließ sich nicht starten (sudo systemctl status praxisherz-agent).'
+sudo systemctl restart praxisherz-agent.service  # läuft er schon, sonst mit dem alten Programm weiter
 printf '%-13s %s\n' läuft 'Praxisherz-Agent (Zertifikat und Drucker richtet er in den nächsten Minuten selbst ein)'
 
 # Symbol in der Leiste und Sichtschutz: startet bei jeder grafischen Anmeldung (der Agent hält den Eintrag aktuell), jetzt einmal sofort.
@@ -167,6 +168,10 @@ else
 fi
 [ -f deinstallieren-linux.sh ] && sudo install -o root -g root -m 755 deinstallieren-linux.sh "$prog_ordner/deinstallieren-linux.sh"
 echo
-echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
+if sudo test -f "$daten/sicherung-zuordnung.json"; then
+  echo 'Eingerichtet. Dieser Rechner liest die T2med-Sicherung: Der Agent aktualisiert sich hier nicht selbst, dafür dieses Paket erneut ausführen.'
+else
+  echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
+fi
 echo "Akte öffnen: in T2med beim GDT-Gerät Telefonaufruf als Importdatei $daten/GDT/AUFRUFi.gdt eintragen."
 echo "Entfernen: sudo bash $prog_ordner/deinstallieren-linux.sh"

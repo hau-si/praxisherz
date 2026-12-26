@@ -6,7 +6,7 @@ require __DIR__ . '/hilfe.php';
 require __DIR__ . '/bote.php';
 require __DIR__ . '/menue_hilfe.php';
 use Praxisherz\Core\Verzeichnis;
-use PraxisherzKalender\{Aktionen, Anliegen, EinstAnsicht, Erinnerung, ErinnerungAnsicht, Erinnerungsanruf, ErinnerungsanrufAnsicht, ErinnerungsanrufDienst, Hinweise, Klaeren, Menue, Online, Pflege, Speicher, TagAnsicht, Terminarten, Termine, Zeit};
+use PraxisherzKalender\{Aktionen, Ansicht, Anliegen, EinstAnsicht, Erinnerung, ErinnerungAnsicht, Erinnerungsanruf, ErinnerungsanrufAnsicht, ErinnerungsanrufDienst, Hinweise, Klaeren, Menue, Online, Pflege, Sicherungshalt, Speicher, TagAnsicht, Terminarten, Termine, Zeit};
 
 const TEXTE = ['rueck' => 10, 'praxis' => ['name' => 'Praxis Dr. Beispiel', 'telefon' => '030 23125100']];
 const EVA = ['nummer' => '12', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-01-01'];
@@ -101,7 +101,11 @@ check($b['ansagen'] === ['3-0480', 'morgen-0480', 'morgen-0630'] || $b['ansagen'
 // ---- Tag und Stunde ----
 $praxis(); $t = $neu('2027-01-15', '08:00');
 foreach ([['2027-01-13', '11:00'], ['2027-01-14', '09:59'], ['2027-01-14', '17:00'], ['2027-01-15', '07:00']] as [$d, $u]) { $auf($d, $u); check($ruf() === '', "kein Anruf am $d um $u"); }
-$auf('2027-01-14', '10:00'); check($ruf(['morgen-0480']) === '' && $ruf(['morgen-0630']) !== '', 'erst, wenn die Ansage da ist');
+$auf('2027-01-14', '10:00'); touch($halt = Sicherungshalt::datei());
+check($ruf() === '' && Sicherungshalt::was() === ['Automatische Anrufe'] && ErinnerungsanrufDienst::zustand()['art'] === 'rot' && str_contains(Hinweise::liste($k, ['kalender' => true], '/kalender')[0]['titel'], 'angehalten'), 'Daten aus einer Sicherung: kein Anruf von selbst');
+check(str_contains(Ansicht::sicherungshalt($k, '/'), 'Das bestätigt ein Admin.'), 'ohne Admin kein Knopf');
+$admin = modul($GLOBALS['dir'], ['PRAXISHERZ_ROLLE' => 'admin']); check(str_contains(Ansicht::sicherungshalt($admin, '/'), 'Geprüft, weiter') && Aktionen::tun($admin, ['aktion' => 'sicherung-geprueft'], 'anna', 'Anna')[1] === '/' && !is_file($halt) && Sicherungshalt::was() === [], 'Admin bestätigt');
+check($ruf(['morgen-0480']) === '' && $ruf(['morgen-0630']) !== '', 'erst, wenn die Ansage da ist');
 check($ruf() === $ruf() && Speicher::zahl('SELECT COUNT(*) FROM anrufe') === 1, 'immer nur einer');
 // Montagstermin: angerufen wird am Freitag; Feiertag und Urlaub davor: am letzten offenen Tag; zu lange zu: gar nicht
 $paket = static fn(array $e): array => ['format' => 1, 'woche' => ['sprech' => array_fill_keys(['mo', 'di', 'mi', 'do', 'fr'], ['08:00-12:00'])], 'ereignisse' => $e, 'feiertage' => ['tage' => []]];

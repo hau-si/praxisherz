@@ -67,7 +67,7 @@ final class Vorgaenge {
                 'ohne_unterschrift' => (string)($r['ohne_unterschrift_von'] ?? '') !== '' ? ['von' => (string)$r['ohne_unterschrift_von'], 'zeit' => $when((int)$r['ohne_unterschrift_at'])[1]] : null,
                 'pdf' => $t2med ? (int)($r['hat_pdf'] ?? 0) === 1 : $r['invoice_json'] !== null, 'nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', (string)($r['pnr'] ?? '')) ? (string)$r['pnr'] : '',
                 'akte' => $akte, 'akte_text' => $akte === 'hand' ? (string)$r['error_message'] : '', 'akte_date' => $akte === 'ok' && $r['fhir_written_at'] !== null ? $when((int)$r['fhir_written_at'])[0] : '',
-                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_geld' => $method === 'transfer' && $r['payment_status'] === 'transfer_open' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => $zeit,
+                'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'done_von' => (string)($r['t2med_done_von'] ?? ''), 'laut_t2med' => $t2med ? $this->lautT2med($r) : null, 't2med_hinweis' => $t2med && ($this->lautT2med($r)['stand'] ?? '') === 'storniert' ? 'in T2med storniert' : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_geld' => $method === 'transfer' && $r['payment_status'] === 'transfer_open' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => $zeit,
                 // Tag der eigenen Rechnung (steht seit dem Ausstellen fest), Stornorechnung zum Öffnen und ob das Storno von Hand in die Akte gehört
                 'rechnung_am' => $r['issued_at'] !== null ? $when((int)$r['issued_at'])[0] : '', 'storno_id' => (string)($r['sid'] ?? ''), 'storno_hand' => ($r['sakte'] ?? '') === 'hand'];
         }
@@ -79,15 +79,30 @@ final class Vorgaenge {
     /** Ansicht „Noch in T2med buchen“ eingeschaltet? (Einstellungen → In die Akte) */
     public function buchenAn(): bool { return $this->config->get('fhir', 'buchen_liste', true) === true; }
 
-    /** Bezahlte T2med-Rechnungen ohne Haken „in T2med gebucht“, über alle Tage. Offene Überweisungen und Storniertes gehören nicht dazu. */
+    private ?array $sicherung = null;
+    /** Zeit der Datensicherung, aus der der Zahlungsstand von T2med stammt; 0 = keine Lieferung, dann gilt nur der Haken. */
+    private function sicherung(): int { $this->sicherung ??= (new T2medBezahlt($this->db, $this->config))->stand() ?? []; return (int)($this->sicherung['stand'] ?? 0); }
+    /** Was T2med zu einer hier bezahlten Rechnung sagt; null = nichts bekannt. neu = nach der letzten Sicherung bezahlt, wieder = schon abgehakt, in T2med aber weiter offen. */
+    private function lautT2med(array $r): ?array {
+        $s = $this->sicherung(); if ($s === 0 || $r['payment_status'] !== 'successful' || $r['storno_at'] !== null) return null;
+        $neu = (int)($r['paid_at'] ?? $r['created_at']) > $s; $stand = (string)($r['t2med_stand'] ?? '');
+        return ['stand' => $stand, 'rest' => (int)($r['t2med_rest'] ?? 0), 'neu' => $neu, 'wieder' => $r['t2med_done_at'] !== null && (int)$r['t2med_done_at'] < $s && in_array($stand, ['offen', 'teilweise'], true),
+            'pruefen' => !$neu && in_array($stand, ['betrag', 'fehlt', 'unklar'], true)];
+    }
+
+    /**
+     * Bezahlte T2med-Rechnungen ohne Haken „in T2med gebucht“, über alle Tage. Offene Überweisungen und Storniertes gehören nicht dazu. Mit dem Stand aus der Datensicherung
+     * fällt weg, was T2med schon als bezahlt oder storniert führt; Abgehaktes kommt zurück, wenn eine spätere Sicherung es weiter offen zeigt.
+     */
     private function buchenWo(): string {
-        return "p.t2med_invoice IS NOT NULL AND p.payment_status='successful' AND p.storno_at IS NULL AND p.voided_at IS NULL AND p.t2med_done_at IS NULL"
+        return "p.t2med_invoice IS NOT NULL AND p.payment_status='successful' AND p.storno_at IS NULL AND p.voided_at IS NULL AND p.t2med_stand NOT IN ('bezahlt','storniert')
+            AND (p.t2med_done_at IS NULL OR (p.t2med_stand IN ('offen','teilweise') AND p.t2med_done_at < " . $this->sicherung() . '))'
             . ($this->config->get('sumup', 'mode') === 'mock' ? '' : " AND p.reader_id<>'mock-reader'");
     }
     public function buchenZahl(): int { return (int)$this->db->one('SELECT COUNT(*) AS n FROM payments p WHERE ' . $this->buchenWo())['n']; }
     public function buchen(): array {
         if (!$this->buchenAn()) throw new Problem('Diese Ansicht ist ausgeschaltet (Einstellungen → In die Akte).', 404);
-        return ['heute' => $this->zeit()(time())[0], 'buchhaltung' => null, 'zahl' => $this->buchenZahl(), 'items' => $this->zahlungen($this->buchenWo(), [], self::BUCHEN_MAX)];
+        return ['heute' => $this->zeit()(time())[0], 'buchhaltung' => null, 'zahl' => $this->buchenZahl(), 'sicherung' => $this->sicherung() > 0 ? $this->sicherung() : null, 'items' => $this->zahlungen($this->buchenWo(), [], self::BUCHEN_MAX)];
     }
 
     /** Alle Vorgänge des Zeitraums, neueste zuerst. */
@@ -97,17 +112,18 @@ final class Vorgaenge {
         $out = $this->zahlungen("(p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.issued_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.issued_at,p.created_at) < CAST(? AS INTEGER)", [$p['from'], $p['to']]);
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at,
+        foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at, i.t2med_bezahlt, i.t2med_bezahlt_am, i.t2med_hinweis,
             i.pdf IS NOT NULL AS hat_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.received_at < CAST(? AS INTEGER)
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
             ORDER BY i.received_at DESC", [$p['from'], $p['to']])->fetchAll() as $i) {
             [$day, $time] = $when((int)$i['received_at']);
             // Per Post über Letterxpress verschickt (Drucker „vBriefversand“ oder Knopf „Per Post“): Zahlung folgt per Überweisung.
             $post = in_array($i['lxp_status'], ['sent', 'unknown'], true);
-            $status = $post ? ($i['lxp_status'] === 'unknown' ? 'Postversand unklar' : 'per Letterxpress verschickt' . ($i['lxp_mode'] === 'live' ? '' : ' (Test)'))
-                : ((int)$i['received_at'] < $limit ? 'abgelaufen' : ($i['parked_at'] !== null ? 'zurückgestellt' : ($i['transfer_at'] !== null ? 'überwiesen (offen)' : 'offen')));
+            $laut = $i['t2med_bezahlt'] !== null;      // nur ein Vermerk: zählt hier nie als bezahlter Betrag
+            $status = $laut ? 'bezahlt laut T2med' . ($i['t2med_bezahlt_am'] !== '' ? ' am ' . implode('.', array_reverse(explode('-', (string)$i['t2med_bezahlt_am']))) : '') : ($post ? ($i['lxp_status'] === 'unknown' ? 'Postversand unklar' : 'per Letterxpress verschickt' . ($i['lxp_mode'] === 'live' ? '' : ' (Test)'))
+                : ((int)$i['received_at'] < $limit ? 'abgelaufen' : ($i['parked_at'] !== null ? 'zurückgestellt' : ($i['transfer_at'] !== null ? 'überwiesen (offen)' : 'offen'))));
             $out[] = ['id' => $i['id'], 'source' => 'inbox', 'date' => $day, 'time' => $time, 'art' => 'T2med', 'number' => (string)$i['invoice_number'], 'patient' => (string)$i['patient_name'], 'birthdate' => (string)$i['patient_birthdate'],
-                'method' => $post ? 'transfer' : '', 'status' => $status, 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && (int)$i['hat_pdf'] === 1, 'pdf' => (int)$i['hat_pdf'] === 1, 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
+                'method' => $post ? 'transfer' : '', 'status' => $status, 'laut_t2med' => $laut, 't2med_hinweis' => ['teilweise' => 'in T2med teilweise bezahlt', 'storniert' => 'in T2med storniert', 'betrag' => 'in T2med anderer Betrag', 'unklar' => 'in T2med nicht eindeutig'][$i['t2med_hinweis']] ?? '', 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && (int)$i['hat_pdf'] === 1, 'pdf' => (int)$i['hat_pdf'] === 1, 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
         }
         usort($out, static fn($a, $b) => $b['sort'] <=> $a['sort']);
         // Stand der Buchhaltung je Zahlung (nur wenn DATEV oder Lexware Office eingeschaltet ist).
@@ -158,5 +174,5 @@ final class Vorgaenge {
     }
 
     /** T2med-Rechnungen als „in T2med abgerechnet“ abhaken oder zurücknehmen. */
-    public function markDone(array $ids, bool $done, ?array &$geaendert = null): int { return (new TaxExport($this->db, $this->config))->markT2medDone($ids, $done, $geaendert); }
+    public function markDone(array $ids, bool $done, ?array &$geaendert = null, string $wer = ''): int { return (new TaxExport($this->db, $this->config))->markT2medDone($ids, $done, $geaendert, $wer); }
 }

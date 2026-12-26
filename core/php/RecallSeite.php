@@ -35,7 +35,7 @@ final class RecallSeite {
 
     public function start(): string {
         $zahlen = $this->r->zahlen();
-        $o = $this->tagesliste() . $this->warteliste() . $this->ungeklaert() . '<div class="rc-raster">';
+        $o = $this->tagesliste() . $this->warteliste() . $this->ungeklaert() . $this->auswahl() . '<div class="rc-raster">';
         foreach ($this->r->anlaesse() as $id => $a) $o .= $this->karte($a, $zahlen[$id]);
         $o .= '<section class="card rc-einlesen" aria-label="Liste aus T2med einlesen">' . $this->ablage() . '</section></div>';
         $rufen = $this->r->liste(0, 'anrufen', 7);
@@ -122,6 +122,19 @@ final class RecallSeite {
         return $o;
     }
 
+    /** Was aus den Listen der Auswertung kam, drei Tage lang: wie viele vorgemerkt sind und warum andere nicht. */
+    private function auswahl(): string {
+        $o = ''; $anlaesse = $this->r->anlaesse();
+        foreach ($this->r->auswahlStand() as $a) {
+            if ($a['zeit'] < time() - 3 * 86400 || !isset($anlaesse[$a['anlass']])) continue;
+            $n = (int)($a['zahlen']['neu'] ?? 0); $rest = [];
+            foreach (Recall::AUSWAHL_GRUND as $k => $t) if (($a['zahlen'][$k] ?? 0) > 0) $rest[] = self::zahl((int)$a['zahlen'][$k]) . ' ' . $t;
+            $o .= '<li>' . V::icon($a['ziel'] === 'anruf' ? 'anruf' : 'glocke') . '<div><strong>' . self::zahl($n) . ' ' . V::h($anlaesse[$a['anlass']]['name']) . ($a['ziel'] === 'anruf' ? ' zum Anrufen' : ' im Recall') . '</strong>' . ($n > 0 && $a['ziel'] === 'recall' && (int)$anlaesse[$a['anlass']]['auto'] ? ' <span class="tag opt">von selbst</span>' : '') . '<span class="muted">' . V::h(date('d.m. H:i', $a['zeit']) . ', ' . $a['wer']
+                . ($rest ? '. Nicht dabei: ' . implode(', ', $rest) : '')) . '</span></div><a class="button secondary" href="' . self::adresse(['anlass' => $a['anlass']] + ($a['ziel'] === 'anruf' ? ['gruppe' => 'anrufen'] : [])) . '">Ansehen</a></li>';
+        }
+        return $o === '' ? '' : '<section class="card" id="auswahl"><h2>Aus der Auswertung</h2><ul class="rc-auswahl">' . $o . '</ul></section>';
+    }
+
     /** Zustand der Warteliste: wie viele, bis wann, was sie aufhält; mit „Anhalten“ und „Zurücknehmen“. */
     private function warteliste(): string {
         $n = $this->r->wartend();
@@ -132,9 +145,22 @@ final class RecallSeite {
         $wann = $fertig === 0 ? '' : (date('Y-m-d', $fertig) === date('Y-m-d') ? 'fertig gegen ' . date('H:i', $fertig) : 'fertig am ' . Vertretungsanfrage::tag(date('Y-m-d', $fertig), false));
         $o = '<section class="card rc-warte' . ($halt !== '' ? ' halt' : '') . '" aria-label="Warteliste"><div class="rc-warte-text">' . V::icon($halt !== '' ? 'pause' : 'uhr') . '<p><strong>' . ($n === 1 ? '1 Nachricht wartet' : self::zahl($n) . ' Nachrichten warten')
             . ($wann !== '' ? ', ' . $wann : '') . '</strong>' . ($grund !== '' ? '<span class="muted">' . V::h($grund) . $this->briefkastenWeg() . '</span>' : '') . '</p></div><div class="vz-reihe">';
-        $o .= $halt !== '' ? $this->form('weiter', [], '<button class="primary mit-icon" type="submit">' . V::icon('abspielen') . 'Weiter verschicken</button>') : $this->form('anhalten', [], '<button class="secondary mit-icon" type="submit">' . V::icon('anhalten') . 'Anhalten</button>');
+        $o .= $halt !== '' ? self::weiterKnopf($this->r->zurueckgeholt(), $this->admin, $this->csrf) : $this->form('anhalten', [], '<button class="secondary mit-icon" type="submit">' . V::icon('anhalten') . 'Anhalten</button>');
         if ($n > 0) $o .= '<a class="button secondary mit-icon" href="' . self::adresse(['gruppe' => 'warte']) . '">' . V::icon('liste') . 'Ansehen</a>' . $this->form('zurueck-alle', [], '<button class="secondary" type="submit" data-frage="Alle zurücknehmen?" title="Alle wartenden Nachrichten wieder auf „fällig“ setzen">Zurücknehmen</button>');
         return $o . '</div></section>';
+    }
+
+    /** Nach dem Zurückholen einer Sicherung bestätigt ein Admin, sonst jeder mit dem Recht. */
+    private static function weiterKnopf(bool $zurueck, bool $admin, string $csrf): string {
+        if ($zurueck && !$admin) return '<span class="muted">Das bestätigt ein Admin.</span>';
+        return '<form class="inline" method="post" action="' . self::PFAD . '">' . V::csrf($csrf) . '<input type="hidden" name="aktion" value="weiter"><button class="primary mit-icon" type="submit">' . V::icon('abspielen') . ($zurueck ? 'Geprüft, weiter verschicken' : 'Weiter verschicken') . '</button></form>';
+    }
+
+    /** Startseite: Der Recall steht, weil die Daten aus einer Sicherung kommen. '' = nichts zu bestätigen. */
+    public static function startHinweis(Recall $r, bool $admin, string $csrf): string {
+        if (!$r->zurueckgeholt() || !$r->selbstOffen()) return '';
+        return '<section class="card nf-hinweis" id="recall-halt">' . V::icon('pause') . '<div><h2>Recall angehalten</h2><p>' . V::h(substr(Recall::ZURUECKGEHOLT, strlen('Angehalten: '))) . '</p></div>'
+            . '<p class="row-buttons"><a class="button secondary" href="' . self::PFAD . '">Ansehen</a></p>' . self::weiterKnopf(true, $admin, $csrf) . '</section>';
     }
 
     private function ablage(int $anlass = 0): string {
@@ -270,7 +296,7 @@ final class RecallSeite {
             . '<table class="vz-tab"><tbody>' . $zeile('ok', 'mail', 'per E-Mail', 'werden vorgemerkt') . $zeile('ok', 'sms', 'per SMS', 'werden vorgemerkt') . $zeile('opt', 'anrufen', 'ohne E-Mail und Handynummer', 'kommen auf „Bitte anrufen“')
             . $zeile('warn', 'ohne', 'noch nicht gefragt', 'bekommen nichts, bis sie zustimmen') . $zeile('err', 'nein', 'möchten keine Erinnerungen', 'bekommen nichts') . $zeile('', 'schon', 'schon vorgemerkt', 'bleiben, wie sie sind')
             . $zeile('', 'kuerzlich', 'in den letzten ' . Recall::KUERZLICH . ' Tagen erinnert', 'werden ausgelassen') . $zeile('err', 'andere', 'hier mit anderem Geburtsdatum', 'werden ausgelassen, bitte prüfen')
-            . $zeile('err', 'fehlen', 'nicht im Verzeichnis', 'werden ausgelassen – zuerst einlesen: Praxis → Verzeichnis → Liste einlesen') . $zeile('', 'verstorben', 'verstorben', 'werden ausgelassen') . $zeile('', 'ohne_nummer', 'ohne Patientennummer', 'werden ausgelassen') . '</tbody></table>';
+            . $zeile('err', 'fehlen', 'nicht im Verzeichnis', 'werden ausgelassen – zuerst einlesen: Praxis → Verzeichnis → Liste einlesen') . $zeile('', 'verstorben', 'verstorben oder nicht mehr bei uns', 'werden ausgelassen') . $zeile('', 'ohne_nummer', 'ohne Patientennummer', 'werden ausgelassen') . '</tbody></table>';
         $abbrechen = '<button class="secondary" type="submit" name="aktion" value="import-abbrechen" formnovalidate>Abbrechen</button>';
         // Anlass zuerst: „schon vorgemerkt“ und „kürzlich erinnert“ hängen davon ab; beim Wechsel rechnet die Seite neu (recall-Block in core.js).
         return $o . '<form method="post" action="' . self::PFAD . '" data-rc-einlesen="' . self::PFAD . '?ansicht=einlesen">' . V::csrf($this->csrf) . $this->anlassWahl($anlass) . '<div class="vz-reihe">'

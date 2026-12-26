@@ -156,7 +156,11 @@ check(count(Bausteine::vorlage('abdomen')['organe']) > 5, 'mitgelieferte Fassung
 // --- Geräte und Arbeitsplatz ---
 $g1 = Geraete::speichern(0, ['name' => 'Sono Zimmer 2', 'ae' => 'hs40']);
 $g2 = Geraete::speichern(0, ['name' => 'Echo', 'ae' => 'ECHO4']);
-check(Geraete::eins($g1)['ae'] === 'HS40' && Geraete::eins($g1)['server_ae'] === 'PHSONO1' && Geraete::eins($g2)['server_ae'] === 'PHSONO2', 'eigener Servername je Gerät');
+$ae1 = Geraete::eins($g1)['server_ae'];
+check(Geraete::eins($g1)['ae'] === 'HS40' && preg_match('/^PH[A-Z2-9]{8}$/D', $ae1) === 1 && preg_match('/^PH[A-Z2-9]{8}$/D', Geraete::eins($g2)['server_ae']) === 1 && $ae1 !== Geraete::eins($g2)['server_ae'], 'eigener, zufälliger Servername je Gerät');
+Geraete::speichern($g1, ['name' => 'Sono Zimmer 2', 'ae' => 'HS40', 'aktiv' => '1', 'ip' => ' 192.0.2.50 ']);
+check(Geraete::eins($g1)['server_ae'] === $ae1 && Geraete::eins($g1)['ip'] === '192.0.2.50', 'Ändern behält den Servernamen; Adresse gespeichert');
+foreach (['192.0.2', 'sono', '2001:db8::1', '192.0.2.300'] as $falsch) wirft(fn() => Geraete::speichern($g1, ['name' => 'Sono', 'ae' => 'HS40', 'aktiv' => '1', 'ip' => $falsch]), "ungültige Adresse: $falsch");
 wirft(fn() => Geraete::speichern(0, ['name' => 'Doppelt', 'ae' => 'HS40']), 'doppelter Gerätename muss scheitern');
 wirft(fn() => Geraete::speichern(0, ['name' => 'X', 'ae' => 'mit leer']), 'ungültiger AE-Titel muss scheitern');
 Geraete::platzZuordnen($g2, ['id' => 'platz-1', 'name' => 'Zimmer 4']);
@@ -176,7 +180,7 @@ wirft(fn() => Geraete::wahlPlatzSetzen([]), 'kein Arbeitsplatz');
 Geraete::wahlPlatzLoesen('platz-anm');
 check(Geraete::wahlPlaetze() === [] && Geraete::fuerPlatz($anm) === $g2, 'wieder mit Vorwahl');
 $w = Anleitungen::werte(Geraete::eins($g1), 'praxisherz.example.org', ['warteliste' => 11112, 'bilder' => 11113]);
-check(str_contains(json_encode($w), 'PHSONO1') && str_contains(json_encode($w), '11113'), 'Werte für das Gerät');
+check(str_contains(json_encode($w), $ae1) && str_contains(json_encode($w), '11113'), 'Werte für das Gerät');
 foreach (array_keys(Anleitungen::HERSTELLER) as $h) check(mb_strlen(Anleitungen::text($h)) > 200, "Anleitung $h");
 check(str_contains(Anleitungen::text('samsung'), 'HS40'), 'Anleitung nennt das HS40');
 

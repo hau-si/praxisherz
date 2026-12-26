@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.169
+
+- **In T2med schon bezahlt (ab Werk aus):** Die Kasse hakt Rechnungen selbst ab, wenn Nummer und Betrag stimmen und alles bezahlt ist. Es entsteht keine Einnahme, ein Klick macht es rückgängig. Einschalten: Kasse → Einstellungen → Rechnungseingang. Dafür muss der Agent auf dem T2med-Server die Rechnungen lesen (Einrichtung → T2med → Zahlen aus T2med).
+- Teilzahlungen stehen mit dem Rest in der Liste, ein anderer Betrag unter „Bitte prüfen“. In T2med Storniertes fehlt in der Liste und ist unter „Alle Vorgänge“ gekennzeichnet.
+- **„Noch in T2med buchen“:** Filter nach Zahlungsart und Tagen, Summen je Art, mehrere zusammen abhaken, Drucken.
+- Unter dem Abgleich steht: „Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.“
+- Datenbank Fassung 41. Nicht mit echtem T2med oder auf der VM geprüft.
+
 ## 2.3.4-beta.168
 
 - **Leistungen aus dem Ultraschall:** Klicken Sie im Sono-Befund auf „An die Kasse“, sind die hinterlegten Leistungen für diesen Patienten einmal angehakt. Kassiert wird erst, wenn Sie in der Kasse klicken.

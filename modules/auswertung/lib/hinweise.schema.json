@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hinweise je Patient aus der Datensicherung",
+  "description": "Womit das Modul fragt, ob etwas fehlt oder nicht zusammengeht. Einziger Bezug zur Person ist die Patientennummer; Name, Geburtsdatum und Geschlecht kommen erst bei der Anzeige aus dem Patientenverzeichnis. Nie: Kasse, Versichertennummer, Arztkürzel, Betrag, Uhrzeit, Diagnosetext. Fehlt ein freiwilliges Feld, ist die Angabe nicht bekannt; eine leere Liste heißt „nichts da“.",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "art", "stand", "zuordnung", "vorgaben", "nr", "von", "ab", "seit", "patienten"],
+  "$defs": {
+    "pruef": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "q": {"type": "string", "pattern": "^20[0-9]{2}-[1-4]$"},
+    "tag": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"},
+    "monat": {"type": "string", "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$"},
+    "vertrag": {"description": "Vertrag ohne Fassung", "type": "string", "maxLength": 40, "pattern": "^[A-Z0-9]+(_[A-Z0-9]+)+$", "not": {"pattern": "_S[0-9]{1,3}$"}},
+    "ziffer": {
+      "description": "wie bei den Summen; freie Kürzel der Praxis gehen nicht mit",
+      "type": "string", "maxLength": 12, "pattern": "^[A-Za-z0-9._/*-]*[0-9][A-Za-z0-9._/*-]*$",
+      "not": {"pattern": "[0-9]{6}|[A-Za-z]{5}|[0-9][.][0-9]+[.][0-9]|[0-9]-[0-9]{2}-[0-9]|^[A-Za-z][0-9]{2}[.]"}
+    },
+    "icd": {"description": "nur der Code, ohne Zusatzzeichen", "type": "string", "pattern": "^[A-Z][0-9]{2}([.][0-9]{1,2})?$"},
+    "diagnose": {"description": "[Code, Sicherheit]", "type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{"$ref": "#/$defs/icd"}, {"enum": ["G", "V", "A", "Z"]}]},
+    "eintrag": {
+      "description": "[Tag, Nr. des Kontakts, Ziffern, Kontaktart]. Einträge eines Tages mit weniger als 30 Minuten Abstand sind ein Kontakt, über alle Fälle des Patienten hinweg gezählt ab 1; 0 = Uhrzeit unbekannt. Kontaktart fehlt, wenn sie nicht bekannt ist; termin = nur ein Termin an dem Tag. Eine Ziffer mit Anzahl steht so oft da, höchstens neunmal",
+      "type": "array", "minItems": 3, "maxItems": 4,
+      "prefixItems": [{"$ref": "#/$defs/tag"}, {"type": "integer", "minimum": 0, "maximum": 50}, {"type": "array", "minItems": 1, "maxItems": 90, "items": {"$ref": "#/$defs/ziffer"}}, {"enum": ["persoenlich", "video", "termin"]}]
+    },
+    "fall": {
+      "type": "object", "additionalProperties": false, "required": ["q", "b", "v", "l", "d", "gesichert"],
+      "properties": {
+        "q": {"$ref": "#/$defs/q", "description": "Quartal der Leistungstage; ein Fall über zwei Quartale steht zweimal da"},
+        "b": {"enum": ["ebm", "hzv", "goae"]},
+        "v": {"anyOf": [{"const": ""}, {"$ref": "#/$defs/vertrag"}], "description": "nur HZV"},
+        "schein": {"enum": ["eigen", "ueberweisung", "vertretung", "notfall", "beleg", "unklar"], "description": "nur EBM"},
+        "raus": {"const": true, "description": "als nicht abzurechnen gekennzeichnet"},
+        "l": {"type": "array", "minItems": 1, "maxItems": 300, "items": {"$ref": "#/$defs/eintrag"}},
+        "d": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/diagnose"}, "description": "Diagnosen des Falls, nur aus den verlangten Gruppen"},
+        "gesichert": {"enum": [true, false], "description": "Am Fall steht irgendeine gesicherte Diagnose, auch eine, die nicht mitgeht"}
+      }
+    },
+    "patient": {
+      "type": "object", "additionalProperties": false, "required": ["nr", "faelle", "dauer", "letzte"],
+      "properties": {
+        "nr": {"type": "string", "pattern": "^[1-9][0-9]{0,11}$", "description": "Patientennummer"},
+        "faelle": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/fall"}},
+        "dauer": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/diagnose"}, "description": "Dauerdiagnosen ohne Ende, nur aus den verlangten Gruppen oder zu einer Zuschlagsziffer; anamnestische gehören nicht dazu"},
+        "letzte": {"type": "object", "maxProperties": 40, "propertyNames": {"$ref": "#/$defs/ziffer"}, "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/monat"}}, "description": "Ziffer → die letzten zwei Monate, in denen sie dastand, der neuere zuerst"},
+        "hzv": {
+          "type": "array", "maxItems": 5,
+          "description": "[Vertrag, Stand, Quartal]: aktiv = in diesem Quartal bestätigt, seit dem genannten; vertretung = woanders eingeschrieben; bestaetigt = Vertrag läuft, für dieses Quartal steht nichts da, zuletzt im genannten bestätigt. Leer = nicht eingeschrieben; fehlt = beantragt oder nicht zu deuten",
+          "items": {"type": "array", "minItems": 3, "maxItems": 3, "prefixItems": [{"$ref": "#/$defs/vertrag"}, {"enum": ["aktiv", "vertretung", "bestaetigt"]}, {"$ref": "#/$defs/q"}]}
+        },
+        "naechster_termin": {"$ref": "#/$defs/tag", "description": "nur der Tag des nächsten Termins in T2med, ab dem Tag nach der Sicherung; keine Uhrzeit, keine Art"},
+        "kasse_hzv": {"enum": [true, false], "description": "Die gesetzliche Kasse hat hier einen HZV-Vertrag, an dem die Praxis teilnimmt"},
+        "dmp": {"type": "array", "maxItems": 10, "description": "[Programm, Quartal der letzten Dokumentation]", "items": {"type": "array", "minItems": 2, "maxItems": 2, "prefixItems": [{"enum": ["dm1", "dm2", "khk", "asthma", "copd", "herz", "osteo", "brust", "andere"]}, {"$ref": "#/$defs/q"}]}}
+      }
+    }
+  },
+  "properties": {
+    "format": {"const": 1},
+    "art": {"const": "praxisherz-auswertung-hinweise"},
+    "stand": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$", "description": "Zeit der Datensicherung"},
+    "zuordnung": {"$ref": "#/$defs/pruef"},
+    "vorgaben": {"$ref": "#/$defs/pruef"},
+    "termine": {"const": true, "description": "Nächste Termine sind enthalten; wer keinen hat, hat das Feld nicht"},
+    "terminarten": {
+      "type": "array", "maxItems": 200, "description": "nur im ersten Teil: Terminarten mit mindestens fünf Terminen, nur für die Auswahl in den Einstellungen",
+      "items": {"type": "object", "additionalProperties": false, "required": ["k", "name", "n"], "properties": {"k": {"$ref": "#/$defs/pruef"}, "name": {"type": "string", "minLength": 1, "maxLength": 64}, "n": {"type": "integer", "minimum": 5}}}
+    },
+    "nr": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Teil der Lieferung"},
+    "von": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Zahl der Teile; übernommen wird nur, wenn alle da sind"},
+    "ab": {"$ref": "#/$defs/q", "description": "ältestes Quartal, dessen Fälle vollständig mitgehen; reicht die Sicherung nicht so weit wie verlangt, das erste ganze Quartal darin"},
+    "seit": {"$ref": "#/$defs/monat", "description": "erster ganzer Monat mit Leistungen in der Sicherung (so weit reicht „letzte“ zurück)"},
+    "zuschlag": {
+      "type": "array", "maxItems": 60,
+      "description": "Nur im ersten Teil: aus dem Vertragsverzeichnis der Sicherung, welche Diagnosen eine Zuschlagsziffer erlauben. Keine Patientendaten. Weitere Bedingungen des Vertrags stehen hier nicht",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["v", "z", "d"],
+        "properties": {
+          "v": {"$ref": "#/$defs/vertrag"},
+          "z": {"$ref": "#/$defs/ziffer"},
+          "d": {
+            "type": "array", "minItems": 1, "maxItems": 2000, "description": "[Code, bei * mit allen Unterteilungen; Sicherheit; nur als Dauerdiagnose; höchstens so alt, fehlt ohne Grenze]",
+            "items": {"type": "array", "minItems": 3, "maxItems": 4, "prefixItems": [{"type": "string", "pattern": "^[A-Z][0-9]{2}([.][0-9]{0,2})?[*]?$"}, {"enum": ["G", "V", "A", "Z"]}, {"enum": [true, false]}, {"type": "integer", "minimum": 0, "maximum": 150}]}
+          }
+        }
+      }
+    },
+    "patienten": {"type": "array", "maxItems": 400, "items": {"$ref": "#/$defs/patient"}}
+  }
+}

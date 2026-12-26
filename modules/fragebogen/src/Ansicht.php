@@ -8,7 +8,7 @@ final class Ansicht {
         'kontakt-geklaert' => 'Übernommen. Kontakt und Einwilligungen gehen ins Verzeichnis.', 'fest-an' => 'Fester Link eingeschaltet.', 'fest-aus' => 'Fester Link ausgeschaltet. Mit derselben Adresse lässt er sich wieder einschalten.', 'zugeordnet' => 'Zugeordnet. Der Fragebogen steht jetzt unter „Ausgefüllt“.', 'zugeordnet-ohne' => 'Zugeordnet. E-Mail, Handynummer und Einwilligungen wurden nicht übernommen, weil sie nicht mit dem Verzeichnis übereinstimmen.', 'fest-nein' => 'Dieser Patient wird dafür nicht mehr vorgeschlagen.',
         'eingeladen' => 'Einladung angelegt.', 'zurueckgenommen' => 'Zurückgenommen: Es wurde nichts verschickt.', 'gesendet' => 'Link verschickt.', 'geb-neu' => 'Geburtsdatum geändert. Der Link ist derselbe und öffnet sich ab jetzt mit dem neuen Datum.', 'geb-neu-alt' => 'Geburtsdatum geändert. Der Link ist derselbe; mit dem neuen Datum wird nach dem Ausfüllen verglichen.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgelegt-weg' => 'An T2med übergeben. Auf welchem Weg, steht am abgelegten Bogen.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
-        'bogen' => 'Übernommen. Neue Einladungen verwenden ab jetzt diese Fassung.', 'entwurf-weg' => 'Entwurf verworfen.', 'bogen-kopie' => 'Kopie angelegt (noch ausgeschaltet).', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
+        'bogen' => 'Übernommen. Neue Einladungen verwenden ab jetzt diese Fassung.', 'entwurf-weg' => 'Entwurf verworfen.', 'bogen-kopie' => 'Kopie angelegt (noch ausgeschaltet).', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt. Dort liegt nichts mehr.', 'bk-weg-rest' => 'Verbindung getrennt. Der Briefkasten war nicht erreichbar, dort liegt vielleicht noch etwas. Bitte löschen Sie ihn auf dem Webspace.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
@@ -251,8 +251,9 @@ final class Ansicht {
         try { return ($e = Einladungen::eins((string)$e['id'])) !== null && FesteLinks::zurueckgehalten($e, Einladungen::antworten($k, $e)); } catch (\Throwable) { return false; }
     }
 
-    private static function spalte(\PraxisherzModul $k, string $reiter, string $aktiv, array $zaehler): string {
-        $liste = Einladungen::liste($reiter);
+    private static function spalte(\PraxisherzModul $k, string $reiter, string $aktiv, array $zaehler, int $ab = 0): string {
+        $liste = Einladungen::liste($reiter, $ab);
+        $voll = count($liste) >= Einladungen::SEITE;
         $oben = 0;
         if (self::$r['lesen']) {
             // Offene Warnzeichen stehen schon ganz oben: weder in der Liste noch in der Zahl am Reiter ein zweites Mal
@@ -287,6 +288,8 @@ final class Ansicht {
         // Vorschläge nur für die neuesten Zeilen nachschlagen (große Verzeichnisse); ältere zeigen ihn beim Öffnen
         foreach ($liste as $i => $e) $o .= self::zeile($e + ['klaeren' => $reiter !== 'ohne' && self::zuKlaeren($k, $e)], $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
         if (!$liste) $o .= '<p class="vg-leer">' . fb_h($oben > 0 ? 'Sonst nichts. Die Warnzeichen stehen oben.' : match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
+        $seite = static fn(int $n, string $t): string => '<a href="' . fb_h(self::u('/', ['reiter' => $reiter] + ($n > 0 ? ['ab' => $n] : []))) . '">' . $t . '</a>';
+        if ($voll || $ab > 0) $o .= '<p class="vg-leer">' . implode(' · ', array_filter([$ab > 0 ? $seite(max(0, $ab - Einladungen::SEITE), 'Neuere zeigen') : '', $voll ? $seite($ab + Einladungen::SEITE, 'Ältere zeigen') : ''])) . '</p>';
         return $o . '</div></aside>';
     }
 
@@ -767,7 +770,7 @@ final class Ansicht {
         elseif (self::$r['lesen'] && ($n = Warnzeichen::anzahl()) > 0) $rechts = '<a class="fb-warnkurz" href="' . fb_h(self::u('/', ['warn' => '1'])) . '">' . self::ico('warnung') . '<span>' . $n . ($n === 1 ? ' Fragebogen' : ' Fragebögen') . ' mit Warnzeichen ansehen</span></a>' . $rechts;
         if (self::$r['einladen']) $rechts .= self::einladen($k);
         $offen = self::$r['lesen'] ? $zaehler['ausgefuellt'] + $zaehler['ohne'] + array_sum(array_diff_key(Warnzeichen::jeReiter(), ['ausgefuellt' => 1, 'ohne' => 1])) : 0;      // dazu Warnzeichen aus Akte und Archiv
-        return self::kopfzeile('/', $offen, 'Einladungen') . $meldung . $platz . '<div class="fb-zw">' . self::spalte($k, $e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
+        return self::kopfzeile('/', $offen, 'Einladungen') . $meldung . $platz . '<div class="fb-zw">' . self::spalte($k, $e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler, max(0, min(100000, (int)(is_string($q['ab'] ?? null) ? $q['ab'] : 0)))) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
     }
 
     /** Einstellungen → Briefkasten (auf der Startseite nur, wenn das Ersatzverfahren läuft): ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */
@@ -1010,7 +1013,8 @@ final class Ansicht {
             $an = Tablets::verbunden($t);
             $o .= '<details class="fold fb-tablet"' . ($offen === $t['id'] ? ' open' : '') . '><summary><b>' . fb_h($t['name']) . '</b> '
                 . ($an ? self::tag('verbunden', 'ok') : self::tag((int)$t['gesehen'] > 0 ? 'zuletzt ' . self::wann((int)$t['gesehen']) : 'noch nicht gekoppelt', 'warn'))
-                . ($t['auftrag'] !== '' ? ' ' . self::tag('zeigt einen Fragebogen') : '') . '</summary><div class="fb-tablet-innen">';
+                . ($t['auftrag'] !== '' ? ' ' . self::tag('zeigt einen Fragebogen') : '') . (Tablets::mehrere($t) ? ' ' . self::tag('auf mehreren Geräten', 'err') : '') . '</summary><div class="fb-tablet-innen">'
+                . (Tablets::mehrere($t) ? '<p class="fb-warnung">Mehrere Geräte nutzen diesen Koppel-Code zur gleichen Zeit. Bitte tippen Sie auf „Neu koppeln“ und scannen Sie den neuen Code mit Ihrem Tablet. Alle anderen Geräte kommen dann nicht mehr hinein. Für ein zweites Tablet der Praxis legen Sie bitte einen eigenen Eintrag an.</p>' : '');
             try {
                 $link = Tablets::koppelLink($k, $t);
                 $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Koppeln"') . '</div><div><ol class="schritte">'
@@ -1062,7 +1066,7 @@ final class Ansicht {
                 . (Umschlag::zuAlt() ? '<p class="fb-warnung">' . fb_h(Fachbaustein::ZU_ALT . '. ' . Umschlag::HINWEIS) . ' <a href="#briefkasten-neu">So geht es</a></p>' : '')
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
                 . self::form('briefkasten-pruefen', [], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Auf Veränderung prüfen</button></form>'
-                . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung zum Briefkasten trennen?" title="Offene Einladungen bleiben im Briefkasten, werden aber nicht mehr abgeholt.">Verbindung trennen</button></form></div>';
+                . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung zum Briefkasten trennen?" title="Praxisherz holt vorher alles ab und leert den Briefkasten. Offene Links öffnen sich dann nicht mehr.">Verbindung trennen</button></form></div>';
         } else {
             $bk .= '<p>Der Briefkasten ist ein kleines Programm auf einer eigenen Subdomain der Praxis (z. B. <code>fragebogen.praxis-beispiel.example.org</code>). Dort öffnen Patienten den Link; '
                 . 'ihre Antworten liegen dort nur verschlüsselt, bis dieser Server sie abholt.</p>';

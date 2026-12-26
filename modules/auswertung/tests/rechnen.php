@@ -10,16 +10,15 @@ check(Quartal::laufend() === '2026-4' && Quartal::abgeschlossen() === '2026-3' &
 check(Quartal::wahl()[0] === '2026-4' && count(Quartal::wahl()) === 21 && !Quartal::gueltig('2026-5') && !Quartal::gueltig(['x']) && Quartal::name('2026-3') === '3. Quartal 2026', 'Auswahl');
 
 // ---- Pakete und Gruppen
-check(Pakete::liste('fach') === ['hausarzt' => 'Hausarzt'] && Pakete::liste('hzv') === ['BY' => 'Bayern'] && Pakete::lesen('fach', '../hzv/BY') === null, 'Pakete');
+check(Pakete::faecher() === ['hausarzt' => 'Hausarzt'] && count(Pakete::vertraege('BY', 'hausarzt')) === 6 && Pakete::vertraege('HE', 'hausarzt') === [], 'Pakete');
 check(!Einst::gefragt(), 'noch nicht gefragt');
-check((new Gruppen())->gruppe('ebm', '', '03230') === 'sonstige' && (new Gruppen())->name('ebm', '03230', 'Ein Text') === 'Ein Text' && (new Gruppen())->vertrag('TK_HZV') === 'TK_HZV', 'ohne Paket: Sonstige mit eigenem Text');
-Einst::paketeSetzen('hausarzt', 'BY');
+check((new Gruppen())->gruppe('ebm', '', '03230') === 'sonstige' && (new Gruppen())->name('ebm', '', '03230', 'Ein Text') === 'Ein Text' && (new Gruppen())->vertrag('TK_HZV') === 'TK_HZV', 'ohne Paket: Sonstige mit eigenem Text');
+praxis();
 $g = new Gruppen();
 foreach ([['ebm', '', '03003', 'pauschalen'], ['ebm', '', '03220H', 'chroniker'], ['ebm', '', '03230V', 'gespraech'], ['ebm', '', '89102A', 'impfungen'], ['ebm', '', '32004', 'kennnummern'], ['ebm', '', '32025', 'labor'], ['ebm', '', '88192', 'kennnummern'], ['ebm', '', '99873T', 'kennnummern'], ['ebm', '', '30130', 'sonstige'], ['ebm', '', '33042', 'sonographie'],
     ['hzv', 'AOK_BY_HZV_S15', '0000', 'kontakte'], ['hzv', 'AOK_BY_HZV_S15', '1410', 'besuche'], ['hzv', 'TK_HZV', '01410', 'besuche'], ['hzv', 'BKK_BY_HZV', '03240', 'geriatrie'], ['hzv', 'AOK_BY_HZV_S15', '03360', 'geriatrie'], ['hzv', 'AOK_BY_HZV_S16', '4402', 'besuche'], ['hzv', 'BKK_BY_HZV', '4402', 'sonstige'], ['hzv', 'BKK_BY_HZV', '1400', 'besuche'],
-    ['hzv', 'TK_HZV', '3250', 'geriatrie'], ['hzv', 'AOK_BY_HZV_S15', '3250', 'sonstige'], ['hzv', 'AOK_BY_HZV_S15', '01100.2', 'unzeiten'], ['hzv', 'AOK_BY_HZV_S15', '1791A', 'vorsorge'], ['hzv', 'AOK_BY_HZV_S15', '02311_L', 'wunden'], ['hzv', 'NEU_HZV', '0003', 'chroniker'], ['goae', '', '410', 'sonstige']] as [$b, $v, $z, $soll]) check($g->gruppe($b, $v, $z) === $soll, "$b $v $z: " . $g->gruppe($b, $v, $z) . " statt $soll");
-check($g->vertrag('AOK_BY_HZV_S15') === 'AOK Bayern' && $g->vertrag('AOK_BY_HZV_S17') === 'AOK Bayern' && $g->vertrag('NEU_HZV') === 'NEU_HZV' && $g->name('hzv', '01410', '') === 'Hausbesuch' && $g->name('hzv', '1410', '') === 'Hausbesuch' && $g->name('hzv', '0000', 'x') === 'Arztkontakte', 'Namen');
-foreach (['fach/hausarzt', 'hzv/BY'] as $p) { $t = (string)file_get_contents(Pakete::$ordner . "/$p.json"); check(!preg_match('/€|\bEuro\b|\bPunkte?\b|"\d+,\d\d"/', $t) && str_contains($t, '"beleg"'), "$p: keine Beträge, mit Beleg"); }
+    ['hzv', 'TK_HZV', '3250', 'geriatrie'], ['hzv', 'AOK_BY_HZV_S15', '3250', 'sonstige'], ['hzv', 'AOK_BY_HZV_S15', '01100.2', 'unzeiten'], ['hzv', 'AOK_BY_HZV_S15', '1791A', 'vorsorge'], ['hzv', 'AOK_BY_HZV_S15', '02311_L', 'wunden'], ['hzv', 'NEU_HZV', '0003', 'sonstige'], ['goae', '', '410', 'sonstige']] as [$b, $v, $z, $soll]) check($g->gruppe($b, $v, $z) === $soll, "$b $v $z: " . $g->gruppe($b, $v, $z) . " statt $soll");
+check($g->vertrag('AOK_BY_HZV_S15') === 'AOK Bayern' && $g->vertrag('AOK_BY_HZV_S17') === 'AOK Bayern' && $g->vertrag('NEU_HZV') === 'NEU_HZV' && $g->name('hzv', 'TK_HZV', '01410', '') === 'Hausbesuch' && $g->name('hzv', 'AOK_BY_HZV_S15', '1410', '') === 'Hausbesuch' && $g->name('hzv', 'EK_BY_HZV', '0000', 'x') === 'Arztkontakte' && $g->name('hzv', 'NEU_HZV', '0000', 'x') === 'x', 'Namen');
 // Bearbeiten
 check(Gruppen::ausText("EBM: 03230, 03001–03005\nHZV AOK_BY_HZV: 4401 - 4403\nGOÄ: Amp VitC, 89*") === [['ebm', '*', '03230'], ['ebm', '*', '03001-03005'], ['hzv', 'AOK_BY_HZV', '4401-4403'], ['goae', '*', 'Amp VitC'], ['goae', '*', '89*']], 'Text lesen: ' . json_encode(Gruppen::ausText("EBM: 03230, 03001–03005\nHZV AOK_BY_HZV: 4401 - 4403\nGOÄ: Amp VitC, 89*")));
 foreach ($g->gruppen as $id => $x) { $a = $x['muster']; $b = Gruppen::ausText(Gruppen::alsText($a)); sort($a); sort($b); check($a === $b, "Gruppe $id übersteht das Bearbeiten"); }
@@ -91,8 +90,8 @@ lies(aw_beispiel('ebm'), '2026-3', true);
 
 // Vertrag weg, neue Fassung, andere Schreibweise, Verhältnis
 $hzv = static fn(array $z): string => "Vertrag;Ziffer;Leistungstext;Anzahl;Betrag;Summe\n" . implode("\n", array_map(static fn(array $x): string => "$x[0];$x[1];Text $x[1];$x[2];1;$x[2]", $z)) . "\n";
-lies($hzv([['A_HZV_S1', '0000', 300], ['A_HZV_S1', '1410', 60], ['B_HZV', '0000', 200], ['B_HZV', '1410', 50], ['B_HZV', '35100', 100], ['B_HZV', '35110', 100]]), '2025-1');
-lies($hzv([['A_HZV_S2', '0000', 310], ['A_HZV_S2', '1410', 62], ['B_HZV', '0000', 200], ['B_HZV', '01410', 51], ['B_HZV', '35100', 110], ['B_HZV', '35110', 84]]), '2026-1');
+lies($hzv([['A_HZV_S1', '0000', 300], ['A_HZV_S1', '1410', 60], ['EK_BY_HZV', '0000', 200], ['EK_BY_HZV', '1410', 50], ['EK_BY_HZV', '35100', 100], ['EK_BY_HZV', '35110', 100]]), '2025-1');
+lies($hzv([['A_HZV_S2', '0000', 310], ['A_HZV_S2', '1410', 62], ['EK_BY_HZV', '0000', 200], ['EK_BY_HZV', '01410', 51], ['EK_BY_HZV', '35100', 110], ['EK_BY_HZV', '35110', 84]]), '2026-1');
 $x = Regeln::fuer(new Vergleich('2026-1', $g)); $t = array_column($x, 'titel');
 check(count($x) === 4 && in_array('HZV A_HZV_S1 kommt nicht mehr vor', $t, true) && in_array('HZV A_HZV_S2 ist neu', $t, true) && in_array('Nicht mehr dabei: Hausbesuch', $t, true) && in_array('35100 und 35110: Passt das Verhältnis?', $t, true) && count(array_unique(array_column($x, 'kennung'))) === 4, implode(' | ', $t));
 check(str_contains(json_encode($x, JSON_UNESCAPED_UNICODE), 'Unter „01410“ steht sie jetzt 51-mal') && str_contains(json_encode($x, JSON_UNESCAPED_UNICODE), 'nur die Fassung des Vertrags'), 'sagt, was es sein könnte');

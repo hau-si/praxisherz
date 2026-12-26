@@ -423,6 +423,9 @@ func personAmBildschirm() (uint32, bool) {
 // kanalServerSitzung: In dieser Sitzung läuft der Dienst (Tests: Ersatz).
 var kanalServerSitzung = func() uint32 { return 0 }
 
+// eigenePerson: Sitzung dieses Programms, zu vergleichen mit personAmBildschirm.
+func eigenePerson() uint32 { return eigeneSitzung() }
+
 func eigeneSitzung() uint32 {
 	var s uint32
 	pProcessIdToSessionId.Call(uintptr(os.Getpid()), uintptr(unsafe.Pointer(&s)))

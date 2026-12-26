@@ -1,0 +1,93 @@
+{
+  "format": 1,
+  "art": "praxisherz-verzeichnis",
+  "stand": "2026-12-20T19:00:00Z",
+  "zuordnung": "ff714796cecdbd8b",
+  "nr": 1,
+  "von": 1,
+  "vertraege": ["AOK_XX_HZV", "BKK_XX_HZV"],
+  "patienten": [
+    {
+      "nr": "1001",
+      "titel": "Dr.",
+      "vorname": "Max",
+      "vorsatz": "von",
+      "nachname": "Beispiel",
+      "geburt": "1980-01-01",
+      "geschlecht": "w",
+      "telefon": [{"nummer": "030 23125 101", "art": "privat"}, {"nummer": "0171 3920001", "art": "mobil"}],
+      "email": ["max@example.org"],
+      "anschrift": {"strasse": "Musterweg", "hausnummer": "1a", "zusatz": "Hinterhaus", "plz": "00000", "ort": "Musterstadt", "land": "D"},
+      "versicherung": "gesetzlich",
+      "hzv": [],
+      "chronisch": true
+    },
+    {
+      "nr": "1002",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1980-01-01",
+      "geschlecht": "w",
+      "versicherung": "gesetzlich",
+      "hzv": [{"v": "AOK_XX_HZV", "stand": "bestaetigt", "quartal": "2026-3", "beginn": "2026-07-01"}]
+    },
+    {
+      "nr": "1003",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "2022-05-05",
+      "geschlecht": "m",
+      "telefon": [{"nummer": "030 23125 102"}],
+      "versicherung": "gesetzlich",
+      "hzv": [{"v": "AOK_XX_HZV", "stand": "aktiv", "quartal": "2026-4", "beginn": "2026-01-01"}]
+    },
+    {
+      "nr": "1004",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1950-10-20",
+      "geschlecht": "w",
+      "versicherung": "gesetzlich",
+      "hzv": [{"v": "AOK_XX_HZV", "stand": "aktiv", "quartal": "2026-4", "beginn": "2026-10-01"}],
+      "pflegegrad": 3
+    },
+    {
+      "nr": "1005",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1980-01-01",
+      "geschlecht": "m",
+      "hzv": [{"v": "BKK_XX_HZV", "stand": "nicht", "quartal": "2026-3", "beginn": "2026-01-01", "ende": "2026-09-30"}]
+    },
+    {
+      "nr": "1006",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1980-01-01",
+      "versicherung": "gesetzlich",
+      "hzv": [{"v": "AOK_XX_HZV", "stand": "vertretung", "quartal": "2026-4", "beginn": "2026-10-01"}]
+    },
+    {
+      "nr": "1007",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1980-01-01",
+      "geschlecht": "w",
+      "versicherung": "privat",
+      "hzv": [{"v": "BKK_XX_HZV", "stand": "nicht", "quartal": "2026-4"}]
+    },
+    {"nr": "1008", "vorname": "Erika", "nachname": "Muster mann", "geburt": "1980-01-01", "geschlecht": "w", "versicherung": "privat"},
+    {
+      "nr": "1009",
+      "vorname": "Erika",
+      "nachname": "Muster mann",
+      "geburt": "1980-01-01",
+      "geschlecht": "w",
+      "versicherung": "privat",
+      "hzv": [],
+      "gestorben": "2026-11-02"
+    },
+    {"nr": "1010", "vorname": "Erika", "nachname": "Muster mann", "geburt": "1980-01-01", "geschlecht": "w"},
+    {"nr": "1011", "vorname": "Erika", "nachname": "Muster mann", "geburt": "1980-01-01", "geschlecht": "w", "versicherung": "gesetzlich", "hzv": []}
+  ]
+}

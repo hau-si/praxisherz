@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "art": "praxisherz-auswertung-rechnungen",
+  "stand": "2026-12-20T19:00:00Z",
+  "zuordnung": "ff714796cecdbd8b",
+  "nr": 1,
+  "von": 1,
+  "ab": "2024-12-01",
+  "rechnungen": [
+    {"nr": "RG-2026-00017", "cent": 8121, "datum": "2026-10-08", "stand": "bezahlt", "bezahlt_am": "2026-10-21"},
+    {"nr": "RG-2026-00018", "cent": 12000, "datum": "2026-10-09", "stand": "teilweise", "bezahlt_am": "2026-11-21", "rest": 5000},
+    {"nr": "2026/77", "zusatz": 2, "cent": 4550, "datum": "2026-11-02", "stand": "bezahlt", "bezahlt_am": "2026-11-25"},
+    {"nr": "A 1204", "cent": 6000, "datum": "2026-11-03", "stand": "offen"},
+    {"nr": "RG-2026-00020", "cent": 9900, "datum": "2026-11-04", "stand": "storniert", "bezahlt_am": "2026-11-26"},
+    {"nr": "RG-2026-00021", "cent": 3333, "datum": "2026-12-01", "stand": "offen"}
+  ]
+}

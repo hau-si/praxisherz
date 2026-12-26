@@ -282,6 +282,7 @@ final class Web {
         if ($stage !== 'full') return Response::redirect('/anmelden' . ($get && $r->path !== '/' ? '?weiter=' . rawurlencode($this->mitAbfrage($r)) : ''));
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
+        if ($r->path === '/arbeitsplatz/auswertung-lesen' && !$get) return $this->sicherungLesen($r);
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
         if ($r->path === '/patienten/akte' && !$get) return $this->patientenAkte($r);
         if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
@@ -693,6 +694,7 @@ final class Web {
                         if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
+                        if ($this->va()->stand()['bestaetigt'] || VerzeichnisAbgleich::wartet($this->db)) $this->va()->verwerfenAlles();          // sonst käme in der nächsten Nacht alles von selbst zurück
                         if (is_file($this->config->dataDir . '/hausbesuche.sqlite')) $this->hausbesuchBuch()->leeren();
                         $this->listenBuch(false)?->leeren();
                         $this->unterwegsBuch()?->alleSperren((string)$this->session['login']);
@@ -718,6 +720,7 @@ final class Web {
         $geri = $fb && $ansicht === 'uebersicht' && !$this->liz()->gesperrt('fragebogen') && in_array('scores', $this->users->access((int)$this->session['user_id'])['fragebogen']['rights'] ?? [], true);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri, $this->entfernungZeile(...));
         $seite->daten = new BesuchsdatenSeite(is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null, $this->darfHausbesuche(), (string)$this->session['csrf']);
+        $seite->daten->vertraege = VerzeichnisAbgleich::vertraege($this->db);
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
             try { $body = Verzeichnis::importArt() === 'recall' ? $seite->einlesen($st) : (isset(Verzeichnis::VERSLISTE[Verzeichnis::importArt()]) ? $seite->pruefenVers(Verzeichnis::versListe()) : $seite->pruefen(Verzeichnis::abgleich())); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
@@ -798,7 +801,7 @@ final class Web {
         $recall = $this->recallBuch();
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         $q = $get ? fn(string $k, int $max = 12): string => $r->get($k, $max) : fn(string $k, int $max = 12): string => $r->field($k, $max);
-        if ($get) { $recall->sonoMeldungen(); $recall->briefMeldungen(); $recall->anlaesseMelden(); }          // sonst jede Minute im Dienst praxisherz-recall
+        if ($get) { $recall->sonoMeldungen(); $recall->briefMeldungen(); $recall->auswahlMeldungen(); $recall->anlaesseMelden(); }          // sonst jede Minute im Dienst praxisherz-recall
         $anlass = (int)$q('anlass');
         if ($anlass > 0 && !isset($recall->anlaesse()[$anlass])) $anlass = 0;
         $ansicht = $get ? $r->get('ansicht', 20) : '';
@@ -843,6 +846,10 @@ final class Web {
                         $this->flash($aktion === 'vorschlag' ? ($n === 0 ? 'Schon vorgemerkt.' : $n . ' vorgemerkt. ' . ((int)($recall->anlaesse()[$anlass]['auto'] ?? 0) ? 'Dieser Anlass geht von selbst hinaus, wenn er fällig ist.' : 'Verschickt wird dadurch noch nichts.')) : $n . ' werden dafür nicht mehr vorgeschlagen.');
                         return Response::redirect($p . '?vorschlag=' . $anlass);
                     case 'anhalten': case 'weiter':
+                        if ($aktion === 'weiter' && $recall->zurueckgeholt()) {
+                            if ((int)$this->session['user_admin'] !== 1) throw new \InvalidArgumentException('Die Daten kommen aus einer Sicherung. Weiter geht es erst, wenn ein Admin bestätigt.');
+                            $this->audit->write((string)$this->session['login'], 'recall-nach-sicherung', 'bestätigt');
+                        }
                         $recall->anhalten($aktion === 'anhalten');
                         $this->flash($aktion === 'anhalten' ? 'Angehalten. Es geht nichts mehr hinaus, bis Sie weiter verschicken.' : 'Der Versand läuft wieder.');
                         return Response::redirect($p);
@@ -2008,7 +2015,7 @@ final class Web {
             ->with('X-Praxisherz-Drucker', $this->druckerKopf($r, $module))
             ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r), $this->notrufRahmen($r, (string)$session['csrf'])))
             ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
+            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r, $module, (string)$session['token_hash']))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
 
@@ -2080,9 +2087,17 @@ final class Web {
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
     /** PC des Browsers ({id, name, online}, dazu Bereich und Telefon) und die Bereiche der Praxis (Bereiche::kopf); leer, wenn es nichts gibt. */
-    private function arbeitsplatzKopf(Request $r): string {
+    private function arbeitsplatzKopf(Request $r, string $modul, string $sitzung = ''): string {
         $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE, 'erkannt' => Arbeitsplaetze::erkannt($p, $r->remote)] : []) + $this->bereiche()->kopf($p['id'] ?? null);
+        // Fenster „Offene Ziffern“: merken, wer an diesem PC angemeldet ist, und dem Kalender sagen, dass „Ist da“ das Fenster bringt (beides nur eingeschaltet)
+        $offen = false;
+        if ($p && $sitzung !== '' && Arbeitsplaetze::erkannt($p, $r->remote) && $this->offenAn()) {
+            $this->oz()->da((string)$p['id'], $sitzung);
+            $offen = $modul === self::KALENDER && $this->oz()->wahl()['kalender'];
+        }
+        $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE, 'erkannt' => Arbeitsplaetze::erkannt($p, $r->remote)] : []) + $this->bereiche()->kopf($p['id'] ?? null)
+            + ($offen ? ['offene_ziffern' => true] : [])
+            + ($modul === SicherungsWeg::MODUL ? ['t2med_zahlen' => $this->sicherungsStand()] : []);     // Stand des Lesens aus der T2med-Sicherung (SicherungsWeg)
         return $d ? rawurlencode(json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
@@ -2711,7 +2726,9 @@ final class Web {
         if ($admin || in_array('zeiten', $this->users->basisRechte($uid), true)) $seite->schliessung = $this->schliessungsstand(new Zeiten($this->db), $uid);
         if ($this->darfHausbesuche()) $seite->hausbesuche = Hausbesuche::stand($this->db);
         if ($this->darfPatienten()) $seite->kontaktliste = Kontaktliste::stand($this->db);
-        $body = $seite->html($meldet);
+        $body = '';
+        if (is_file($this->config->dataDir . '/wiederhergestellt') && ($admin || $this->darfRecall())) try { $body = RecallSeite::startHinweis($this->recallBuch(), $admin, (string)$this->session['csrf']); } catch (\Throwable) { /* steht auch auf der Seite Recall */ }
+        $body .= $seite->html($meldet);
         if ($admin) try {
             $platte = ($this->system ?? new SystemStatus())->read()['disk'];
             if ($platte) $this->plattenVerlauf($platte['gesamt'] - $platte['frei']);
@@ -2831,6 +2848,9 @@ final class Web {
         if ($braucht) $p[] = ['titel' => 'T2med verbinden', 'text' => 'Damit Patient und Akte aus T2med ankommen.', 'link' => '/verwaltung/t2med', 'fertig' => $t2med, 'stufe' => 'noetig',
             'wozu' => 'Ohne Verbindung kennt Praxisherz keinen Patienten aus T2med und kann nichts in die Akte schreiben (Zahlung, unterschriebenes Dokument, Befund).',
             'brauchen' => 'Adresse des T2med-Servers und den API-Schlüssel Ihrer Praxis · etwa 10 Minuten', 'so' => 'Adresse und Schlüssel eintragen, Zertifikat übernehmen, danach in T2med den Aufruf „Praxisherz“ anlegen (steht auf der Seite).'];
+        if ($this->firewall) $p[] = ['titel' => 'Firewall einschalten', 'text' => 'Nur Ihr Praxisnetz erreicht den Server.', 'link' => '/verwaltung/sicherheit?bereich=firewall', 'fertig' => $this->firewall->status()['state'] === 'active', 'stufe' => 'noetig',
+            'wozu' => 'Nach der Installation ist die Firewall noch aus, damit Sie sich nicht aussperren. Bis dahin nimmt der Server Verbindungen aus jedem Netz an, das ihn erreicht. Hier liegen Patientendaten, deshalb gehört sie vor dem ersten Arbeitstag eingeschaltet.',
+            'brauchen' => 'Nichts weiter · 2 Minuten', 'so' => 'Das vorgeschlagene Praxisnetz prüfen, „Firewall laden“ wählen und innerhalb der angezeigten Frist bestätigen. Klappt etwas nicht, nimmt der Server die Regeln von selbst zurück.'];
         $p[] = ['titel' => 'Datensicherung einrichten', 'text' => 'Sichert jede Nacht von selbst.', 'link' => '/verwaltung/sicherung', 'fertig' => $st[5], 'stufe' => 'noetig',
             'wozu' => 'Ohne Sicherung sind bei einem Defekt des Servers alle Daten verloren – Rechnungen, Dokumente, Einstellungen.', 'brauchen' => 'Ein Ziel außerhalb des Servers (Netzlaufwerk oder Onlinespeicher) und einen Drucker für das Passwortblatt · etwa 10 Minuten',
             'so' => 'Ziel wählen, Passwortblatt ausdrucken und sicher verwahren, erste Sicherung starten.'];
@@ -3453,6 +3473,10 @@ final class Web {
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($r->path === '/verwaltung/t2med/auswertung' && !$get) return $this->sicherungsSchalter($r, $admin);
+        if ($r->path === '/verwaltung/t2med/hinweise' && !$get) return $this->hinweiseSchalter($r, $admin);
+        if ($r->path === '/verwaltung/t2med/rechnungen' && !$get) return $this->rechnungenSchalter($r, $admin);
+        if ($r->path === '/verwaltung/t2med/verzeichnis' && !$get) return $this->verzeichnisSchalter($r, $admin);
         if ($r->path === '/verwaltung/t2med/probelesen') return $get ? $this->akteProbePage() : $this->akteProbeStart($r, $admin);
         if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
@@ -3555,16 +3579,20 @@ final class Web {
 
     /** Kasten „Neues Modul: Rechte für die Gruppe vorschlagen“ (Rechte-Vorlagen, Wunsch des Nutzers 28.11.2026). */
     private function rechteVorschlaege(Groups $groups): string {
-        $o = '';
+        $o = $b = '';
         foreach ($groups->vorschlaege() as $v) {
             $form = fn(string $aktion, string $knopf) => '<form method="post" action="/verwaltung/gruppen" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="' . $aktion . '">'
                 . '<input type="hidden" name="name" value="' . V::h($v['gruppe']) . '"><input type="hidden" name="modul" value="' . V::h($v['modul']) . '">' . $knopf . '</form>';
-            $o .= '<li><div><strong>' . V::h($v['name']) . ' → Gruppe ' . V::h($v['gruppe']) . '</strong><small class="muted">' . ($v['admin'] ? 'Admin des Moduls' . ($v['texte'] ? '; ' : '') : '')
+            $zeile = '<li><div><strong>' . V::h($v['name']) . ' → Gruppe ' . V::h($v['gruppe']) . '</strong><small class="muted">' . ($v['admin'] ? 'Admin des Moduls' . ($v['texte'] ? '; ' : '') : '')
                 . V::h(implode('; ', array_map(fn($t) => (string)preg_replace('/^[^:]{1,20}: /u', '', $t), $v['texte']))) . '</small></div><span class="rv-knoepfe">'
-                . $form('vorschlag-ja', '<button class="small">Rechte geben</button>') . ' ' . $form('vorschlag-nein', '<button class="secondary small">Nicht nötig</button>') . '</span></li>';
+                . $form('vorschlag-ja', '<button class="small">' . ($v['behalten'] ? 'Behalten' : 'Rechte geben') . '</button>') . ' '
+                . $form('vorschlag-nein', '<button class="secondary small">' . ($v['behalten'] ? 'Entziehen' : 'Nicht nötig') . '</button>') . '</span></li>';
+            if ($v['behalten']) $b .= $zeile; else $o .= $zeile;
         }
-        return $o === '' ? '' : '<section class="card" id="rechte-vorschlag"><h2>Neues Modul: Wer darf was?</h2><p class="muted">Diese Gruppen haben Sie angepasst; deshalb bekommen sie Rechte in neuen Modulen nicht von selbst. '
-            . 'Vorgeschlagen ist, was die Gruppe im Alltag üblicherweise braucht. Einzelheiten lassen sich danach in der Gruppe ändern.</p><ul class="rv-liste">' . $o . '</ul></section>';
+        if ($b !== '') $b = '<section class="card" id="rechte-neu"><h2>Neue Rechte: Soll das so bleiben?</h2><p class="muted">Diese Rechte gehörten bisher zu einem anderen Recht und lassen sich jetzt einzeln vergeben. '
+            . 'Die Gruppen haben sie behalten, damit sich für niemanden etwas ändert.</p><ul class="rv-liste">' . $b . '</ul></section>';
+        return $b . ($o === '' ? '' : '<section class="card" id="rechte-vorschlag"><h2>Neues Modul: Wer darf was?</h2><p class="muted">Diese Gruppen haben Sie angepasst; deshalb bekommen sie Rechte in neuen Modulen nicht von selbst. '
+            . 'Vorgeschlagen ist, was die Gruppe im Alltag üblicherweise braucht. Einzelheiten lassen sich danach in der Gruppe ändern.</p><ul class="rv-liste">' . $o . '</ul></section>');
     }
 
     private function userNew(?string $error = null): Response {
@@ -3716,9 +3744,10 @@ final class Web {
                 $this->audit->write($admin, 'gruppe-zurueckgesetzt', $name);
             } elseif (in_array($r->field('aktion', 20), ['vorschlag-ja', 'vorschlag-nein'], true)) {
                 $ja = $r->field('aktion', 20) === 'vorschlag-ja';
+                $behalten = (bool)array_filter($g->vorschlaege(), fn($v) => $v['gruppe'] === $name && $v['modul'] === $r->field('modul', 30) && $v['behalten']);
                 $g->vorschlagErledigen($name, $r->field('modul', 30), $ja);
                 $this->audit->write($admin, $ja ? 'rechte-vorschlag-angenommen' : 'rechte-vorschlag-abgelehnt', $name . ' ' . $r->field('modul', 30));
-                $this->flash($ja ? 'Rechte vergeben. Sie gelten sofort für alle Mitglieder der Gruppe ' . $name . '.' : 'In Ordnung, der Vorschlag erscheint nicht mehr.');
+                $this->flash($behalten ? ($ja ? 'Die Gruppe ' . $name . ' behält die Rechte.' : 'Rechte entzogen. Das gilt sofort für alle Mitglieder der Gruppe ' . $name . '.') : ($ja ? 'Rechte vergeben. Sie gelten sofort für alle Mitglieder der Gruppe ' . $name . '.' : 'In Ordnung, der Vorschlag erscheint nicht mehr.'));
                 return Response::redirect('/verwaltung/benutzer');
             } else {
                 throw new Problem('Unbekannte Aktion.', 422);
@@ -5073,7 +5102,7 @@ final class Web {
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
-    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter', 'funktionsleiste' => 'Funktionsleiste'];
+    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter', 'funktionsleiste' => 'Funktionsleiste', 'auswertung' => 'Zahlen aus T2med'];
 
     /** Knopfleiste der Seite T2med; $aktuell = Reiter. */
     private function t2medReiter(string $aktuell): string {
@@ -5081,7 +5110,8 @@ final class Web {
             'zugang' => '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
             'drittanbieter' => '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
-            'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>'];
+            'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>',
+            'auswertung' => '<path d="M18 20V10M12 20V4M6 20v-6"/>'];
         $links = '';
         foreach (self::T2MED_REITER as $id => $text) {
             $an = $id === $aktuell;
@@ -5170,6 +5200,12 @@ final class Web {
                 . '<li>Danach die <strong>Aktualisieren-Pfeile</strong> anklicken. Die Einstiege erscheinen in der Funktionsleiste.</li></ol>'
                 . '<h2>Deep Links für T2med</h2>' . $this->t2medAufrufe()
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
+        } elseif ($reiter === 'auswertung') {
+            $mod = $this->modules->webPath(SicherungsWeg::MODUL);
+            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion()))->html()
+                . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion()))->html()
+                . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)]))->html()
+                . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion()))->html();
         } else {
             $body .= '<h2>Knopf in der Funktionsleiste</h2>'
                 . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter</a>).</p>'
@@ -5180,6 +5216,106 @@ final class Web {
         }
         $response = Response::html(V::page('T2med', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $links]), $error ? 422 : 200);
         return $reiter === 'fhir' && $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    /** Schalter „Zahlen aus T2med“ (SicherungsWeg): einschalten nur mit Rechner und bestätigter Warnung, ausschalten ohne Rückfrage. */
+    private function sicherungsSchalter(Request $r, string $admin): Response {
+        try {
+            if ($r->field('aktion') === 'aus') {
+                $this->sw()->ausschalten();
+                $this->audit->write($admin, 't2med-zahlen', 'aus');
+                $this->flash('Ausgeschaltet. Der T2med-Server liefert nichts mehr.');
+                return Response::redirect('/verwaltung/t2med?reiter=auswertung');
+            }
+            if ($r->field('aktion') !== 'an' || !$this->modules->has(SicherungsWeg::MODUL)) throw new Problem('Unbekannte Aktion.');
+            $platz = $this->ap()->holen($r->field('pc', 16));
+            $this->sw()->einschalten($platz, $r->field('gelesen', 5) === '1', $admin);
+            $this->audit->write($admin, 't2med-zahlen', 'an ' . $platz['name']);
+            return Response::redirect($this->modules->webPath(SicherungsWeg::MODUL) . '/sicherung');      // dort steht der nächste Schritt
+        } catch (Problem $e) {
+            return $this->t2medPage($e->getMessage(), 'auswertung');
+        }
+    }
+
+    /** Hinweise je Patient für das Modul Auswertung: eigener Schalter. Nach dem Ausschalten geht es ins Modul, dort löscht schon dieser Aufruf den letzten Stand. */
+    private function hinweiseSchalter(Request $r, string $admin): Response {
+        $mod = $this->modules->webPath(SicherungsWeg::MODUL);
+        try {
+            if ($r->field('aktion') === 'aus') { $this->hw()->ausschalten(); $this->oz()->weg(); $this->ap()->istDa('', self::KALENDER, time() + 86400); $this->audit->write($admin, 't2med-hinweise', 'aus'); return Response::redirect($mod === null ? HinweiseSeite::HIER : $mod . '/patienten'); }
+            if ($mod === null) throw new Problem('Dafür braucht es das Modul „Auswertung“.');
+            if ($r->field('aktion') === 'lesen') { $this->hw()->lesen(); $this->audit->write($admin, 't2med-hinweise', 'lesen'); $this->flash('Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'); return Response::redirect(HinweiseSeite::HIER); }
+            if ($r->field('aktion') === 'fenster') {
+                if (!$this->hw()->conf()['an']) throw new Problem('Bitte zuerst „Hinweise je Patient“ einschalten.');
+                $this->oz()->waehlen($r->field('t2med', 5) === '1', $r->field('kalender', 5) === '1');
+                if ($r->field('kalender', 5) !== '1') $this->ap()->istDa('', self::KALENDER, time() + 86400);      // liegen gebliebene Meldungen weg
+                $this->audit->write($admin, 't2med-hinweise', 'fenster'); $this->flash('Gespeichert.');
+                return Response::redirect(HinweiseSeite::HIER);
+            }
+            if ($r->field('aktion') !== 'an') throw new Problem('Unbekannte Aktion.');
+            $platz = $this->ap()->holen($r->field('pc', 16));
+            $this->hw()->einschalten($platz, $r->field('gelesen', 5) === '1', $admin);
+            $this->audit->write($admin, 't2med-hinweise', 'an ' . $platz['name']);
+            $this->flash('Eingeschaltet. Der T2med-Server liest gleich die letzte Datensicherung.');
+            return Response::redirect(HinweiseSeite::HIER);
+        } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
+    }
+
+    /** Zahlungsstand der Privatrechnungen: eigener Schalter; gespeichert und gelöscht wird im Modul Auswertung (mit dessen nächstem Aufruf). */
+    private function rechnungenSchalter(Request $r, string $admin): Response {
+        try {
+            $was = $r->field('aktion');
+            if ($was === 'aus') { $this->rw()->ausschalten(); $text = 'Ausgeschaltet. Der T2med-Server liefert nichts mehr.'; }
+            elseif (!$this->modules->has(SicherungsWeg::MODUL)) throw new Problem('Dafür braucht es das Modul „Auswertung“.');
+            elseif ($was === 'lesen') { $this->rw()->lesen(); $text = 'Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'; }
+            elseif ($was === 'an') { $platz = $this->ap()->holen($r->field('pc', 16)); $this->rw()->einschalten($platz, $r->field('gelesen', 5) === '1', $admin); $was .= ' ' . $platz['name']; $text = 'Eingeschaltet. Der T2med-Server liest gleich die letzte Datensicherung.'; }
+            else throw new Problem('Unbekannte Aktion.');
+        } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
+        $this->audit->write($admin, 't2med-rechnungen', $was);
+        if ($was === 'aus' && ($mod = $this->modules->webPath(SicherungsWeg::MODUL)) !== null) return Response::redirect($mod . '/');          // das Modul löscht dabei seinen Stand
+        $this->flash($text);
+        return Response::redirect(RechnungenSeite::HIER);
+    }
+
+    /** Patientenverzeichnis aus der Datensicherung (VerzeichnisAbgleich): Schalter, „Jetzt lesen“, übernehmen oder nicht. Ins Protokoll kommen nur Zahlen. */
+    private function verzeichnisSchalter(Request $r, string $admin): Response {
+        $a = $this->va(); $log = fn(string $was) => $this->audit->write($admin, 'verzeichnis-abgleich', $was);
+        try {
+            switch ($r->field('aktion')) {
+                case 'an':
+                    $platz = $this->ap()->holen($r->field('pc', 16));
+                    $a->einschalten($platz, $r->field('gelesen', 5) === '1', $admin);
+                    $log('an ' . $platz['name']); $text = 'Eingeschaltet. Der T2med-Server liest gleich die letzte Datensicherung.';
+                    break;
+                case 'aus': $a->ausschalten($admin); $log('aus'); $text = 'Ausgeschaltet. Der T2med-Server liefert nichts mehr.'; break;
+                case 'lesen': $a->schalter()->lesen(); $log('lesen'); $text = 'Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'; break;
+                case 'nacht-an': case 'nacht-aus': $an = $r->field('aktion') === 'nacht-an'; $a->nachtsSetzen($an); $log($an ? 'nachts an' : 'nachts aus'); $text = $an ? 'Abgeglichen wird jetzt jede Nacht von selbst.' : 'Übernommen wird nur noch nach Ihrer Bestätigung.'; break;
+                case 'pins-an': $a->pinsSetzen(true, $a->pins()['wahl'], $admin); $log('Pins an'); $text = 'Der T2med-Server liest gleich die Namen der Pins.'; break;
+                case 'pins-aus': $a->pinsSetzen(false, [], $admin); $log('Pins aus'); $text = 'Pins werden nicht mehr gelesen.'; break;
+                case 'pins-wahl': $a->pinsSetzen(true, $r->list('pins'), $admin); $log('Pins gewählt: ' . count($a->pins()['wahl'])); $text = 'Gespeichert. Der T2med-Server liest gleich noch einmal.'; break;
+                case 'uebernehmen':
+                    $v = $a->anwenden($r->field('lauf', 32), $r->field('wahl', 10), $r->field('fehlende', 2) === '1', $admin);
+                    if ($r->field('nacht', 2) === '1') $a->nachtsSetzen(true);
+                    $log('übernommen: ' . VerzeichnisAbgleich::kurz($v)); $text = 'Übernommen: ' . VerzeichnisAbgleich::kurz($v) . '.';
+                    break;
+                case 'verwerfen': $a->verwerfen(); $log('nicht übernommen'); $text = 'Nicht übernommen. Das Verzeichnis bleibt, wie es ist.'; break;
+                default: throw new Problem('Unbekannte Aktion.');
+            }
+        } catch (Problem | \InvalidArgumentException $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
+        $this->flash($text);
+        return Response::redirect(VerzeichnisAbgleichSeite::HIER);
+    }
+
+    /** „Jetzt lesen“ auf der Seite des Moduls Auswertung (Marke des Moduls wie bei „Akte öffnen“, Recht „einlesen“). */
+    private function sicherungLesen(Request $r): Response {
+        $modul = SicherungsWeg::MODUL;
+        $a = $this->users->access((int)$this->session['user_id'])[$modul] ?? null;
+        if ($a === null || (!$a['admin'] && !in_array('einlesen', $a['rights'], true)) || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), $r->field('praxisherz-csrf', 100))) {
+            return Response::html(V::page('Nicht möglich', '<p>Sitzung abgelaufen oder keine Berechtigung. Bitte die Seite „Zahlen aus T2med“ neu laden.</p>', $this->nav(), $this->config->practice), 403);
+        }
+        $ziel = $this->modules->webPath($modul) . '/sicherung';
+        try { $this->sw()->lesen(); } catch (Problem $e) { return Response::redirect($ziel . '?fehler=' . rawurlencode($e->getMessage())); }
+        $this->audit->write((string)$this->session['login'], 't2med-zahlen', 'lesen');
+        return Response::redirect($ziel);
     }
 
     // ---- Akte probelesen (nur Testpatient, nur Admin; Ergebnis nur flüchtig, siehe AkteProbe) ---------------------------
@@ -5319,7 +5455,8 @@ final class Web {
             $gdt = $weg === 'gdt';
             // Weg „tel“: Link tel:… am PC (z. B. „Anrufen“ in T2med) – kein Aufruf mit Patientenkontext, deshalb unabhängig vom Zugang zu T2med;
             // nur für das Telefon-Modul. Das Modul nimmt auf diesem Weg nur „wählen“ an.
-            if ($weg === 'tel') return $mid === self::TEL_MODUL && $this->modules->has($mid) ? new Response(204) : new Response(403);
+            // Dazu die Rechner, deren Agent gerade von dieser Adresse aus arbeitet: Anrufer, Suche und Akte gibt das Modul nur für einen von ihnen heraus.
+            if ($weg === 'tel') return $mid === self::TEL_MODUL && $this->modules->has($mid) ? (new Response(204))->with('X-Praxisherz-Plaetze', implode(',', $this->ap()->vonAdresse($r->remote))) : new Response(403);
             if ($mid !== '' && ($gdt ? !$this->gdtWeg($mid) : !$this->aufrufErlaubt($mid))) return new Response(403);
             return new Response(204);
         }
@@ -5463,6 +5600,22 @@ final class Web {
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
     private function bereiche(): Bereiche { return new Bereiche($this->db); }
+    private function sw(): SicherungsWeg { return new SicherungsWeg($this->db); }
+    private function hw(): SicherungsWeg { return new SicherungsWeg($this->db, 'hinweise'); }
+    private const KALENDER = 'kalender';
+    private function oz(): OffeneZiffern { return new OffeneZiffern($this->db); }
+    /** Fenster „Offene Ziffern“: Modul da, Lizenz gültig und „Hinweise je Patient“ eingeschaltet. */
+    private function offenAn(): bool { return $this->modules->wantsWindow(SicherungsWeg::MODUL) && $this->hw()->conf()['an'] && !$this->liz()->gesperrt(SicherungsWeg::MODUL); }
+    /** Zugang der Personen, die an diesem PC gerade angemeldet sind; sind es mehrere (zwei Browser), zählt nur, was alle dürfen. @return array{person:string, darf:bool, aufgaben:bool} */
+    private function offenPerson(string $platz): array {
+        $ids = $this->oz()->personen($platz, $this->karten()->an() ? $this->karten()->lage($platz) : null);
+        $alle = array_map(fn(int $id): array => $this->users->access($id), $ids);
+        $darf = static fn(string $modul, string $recht): bool => $alle !== [] && !array_filter($alle, static fn(array $z): bool => !isset($z[$modul]) || ($recht !== '' && !$z[$modul]['admin'] && !in_array($recht, $z[$modul]['rights'], true)));
+        return ['person' => OffeneZiffern::kennung($platz, $ids), 'darf' => $darf(SicherungsWeg::MODUL, OffeneZiffern::RECHT), 'aufgaben' => $darf('tasks', '')];
+    }
+    private function rw(): SicherungsWeg { return new SicherungsWeg($this->db, 'rechnungen'); }
+    private function va(): VerzeichnisAbgleich { return new VerzeichnisAbgleich($this->db, $this->users->secrets(), fn(bool $neu): ?Besuchsdaten => $neu || is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null); }
+    private function sicherungsStand(): array { $pc = $this->sw()->conf()['pc']; return $this->sw()->kopf($pc !== '' ? $this->ap()->holen($pc) : null, $this->agentVersion()) + (($h = $this->hw()->conf())['an'] ? ['hinweise' => $h['pc']] : []) + (($h = $this->rw()->conf())['an'] ? ['rechnungen' => $h['pc']] : []); }
     private function dp(): Druckplatz { return new Druckplatz($this->db, $this->printers); }
     private function nr(): Notruf { return new Notruf($this->db); }
 
@@ -5583,6 +5736,12 @@ final class Web {
 
     private function clientDist(): string { return self::$clientDist !== '' ? self::$clientDist : dirname(__DIR__) . '/client-dist'; }
 
+    /** Version des Agents auf diesem Server (client-dist/VERSION aus scripts/starter-bauen), '' = unbekannt. */
+    private function agentVersion(): string {
+        $v = trim((string)@file_get_contents($this->clientDist() . '/VERSION'));
+        return preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/D', $v) ? $v : '';
+    }
+
     /** Programme (Datei → SHA-256) aus client-dist/SHA256SUMS. */
     private function agentProgramme(): array {
         $out = [];
@@ -5599,7 +5758,9 @@ final class Web {
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()],
             'tel' => $this->modules->has(self::TEL_MODUL) ? '/starter/' . self::TEL_MODUL : '',
             // Telefonieren im Agent (Agent ab 2.24.0): POST /agent/telefon und WebSocket /agent/telefon/ws am Zertifikats-Port
-            'telefon' => $this->modules->has(self::TEL_MODUL) ? '/agent/' . self::TEL_MODUL : ''];
+            'telefon' => $this->modules->has(self::TEL_MODUL) ? '/agent/' . self::TEL_MODUL : '',
+            // Fenster „Offene Ziffern“ statt des Browsers (Agent offen.go): POST am Zertifikats-Port. Auch bei ausgeschalteten Hinweisen – das Fenster sagt dann, was fehlt
+            'fenster' => $this->modules->wantsWindow(SicherungsWeg::MODUL) ? ['pfad' => '/agent/' . SicherungsWeg::MODUL . '/fenster', 'aktionen' => OffeneZiffern::AKTIONEN] : ['pfad' => '', 'aktionen' => []]];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
@@ -5623,12 +5784,27 @@ final class Web {
             $throttle->fail('agent', 20, 600);
             return new Response(403);
         }
+        if (str_ends_with($ziel, '-fenster')) return $this->offenPruefen((string)$platz['id'], (string)$platz['name'], substr($ziel, 0, -8));
         $ws = str_ends_with($ziel, '-ws');
         $mid = $ws ? substr($ziel, 0, -3) : $ziel;
         if (!$this->modules->has($mid) || $this->liz()->gesperrt($mid)) return new Response(403);
+        // Summen aus der T2med-Sicherung: nur der eine Rechner, für den ein Admin es eingeschaltet hat (kein Fehlversuch, wenn es inzwischen aus ist)
+        if ($mid === SicherungsWeg::MODUL && ($ws || !($this->sw()->darf((string)$platz['id']) || $this->hw()->darf((string)$platz['id']) || $this->rw()->darf((string)$platz['id'])))) return new Response(403);
         $res = new Response(204);
         if ($ws) return in_array($platz['id'], $this->bereiche()->rechnerTelefone(), true) ? $res : new Response(403);
-        return $res->with('X-Praxisherz-Arbeitsplatz', rawurlencode(json_encode(['id' => $platz['id'], 'name' => $platz['name'], 'online' => true, 'erkannt' => true], JSON_UNESCAPED_UNICODE)));
+        return $res->with('X-Praxisherz-Arbeitsplatz', rawurlencode(json_encode(['id' => $platz['id'], 'name' => $platz['name'], 'online' => true, 'erkannt' => true]
+            + ($mid === SicherungsWeg::MODUL ? ['t2med_zahlen' => ['an' => $this->sw()->darf((string)$platz['id']), 'marke' => $this->sw()->conf()['marke'], 'hinweise' => $this->hw()->darf((string)$platz['id']) ? (string)$platz['id'] : '', 'rechnungen' => $this->rw()->darf((string)$platz['id']) ? (string)$platz['id'] : '']] : []), JSON_UNESCAPED_UNICODE)));
+    }
+
+    /**
+     * Fenster „Offene Ziffern“ (/agent/auswertung/fenster): jeder PC mit eigenem Zertifikat darf fragen. Das Modul bekommt gesagt, ob an genau diesem PC jemand mit dem Recht angemeldet ist, und
+     * nur dann gibt es dort Patientendaten. Die Kopfzeile bleibt im Server (nginx), sie steht in keinem Protokoll.
+     */
+    private function offenPruefen(string $platz, string $name, string $mid): Response {
+        if (!$this->modules->wantsWindow($mid) || $this->liz()->gesperrt($mid)) return new Response(403);
+        $h = $this->hw()->conf(); $wer = $this->offenPerson($platz);
+        return (new Response(204))->with('X-Praxisherz-Arbeitsplatz', rawurlencode((string)json_encode(['id' => $platz, 'name' => $name, 'online' => true, 'erkannt' => true,
+            'fenster' => ['hinweise' => $h['an'] ? $h['pc'] : '', 'angebot' => $h['an'] && $wer['darf'] ? $this->oz()->angebot($platz) : null] + $wer], JSON_UNESCAPED_UNICODE)));
     }
 
     private function agentApi(Request $r): Response {
@@ -5713,7 +5889,24 @@ final class Web {
             if (($anruf = $this->ap()->anruf((string)$platz['id'], null, (string)($json['version'] ?? ''))) !== null) $out['anruf'] = $anruf;
             // Notfallruf: Knöpfe im Menü, Kürzel und Fenster auch ohne offenen Browser; fehlt das Feld, ist er aus.
             if (($notruf = $this->nr()->fuerAgent($platz)) !== null) $out['notruf'] = $notruf;
+            // Summen aus der T2med-Sicherung: nur für den gewählten Rechner; fehlt das Feld, bricht der Agent ab.
+            if ($this->modules->has(SicherungsWeg::MODUL) && !$this->liz()->gesperrt(SicherungsWeg::MODUL) && ($zahlen = $this->sw()->fuerAgent((string)$platz['id'])) !== null) $out['auswertung'] = $zahlen;
+            if ($this->modules->has(SicherungsWeg::MODUL) && !$this->liz()->gesperrt(SicherungsWeg::MODUL) && ($weg = $this->hw()->fuerAgent((string)$platz['id'])) !== null) $out['hinweise'] = $weg;
+            // Fenster „Offene Ziffern“ ohne Klick: nur eine Kennung; den Inhalt holt der Agent am Zertifikats-Port, dort wird die Person geprüft
+            if ($this->offenAn() && ($w = $this->oz()->wahl()) !== ['t2med' => false, 'kalender' => false]) {
+                if ($w['kalender'] && ($nr = $this->ap()->istDa((string)$platz['id'], self::KALENDER)) !== null) $this->oz()->anbieten((string)$platz['id'], $nr);
+                if (($a = $this->oz()->angebot((string)$platz['id'])) !== null) $out['offen'] = $a['kennung'];
+            }
+            if (($weg = $this->va()->fuerAgent((string)$platz['id'])) !== null) $out['verzeichnis'] = $weg;
+            if ($this->modules->has(SicherungsWeg::MODUL) && !$this->liz()->gesperrt(SicherungsWeg::MODUL) && ($weg = $this->rw()->fuerAgent((string)$platz['id'])) !== null) $out['rechnungen'] = $weg;
             return Response::json($out);
+        }
+        // Patientenverzeichnis aus der Datensicherung: nur mit eingetragenem Zertifikat und nur der gewählte Rechner (kein Fehlversuch, wenn es inzwischen aus ist)
+        if ($r->path === '/agent/verzeichnis' && $r->method === 'POST') {
+            if ($eingetragen === null || !$this->va()->schalter()->darf((string)$platz['id'])) return Response::json(['error' => 'Nicht erlaubt.'], 403);
+            if (strlen($r->body) > VerzeichnisAbgleich::KOERPER) return Response::json(['error' => 'Zu groß.'], 413);
+            try { return Response::json($this->va()->antwort((string)$platz['id'], $json, fn(string $t) => $this->audit->write('agent', 'verzeichnis-abgleich', $t))); }
+            catch (\InvalidArgumentException $e) { return Response::json(['error' => $e->getMessage()], 400); }
         }
         if ($r->path === '/agent/karte' && $r->method === 'POST') {
             $out = $this->karten()->agent($platz, $json);
@@ -5762,7 +5955,8 @@ final class Web {
     private function kartenBasis(): PatientenKarte {
         return new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'), $this->darfRecall() ? fn(): ?Recall => is_file($this->config->dataDir . '/recall.sqlite') ? $this->recallBuch() : null : null, $this->nurGdt(...),
             $this->darfHausbesuche() ? $this->hausbesuchBuch(...) : null,
-            $this->listenBuch(...), array_keys($this->users->access((int)$this->session['user_id'])));
+            $this->listenBuch(...), array_keys($this->users->access((int)$this->session['user_id'])),
+            fn(int $rid): array => is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten()->patient($rid) : []);
     }
 
     /**
@@ -5795,6 +5989,12 @@ final class Web {
             $pc = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
             $geraet = $pc ? ($this->bereiche()->pruefgeraetJePc()[$pc['id']] ?? '') : '';
             $patient = is_array($json['patient'] ?? null) ? $json['patient'] : [];
+            // Gerade aus T2med geöffnet: auf Wunsch kommt an diesem PC das Fenster „Offene Ziffern“
+            if (($json['frisch'] ?? false) === true && $pc && Arbeitsplaetze::erkannt($pc, $r->remote) && $this->offenAn() && $this->oz()->wahl()['t2med']
+                && isset($zugang[SicherungsWeg::MODUL]) && ($zugang[SicherungsWeg::MODUL]['admin'] || in_array(OffeneZiffern::RECHT, $zugang[SicherungsWeg::MODUL]['rights'], true))) {
+                $this->oz()->da((string)$pc['id'], (string)$this->session['token_hash']);
+                $this->oz()->anbieten((string)$pc['id'], is_scalar($patient['nummer'] ?? null) ? (string)$patient['nummer'] : '');
+            }
             $stand = $rid > 0 ? $karte->standVon($rid, $patient) : $karte->stand($patient);
             return Response::json(['module' => $module, 'pruefgeraet' => $geraet, 'verzeichnis' => $stand] + (!$stand && $rid === 0 && $karte->aufnehmbar($patient) ? ['aufnehmen' => true] : []));
         } catch (\InvalidArgumentException $e) {
@@ -6208,9 +6408,9 @@ final class Web {
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe"><span>Freigabe am</span> <input title="Tag, an dem T2med den Device Flow für dieses Modul freigegeben hat" type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
-            $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick)) . '</span>'];
+            $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick, $hin = T2medZugang::nurHin($this->modules, $mid))) . '</span>'];
             if (!$klick) $teile[] = '<span class="small muted">Dieses Modul wird nicht aus T2med geöffnet.</span>';
-            if ($klick && !$z['gdt'] && !$z['aufruf']) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
+            if ($klick && !$z['gdt'] && !$z['aufruf'] && !in_array($mid, T2medZugang::AUS, true)) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
             if ($z['gdt']) {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
@@ -6224,7 +6424,7 @@ final class Web {
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
             $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted" aria-hidden="true">–</span>')
-                . '</td><td data-t="Device Flow">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
+                . '</td><td data-t="Device Flow">' . ($hin ? '<span class="muted" aria-hidden="true">–</span>' : $ohne) . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])

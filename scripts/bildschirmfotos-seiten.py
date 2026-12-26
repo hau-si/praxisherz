@@ -30,7 +30,7 @@ shots = [
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
   ('kalender-tag', None, 1440, 1330), ('kalender-woche', None, 1440, 920), ('kalender-vergeben', None, 1440, 1206), ('kalender-ausfall', None, 1440, 1110), ('kalender-telefonliste', None, 1440, 1240),
-  ('auswertung-start', M+'/auswertung/', 1440, 1100), ('auswertung-ziffern', M+'/auswertung/ziffern', 1440, 1100), ('auswertung-einlesen', M+'/auswertung/einlesen', 1440, 900),
+  ('auswertung-patienten', M+'/auswertung/', 1440, 1100), ('auswertung-start', M+'/auswertung/uebersicht', 1440, 1100), ('auswertung-ziffern', M+'/auswertung/ziffern', 1440, 1100), ('auswertung-vergleich', M+'/auswertung/ziffern?ansicht=vergleich', 1440, 1100), ('auswertung-einlesen', M+'/auswertung/einlesen', 1440, 900),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
   ('signatur-vorgaenge', M+'/signatur/', 1440, 1080), ('signatur-pads', M+'/signatur/einstellungen', 1440, 1000), ('signatur-software', M+'/signatur/einstellungen', 1440, 900),
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),

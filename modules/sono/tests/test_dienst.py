@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -115,6 +116,7 @@ class Grund(unittest.TestCase):
         self.c.execute("INSERT INTO geraete (name, ae, server_ae, zeichensatz) VALUES ('Sono 1', 'SONO1', 'PHSONO1', 'latin1'), ('Sono 2', 'SONO2', 'PHSONO2', 'utf8')")
         self.jetzt = int(time.time())
         sonodienst.STAU.clear()
+        sonodienst.GEHEIM.update(PHSONO1='EINS', PHSONO2='ZWEI')       # sonst je Start zufällig
         self.uid = sonodienst.uid('test-studie')
         self.c.execute("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, erstellt) "
                        "VALUES ('PH00000001', ?, 'echo', 1, 't2med', '4711', 'Max Müstermann', 'Max', 'Müstermann', '1960-02-01', 'm', ?)", (self.uid, self.jetzt))
@@ -135,7 +137,7 @@ class Grund(unittest.TestCase):
 class Dienst(Grund):
     def test_warteliste_dateien(self) -> None:
         self.assertEqual(sonodienst.warteliste_abgleichen(self.c, self.dir), 1)
-        pfad = os.path.join(self.dir, 'warteliste', 'PHSONO1', 'PH00000001.wl')
+        pfad = os.path.join(self.dir, 'warteliste', 'EINS', 'PH00000001.wl')
         ds = pydicom.dcmread(pfad)
         self.assertEqual(str(ds.PatientName), 'Müstermann^Max')
         self.assertEqual((ds.PatientID, ds.PatientBirthDate, ds.PatientSex, ds.AccessionNumber, ds.StudyInstanceUID), ('4711', '19600201', 'M', 'PH00000001', self.uid))
@@ -145,20 +147,20 @@ class Dienst(Grund):
         self.assertEqual((kennung.CodeValue, kennung.CodingSchemeDesignator, kennung.CodeMeaning), ('ECHO', '99PH', 'Echokardiographie'))
         self.assertEqual(ds.RequestedProcedureCodeSequence[0].CodeValue, 'ECHO')
         self.assertEqual(set(sonodienst.KENNUNG), set(sonodienst.ARTEN), 'jede Untersuchungsart hat eine Kennung')
-        self.assertTrue(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2', 'lockfile')))
-        self.assertFalse(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2', 'PH00000001.wl')), 'Auftrag steht nur am gewählten Gerät')
+        self.assertTrue(os.path.exists(os.path.join(self.dir, 'warteliste', 'ZWEI', 'lockfile')))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, 'warteliste', 'ZWEI', 'PH00000001.wl')), 'Auftrag steht nur am gewählten Gerät')
         vorher = os.stat(pfad).st_mtime_ns
         sonodienst.warteliste_abgleichen(self.c, self.dir)
         self.assertEqual(os.stat(pfad).st_mtime_ns, vorher, 'unveränderte Einträge werden nicht neu geschrieben')
         # „alle Geräte“: steht überall; Befund begonnen: verschwindet; altes Gerät: Ordner weg
         self.c.execute('UPDATE studien SET geraet=0')
         sonodienst.warteliste_abgleichen(self.c, self.dir)
-        self.assertTrue(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2', 'PH00000001.wl')))
+        self.assertTrue(os.path.exists(os.path.join(self.dir, 'warteliste', 'ZWEI', 'PH00000001.wl')))
         self.c.execute("UPDATE studien SET status='befund'")
         self.c.execute('DELETE FROM geraete WHERE id=2')
         self.assertEqual(sonodienst.warteliste_abgleichen(self.c, self.dir), 0)
         self.assertFalse(os.path.exists(pfad))
-        self.assertFalse(os.path.exists(os.path.join(self.dir, 'warteliste', 'PHSONO2')))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, 'warteliste', 'ZWEI')))
         # zu alte Aufträge stehen nicht mehr am Gerät
         self.c.execute("UPDATE studien SET status='warteliste', erstellt=?", (self.jetzt - 17 * 3600,))
         self.assertEqual(sonodienst.warteliste_abgleichen(self.c, self.dir), 0)
@@ -210,6 +212,29 @@ class Dienst(Grund):
         lv = werte['LVIDd']
         self.assertEqual((lv['wert'], lv['einheit'], lv['code'], lv['schema'], lv['pfad']), (4.8, 'cm', '29436-3', 'LN', 'Left Ventricle'))
         self.assertEqual(werte['Nierenlaenge']['pfad'], 'Left Ventricle > Laterality=Right')
+
+    def test_zuordnung_nur_beim_richtigen_patienten(self) -> None:
+        def ziel(**wie):
+            ds = bild(**wie)
+            return sonodienst.studie_finden(self.c, ds, 1, self.jetzt)['id']
+        self.assertEqual(ziel(studie=self.uid), 1)
+        self.assertEqual(ziel(nr='PH00000001'), 1)
+        self.assertEqual(ziel(studie=self.uid, pid='004711'), 1)
+        self.assertEqual(ziel(studie=self.uid, pid=''), 1)
+        self.assertNotEqual(ziel(nr='PH00000001', pid='9001'), 1)          # Auftragsnummer eines anderen Patienten
+        self.assertNotEqual(ziel(nr='PH00000001', pid=''), 1)
+        fremd = ziel(studie=self.uid, pid='9003')
+        self.assertNotEqual(fremd, 1)
+        self.assertEqual(ziel(studie=self.uid, pid='9003'), fremd)          # alle Bilder zusammen
+        # Ohne Auftrag: weitere Bilder derselben Untersuchung bleiben zusammen, auch wenn der Patient inzwischen von Hand zugeordnet ist
+        eigene = generate_uid()
+        s = ziel(studie=eigene, pid='AB-12')
+        self.assertEqual(ziel(studie=eigene, pid='AB-12'), s)
+        self.c.execute("UPDATE studien SET nummer='4711' WHERE id=?", (s,))
+        self.assertEqual(ziel(studie=eigene, pid='9002'), s)
+        # Auftrag ohne Patientennummer: am Gerät steht dafür die Auftragsnummer
+        self.c.execute("UPDATE studien SET nummer='' WHERE id=1")
+        self.assertEqual(ziel(nr='PH00000001', pid='PH00000001'), 1)
 
     def test_unbekannt_ohne_auftrag_und_kaputt(self) -> None:
         self.ablegen(bild(self.uid), 'a.dcm', ae='FREMD')
@@ -422,10 +447,15 @@ class EchtesDicom(Grund):
 
     def test_warteliste_und_empfang_ueber_das_netz(self) -> None:
         sonodienst.PORT_WL, sonodienst.PORT_BILD = port(), port()
+        sonodienst.GEHEIM.clear()
         sonodienst.warteliste_abgleichen(self.c, self.dir)
-        laeufe = [subprocess.Popen(b, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for b in sonodienst.befehle(self.dir).values()]
-        self.addCleanup(lambda: [(p.terminate(), p.wait()) for p in laeufe])
-        for p in (sonodienst.PORT_WL, sonodienst.PORT_BILD):
+        sonodienst.INNEN['port'] = sonodienst.freier_port()
+        innen = subprocess.Popen(sonodienst.befehle(self.dir, sonodienst.INNEN['port'])['warteliste'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (innen.terminate(), innen.wait()))
+        for tor in sonodienst.tore(self.dir).values():
+            self.assertTrue(tor.oeffnen())
+            self.addCleanup(tor.schliessen)
+        for p in (sonodienst.INNEN['port'], sonodienst.PORT_WL, sonodienst.PORT_BILD):
             for _ in range(50):
                 try:
                     socket.create_connection(('127.0.0.1', p), 0.2).close()
@@ -443,12 +473,36 @@ class EchtesDicom(Grund):
         self.assertIn('[Müstermann^Max]', text)
         anderes = subprocess.run(frage[:4] + ['-aec', 'PHSONO2'] + frage[4:], capture_output=True, timeout=30)
         self.assertNotIn('[4711]', (anderes.stdout + anderes.stderr).decode('latin-1'), 'das zweite Gerät sieht den Auftrag nicht')
+        # Nur das eingerichtete Gerät von seiner Adresse; der innere Port kennt keinen der Namen
+        def liste(ae='SONO1', server='PHSONO1', port=0):
+            f = [x if x != 'SONO1' else ae for x in frage[:-1]] + [str(port or sonodienst.PORT_WL)]
+            a = subprocess.run(f[:4] + ['-aec', server] + f[4:], capture_output=True, timeout=30)
+            return (a.stdout + a.stderr).decode('latin-1')
+        self.assertNotIn('[4711]', liste(ae='FREMD'))
+        self.assertNotIn('[4711]', liste(server='PHSONO3'))
+        self.assertNotIn('[4711]', liste(port=sonodienst.INNEN['port']))
+        self.c.execute("UPDATE geraete SET ip='192.0.2.50' WHERE id=1")
+        self.assertNotIn('[4711]', liste())
+        self.assertEqual(tuple(self.c.execute('SELECT ip_fremd, ip_gesehen FROM geraete WHERE id=1').fetchone()), ('127.0.0.1', '127.0.0.1'))
+        self.c.execute("UPDATE geraete SET ip='127.0.0.1' WHERE id=1")
+        self.assertIn('[4711]', liste())
         # Bilder schicken (mit der Kennung aus der Warteliste) und einordnen
         quelle = os.path.join(self.dir, 'geraet')
         os.makedirs(quelle)
         speichern(bild(self.uid, 'PH00000001'), os.path.join(quelle, '1.dcm'))
         speichern(bild(self.uid, 'PH00000001', frames=5), os.path.join(quelle, '2.dcm'))
         speichern(bericht(self.uid, 'PH00000001'), os.path.join(quelle, '3.dcm'))
+        def schicken(ae):
+            befehl = ["/usr/bin/storescu", "-aet", ae, "-aec", "PHSONO1", "127.0.0.1", str(sonodienst.PORT_BILD), os.path.join(quelle, "1.dcm")]
+            return subprocess.run(befehl, capture_output=True, timeout=60).returncode
+        self.assertNotEqual(schicken('ANDERES'), 0)
+        self.assertEqual(self.c.execute('SELECT zahl FROM unbekannt WHERE ae=?', ('ANDERES',)).fetchone()[0], 1)
+        self.c.execute("UPDATE geraete SET ip='192.0.2.50' WHERE id=1")
+        self.assertNotEqual(schicken('SONO1'), 0)
+        self.c.execute("UPDATE geraete SET ip='127.0.0.1' WHERE id=1")
+        with mock.patch.object(sonodienst, 'PLATZ_MIN', 1 << 60):
+            self.assertNotEqual(schicken('SONO1'), 0)                   # kein Platz: das Gerät behält die Bilder und versucht es später
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'eingang')), [])
         subprocess.run(['/usr/bin/storescu', '-aet', 'SONO1', '-aec', 'PHSONO1', '127.0.0.1', str(sonodienst.PORT_BILD)] + [os.path.join(quelle, f'{n}.dcm') for n in (1, 2, 3)],
                        check=True, capture_output=True, timeout=60)
         time.sleep(sonodienst.RUHE + 0.5)
@@ -459,6 +513,36 @@ class EchtesDicom(Grund):
         sonodienst.stand_schreiben(self.dir, {'warteliste': True, 'bilder': True})
         with open(os.path.join(self.dir, 'dienst.json'), encoding='utf-8') as f:
             self.assertIn('"warteliste": true', f.read())
+
+    @unittest.skipUnless(os.path.exists('/usr/bin/storescp'), 'dcmtk fehlt')
+    def test_stehende_verbindung_gibt_den_platz_frei(self) -> None:
+        # Gerät meldet sich an und schweigt dann (ausgeschaltet, Kabel gezogen)
+        def stueck(art, inhalt):
+            return struct.pack('>BBH', art, 0, len(inhalt)) + inhalt
+        kontext = stueck(0x20, b'\x01\0\0\0' + stueck(0x30, b'1.2.840.10008.1.1') + stueck(0x40, b'1.2.840.10008.1.2'))
+        rumpf = b'\0\x01\0\0' + b'PHSONO1'.ljust(16) + b'SONO1'.ljust(16) + bytes(32)
+        rumpf += stueck(0x10, b'1.2.840.10008.3.1.1.1') + kontext + stueck(0x50, stueck(0x51, struct.pack('>I', 16384)))
+        frist = mock.patch.object(sonodienst.sonotor, 'RUHE_ZEIT', 2)
+        frist.start()
+        self.addCleanup(frist.stop)
+        sonodienst.PORT_BILD = port()
+        tor = sonodienst.tore(self.dir)['bilder']
+        self.assertTrue(tor.oeffnen())
+        self.addCleanup(tor.schliessen)
+        offen = []
+        for _ in range(sonodienst.sonotor.JE_ADRESSE):
+            s = socket.create_connection(('127.0.0.1', sonodienst.PORT_BILD), 10)
+            self.addCleanup(s.close)
+            s.sendall(b'\x01\0' + struct.pack('>I', len(rumpf)) + rumpf)
+            offen.append(s)
+        self.assertEqual(offen[0].recv(1), b'\x02', 'angenommen')
+        mehr = socket.create_connection(('127.0.0.1', sonodienst.PORT_BILD), 10)
+        self.addCleanup(mehr.close)
+        self.assertEqual(mehr.recv(1), b'', 'mehr Verbindungen einer Adresse nimmt der Dienst nicht an')
+        ende = time.monotonic() + 20
+        while tor.offen and time.monotonic() < ende:
+            time.sleep(0.2)
+        self.assertEqual(tor.offen, {}, 'nach der Frist sind die Plätze wieder frei')
 
 
 @unittest.skipIf(FEHLT != '', f'Python-Paket fehlt: {FEHLT}')

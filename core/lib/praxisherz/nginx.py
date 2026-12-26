@@ -119,10 +119,13 @@ def _starter_kontext(m: dict) -> list[str]:
         raise Fehler(f'{mid}: Startkontexte nur für FastCGI-Module.')
     socket = _safe(web['upstream'].removeprefix('unix:'))
     return [f'    # Startkontexte des Moduls {mid} (Starter-Schlüssel prüft die Basis)', f'    location = /starter/{mid} {{',
-            '        limit_except POST { deny all; }', '        client_max_body_size 64k;', f'        auth_request /_starter-pruefen/{mid};'] + _fastcgi_common() + [
+            '        limit_except POST { deny all; }', '        client_max_body_size 64k;', f'        auth_request /_starter-pruefen/{mid};',
+            '        # Rechner, deren Agent gerade von derselben Adresse aus arbeitet (Kennungen mit Komma): Nur für diese gilt die Angabe im Aufruf.',
+            '        auth_request_set $praxisherz_starter_plaetze $upstream_http_x_praxisherz_plaetze;'] + _fastcgi_common() + [
             f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};',
             f'        fastcgi_param SCRIPT_NAME {_safe(web["path"])};', '        fastcgi_param PRAXISHERZ_OEFFENTLICH starter;',
-            '        fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }']
+            '        fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', '        fastcgi_param PRAXISHERZ_STARTER_PLAETZE $praxisherz_starter_plaetze;',
+            f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }']
 
 
 # Schlüsseltausch: zuerst hybrid und nachquantensicher (X25519 + ML-KEM-768, OpenSSL ab 3.5), dann klassisch. Kennt das OpenSSL des
@@ -133,26 +136,33 @@ ERSATZ_GRUPPEN = 'X25519:prime256v1:secp384r1'
 # Zertifikats-Port der Agents (gleich Web::AGENT_PORT und AgentPort im Agent). Eigener Port, weil nginx hier ein Zertifikat vom
 # Gegenüber anfordert: Auf Port 443 würden Browser an Praxis-PCs mit eingesteckten Karten (eHBA, SMC-B) sonst nach einem Zertifikat fragen.
 AGENT_PORT = 8444
-AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
+AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|verzeichnis|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
 
 
 def _agent_modul(m: dict) -> list[str]:
-    """Telefonieren im Agent: POST /agent/<modul> an das Modul und /agent/<modul>/ws an dessen WebSocket. Nur an diesem Port und nur mit Zugang
-    UND eingetragenem Zertifikat (/_agent-pruefen/). Den Arbeitsplatz nennt allein die Prüfung; Cookies und andere Kopfzeilen zählen nicht."""
+    """Weg des Agents zu einem Modul: POST /agent/<modul> mit [web] websocket (Telefonieren, dazu /agent/<modul>/ws an dessen WebSocket) oder
+    [web] agent (Summen für die Auswertung, bis 1 MB) oder [web] agent_fenster (POST /agent/<modul>/fenster:
+    Fenster „Offene Ziffern“). Nur an diesem Port und nur mit Zugang UND eingetragenem
+    Zertifikat (/_agent-pruefen/). Den Arbeitsplatz nennt allein die Prüfung; Cookies und andere Kopfzeilen zählen nicht."""
     web, mid = m['web'], _safe(m['module']['id'])
-    if not web.get('websocket') or web['protocol'] != 'fastcgi':
+    if web['protocol'] != 'fastcgi':
         return []
-    socket = _safe(web['upstream'].removeprefix('unix:'))
-    return [f'    location = /agent/{mid} {{', '        limit_except POST { deny all; }', '        client_max_body_size 16k;',
-            f'        auth_request /_agent-pruefen/{mid};', '        auth_request_set $praxisherz_platz $upstream_http_x_praxisherz_arbeitsplatz;'] + _fastcgi_common() + [
-            '        fastcgi_param HTTP_COOKIE "";', '        fastcgi_param HTTP_AUTHORIZATION "";', '        fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;',
-            f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};', f'        fastcgi_param SCRIPT_NAME {_safe(web["path"])};',
-            '        fastcgi_param PRAXISHERZ_OEFFENTLICH agent;', f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }',
-            f'    location = /agent/{mid}/ws {{', f'        auth_request /_agent-pruefen/{mid}-ws;',
-            '        proxy_http_version 1.1;', '        proxy_set_header Host 127.0.0.1;', '        proxy_set_header Upgrade $http_upgrade;',
-            '        proxy_set_header Connection "upgrade";', '        proxy_set_header Cookie "";', '        proxy_set_header Authorization "";',
-            '        proxy_set_header Origin "";', '        proxy_connect_timeout 5s;', '        proxy_read_timeout 300s;', '        proxy_send_timeout 60s;',
-            '        proxy_buffering off;', f'        proxy_pass http://127.0.0.1:{int(web["websocket"])}/ws;', '    }']
+    socket, pfad = _safe(web['upstream'].removeprefix('unix:')), _safe(web['path'])
+
+    def weg(ort: str, pruefung: str, groesse: str) -> list[str]:
+        return [f'    location = /agent/{ort} {{', '        limit_except POST { deny all; }', f'        client_max_body_size {groesse};',
+                f'        auth_request /_agent-pruefen/{pruefung};', '        auth_request_set $praxisherz_platz $upstream_http_x_praxisherz_arbeitsplatz;'] + _fastcgi_common() + [
+                '        fastcgi_param HTTP_COOKIE "";', '        fastcgi_param HTTP_AUTHORIZATION "";', '        fastcgi_param PRAXISHERZ_ARBEITSPLATZ $praxisherz_platz;',
+                f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};', f'        fastcgi_param SCRIPT_NAME {pfad};',
+                '        fastcgi_param PRAXISHERZ_OEFFENTLICH agent;', f'        fastcgi_param PRAXISHERZ_PFAD {pfad};', f'        fastcgi_pass unix:{socket};', '    }']
+    aus = weg(mid, mid, '1m' if web.get('agent') else '16k') if web.get('websocket') or web.get('agent') else []
+    if web.get('websocket'):
+        aus += [f'    location = /agent/{mid}/ws {{', f'        auth_request /_agent-pruefen/{mid}-ws;',
+                '        proxy_http_version 1.1;', '        proxy_set_header Host 127.0.0.1;', '        proxy_set_header Upgrade $http_upgrade;',
+                '        proxy_set_header Connection "upgrade";', '        proxy_set_header Cookie "";', '        proxy_set_header Authorization "";',
+                '        proxy_set_header Origin "";', '        proxy_connect_timeout 5s;', '        proxy_read_timeout 300s;', '        proxy_send_timeout 60s;',
+                '        proxy_buffering off;', f'        proxy_pass http://127.0.0.1:{int(web["websocket"])}/ws;', '    }']
+    return aus + (weg(f'{mid}/fenster', f'{mid}-fenster', '64k') if web.get('agent_fenster') else [])
 
 
 def _agent_server(names: list[str], pq: bool, registry: dict | None = None) -> list[str]:
@@ -184,6 +194,9 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
     out = ['# Praxisherz – erzeugt von praxisherz-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
            '', '# Feste Dateien der Basis: Adressen mit ?v=<Prüfsumme> ändern sich mit dem Inhalt und dürfen ein Jahr liegen bleiben.',
            'map $arg_v $praxisherz_feste_dateien {', '    default "public, max-age=3600";', '    "~^[0-9a-f]{8}$" "public, max-age=31536000, immutable";', '}',
+           '', '# Rückweg nach der Anmeldung: der Pfad, wie der Browser ihn geschickt hat ($uri wäre entschlüsselt und gehört in keine Kopfzeile),',
+           '# und nur aus einfachen Zeichen; alles andere führt nach der Anmeldung zur Startseite (gleiche Zeichen wie Web::next).',
+           'map $request_uri $praxisherz_weiter {', '    default "/";', '    "~^(?<praxisherz_pfad>/[A-Za-z0-9/_.-]{0,200})(?:\\?|$)" $praxisherz_pfad;', '}',
            '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
            'server {', '    listen 80 default_server;', '    listen [::]:80 default_server;', '    server_tokens off;', '    access_log off;', '    return 444;', '}', '',
            'server {', '    listen 80;', '    listen [::]:80;', '    server_name ' + ' '.join(names) + ';', '    server_tokens off;', '    access_log off;',
@@ -199,7 +212,7 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            '    ssl_session_cache shared:praxisherz:10m;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
            '    client_max_body_size 1m;', '    access_log off;  # keine Adressen mit Vorgangs- oder Patientenbezug protokollieren',
            '    add_header Strict-Transport-Security "max-age=31536000" always;', '',
-           '    location @anmelden { return 303 /anmelden?weiter=$uri; }', '',
+           '    location @anmelden { return 303 /anmelden?weiter=$praxisherz_weiter; }', '',
            '    # Modul wegen abgelaufener Lizenz gesperrt (Kopfzeile X-Praxisherz-Gesperrt der Prüfung): Erklärseite der Basis; sonst bleibt es bei 403.',
            '    set $praxisherz_gesperrt "";', '    location @verboten {', '        if ($praxisherz_gesperrt) { return 303 /gesperrt; }', '        return 403;', '    }', '',
            '    # Kurze Pause beim Update oder Neustart: statt „502 Bad Gateway“ eine Seite, die sich selbst neu lädt', '    error_page 502 503 504 @wartung;',

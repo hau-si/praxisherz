@@ -185,7 +185,8 @@ final class Mailarchiv {
             $original = substr($quelle, 0, -4) . '.original';
             if (is_file($original) && !is_link($original)) Speicher::verweisen($original, "$o/$nr.original");
             $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0),
-                'sauber' => ($a['sauber'] ?? false) === true, 'rechnung' => ($a['rechnung'] ?? false) === true];
+                'sauber' => ($a['sauber'] ?? false) === true, 'rechnung' => ($a['rechnung'] ?? false) === true]
+                + (($a['ungeprueft'] ?? false) === true ? ['ungeprueft' => true] : []);
         }
         $m = ['von' => $von, 'name' => $name, 'an' => array_values((array)($info['an'] ?? [])), 'kennung' => (string)($info['kennung'] ?? ''), 'antwort_id' => (string)($info['antwort_id'] ?? ''),
             'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX),

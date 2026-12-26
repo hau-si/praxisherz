@@ -42,11 +42,23 @@ final class BesuchsdatenSeite {
         return $o;
     }
 
+    /** HZV-Verträge der Praxis (Codes aus Besuchsdaten::HZV, aus der letzten Lieferung der Datensicherung); leer = nicht bekannt, dann stehen alle gleichberechtigt da. @var list<string> */
+    public array $vertraege = [];
+
+    /** Teilnahme aus der Datensicherung unter „Versicherung“: Vertretung, zuletzt bestätigt. */
+    public function teilnahme(?array $e): string {
+        $t = $e ? Besuchsdaten::teilnahmeText($this->angaben($e), (string)$e['versicherung']) : null;
+        return $t ? '<small class="vz-her"><span class="tag ' . $t[0] . '">' . V::h($t[1]) . '</span> aus der T2med-Sicherung</small>' : '';
+    }
+
     /** Unter „Versicherung“, sichtbar nur bei HZV. */
     public function hzv(?array $e): string {
         $a = $this->angaben($e);
         $o = '<div class="zf-klapp zf-hzv"><label>HZV-Vertrag<select name="ang[hzv]">';
-        foreach (Besuchsdaten::HZV as $k => $text) $o .= '<option value="' . $k . '"' . ($k === $a['hzv'] ? ' selected' : '') . '>' . V::h($text) . '</option>';
+        $opt = static fn(string $k): string => '<option value="' . $k . '"' . ($k === $a['hzv'] ? ' selected' : '') . '>' . V::h(Besuchsdaten::HZV[$k]) . '</option>';
+        $unsere = array_values(array_filter(array_keys(Besuchsdaten::HZV), fn(string $k): bool => $k === '' || !$this->vertraege || in_array($k, $this->vertraege, true)));
+        $o .= implode('', array_map($opt, $unsere));
+        if ($rest = array_diff(array_keys(Besuchsdaten::HZV), $unsere)) $o .= '<optgroup label="Kein Vertrag unserer Praxis">' . implode('', array_map($opt, $rest)) . '</optgroup>';
         return $o . '</select></label>' . self::haken('ang[betreuarzt]', 'Wir sind Betreuarzt', $a['betreuarzt'] === 1) . '</div>';
     }
 
@@ -82,6 +94,7 @@ final class BesuchsdatenSeite {
         $heute = Zeiten::heute();
         return '<details class="fold zf-besuch"><summary>Für Hausbesuche <span class="muted small">bleibt in Praxisherz</span></summary><input type="hidden" name="ang[besuch_da]" value="1"><div class="zf-innen">'
             . self::seg('Pflegegrad', 'ang[pflegegrad]', Besuchsdaten::PFLEGEGRAD, (string)$a['pflegegrad'])
+            . ($a['chronisch'] === 1 ? '<p class="muted small">Chronisch krank laut Akte in T2med.</p>' : '')
             . self::seg('Geriatrische Diagnose', 'ang[geri]', Besuchsdaten::GERI, $a['geri'], 'Syndrom: zum Beispiel Stürze, Immobilität, Inkontinenz. Demenz / Parkinson: F00–F02, G30, G20.1, G20.2; das zählt auch unter 70 Jahren.')
             . '<div>' . self::haken('ang[pall]', 'Palliativpatient', $a['palliativ'] !== '') . '<div class="zf-klapp zf-pall">' . self::datum('ang[palliativ]', 'Seit', $a['palliativ'] !== '' ? $a['palliativ'] : $heute, 'max="' . $heute . '"')
             . self::haken('ang[sapv]', 'Mit SAPV', $a['sapv'] === 1, 'Spezialisierte ambulante Palliativversorgung durch ein eigenes Team.')

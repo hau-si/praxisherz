@@ -304,9 +304,11 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 
 ### Netz
 
-- Kein Dienst aus dem Internet erreichbar. Zugriff nur aus dem Praxisnetz und optional aus dem VPN.
-- Firewall standardmäßig zu; Module melden ihre Ports an, der Admin schaltet sie frei. Schutz vor Aussperren
-  (das anfragende Gerät muss freigegeben sein).
+- Kein Dienst soll aus dem Internet erreichbar sein: Der Server steht hinter dem Router der Praxis (keine Portfreigaben), Zugriff nur aus dem Praxisnetz
+  und optional aus dem VPN.
+- Nach der Installation ist die Firewall noch aus (sonst sperrte sich aus, wer das Netz falsch angibt); Startseite und Einrichtung nennen das rot, bis ein Admin
+  sie einschaltet. Eingeschaltet lässt sie nur die freigegebenen Netze zu; Module melden ihre Ports an, der Admin schaltet sie frei. Schutz vor Aussperren
+  (das anfragende Gerät muss freigegeben sein, unbestätigte Regeln nimmt der Server zurück).
 - Geräte im Praxisnetz, die Praxisherz ansprechen (Telefone, Sonogeräte, Unterschriftenpads, Drucker), bekommen nur ihren
   Endpunkt frei; wo das Gerät es kann, mit HTTPS und Zertifikatsprüfung, sonst nur aus dem freigegebenen Netz.
 - Ausgehend nur, was ein Modul braucht (SumUp-API, Letterxpress, Paketquellen); optional als Freigabeliste.

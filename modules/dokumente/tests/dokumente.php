@@ -1031,6 +1031,35 @@ openssl_private_decrypt(base64_decode($e['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PA
 $pl = json_decode((string)openssl_decrypt(base64_decode($e['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($e['iv']), base64_decode($e['tag']), 'praxisherz-vorgang-v2'), true)['payload'];
 check($pl['viren'] === ['Rechnung.pdf'] && array_column($pl['anhaenge'], 'name') === ['Plan.pdf'] && $pl['spam']['spam'] === true && $pl['spam']['gruende'][0] === 'Virus im Anhang', 'Anliegen nennt den befallenen Anhang nur mit Namen: ' . json_encode($pl['spam']));
 $kv = basename($enc[0], '.json.enc');
+// Prüfung gelingt gerade nicht: Nachricht wartet im Postfach; nach der Wartezeit kommt sie mit Kennzeichen
+Virenscan::$programm = ['/bin/sh', '-c', 'exit 2'];
+$vn = ['von' => 'max@example.org', 'betreff' => 'Plan', 'text' => 'Anbei.', 'dateien' => [['datei' => 'cccccccccccccccc.pdf', 'name' => 'Plan.pdf']], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]];
+file_put_contents("$qa/cccccccccccccccc.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%warten\n");
+$vi = null;
+check(!Anliegen::uebergeben($vn, $qa, time(), $vi) && $vi === null && is_file("$qa/cccccccccccccccc.pdf"), 'ungeprüfter Anhang: nicht übergeben');
+$vj = json_decode(file_get_contents(Speicher::$data . '/viren.json'), true);
+foreach ($vj['wartet'] as &$vz) $vz -= 1900;
+unset($vz);
+file_put_contents(Speicher::$data . '/viren.json', json_encode($vj));
+check(Anliegen::uebergeben($vn, $qa, time(), $vi) && ($vi['anhaenge'][0]['ungeprueft'] ?? false) === true && $vj['zahl'] === 2, 'nach der Wartezeit gekennzeichnet übergeben: ' . json_encode($vi['anhaenge'] ?? null));
+// Mehrere Anhänge warten gemeinsam; hängt der Dienst, prüft ein Lauf nur einmal
+foreach (['dddddddddddddddd', 'eeeeeeeeeeeeeeee'] as $i => $vd) file_put_contents("$qa/$vd.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%zwei$i\n");
+$vn['dateien'] = [['datei' => 'dddddddddddddddd.pdf', 'name' => 'A.pdf'], ['datei' => 'eeeeeeeeeeeeeeee.pdf', 'name' => 'B.pdf']];
+$valt = static function (): void {
+    $j = json_decode(file_get_contents(Speicher::$data . '/viren.json'), true);
+    $j['wartet'] = array_map(static fn(int $z): int => $z - 1900, $j['wartet']);
+    file_put_contents(Speicher::$data . '/viren.json', json_encode($j));
+};
+check(!Anliegen::uebergeben($vn, $qa, time(), $vi), 'zwei Anhänge warten');
+$valt();
+check(Anliegen::uebergeben($vn, $qa, time(), $vi) && array_column($vi['anhaenge'], 'ungeprueft') === [true, true], 'beide zugleich nach einer Wartezeit angenommen');
+file_put_contents("$qa/ffffffffffffffff.pdf", "%PDF-1.4\n%haengt\n");
+Virenscan::$programm = ['/bin/sh', '-c', 'echo x >> "$0"; exit 0', "$dir/aufrufe"];
+Virenscan::$haengt = true;
+check(Virenscan::annehmen("$qa/ffffffffffffffff.pdf") === 'spaeter' && !is_file("$dir/aufrufe"), 'Dienst hängt: in diesem Lauf nicht noch einmal warten');
+$valt();
+check(Virenscan::annehmen("$qa/ffffffffffffffff.pdf") === 'sauber' && is_file("$dir/aufrufe"), 'nach der Wartezeit wird wirklich geprüft');
+Virenscan::$haengt = false;
 check(is_file(Speicher::ordner('anliegen-merkmale') . "/$kv.json") && Spamfilter::lernen($kv, true), 'Merkmale der übergebenen Nachricht liegen zum Lernen bereit');
 Virenscan::$programm = null;
 // „Patient anrufen“: erste Telefonnummer aus dem Patientenverzeichnis, sonst Handy; ohne zugeordneten Patienten keine

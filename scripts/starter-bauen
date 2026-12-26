@@ -20,5 +20,7 @@ build darwin arm64 praxisherz-starter-darwin-arm64
 build linux amd64 praxisherz-starter-linux-amd64
 build linux arm64 praxisherz-starter-linux-arm64
 build linux arm praxisherz-starter-linux-arm 7
+# Version für den Hinweis „Agent auf dem T2med-Server ist älter“ (dort aktualisiert er sich nicht von selbst)
+sed -n 's/^const version = "\([0-9.]*\)"$/\1/p' agent.go > "$out/VERSION"
 (cd "$out" && sha256sum praxisherz-starter-* > SHA256SUMS)
 echo "Starter gebaut: $(find "$out" -maxdepth 1 -type f | wc -l) Dateien in $out"

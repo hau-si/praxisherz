@@ -65,6 +65,28 @@ Passt alles, klicken Sie auf [[Einlesen]].
 
 > Klappt nicht: Stehen Nummern ohne Vorwahl in der Liste, tragen Sie unter **Praxis → Verzeichnis → Ortsvorwahl** Ihre Vorwahl ein.
 
+## Verzeichnis jede Nacht mit T2med abgleichen {#abgleich}
+Der Praxisherz-Agent auf dem T2med-Server kann das Verzeichnis mit der nächtlichen Datensicherung abgleichen. Dann müssen Sie keine Liste mehr einlesen. Übernommen werden Name, Geburtsdatum, Telefon, E-Mail, Anschrift, Versicherung, HZV-Vertrag und Sterbedatum. In T2med ändert Praxisherz nie etwas. Ab Werk ist das ausgeschaltet.
+
+> Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
+
+#### Einschalten
+Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#verzeichnis). Wählen Sie unter „Patientenverzeichnis“ den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]]. Die Zuordnungsdatei auf dem T2med-Server muss es auch erlauben.
+
+#### Ansehen und übernehmen
+Nach wenigen Minuten steht dort, was sich ändern würde. Noch ist nichts geändert. Passt alles, klicken Sie auf [[Übernehmen]].
+
+#### Jede Nacht von selbst
+Setzen Sie vor dem Übernehmen den Haken „Danach jede Nacht von selbst abgleichen“.
+
+- **Praxisherz fragt nach:** Ändert sich auffällig viel oder fehlen viele Patienten, hält der Abgleich an. Die Startseite zeigt es unter „Einrichtung“.
+- **Von Hand Geändertes** bleibt, bis Sie entscheiden. Die Regeln dazu stehen unter [Regeln fürs Einlesen](/verwaltung/patienten?ansicht=einstellungen#regeln).
+- **HZV-Vertretung:** Der Patient ist bei einer anderen Praxis eingeschrieben. Er zählt hier nicht als Teilnehmer.
+- **Zuletzt bestätigt 3/2026:** Der Vertrag läuft, aber für dieses Quartal ist die Teilnahme noch nicht bestätigt.
+- **Verstorben:** Der Patient bekommt keine Erinnerungen, keinen Recall und keinen Anruf mehr von selbst. Das Datum können Sie am Patienten ändern oder löschen.
+
+> Klappt nicht: Steht dort „T2med hat den Aufbau geändert“, brauchen Sie eine neue Zuordnungsdatei. Das Verzeichnis bleibt bis dahin, wie es ist.
+
 ## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
 
 #### Feste Nummer anlegen

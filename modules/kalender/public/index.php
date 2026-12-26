@@ -209,7 +209,7 @@ try {
         '/telefonliste' => AusfallAnsicht::telefonliste($k, $_GET),
         default => EinstAnsicht::seite($k, $g('art'), $g('mehr'), $zahl('zeile'), $g('neu')),
     };
-    $inhalt = $rueck . $meldung . VergebenAnsicht::patientKopf($rel, $t ?? []) . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;
+    $inhalt = $rueck . $meldung . Ansicht::sicherungshalt($k, $rel) . VergebenAnsicht::patientKopf($rel, $t ?? []) . ($rel === '/' ? Ansicht::zumAnliegen($k, $zahl('id')) : '') . $inhalt;
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Kalender', Ansicht::kopfzeile($rel) . $inhalt, ['kopf' => Ansicht::kopf(), 'roh' => true]);

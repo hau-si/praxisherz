@@ -49,6 +49,13 @@ final class Briefkasten {
     public const FESTE_EINGANG_ZEICHEN = 150 * 1024 * 1024;   // … und ihr Umfang
     public const FESTE_STUNDE = 20;
     public const FESTE_TAG = 60;
+    /** Höchstens so viele Bögen bzw. Bewertungen je Stunde und Tag aus einem größeren IPv6-Netz: Ein Hausanschluss kann viele /64 haben. */
+    public const WEITE = [['56', 40, 120], ['48', 200, 600]];
+    public const RUHT_NACH = 14 * 86400;                      // so lange ohne Abgleich, dann schließen feste Links und Bewertung
+    public const GERAETE_MAX = 30;                            // gemerkte Geräte je Tablet
+    public const GERAETE_TAGE = 7 * 86400;
+    public const GERAETE_KURZ = 5;                            // so viele kurze Kennungen neben einem durchgehend laufenden Gerät fallen auf
+    public const GERAETE_ZUGLEICH = 120;                      // Sekunden, die sich zwei Geräte überschneiden müssen
     public const ABBESTELLT_MAX = 5000;                       // noch nicht abgeholte Abbestellungen von Erinnerungen
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
@@ -75,6 +82,8 @@ final class Briefkasten {
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, stand TEXT NOT NULL, inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS feste_antworten (nr INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT NOT NULL, kennung TEXT NOT NULL, paket TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS abbestellt (id TEXT PRIMARY KEY, stand TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS zeiten (name TEXT PRIMARY KEY, zeit INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS tablet_geraete (tablet TEXT NOT NULL, geraet TEXT NOT NULL, zuerst INTEGER NOT NULL, zuletzt INTEGER NOT NULL, PRIMARY KEY (tablet, geraet))');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS rechtliches (nr INTEGER PRIMARY KEY CHECK (nr = 1), datenschutz TEXT NOT NULL, impressum TEXT NOT NULL)');
     }
 
@@ -92,6 +101,31 @@ final class Briefkasten {
     }
 
     public function anschluss(string $ip): string { return substr(hash_hmac('sha256', self::netz($ip), (string)$this->config['salz']), 0, 20); }
+
+    /** Prüfwerte der größeren IPv6-Netze um diese Adresse: [[Name, je Stunde, je Tag], …]; bei IPv4 keine. */
+    public function weite(string $ip): array {
+        $n = self::netz($ip);
+        if (!str_ends_with($n, '::/64')) return [];
+        return array_map(fn(array $w): array => [$w[0] . ':' . substr(hash_hmac('sha256', $w[0] . '|' . substr($n, 0, intdiv((int)$w[0], 4)), (string)$this->config['salz']), 0, 20), $w[1], $w[2]], self::WEITE);
+    }
+
+    /** Je Eintrag [Name, je Stunde, je Tag] einen Platz nehmen, alle oder keinen, in einem Schritt. false = irgendwo ist die Grenze erreicht. */
+    private function plaetze(array $grenzen, int $jetzt): bool {
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            foreach ($grenzen as [$name, $stunde, $tag]) {
+                if ($this->erlaubt($name, $stunde, 3600, $jetzt) && $this->erlaubt($name, $tag, 86400, $jetzt)) continue;
+                $this->pdo->exec('COMMIT');
+                return false;
+            }
+            foreach ($grenzen as [$name]) $this->merken($name, $jetzt);
+            $this->pdo->exec('COMMIT');
+            return true;
+        } catch (\Throwable $t) {
+            $this->pdo->exec('ROLLBACK');
+            throw $t;
+        }
+    }
 
     public function erlaubt(string $name, int $max, int $dauer, int $jetzt): bool {
         $this->pdo->prepare('DELETE FROM zaehler WHERE zeit < ?')->execute([$jetzt - 86400]);
@@ -218,6 +252,7 @@ final class Briefkasten {
             $this->rechtlichesAbgleichen($d);
             $this->festeAbgleichen($d);
             $this->aufraeumen($jetzt);
+            if ($jetzt - $this->zeit('abgleich') >= 3600) $this->zeitSetzen('abgleich', $jetzt);
             $this->pdo->commit();
         } catch (\Throwable $t) {
             $this->pdo->rollBack();
@@ -233,7 +268,7 @@ final class Briefkasten {
         }
         $offen = $this->pdo->query('SELECT id FROM einladungen WHERE eingegangen = 0 ORDER BY erstellt')->fetchAll(\PDO::FETCH_COLUMN);
         $tablets = [];
-        foreach ($this->pdo->query('SELECT id, gesehen, einladung FROM tablets ORDER BY id') as $t) $tablets[] = ['id' => $t['id'], 'gesehen' => (int)$t['gesehen'], 'auftrag' => (string)$t['einladung']];
+        foreach ($this->pdo->query('SELECT id, gesehen, einladung FROM tablets ORDER BY id') as $t) $tablets[] = ['id' => $t['id'], 'gesehen' => (int)$t['gesehen'], 'auftrag' => (string)$t['einladung'], 'geraete' => $this->geraeteZugleich((string)$t['id'], $jetzt)];
         // Bewertungen in zufälliger Reihenfolge (die Reihenfolge des Eingangs soll nichts verraten), höchstens 200 je Runde.
         $bewertungen = [];
         foreach ($this->pdo->query('SELECT id, paket, tag FROM bewertungen ORDER BY RANDOM() LIMIT 200') as $b) $bewertungen[] = ['id' => (int)$b['id'], 'paket' => json_decode($b['paket'], true), 'tag' => (int)$b['tag']];
@@ -272,14 +307,17 @@ final class Briefkasten {
                 $war = $alt->fetchColumn();
                 if ($war === false) $this->pdo->prepare('INSERT INTO tablets (id, name, praxis, pruef) VALUES (?, ?, ?, ?)')->execute([$t['id'], $name, $praxis, $t['pruef']]);
                 // Neu gekoppelt (anderer Zugang): ein alter Auftrag wäre für das neue Gerät nicht lesbar.
-                elseif (!hash_equals((string)$war, $t['pruef'])) $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$name, $praxis, $t['pruef'], $t['id']]);
+                elseif (!hash_equals((string)$war, $t['pruef'])) {
+                    $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ?, pruef = ?, gesehen = 0, auftrag = \'\', einladung = \'\', bis = 0 WHERE id = ?')->execute([$name, $praxis, $t['pruef'], $t['id']]);
+                    $this->pdo->prepare('DELETE FROM tablet_geraete WHERE tablet = ?')->execute([$t['id']]);
+                }
                 else $this->pdo->prepare('UPDATE tablets SET name = ?, praxis = ? WHERE id = ? AND (name <> ? OR praxis <> ?)')->execute([$name, $praxis, $t['id'], $name, $praxis]);
                 $bw = $this->tabletBewertung($t['bw'] ?? null);
                 if ($bw !== null) $this->pdo->prepare('UPDATE tablets SET bw = ? WHERE id = ? AND bw <> ?')->execute([$bw, $t['id'], $bw]);
                 $bleibt[$t['id']] = true;
             }
             foreach ($this->pdo->query('SELECT id FROM tablets')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
-                if (!isset($bleibt[$id])) $this->pdo->prepare('DELETE FROM tablets WHERE id = ?')->execute([$id]);
+                if (!isset($bleibt[$id])) foreach (['tablets WHERE id', 'tablet_geraete WHERE tablet'] as $wo) $this->pdo->prepare("DELETE FROM $wo = ?")->execute([$id]);
             }
         }
         foreach (array_slice(is_array($d['tablet_weg'] ?? null) ? $d['tablet_weg'] : [], 0, 100) as $w) {
@@ -416,6 +454,33 @@ final class Briefkasten {
         return $t && hash_equals((string)$t['pruef'], hash('sha256', $token)) ? $t : null;
     }
 
+    /** Welches Gerät fragt? Es schickt eine Zufallskennung mit; hier bleiben davon nur ein Prüfwert und die Zeiten. Wer keine schickt, zählt als eigenes Gerät. */
+    private function geraetMerken(string $tablet, mixed $kennung, int $jetzt): void {
+        $g = is_string($kennung) && preg_match(self::ID, $kennung) ? substr(hash('sha256', $kennung), 0, 16) : '';
+        $s = $this->pdo->prepare('SELECT zuletzt FROM tablet_geraete WHERE tablet = ? AND geraet = ?');
+        $s->execute([$tablet, $g]);
+        $zuletzt = $s->fetchColumn();
+        if ($zuletzt !== false && $jetzt - (int)$zuletzt < 20) return;
+        if ($zuletzt === false) {
+            $this->pdo->prepare('DELETE FROM tablet_geraete WHERE tablet = ? AND geraet NOT IN (SELECT geraet FROM tablet_geraete WHERE tablet = ? ORDER BY zuletzt - zuerst >= ' . self::GERAETE_ZUGLEICH . ' DESC, zuletzt DESC LIMIT ' . (self::GERAETE_MAX - 1) . ')')->execute([$tablet, $tablet]);
+        }
+        $this->pdo->prepare('INSERT INTO tablet_geraete (tablet, geraet, zuerst, zuletzt) VALUES (?, ?, ?, ?) ON CONFLICT(tablet, geraet) DO UPDATE SET zuletzt = excluded.zuletzt')->execute([$tablet, $g, $jetzt, $jetzt]);
+    }
+
+    /** Wie viele Geräte nutzten dieses Tablet in den letzten Tagen nebeneinander? Nacheinander (Browser, dann Home-Bildschirm) ist normal und zählt nicht. */
+    private function geraeteZugleich(string $tablet, int $jetzt): int {
+        $s = $this->pdo->prepare('SELECT COUNT(*) FROM tablet_geraete a WHERE a.tablet = ? AND a.zuletzt >= CAST(? AS INTEGER) AND EXISTS (SELECT 1 FROM tablet_geraete b WHERE b.tablet = a.tablet AND b.geraet <> a.geraet
+            AND b.zuletzt >= CAST(? AS INTEGER) AND MIN(a.zuletzt, b.zuletzt) - MAX(a.zuerst, b.zuerst) >= ' . self::GERAETE_ZUGLEICH . ')');
+        $s->execute([$tablet, $jetzt - self::GERAETE_TAGE, $jetzt - self::GERAETE_TAGE]);
+        $n = max(1, (int)$s->fetchColumn());
+        if ($n > 1) return $n;
+        // Viele kurze Kennungen, während ein anderes Gerät durchgehend läuft: Da fragt jemand mit, der sich jedes Mal anders nennt.
+        $s = $this->pdo->prepare('SELECT COUNT(*) FROM tablet_geraete a WHERE a.tablet = ? AND EXISTS (SELECT 1 FROM tablet_geraete b WHERE b.tablet = a.tablet AND b.geraet <> a.geraet
+            AND b.zuletzt - b.zuerst >= ' . self::GERAETE_ZUGLEICH . ' AND a.zuerst > b.zuerst AND a.zuletzt < b.zuletzt)');
+        $s->execute([$tablet]);
+        return (int)$s->fetchColumn() >= self::GERAETE_KURZ ? 2 : 1;
+    }
+
     public function tabletBekannt(string $id): bool {
         $s = $this->pdo->prepare('SELECT 1 FROM tablets WHERE id = ?');
         $s->execute([$id]);
@@ -431,6 +496,7 @@ final class Briefkasten {
         $t = $this->tablet($id, is_array($d) ? ($d['token'] ?? null) : null);
         if ($t === null) return [$this->tabletBekannt($id) ? 403 : 404, ['fehler' => 'Dieses Tablet ist nicht (mehr) mit der Praxis verbunden. Bitte den QR-Code in Praxisherz erneut scannen.']];
         if ($jetzt - (int)$t['gesehen'] >= 20) $this->pdo->prepare('UPDATE tablets SET gesehen = ? WHERE id = ?')->execute([$jetzt, $id]);
+        $this->geraetMerken($id, $d['geraet'] ?? null, $jetzt);
         $auftrag = null;
         if ($t['einladung'] !== '') {
             $e = $this->einladung((string)$t['einladung'], $jetzt);
@@ -442,7 +508,7 @@ final class Briefkasten {
             }
         }
         $gilt = is_array($d) && is_string($d['laeuft'] ?? null) ? ['gilt' => $this->einladung($d['laeuft'], $jetzt) !== null] : [];
-        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null, 'auftrag' => $auftrag] + $gilt
+        return [200, ['ok' => true, 'name' => (string)$t['name'], 'praxis' => (string)$t['praxis'], 'bewertung' => $this->umfrage() !== null && !$this->ruht($jetzt), 'auftrag' => $auftrag] + $gilt
             + ((string)($t['bw'] ?? '') !== '' ? ['bw' => json_decode((string)$t['bw'], true)] : [])];
     }
 
@@ -450,7 +516,7 @@ final class Briefkasten {
 
     /** @return array{0:int, 1:array} */
     public function bewertungOeffnen(int $jetzt): array {
-        $u = $this->umfrage();
+        $u = $this->ruht($jetzt) ? null : $this->umfrage();
         if ($u === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
         // Ticket mit Zufallsteil: Jedes gilt nur einmal, und zwei Patienten in derselben Sekunde bekommen verschiedene.
         $t = $jetzt . '.' . self::BEWERTUNG_ID . '.' . bin2hex(random_bytes(8));
@@ -461,7 +527,7 @@ final class Briefkasten {
      * Verschlüsselte Bewertung annehmen. Gespeichert wird nur der Tag, keine Uhrzeit und kein Anschluss; die Bremse zählt je
      * Anschluss (gekürzter Prüfwert) oder je Tablet der Praxis. @return array{0:int, 1:array}
      */
-    public function bewertungSenden(mixed $d, string $anschluss, int $jetzt): array {
+    public function bewertungSenden(mixed $d, string $anschluss, int $jetzt, array $weite = []): array {
         if (!is_array($d)) return [400, ['fehler' => 'Ungültige Anfrage.']];
         if (($d['webseite'] ?? '') !== '') return [200, ['ok' => true]];
         $ticket = (string)($d['ticket'] ?? '');
@@ -473,15 +539,14 @@ final class Briefkasten {
         if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
         $paket = $this->paketPruefen($d['paket'] ?? null, self::BEWERTUNG_PAKET);
         if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
-        if ($this->umfrage() === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
+        if ($this->ruht($jetzt) || $this->umfrage() === null) return [404, ['fehler' => 'Die Bewertung ist zurzeit nicht geöffnet.']];
         // Ein Tablet der Praxis (viele Patienten, ein Anschluss) hat seine eigene, großzügigere Bremse.
         $tab = is_array($d['tablet'] ?? null) ? $this->tablet((string)($d['tablet']['id'] ?? ''), $d['tablet']['token'] ?? null) : null;
-        [$bremse, $stunde, $tag] = $tab !== null ? ['bw:t:' . $tab['id'], 60, 400] : ['bw:' . $anschluss, 20, 60];
-        if (!$this->erlaubt($bremse, $stunde, 3600, $jetzt) || !$this->erlaubt($bremse, $tag, 86400, $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Bewertungen. Bitte später erneut.']];
         $einmal = 'tk:' . substr($m[4], 0, 32);
         if ((int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() >= self::BEWERTUNGEN_MAX) return [503, ['fehler' => 'Die Bewertung ist gerade nicht möglich. Bitte später erneut.']];
-        if (!$this->zaehlen($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal zählen
-        $this->merken($bremse, $jetzt);
+        if (!$this->erlaubt($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal zählen
+        if (!$this->plaetze($tab !== null ? [['bw:t:' . $tab['id'], 60, 400]] : [['bw:' . $anschluss, 20, 60], ...self::mit('bw', $weite)], $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Bewertungen. Bitte später erneut.']];
+        if (!$this->zaehlen($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];
         $this->pdo->prepare('INSERT INTO bewertungen (paket, tag) VALUES (?, ?)')
             ->execute([(string)json_encode($paket), $jetzt - $jetzt % 86400]);
         return [200, ['ok' => true]];
@@ -490,6 +555,9 @@ final class Briefkasten {
     // ---- Feste Links ohne Einladung -------------------------------------------------------------------------------------------------
 
     private const FESTE_ZU = 'Dieser Fragebogen ist zurzeit nicht geöffnet. Bitte wenden Sie sich an Ihre Praxis.';
+
+    /** Eigene Zähler je Art für die größeren Netze. */
+    private static function mit(string $art, array $weite): array { return array_map(static fn(array $w): array => [$art . $w[0], $w[1], $w[2]], $weite); }
 
     private function fester(string $name): ?array {
         if (!preg_match(self::FESTE_NAME, $name)) return null;
@@ -500,7 +568,7 @@ final class Briefkasten {
 
     /** Bogen eines festen Links mit eigenem Ticket (Zufallsteil: jedes gilt nur einmal). @return array{0:int, 1:array} */
     public function festerOeffnen(string $name, int $jetzt): array {
-        $f = $this->fester($name);
+        $f = $this->ruht($jetzt) ? null : $this->fester($name);
         if ($f === null) return [404, ['fehler' => self::FESTE_ZU]];
         $t = $jetzt . '.' . $f['id'] . '.' . bin2hex(random_bytes(8));
         return [200, $this->bewertungAnbieten((array)json_decode((string)$f['inhalt'], true)) + ['id' => $f['id'], 'stand' => $f['stand'], 'schluessel' => $f['schluessel'],
@@ -511,10 +579,10 @@ final class Briefkasten {
      * Verschlüsselten Bogen annehmen. Der Briefkasten weiß nicht, von wem er ist, und sagt es auch nicht: Die Antwort ist für bekannte und neue Patienten
      * gleich. @return array{0:int, 1:array}
      */
-    public function festerSenden(string $name, mixed $d, string $anschluss, int $jetzt): array {
+    public function festerSenden(string $name, mixed $d, string $anschluss, int $jetzt, array $weite = []): array {
         if (!is_array($d)) return [400, ['fehler' => 'Ungültige Anfrage.']];
         if (($d['webseite'] ?? '') !== '') return [200, ['ok' => true]];
-        $f = $this->fester($name);
+        $f = $this->ruht($jetzt) ? null : $this->fester($name);
         if ($f === null) return [404, ['fehler' => self::FESTE_ZU]];
         $ticket = (string)($d['ticket'] ?? '');
         if (!preg_match('/^(\d{9,11})\.([A-Za-z0-9_-]{22})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D', $ticket, $m) || $m[2] !== $f['id']
@@ -525,18 +593,42 @@ final class Briefkasten {
         if (!self::powOk($ticket, (string)($d['zahl'] ?? ''), self::BITS)) return [400, ['fehler' => 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut absenden.']];
         $paket = $this->paketPruefen($d['paket'] ?? null, self::ANTWORT_MAX);
         if ($paket === null) return [400, ['fehler' => 'Die Angaben sind unvollständig verschlüsselt.']];
-        $bremse = 'fl:' . $anschluss;
-        if (!$this->erlaubt($bremse, self::FESTE_STUNDE, 3600, $jetzt) || !$this->erlaubt($bremse, self::FESTE_TAG, 86400, $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Fragebögen. Bitte später erneut.']];
         $voll = $this->pdo->query('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(paket)), 0) AS z FROM feste_antworten')->fetch();
         if ((int)$voll['n'] >= self::FESTE_EINGANG_MAX || (int)$voll['z'] >= self::FESTE_EINGANG_ZEICHEN) return [503, ['fehler' => 'Das Absenden ist gerade nicht möglich. Bitte später erneut.']];
-        if (!$this->zaehlen('tk:' . substr($m[4], 0, 32), 1, self::TICKET_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal annehmen
-        $this->merken($bremse, $jetzt);
+        $einmal = 'tk:' . substr($m[4], 0, 32);
+        if (!$this->erlaubt($einmal, 1, self::TICKET_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal annehmen
+        if (!$this->plaetze([['fl:' . $anschluss, self::FESTE_STUNDE, self::FESTE_TAG], ...self::mit('fl', $weite)], $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Fragebögen. Bitte später erneut.']];
+        if (!$this->zaehlen($einmal, 1, self::TICKET_DAUER, $jetzt)) return [200, ['ok' => true]];
         $this->pdo->prepare('INSERT INTO feste_antworten (link, kennung, paket, zeit) VALUES (?, ?, ?, ?)')
             ->execute([$f['id'], rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='), (string)json_encode($paket), $jetzt]);
         return [200, ['ok' => true]];
     }
 
+    // ---- Aufräumen auch ohne Abgleich ---------------------------------------------------------------------------------------
+
+    private function zeit(string $name): int {
+        $s = $this->pdo->prepare('SELECT zeit FROM zeiten WHERE name = ?');
+        $s->execute([$name]);
+        return (int)$s->fetchColumn();
+    }
+
+    private function zeitSetzen(string $name, int $zeit): void { $this->pdo->prepare('INSERT OR REPLACE INTO zeiten (name, zeit) VALUES (?, ?)')->execute([$name, $zeit]); }
+
+    /** Holt der Praxisserver seit Tagen nichts mehr ab? Dann soll niemand glauben, sein Bogen sei angekommen. */
+    public function ruht(int $jetzt): bool { $z = $this->zeit('abgleich'); return $z > 0 && $z < $jetzt - self::RUHT_NACH; }
+
+    /** Höchstens einmal je Stunde bei gewöhnlichen Aufrufen: Die Löschfristen gelten auch, wenn der Praxisserver aus ist oder sich nicht mehr meldet. */
+    public function pflege(int $jetzt): void {
+        if (abs($jetzt - $this->zeit('pflege')) < 3600) return;
+        $this->zeitSetzen('pflege', $jetzt);
+        if ($this->zeit('abgleich') === 0) $this->zeitSetzen('abgleich', $jetzt);       // aus der Zeit vor diesem Merker
+        $this->aufraeumen($jetzt);
+    }
+
     public function aufraeumen(int $jetzt): void {
+        $this->pdo->prepare('DELETE FROM bewertungen WHERE tag < ?')->execute([$jetzt - self::AUFBEWAHREN - 86400]);
+        $this->pdo->prepare('DELETE FROM tablet_geraete WHERE zuletzt < ?')->execute([$jetzt - self::GERAETE_TAGE]);
+        $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE einladung <> \'\' AND bis < ?')->execute([$jetzt]);
         $this->pdo->prepare('DELETE FROM feste_antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
         $this->pdo->prepare('DELETE FROM einladungen WHERE eingegangen = 0 AND ablauf < ?')->execute([$jetzt]);
         $this->pdo->prepare('DELETE FROM antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);

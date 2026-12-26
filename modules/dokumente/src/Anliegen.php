@@ -43,12 +43,18 @@ final class Anliegen {
         $pub = self::schluessel();
         if (!$pub) return false;
         // Stufe 2: Anhänge auf Viren prüfen (nur mit ClamAV auf dem Server) – Befallenes wird gelöscht und nur mit Namen genannt
-        $viren = [];
+        $viren = []; $ungeprueft = [];
         if (Virenscan::bereit()) {
             $bleibt = [];
-            foreach (array_slice((array)($n['dateien'] ?? []), 0, 10) as $d) {
-                $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $quelle . '/' . $d['datei'] : '';
-                if ($datei !== '' && is_file($datei) && !is_link($datei) && Virenscan::pruefen($datei) === 'virus') {
+            $pfad = static fn(mixed $d): string => is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $quelle . '/' . $d['datei'] : '';
+            $liste = array_slice((array)($n['dateien'] ?? []), 0, 10);
+            $urteile = Virenscan::alle(array_map($pfad, $liste));
+            if (in_array('spaeter', $urteile, true)) return false;           // Prüfung gelingt gerade nicht: beim nächsten Abruf noch einmal
+            foreach ($liste as $d) {
+                $datei = $pfad($d);
+                $urteil = $urteile[$datei] ?? '';
+                if ($urteil === 'ungeprueft') $ungeprueft[(string)$d['datei']] = true;
+                if ($urteil === 'virus') {
                     @unlink($datei);
                     $viren[] = self::zeile($d['name'] ?? '', 80) ?: 'Anhang';
                     continue;
@@ -82,7 +88,8 @@ final class Anliegen {
             file_put_contents("$ziel/$nr.pdf", $pdf);
             chmod("$ziel/$nr.pdf", 0600);
             $anhaenge[] = ['nr' => $nr, 'name' => self::zeile($d['name'] ?? '', 120) ?: "Anhang $nr", 'groesse' => strlen($pdf), 'seiten' => Verarbeitung::seitenZahl("$ziel/$nr.pdf"),
-                'sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)];
+                'sauber' => $neu !== null, 'rechnung' => (bool)($neu['rechnung'] ?? false)]
+                + (isset($ungeprueft[basename($datei)]) ? ['ungeprueft' => true] : []);
         }
         $von = strtolower(self::zeile($n['von'] ?? '', 120));
         $anzeige = self::zeile($n['name'] ?? '', 80);
@@ -223,6 +230,7 @@ final class Anliegen {
                         $nummer = preg_match('/^\d{1,12}$/D', (string)($pt['nummer'] ?? '')) ? (string)$pt['nummer'] : '';
                         Dokumente::setzen($dok, ['p_nachname' => $nach, 'p_vorname' => self::zeile($pt['vorname'] ?? '', 80), 'p_geb' => $geb, 'p_nummer' => $nummer, 'p_stand' => $nummer !== '' ? 'telefonbuch' : 'hand']);
                     }
+                    if (($a['ungeprueft'] ?? false) === true) Dokumente::vermerken($dok, '', 'Nicht auf Viren geprüft: Der Virenschutz des Servers antwortete nicht. Bitte nur öffnen, wenn Sie den Absender kennen');
                     Dokumente::vermerken($dok, self::zeile($w['wer'] ?? '', 80), 'Aus einem E-Mail-Anliegen übernommen' . ((string)($index['betreff'] ?? '') !== '' ? ' (Betreff „' . self::zeile($index['betreff'], 150) . '“)' : '')
                         . ', Anhang „' . self::zeile($a['name'] ?? '', 120) . '“');
                     $n++;

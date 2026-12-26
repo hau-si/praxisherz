@@ -181,16 +181,16 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren`, `gesperrt` |
 | Zeitmodelle | `wartet` | `zeitmodell` |
 | Zeiten, Zeiterfassung, Zeitfenster, Verzug | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `liegen zurück`, `^zeiten ` |
-| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne ` |
+| Benachrichtigung und Erinnerung | `glocke` | `erinner`, `vormerk`, `benachrichtig`, `^töne `, `^hinweise ` |
 | Urlaub | `reise` | `urlaub` |
 | Verpasste Termine | `flagge` | `verpasst` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
-| Anlässe für Termine | `liste` | `anlässe` |
+| Anlässe für Termine | `liste` | `anlässe`, `ziffergruppen` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner`, `beträge` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
 | Protokoll, Zustand, eingelesene Dateien | `verlauf` | `protokoll`, `zustand`, `eingelesene` |
-| Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik` |
+| Auswertung und Scores | `statistik` | `auswertung`, `scores`, `statistik`, `^übersicht` |
 | Bewertung | `stern` | `bewert` |
 | Benennung | `etikett` | `benennung` |
 | Regeln und Filter | `filter` | `regeln` |
@@ -202,7 +202,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Notfallwörter | `warnung` | `notfall` |
 | Kühlschränke | `thermometer` | `kühlschr` |
 | Geräte | `geraet` | `gerät` |
-| Google-Unternehmensprofil, Fachrichtung | `arztpraxis` | `google`, `praxis und`, `fachrichtung` |
+| Google-Unternehmensprofil, Fachrichtung | `arztpraxis` | `google`, `praxis und`, `zur praxis`, `fachrichtung`, `regelpaket` |
 | Versand | `senden` | `versand` |
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |

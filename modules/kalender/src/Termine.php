@@ -258,9 +258,12 @@ final class Termine {
         if (!self::ausAngebot($id, $art, $z, $beginn, $ende)) $gruende[] = 'platz';
         self::beiMerken($k, $id);
         Speicher::verlauf($k, $id, $person, 'online gebucht', 'Patient');
+        // Eine Nummer, die nicht zum Patienten gehört, bekommt nur wenige Bestätigungen am Tag: Eingetippt haben kann sie jeder. Nach außen ist die Antwort gleich, das Team sieht es.
+        $nummer = $daten['handy'] !== '' ? Nachricht::nummer($k, $daten['handy']) : '';
+        if ($oft = $nummer !== '' && !$sicher && !$link && Nachricht::anNummer($nummer) >= Nachricht::JE_NUMMER) $gruende[] = 'oft';
         foreach ($gruende as $g) Klaeren::melden($g, $id);
         Regeln::gebucht($k, $id);
-        if ($daten['handy'] !== '') Nachricht::vormerken($id, 'neu');
+        if ($nummer !== '' && !$oft) Nachricht::vormerken($id, 'neu', nummer: $nummer);
         if ($sicher && Terminbogen::online()) Speicher::setzen('bogen_faellig', implode(',', array_filter([Speicher::wert('bogen_faellig'), (string)$id])));      // geht erst nach dieser Schreibsperre hinaus
         return $id;
     }

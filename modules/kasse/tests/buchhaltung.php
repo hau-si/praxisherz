@@ -47,7 +47,7 @@ $dirs = [];
 try {
     $state = sys_get_temp_dir() . '/ks-buch-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state)); $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 40, 'Datenbank nicht auf Version 40');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 41, 'Datenbank nicht auf Version 41');
 
     // Leistungen: eine mit 19 % Umsatzsteuer, eine ohne.
     $launch = $app->launch(['context_id' => 'setup', 'oauth_token' => '', 'fhir_base_url' => '']);

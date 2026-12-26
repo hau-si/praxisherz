@@ -25,6 +25,14 @@ class Pruefen(unittest.TestCase):
         z = v.zugang_von({}, 'kasse')
         self.assertEqual(z, {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''})
 
+    def test_auswertung_ab_werk_ohne_aufruf(self):
+        # Fenster „Offene Ziffern“: Gesundheitsdaten auf dem Bildschirm nur nach eigener Wahl, gleich in PHP
+        z = v.zugang_von({}, 'auswertung')
+        self.assertEqual((z['gdt'], z['aufruf'], z['ohne']), (False, False, False))
+        self.assertTrue(v.zugang_von({'t2med_zugang': {'auswertung': {'gdt': True, 'aufruf': False}}}, 'auswertung')['gdt'])
+        php = (Path(__file__).resolve().parents[2] / 'core/php/T2medZugang.php').read_text()
+        self.assertIn("AUS = [" + ', '.join(f"'{x}'" for x in v.ZUGANG_AUS) + "];", php)
+
     def test_speichern(self):
         c = {}
         v.set_zugang(c, {'kasse': {'weg': 'gdt'}, 'sono': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'}})

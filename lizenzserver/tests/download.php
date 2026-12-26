@@ -106,6 +106,11 @@ foreach (['/../daten/config.php', '/daten/config.php', '/index.php/../../daten/c
     [, , $body] = holen($port, $p, 'download.example.org');
     pruefe(!str_contains($body, 'signierschluessel') && !str_contains($body, 'testsalz'), "Einstellungen über $p lesbar");
 }
+// Auch bloße Nachfragen (HEAD) sind begrenzt, getrennt von den Downloads
+$kopfCode = static function () use ($port): int { $c = curl_init("http://127.0.0.1:$port/praxisherz-start.iso"); curl_setopt_array($c, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => ['Host: download.example.org'], CURLOPT_TIMEOUT => 10]); curl_exec($c); return (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE); };
+$codes = array_map(static fn() => $kopfCode(), range(1, 31));
+pruefe(count(array_keys($codes, 200, true)) === 30 && $codes[30] === 429, 'HEAD unbegrenzt: ' . implode(' ', $codes));
+pruefe(holen($port, '/praxisherz-start.iso', 'download.example.org')[0] === 200, 'HEAD verbraucht Downloads');
 // Eigener Zielordner ../download (download.praxisherz.de): Download-Seite unabhängig vom Namen in der Adresse, sonst nichts.
 $port2 = $port + 1;
 $srv2 = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port2", __DIR__ . '/../download/index.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes2, __DIR__ . '/../download',

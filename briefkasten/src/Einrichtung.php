@@ -23,6 +23,30 @@ final class Einrichtung {
         return self::normal($roh);
     }
 
+    /** Zeigt die Subdomain auf den falschen Ordner, stünden „daten“ und „src“ im Web: Dann steht „public“ in der Adresse. */
+    public static function falscherOrdner(string $basisPfad): bool { return preg_match('#/public(/|$)#', $basisPfad) === 1; }
+
+    /** Einrichtungscode prüfen und Fehlversuche zählen, beides unter einer Dateisperre: Gleichzeitige Versuche zählen einzeln. Nach dem zehnten falschen ist die Datei weg. */
+    private function codePruefen(string $eingabe): void {
+        $f = fopen($this->daten . '/einrichtung.versuche', 'c+');
+        if ($f === false || !flock($f, LOCK_EX)) throw new Fehler('Der Versuch lässt sich nicht vermerken. Bitte die Schreibrechte im Ordner „daten“ prüfen.');
+        try {
+            $code = (string)$this->code();
+            if ($code !== '' && hash_equals($code, self::normal($eingabe))) return;
+            $n = (int)stream_get_contents($f) + 1;
+            $voll = $n >= 10 || $code === '';
+            ftruncate($f, 0);
+            rewind($f);
+            fwrite($f, $voll ? '0' : (string)$n);
+            fflush($f);
+            if ($voll) @unlink($this->daten . '/' . self::DATEI);
+        } finally {
+            fclose($f);
+        }
+        if ($voll) throw new Fehler('Zu viele falsche Codes. Die Datei mit dem Einrichtungscode wurde gelöscht; bitte mit einem neuen Code erneut hochladen.');
+        throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10).');
+    }
+
     public static function normal(string $s): string {
         return (string)preg_replace('/^[\s\x{FEFF}\x{200B}\x{00A0}]+|[\s\x{FEFF}\x{200B}\x{00A0}]+$/u', '', $s);
     }
@@ -52,6 +76,11 @@ final class Einrichtung {
         $css = self::h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad) . '/formular.css';
         $kopf = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             . '<title>Briefkasten einrichten</title><link rel="stylesheet" href="' . $css . '"></head><body class="verwaltung"><main><h1>Briefkasten für Fragebögen einrichten</h1>';
+        if (self::falscherOrdner($basisPfad)) {
+            echo $kopf . '<p class="fehler" role="alert">Die Subdomain zeigt auf den falschen Ordner. Bitte beim Webspace als Dokumentstamm den Ordner <b>briefkasten/public</b> eintragen und diese Seite danach ohne „/public“ in der Adresse öffnen. '
+                . 'Vorher wird nichts eingerichtet, weil sonst Dateien des Briefkastens im Internet stehen könnten.</p></main></body></html>';
+            return;
+        }
         $code = (string)$this->code();
         if (mb_strlen($code) < 12) {
             echo $kopf . '<p class="fehler" role="alert">Der Einrichtungscode in der Datei daten/' . self::DATEI . ' ist zu kurz. Bitte mindestens 12 Zeichen in die Datei schreiben und neu hochladen.</p></main></body></html>';
@@ -60,17 +89,7 @@ final class Einrichtung {
         $fehler = '';
         if ($methode === 'POST') {
             try {
-                if (!hash_equals($code, self::normal((string)($_POST['code'] ?? '')))) {
-                    $zaehler = $this->daten . '/einrichtung.versuche';
-                    $n = (int)@file_get_contents($zaehler) + 1;
-                    if ($n >= 10) {
-                        @unlink($this->daten . '/' . self::DATEI);
-                        @unlink($zaehler);
-                        throw new Fehler('Zu viele falsche Codes. Die Datei mit dem Einrichtungscode wurde gelöscht; bitte mit einem neuen Code erneut hochladen.');
-                    }
-                    file_put_contents($zaehler, (string)$n);
-                    throw new Fehler('Der Einrichtungscode stimmt nicht (Versuch ' . $n . ' von 10).');
-                }
+                $this->codePruefen((string)($_POST['code'] ?? ''));
                 $neu = $this->speichern($config);
                 @unlink($this->daten . '/' . self::DATEI);
                 @unlink($this->daten . '/einrichtung.versuche');

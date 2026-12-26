@@ -47,6 +47,7 @@ const ROUTEN = [
     '/agent/sichtschutz' => [['POST', '/agent/sichtschutz', K_SCHLUESSEL, ['niemand' => 403]]],
     '/agent/stempel' => [['POST', '/agent/stempel', K_SCHLUESSEL, ['niemand' => [403, 422]]]],
     '/agent/abholen' => [['POST', '/agent/abholen', K_SCHLUESSEL, ['niemand' => 401]]],
+    '/agent/verzeichnis' => [['POST', '/agent/verzeichnis', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/karte' => [['POST', '/agent/karte', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/ergebnis' => [['POST', '/agent/ergebnis', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/zertifikat' => [['POST', '/agent/zertifikat', K_SCHLUESSEL, ['niemand' => 401]]],
@@ -92,6 +93,7 @@ const ROUTEN = [
     '/patienten/suche' => [['POST', '/patienten/suche', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/karte' => [['POST', '/patienten/karte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/akte' => [['POST', '/patienten/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],          // eigenes Recht core:akte, geprüft in akte_lesen.php
+    '/arbeitsplatz/auswertung-lesen' => [['POST', '/arbeitsplatz/auswertung-lesen', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/arbeitsplatz/stand' => [['GET', '/arbeitsplatz/stand', K_ANGEMELDET]],
     // -- Tabelle $routes: jede angemeldete Person --
     'GET /' => [['GET', '/', K_ANGEMELDET]],
@@ -205,6 +207,10 @@ const ROUTEN = [
     '/verwaltung/verbindungen' => [['GET', '/verwaltung/verbindungen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/verbindungen', K_ADMIN, ['post' => ['aktion' => 'sms', 'schluessel' => 'erfunden'], 'ausgelassen' => 'ändert Zugangsdaten']]],
     '/verwaltung/verbindungen/avv' => [['GET', '/verwaltung/verbindungen/avv?v=sms', K_ADMIN, ['ok' => [200, 404]]]],
     '/verwaltung/t2med' => [['GET', '/verwaltung/t2med', K_ADMIN, ['ok' => [200, 503]]]],
+    '/verwaltung/t2med/verzeichnis' => [['POST', '/verwaltung/t2med/verzeichnis', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
+    '/verwaltung/t2med/hinweise' => [['POST', '/verwaltung/t2med/hinweise', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
+    '/verwaltung/t2med/rechnungen' => [['POST', '/verwaltung/t2med/rechnungen', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
+    '/verwaltung/t2med/auswertung' => [['POST', '/verwaltung/t2med/auswertung', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/probelesen' => [['GET', '/verwaltung/t2med/probelesen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/t2med/probelesen', K_ADMIN, ['post' => ['nachname' => 'Test'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/gdt/alle.zip' => [['GET', '/verwaltung/t2med/gdt/alle.zip', K_ADMIN, ['ok' => [200, 404]]]],
     '#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D' => [['GET', '/verwaltung/t2med/gdt/kasse.json', K_ADMIN, ['ok' => [200, 404]]]],

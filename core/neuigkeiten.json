@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.22.0-beta.497",
+    "punkte": [
+      {
+        "titel": "Abrechnung prüfen auf einen Blick",
+        "text": "Die Auswertung zeigt acht Quartale, das Jahr davor und wie viele Patienten noch offen sind. Rot und Gelb warnen, bevor eine Ziffer im Vergleich mit der Fachgruppe auffällt.",
+        "link": "/auswertung/uebersicht",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Wer hat noch keinen Termin?",
+        "text": "Suchen Sie Chroniker, offene Impfungen oder mögliche HZV-Patienten ohne nächsten Termin. Anhaken, dann geht es in den Recall oder auf die Anrufliste.",
+        "link": "/auswertung/patienten/suche",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Zahlen aus T2med ohne Dateien",
+        "text": "Der Agent auf dem T2med-Server kann nachts die Datensicherung lesen: Summen, Verzeichnis, Hinweise, Rechnungen. Alles ist aus, bis Sie es einschalten. Vorher einmal install.sh ausführen und den Agent dort aktualisieren.",
+        "link": "/verwaltung/t2med?reiter=auswertung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Offene Ziffern direkt am PC",
+        "text": "Ein Klick in T2med zeigt rechts unten, was Sie heute ansprechen können und was in der Abrechnung fehlt. Sehen kann es nur, wer an diesem PC angemeldet ist und das Recht hat.",
+        "link": "/verwaltung/t2med?reiter=auswertung#fenster",
+        "modul": "admin"
+      },
+      {
+        "titel": "Noch in T2med buchen",
+        "text": "Die Liste der Kasse hat Filter, Summen je Zahlungsart und Druck. Auf Wunsch hakt die Kasse ab, was in T2med schon bezahlt ist.",
+        "link": "/kasse/vorgaenge",
+        "modul": "kasse"
+      },
+      {
+        "titel": "„Nicht mehr bei uns“",
+        "text": "Wer die Praxis gewechselt hat, bekommt keinen Recall mehr. Sie setzen das Kennzeichen im Verzeichnis, oder es kommt aus einem Pin in T2med.",
+        "link": "/verwaltung/patienten",
+        "modul": "core:patienten"
+      },
+      {
+        "titel": "Bitte nach dem Update prüfen",
+        "text": "Kommen am Sonogerät Warteliste und Bilder an? Gerätename und IP-Adresse müssen in Sono stimmen. Aktualisieren Sie außerdem den Briefkasten auf dem Webspace und sehen Sie nach, ob die Firewall an ist.",
+        "link": "/verwaltung/sicherheit",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.496",
     "punkte": [
       {

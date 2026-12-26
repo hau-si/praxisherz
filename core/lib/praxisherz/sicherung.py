@@ -58,6 +58,8 @@ CACHE = Path(E('PRAXISHERZ_SICHERUNG_CACHE', '/var/cache/praxisherz-sicherung'))
 REQUEST = Path(E('PRAXISHERZ_SICHERUNG_REQUEST', '/var/lib/praxisherz/core/anfragen/sicherung.json'))
 PRAXISHERZ_ETC = Path(E('PRAXISHERZ_SICHERUNG_PRAXISHERZ_ETC', '/etc/praxisherz'))
 DATA = Path(E('PRAXISHERZ_SICHERUNG_DATA', '/var/lib/praxisherz'))
+HALT_TEILE = ('core', 'kalender')             # hier geht etwas von selbst an Patienten hinaus: nach dem Zurückholen angehalten (_halt_setzen)
+HALT_DATEI = 'wiederhergestellt'
 MODULES = Path(E('PRAXISHERZ_SICHERUNG_MODULES', '/var/lib/praxisherz/core/modules.json'))
 TARGETS = Path(E('PRAXISHERZ_SICHERUNG_ZIELE', '/etc/praxisherz/verbindungen/konfiguration.json'))
 MNT = Path(E('PRAXISHERZ_SICHERUNG_MNT', '/run/praxisherz/sicherung'))
@@ -1467,6 +1469,7 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
             os.replace(db, ziel)
         # Besitz und Rechte schon hier: Scheitert das, ist noch nichts angehalten und nichts getauscht.
         neue_daten = tmp / str(DATA).lstrip('/')
+        _halt_setzen(part, neue_daten)
         _fix_owner(part, neue_daten)
         if part == 'core':
             _patienten_rechte(neue_daten)
@@ -1622,6 +1625,16 @@ def _starten(units: list[str]) -> None:
         _systemctl('start', u)
 
 
+def _halt_setzen(part: str, wurzel: Path) -> None:
+    """Zurückgeholte Daten kennzeichnen, bevor ein Dienst sie sieht: Recall, automatische Terminanrufe und Warteliste wissen nichts von dem, was seit der Sicherung schon
+    hinausging. Sie stehen, bis ein Admin bestätigt (Recall::zurueckgeholt, Kalender Sicherungshalt); dann löscht das Programm die Datei."""
+    d = wurzel / part
+    if part in HALT_TEILE and d.is_dir() and not d.is_symlink():
+        f = d / HALT_DATEI
+        f.unlink(missing_ok=True)
+        _write(f, f'{int(time.time())}\n', 0o600)
+
+
 def _fix_owner(part: str, wurzel: Path | None = None) -> None:
     """Besitzer der Daten eines Teils; wurzel: noch nicht eingesetzte Daten im Zwischenordner statt des Datenordners."""
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1':
@@ -1744,6 +1757,8 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
             alt = tmp / str(ETC / name).lstrip('/')
             if alt.is_file() and not (ETC / name).exists():
                 _write(ETC / name, alt.read_text(encoding='utf-8'), 0o600)
+        for part in HALT_TEILE:
+            _halt_setzen(part, DATA)
         for part in ('core', 'ablage'):
             if (DATA / part).is_dir():
                 _fix_owner(part)

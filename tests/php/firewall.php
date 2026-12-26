@@ -127,7 +127,9 @@ function test_webseite(): void {
     check(!str_contains($sz, 'Firewall eingeschaltet') && str_contains($sz, 'name="otp_pflicht"') && str_contains($sz, 'data-hilfe="Mit Haken'), 'Sicherheit → Zugang: fremder Kasten oder Hilfe fehlt');
     // Feste Ports der Basis stehen einzeln da (Port 8444 des Agents war nur in einem Satz versteckt), mit Zustand der geladenen Regeln.
     check(str_contains($page->body, 'data-fw-port="8444"') && str_contains($page->body, 'data-fw-port="443"') && str_contains($page->body, 'data-fw-port="80"'), 'feste Ports fehlen');
+    check(str_contains($b->get('/')->body, 'Firewall einschalten') && preg_match('#Firewall eingeschaltet und bestätigt.{0,400}aus jedem Netz an#su', $b->get('/verwaltung/einrichtung')->body) === 1, 'ausgeschaltete Firewall wird deutlich genannt');
     file_put_contents(Firewall::$state . '/status.json', json_encode(['state' => 'active', 'message' => 'x', 'ports' => [80, 443]]));
+    check(preg_match('#<li class="fertig">(?:(?!</li>).)*Firewall einschalten#s', $b->get('/')->body) === 1, 'eingeschaltet: erledigt');
     $alt = $b->get('/verwaltung/firewall')->body;
     check(str_contains($alt, 'fehlt in den geladenen Regeln') && str_contains($alt, 'Port 8444 ist in den geladenen Regeln noch nicht offen'), 'fehlender Agent-Port nicht gemeldet');
     file_put_contents(Firewall::$state . '/status.json', json_encode(['state' => 'active', 'message' => 'x', 'ports' => [80, 443, 8444]]));

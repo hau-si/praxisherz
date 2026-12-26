@@ -251,7 +251,8 @@ final class Users {
         $over = $this->overrides($id);
         foreach ($this->baseAccess($id) as $m => $b) {
             $admin = $over[$m . ':@admin'] ?? $b['admin'];
-            $rights = array_values(array_filter($this->modules->rightIds($m), fn($r) => $over[$m . ':' . $r] ?? in_array($r, $b['rights'], true)));
+            $wie = $this->modules->rightsWie($m);   // neues Recht, bisher Teil eines anderen: folgt dessen Einzeländerung, bis es selbst entschieden ist
+            $rights = array_values(array_filter($this->modules->rightIds($m), fn($r) => $over[$m . ':' . $r] ?? (isset($wie[$r]) ? $over[$m . ':' . $wie[$r]] ?? null : null) ?? in_array($r, $b['rights'], true)));
             if ($admin || $rights) $out[$m] = ['admin' => $admin, 'rights' => $rights];
         }
         ksort($out);
@@ -298,7 +299,13 @@ final class Users {
         $this->db->query('DELETE FROM user_overrides WHERE user_id=? AND substr(perm,1,?)=?', [$id, strlen($module) + 1, $module . ':']);
         $ins = fn(string $perm, bool $allow) => $this->db->query('INSERT INTO user_overrides(user_id,perm,allow) VALUES(?,?,?)', [$id, $perm, $allow ? 1 : 0]);
         if ($admin !== $base['admin']) $ins($module . ':@admin', $admin);
-        foreach ($known as $r) if (in_array($r, $rights, true) !== in_array($r, $base['rights'], true)) $ins($module . ':' . $r, in_array($r, $rights, true));
+        $wie = $this->modules->rightsWie($module);
+        $soll = static fn(string $r): bool => in_array($r, $rights, true);
+        $rolle = static fn(string $r): bool => in_array($r, $base['rights'], true);
+        foreach ($known as $r) {
+            $ohne = isset($wie[$r]) && $soll($wie[$r]) !== $rolle($wie[$r]) ? $soll($wie[$r]) : $rolle($r);   // was access() ohne eigene Zeile ergäbe
+            if ($soll($r) !== $ohne) $ins($module . ':' . $r, $soll($r));
+        }
     }
 
     /** Braucht dieses Konto OTP? Ja, sobald es irgendeine Admin-Rolle hat. */

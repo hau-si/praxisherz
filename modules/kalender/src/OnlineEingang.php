@@ -4,7 +4,7 @@ namespace PraxisherzKalender;
 
 /** Buchungen und Absagen von der Homepage übernehmen (Ordner eingang/), jede genau einmal. Lesen kann sie nur dieses Modul (OnlineSoll::paar). */
 final class OnlineEingang {
-    /** So viele unlesbare Buchungen am Tag halten die Online-Buchung an. */
+    /** So viele unlesbare Buchungen am Tag nacheinander halten die Online-Buchung an. Kam dazwischen eine lesbare, passt der Schlüssel: Dann bleibt nur die jeweilige Zeit gesperrt. */
     private const UNLESBAR = 3;
 
     public static function eingang(\PraxisherzModul $k): int {
@@ -46,13 +46,15 @@ final class OnlineEingang {
             };
             // Über einen Terminlink gebucht: Wer es ist, steht hier. Ein Code, den es nie gab, ist so viel wert wie ein unlesbares Paket
             $link = $d !== null && $d['art'] === 'buchung' && array_key_exists('link', $d) ? Terminlink::zumCode($d['link']) : null;
-            if ($d !== null && $d['art'] === 'buchung' && array_key_exists('link', $d) && !$link) $d = null;
+            $fremd = $d !== null && $d['art'] === 'buchung' && array_key_exists('link', $d) && !$link;
+            if ($fremd) $d = null;
             if ($d === null) {
-                $merken($platz === '' ? 'absage' : 'buchung', null, 'unlesbar');
+                $merken($platz === '' ? 'absage' : 'buchung', null, $fremd ? 'fremd' : 'unlesbar');      // fremd: gelesen, nur der Code des Terminlinks ist unbekannt
                 if ($platz === '') return;                                                              // eine Absage ohne lesbaren Code bewirkt nichts
                 Online::sperren($platz);
                 Klaeren::melden('unlesbar', null, $platz, $buchung);
-                if (Speicher::zahl("SELECT COUNT(*) FROM klaeren WHERE grund = 'unlesbar' AND zeit >= CAST(? AS INTEGER)", [(int)Zeit::punkt(Zeit::heute(), 0)]) >= self::UNLESBAR) Online::anhalten($k, '', 'unlesbar');
+                if (!$fremd && Speicher::zahl("SELECT COUNT(*) FROM online_eingang WHERE art = 'buchung' AND ergebnis = 'unlesbar' AND zeit >= CAST(? AS INTEGER)
+                    AND zeit > COALESCE((SELECT MAX(zeit) FROM online_eingang WHERE ergebnis NOT IN ('unlesbar', 'fehlt')), 0)", [(int)Zeit::punkt(Zeit::heute(), 0)]) >= self::UNLESBAR) Online::anhalten($k, '', 'unlesbar');
                 return;
             }
             if ($d['art'] === 'da') { $merken('absage', null, Anmeldung::annehmen($k, $d, $eingang) ? 'ok' : 'nichts'); return; }

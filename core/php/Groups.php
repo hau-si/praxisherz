@@ -60,9 +60,17 @@ final class Groups {
         if (is_array($stored)) {
             foreach ($stored as $name => $g) {
                 if (!is_string($name) || !$this->validName($name) || !is_array($g)) continue;
-                $out[$name] = ['admin' => $this->only((array)($g['admin'] ?? []), array_keys($this->modules->all())), 'rechte' => $this->only((array)($g['rechte'] ?? []), $this->known())];
+                $out[$name] = ['admin' => $this->only((array)($g['admin'] ?? []), array_keys($this->modules->all())), 'rechte' => $this->only([...(array)($g['rechte'] ?? []), ...$this->behalten($g)], $this->known())];
             }
         }
+        return $out;
+    }
+
+    /** Neue Rechte, die bisher Teil eines anderen waren: Die Gruppe behält sie, bis ein Admin entschieden hat. @return list<string> „modul:recht“ */
+    private function behalten(array $g): array {
+        $out = [];
+        foreach (array_keys($this->modules->all()) as $m) foreach ($this->modules->rightsWie($m) as $r => $wie)
+            if (in_array("$m:$wie", (array)($g['rechte'] ?? []), true) && !in_array("$m:$r", (array)($g['entschieden'] ?? []), true)) $out[] = "$m:$r";
         return $out;
     }
 
@@ -77,7 +85,9 @@ final class Groups {
         $name = trim($name);
         if (!$this->validName($name)) throw new Problem('Gruppenname: 1–30 Buchstaben, Ziffern, Leerzeichen oder Bindestrich.', 422);
         $stored = $this->stored();
-        $stored[$name] = ['admin' => $admin, 'rechte' => $rechte];
+        $wie = [];                                               // wer die Gruppe speichert, hat alle Rechte vor sich gehabt
+        foreach (array_keys($this->modules->all()) as $m) foreach (array_keys($this->modules->rightsWie($m)) as $r) $wie[] = "$m:$r";
+        $stored[$name] = ['admin' => $admin, 'rechte' => $rechte, 'entschieden' => [...(array)($stored[$name]['entschieden'] ?? []), ...$wie]];
         $this->save($stored);   // nur Geändertes speichern: unveränderte Vorgaben schließen neue Module weiter ein
     }
 
@@ -96,6 +106,8 @@ final class Groups {
             $name = trim((string)$name);
             if (!$this->validName($name)) throw new Problem('Gruppenname: 1–30 Buchstaben, Ziffern, Leerzeichen oder Bindestrich.', 422);
             $clean[$name] = ['admin' => $this->only((array)($g['admin'] ?? []), array_keys($this->modules->all())), 'rechte' => $this->only((array)($g['rechte'] ?? []), $this->known())];
+            $entschieden = array_values(array_unique(array_filter((array)($g['entschieden'] ?? []), static fn($r) => is_string($r) && preg_match('/^[a-z0-9-]+:[a-z0-9_-]+$/D', $r))));
+            if ($entschieden) $clean[$name]['entschieden'] = $entschieden;
         }
         if (count($clean) > 30) throw new Problem('Höchstens 30 Gruppen.', 422);
         $this->db->store(self::KEY, json_encode($clean, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -105,13 +117,25 @@ final class Groups {
      * Rechte-Vorschläge nach dem Installieren eines Moduls: Hat ein Admin eine Vorgabe-Gruppe (Admin, Arzt, MFA) einmal geändert, schließt sie
      * neue Module nicht mehr von selbst ein. Für jedes Modul, in dem eine solche Gruppe noch gar nichts darf, die Vorgabe aber etwas vorsieht,
      * entsteht ein Vorschlag – bis er übernommen oder abgelehnt ist.
-     * @return list<array{gruppe:string,modul:string,name:string,admin:bool,rechte:list<string>,texte:list<string>}>
+     * Mit „behalten“: neue Rechte, die die Gruppe schon hat, weil sie bisher Teil eines anderen waren; gefragt wird, ob das so bleiben soll.
+     * @return list<array{gruppe:string,modul:string,name:string,admin:bool,rechte:list<string>,texte:list<string>,behalten:bool}>
      */
     public function vorschlaege(): array {
         $stored = $this->stored();
         $nein = json_decode((string)$this->db->setting(self::KEY_ABGELEHNT), true);
         $nein = is_array($nein) ? $nein : [];
         $out = [];
+        $texte = function (string $m, array $rechte): array {
+            $labels = array_column($this->modules->rights($m), 'label', 'id');
+            return array_values(array_map(fn($r) => (string)($labels[substr($r, strlen($m) + 1)] ?? $r), $rechte));
+        };
+        foreach ($stored as $gruppe => $g) {
+            if (!is_array($g) || !isset($this->all()[$gruppe])) continue;
+            foreach (array_keys($this->modules->all()) as $m) {
+                $rechte = array_values(array_filter($this->behalten($g), fn($r) => str_starts_with($r, $m . ':')));
+                if ($rechte && !in_array($m, $this->all()[$gruppe]['admin'], true)) $out[] = ['gruppe' => (string)$gruppe, 'modul' => $m, 'name' => $this->modules->name($m), 'admin' => false, 'rechte' => $rechte, 'texte' => $texte($m, $rechte), 'behalten' => true];
+            }
+        }
         foreach ($this->defaults() as $gruppe => $vorgabe) {
             if (!isset($stored[$gruppe])) continue;                      // unverändert: neue Module sind ohnehin enthalten
             $ist = $this->all()[$gruppe];
@@ -121,9 +145,8 @@ final class Groups {
                 $rechte = array_values(array_filter($vorgabe['rechte'], fn($r) => str_starts_with($r, $m . ':')));
                 $admin = in_array($m, $vorgabe['admin'], true);
                 if (!$rechte && !$admin) continue;
-                $labels = array_column($this->modules->rights($m), 'label', 'id');
                 $out[] = ['gruppe' => $gruppe, 'modul' => $m, 'name' => $this->modules->name($m), 'admin' => $admin, 'rechte' => $rechte,
-                    'texte' => array_values(array_map(fn($r) => (string)($labels[substr($r, strlen($m) + 1)] ?? $r), $rechte))];
+                    'texte' => $texte($m, $rechte), 'behalten' => false];
             }
         }
         return $out;
@@ -133,9 +156,12 @@ final class Groups {
     public function vorschlagErledigen(string $gruppe, string $modul, bool $annehmen): void {
         $v = array_values(array_filter($this->vorschlaege(), fn($x) => $x['gruppe'] === $gruppe && $x['modul'] === $modul))[0] ?? null;
         if (!$v) throw new Problem('Diesen Vorschlag gibt es nicht mehr.', 404);
-        if ($annehmen) {
-            $ist = $this->all()[$gruppe];
-            $this->set($gruppe, array_values(array_unique(array_merge($ist['admin'], $v['admin'] ? [$modul] : []))), array_values(array_unique(array_merge($ist['rechte'], $v['rechte']))));
+        if ($annehmen || $v['behalten']) {
+            $stored = $this->stored();
+            $g = $stored[$gruppe];
+            $rechte = array_diff([...(array)($g['rechte'] ?? []), ...($annehmen ? $v['rechte'] : [])], $annehmen ? [] : $v['rechte']);
+            $stored[$gruppe] = ['admin' => [...(array)($g['admin'] ?? []), ...($v['admin'] ? [$modul] : [])], 'rechte' => $rechte, 'entschieden' => [...(array)($g['entschieden'] ?? []), ...$v['rechte']]];
+            $this->save($stored);
             return;
         }
         $nein = json_decode((string)$this->db->setting(self::KEY_ABGELEHNT), true);

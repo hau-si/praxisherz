@@ -50,14 +50,18 @@ final class Messdaten {
             'bestaetigt' => in_array($m['echt'] ?? '', ['ja', 'nein'], true) ? $m['echt'] : '', 'dateien' => [], 'zu_gross' => $namen($m['zu_gross'] ?? null), 'andere' => $namen($m['andere'] ?? null)];
         $fertig = [];
         $virus = false;
-        foreach (array_slice((array)($m['dateien'] ?? []), 0, 10) as $i => $d) {
+        $weg = static function (array $fertig): void { foreach ($fertig as $f) @unlink(self::$austausch . '/' . $f); };
+        $liste = array_slice((array)($m['dateien'] ?? []), 0, 10);
+        $urteile = Virenscan::alle(array_map(static fn($d): string => is_array($d) && preg_match('/^[0-9a-f]{16}\.(csv|pdf)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '', $liste));
+        if (in_array('spaeter', $urteile, true)) return null;     // Prüfung gelingt gerade nicht: beim nächsten Abruf noch einmal
+        foreach ($liste as $i => $d) {
             if (!is_array($d) || !preg_match('/^[0-9a-f]{16}\.(csv|pdf)$/D', (string)($d['datei'] ?? ''), $art)) continue;
             $datei = $ziel . '/' . $d['datei'];
             if (!is_file($datei) || is_link($datei)) continue;
-            if (Virenscan::bereit() && Virenscan::pruefen($datei) === 'virus') { @unlink($datei); $virus = true; continue; }
+            if (($urteile[$datei] ?? '') === 'virus') { @unlink($datei); $virus = true; continue; }
             $hier = $name . '-' . $i . '.' . $art[1];
             if (!self::schreiben($hier, (string)file_get_contents($datei, false, null, 0, self::MAX + 1))) {
-                foreach ($fertig as $f) @unlink(self::$austausch . '/' . $f);
+                $weg($fertig);
                 return null;
             }
             $fertig[] = $hier;
@@ -67,7 +71,7 @@ final class Messdaten {
         if (!$kopf['dateien'] && !$kopf['zu_gross'] && !$kopf['andere']) return 'teil';
         // Die Beschreibung zuletzt: Erst mit ihr sieht QM die Anhänge
         if (!self::schreiben($name . '.json', (string)json_encode($kopf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))) {
-            foreach ($fertig as $f) @unlink(self::$austausch . '/' . $f);
+            $weg($fertig);
             return null;
         }
         return $virus || $kopf['zu_gross'] ? 'teil' : 'ok';

@@ -8,14 +8,15 @@ namespace PraxisherzAuswertung;
  */
 final class Angaben {
     /**
-     * Dauerhaft: Feld → [Gruppe, Art, Beschriftung, Hilfe, Verträge (nur dann fragen), Vorgabe/Auswahl]
+     * Dauerhaft: Feld → [Gruppe, Art, Beschriftung, Hilfe, wann fragen, Vorgabe/Auswahl]; wann: leer = immer, * = mit HZV, sonst nur, wenn ein Vertrag der Praxis diesen Schalter benutzt.
+     * Was nur ein Vertrag wissen will, steht in dessen Paket („angaben“).
      * Arten: ganz, komma (mit höchstem Wert), ja (Schalter), wahl
      */
     public const FELDER = [
         'aerzte' => ['Praxis', 'komma', 'Zahl der Ärzte', 'Nach Tätigkeitsumfang, eine halbe Stelle zählt 0,5. Leer bedeutet 1.', [], 50],
         'bag' => ['Praxis', 'ja', 'Fachgleiche Gemeinschaftspraxis (BAG) oder angestellter Arzt', 'Dann ist die Voraussetzung „Qualitätszirkel oder Zusammenarbeit“ erfüllt.', [], false],
         'randzeiten' => ['Praxis', 'wahl', 'Sprechstunde zu Randzeiten der KV gemeldet', "Mindestens alle 14 Tage 60 Minuten: mittwochs oder freitags nach 15 Uhr oder an einem Werktag nach 19 oder vor 8 Uhr.", [], ['ja' => 'ja', 'nein' => 'nein']],
-        'einwilligung' => ['Praxis', 'ja', 'Digitaler Schriftverkehr mit der KVB (Einwilligung)', 'Dann sind die Verwaltungskosten niedriger. Ohne Haken gilt der höhere Satz.', [], false],
+        'einwilligung' => ['Praxis', 'ja', 'Digitaler Schriftverkehr mit der KV (Einwilligung)', 'Dann sind die Verwaltungskosten niedriger. Ohne Haken gilt der höhere Satz.', [], false],
         'ti_fehlt' => ['Praxis', 'wahl', 'TI-Pauschale: fehlende Anwendungen', 'Notfalldaten, Medikationsplan, ePA, eAU, E-Rezept, eArztbrief. Fehlt eine, gibt es die Hälfte, ab zwei nichts.', [], ['0' => 'keine fehlt', '1' => 'eine fehlt', '2' => 'zwei oder mehr fehlen']],
         'napa' => ['Zuschläge', 'ja', 'NäPa von der KV genehmigt', 'Zuschlag 03060 und 03061 zu Versicherten- und Versorgungspauschale.', [], false],
         'labor_fallwert' => ['Zuschläge', 'komma', 'Laborfallwert in Euro', 'Steht im Honorarbescheid. Bis 1,42 € gibt es den vollen Laborbonus, ab 3,37 € keinen.', [], 100],
@@ -23,30 +24,21 @@ final class Angaben {
         'labor_quote' => ['Zuschläge', 'komma', 'Auszahlungsquote des Laborbonus in Prozent', 'Leer bedeutet 100.', [], 100],
         'video_bekannt' => ['Zuschläge', 'ja', 'Zuschlag 01452 für Videofälle rechnen', 'Nur für bekannte Patienten. Gerechnet wird die Obergrenze: alle Fälle mit Kennnummer 88220.', [], false],
         'rsv' => ['Zuschläge', 'ja', 'Zuschlag 01942 zur RSV-Prophylaxe rechnen', 'Nur, wenn der Antikörper nicht über den Sprechstundenbedarf bezogen werden kann.', [], false],
-        'zone' => ['Zuschläge', 'ja', 'Fehlende Wegepauschalen als kürzeste Zone rechnen', 'Trägt niemand eine Zone ein, ergänzt die KVB die 40220.', [], false],
+        'zone' => ['Zuschläge', 'ja', 'Fehlende Wegepauschalen als kürzeste Zone rechnen', 'Trägt niemand eine Zone ein, ergänzt die KV die 40220.', [], false],
         'videoabschlag' => ['Zuschläge', 'ja', 'Abschlag für Fälle nur mit Video rechnen', '20 % weniger auf die Versichertenpauschale. Ausschalten, wenn T2med das schon abzieht.', [], true],
         'verah_std' => ['Personal', 'wahl', 'VERAH: Wochenstunden', 'Gemeldet bei der HÄVG.', ['*'], ['1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
         'verah_seit' => ['Personal', 'quartal', 'VERAH gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['*'], null],
-        'pcm_std' => ['Personal', 'wahl', 'PCM oder PA: Wochenstunden', 'Nicht dieselbe Person wie die VERAH.', ['AOK_BY_HZV', 'BKK_BY_HZV'], ['1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
-        'pcm_seit' => ['Personal', 'quartal', 'PCM oder PA gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['AOK_BY_HZV', 'BKK_BY_HZV'], null],
-        'psycho' => ['Gemeldet', 'ja', 'Psychosomatik gemeldet', 'Zählt ab dem Quartal nach der Meldung. BKK, TK, IKK und BAHN-BKK.', ['BKK_BY_HZV', 'TK_HZV', 'SI_IKK_HZV', 'BKK_BAHN_HZV'], false],
-        'telemedizin' => ['Gemeldet', 'ja', 'AOK: telemedizinische Ausstattung gemeldet', 'Zählt ab dem Quartal nach der Meldung.', ['AOK_BY_HZV'], false],
-        'arriba' => ['Gemeldet', 'ja', 'TK: arriba-Module gemeldet', '', ['TK_HZV'], false],
-        'tk_siegel' => ['Gemeldet', 'ja', 'TK: Siegel „Nachhaltige Praxis“', '', ['TK_HZV'], false],
-        'tk_termine' => ['Gemeldet', 'ja', 'TK: Online-Termine', '', ['TK_HZV'], false],
-        'tk_vorsorge' => ['Gemeldet', 'ja', 'TK: VorsorgePlaner und KIM', '', ['TK_HZV'], false],
-        'tk_amts' => ['Gemeldet', 'ja', 'TK: AMTS-Modul', '', ['TK_HZV'], false],
-        'tk_impf' => ['Gemeldet', 'ja', 'TK: Impfmodul', '', ['TK_HZV'], false],
-        'bahn_merkmale' => ['Gemeldet', 'wahl', 'BAHN-BKK: gemeldete Merkmale', 'TI-Paket, eArztbrief über KIM, Online-Termine, Videosprechstunde, Impfmanagement. Ab drei gibt es den Innovationszuschlag.', ['BKK_BAHN_HZV'], ['0' => 'keins', '1' => '1', '2' => '2', '3' => '3', '4' => '4', '5' => 'alle 5']],
-        'ikk_grippe' => ['Gemeldet', 'ja', 'IKK: Grippequote erreicht', 'Im Vertrag stehen 55 % der Eingeschriebenen ab 60 Jahren; die Quote kann angehoben worden sein.', ['SI_IKK_HZV'], false],
-        'ikk_pharma' => ['Gemeldet', 'komma', 'IKK: Pharmakotherapie je Patient in Euro', 'Steht im Abrechnungsnachweis, höchstens 3,00 €.', ['SI_IKK_HZV'], 3],
-        'verband' => ['Gemeldet', 'ja', 'Mitglied im Hausärzteverband', 'Mitglieder zahlen 3 % Verwaltungskosten, andere 5 %.', ['*'], false],
+        'pcm_std' => ['Personal', 'wahl', 'PCM oder PA: Wochenstunden', 'Nicht dieselbe Person wie die VERAH.', ['pcm'], ['1' => 'unter 19', '19' => '19 bis 27', '28' => '28 bis 35', '36' => 'ab 36']],
+        'pcm_seit' => ['Personal', 'quartal', 'PCM oder PA gemeldet im', 'Zählt ab dem Quartal danach. Leer bedeutet: schon länger.', ['pcm'], null],
+        'psycho' => ['Gemeldet', 'ja', 'Psychosomatik gemeldet', 'Zählt ab dem Quartal nach der Meldung.', ['psycho'], false],
+        'verband' => ['Gemeldet', 'ja', 'Mitglied im Hausärzteverband', 'Mitglieder zahlen weniger Verwaltungskosten.', ['*'], false],
     ];
     public const ORT = ['Praxis' => 'kv', 'Zuschläge' => 'kv', 'Personal' => 'hzv', 'Gemeldet' => 'hzv'];
 
     /** Je Quartal: Feld → [Art, Beschriftung, Hilfe, höchster Wert/Auswahl]. @param list<string> $vertraege Stämme @return array<string, array<string, array{0:string,1:string,2:string,3:mixed}>> Block → Felder */
     public static function jeQuartal(array $vertraege, ?Regelstand $hzv): array {
-        $aus = ['KV' => ['faelle_kv' => ['ganz', 'Behandlungsfälle laut KV', 'Freiwillig. Leer: gezählt aus der Statistik; Fälle ohne Pauschale fehlen dort.', 99999]]];
+        $aus = ['KV' => ['faelle_kv' => ['ganz', 'Behandlungsfälle laut KV', 'Freiwillig. Bitte ohne reine HZV-Fälle, also ohne Fälle, in denen nur eine Kennnummer für HZV-Patienten steht. Leer: gezählt aus der Statistik; Fälle ohne Pauschale fehlen dort.', 99999]]];
+        $aus['KV'] += self::uebersicht($vertraege !== []);
         if ($vertraege) $aus['KV']['impf_hzv'] = ['ganz', 'Impfungen bei HZV-Patienten, die in der EBM-Statistik stehen', 'Zum Beispiel COVID-19-Impfungen. Sie zählen bei den Voraussetzungen nicht mit. Keine: 0 eintragen.', 99999];
         $aus['KV'] += ['zirkel' => ['wahl', 'Qualitätszirkel in diesem oder dem Quartal davor', 'Steht die 99340 in der Statistik, ist das schon erledigt.', ['ja' => 'ja', 'nein' => 'nein']], 'krit_vor' => ['ganz', 'Erfüllte Voraussetzungen im Vorquartal', 'Davon hängt der Zuschlag im Folgequartal ab (03047 oder 03048).', 10]];
         foreach ($vertraege as $v) {
@@ -58,22 +50,43 @@ final class Angaben {
             $stufen = Rechnung::stufen($x);
             foreach ($stufen as $i => $s) $f['k' . ($i + 1) . ".$v"] = ['ganz', 'Patienten mit Kontakt, ' . $s, $i === 0 ? self::KONTAKT : '', 99999];
             if (!$stufen) $f["k.$v"] = ['ganz', 'Patienten mit Kontakt', self::KONTAKT, 99999];
-            $f["c.$v"] = ['ganz', 'Chroniker', 'Freiwillig. Leer: Anzahl der 0003 aus der Statistik.', 99999];
-            if ($v === 'AOK_BY_HZV') $f["g.$v"] = ['ganz', 'Patienten mit 0001 oder 0002', 'Freiwillig, erhöht nur die Obergrenze bei der Psychosomatik.', 99999];
+            $f["c.$v"] = ['ganz', 'Chroniker', 'Freiwillig. Leer: Anzahl der ' . implode(', ', $x['chroniker']) . ' aus der Statistik.', 99999];
+            foreach ($x['posten'] as $p) if (isset($p['anteil'], $p['auch'])) $f["g.$v"] = ['ganz', 'Patienten mit ' . implode(' oder ', $p['auch']), 'Freiwillig, erhöht nur die Obergrenze bei der Psychosomatik.', 99999];
             foreach ($x['posten'] as $p) if ($p['art'] === 'angabe') $f["{$p['feld']}.$v"] = ['ganz', $p['name'], 'Freiwillig. Steht nicht in der Statistik.', 9999];
             $aus[$v] = $f;
         }
         return $aus;
     }
-    private const KONTAKT = 'Jeder Patient einmal, der im Quartal mindestens einmal da war. Die 0000 steht bei jedem Kontakt, ihre Anzahl ist also höher.';
+    /** Nur für die Übersicht; aus der T2med-Sicherung kommen diese Zahlen von selbst. @return array<string, array{0:string,1:string,2:string,3:mixed}> */
+    public static function uebersicht(bool $hzv): array {
+        return ['kassenpatienten' => ['ganz', 'Kassenpatienten im Quartal', 'Freiwillig, für die Übersicht. Alle Patienten der KV und der HZV mit einer Leistung, jeder einmal.', 99999]]
+            + ($hzv ? ['hzv_patienten' => ['ganz', 'davon HZV-Patienten', 'Freiwillig, für die Übersicht. HZV-Patienten mit einer Leistung im Quartal, alle Verträge zusammen, jeder einmal.', 99999],
+                'hzv_satz' => ['komma', 'HZV: Euro je Patient laut HÄVG', 'Freiwillig, für die Übersicht. Steht im Abrechnungsnachweis der HÄVG: ausgezahlter Betrag geteilt durch die Zahl der Patienten.', 1000]] : []);
+    }
+    private const KONTAKT = 'Jeder Patient einmal, der im Quartal mindestens einmal da war. Die Ziffer für den Kontakt steht jedes Mal da, ihre Anzahl ist also höher.';
 
     /** Nur Fragen, die für die Verträge dieser Praxis gelten. @param list<string> $vertraege @return array<string, array> */
     public static function felder(array $vertraege, string $ort = ''): array {
-        return array_filter(self::FELDER, static fn(array $f): bool => ($ort === '' || self::ORT[$f[0]] === $ort) && ($f[4] === [] || ($f[4] === ['*'] ? $vertraege !== [] : array_intersect($f[4], $vertraege) !== [])));
+        $da = array_intersect_key(Regelwerk::hzv(max(Quartal::laufend(), Regelwerk::ab('hzv')[0] ?? ''))['vertraege'] ?? [], array_flip($vertraege)); $schalter = $eigene = $je = [];
+        foreach ($da as $x) {
+            foreach (array_column($x['posten'], 'schalter') as $n) { $schalter[$n] = true; $je[$n][] = $x['kurz']; }
+            foreach ($x['angaben'] as $n => $f) $eigene[$n] = ['Gemeldet', $f['art'], $f['name'], $f['hilfe'] ?? '', [], $f['werte'] ?? $f['hoechstens'] ?? false];
+        }
+        $aus = [];
+        $kv = Regelwerk::ab('kv') !== [];
+        foreach (self::FELDER as $n => $f) {
+            // Ohne Regeln der KV wirken nur noch diese beiden: Auslastung bei der Prüfzeit und Ziffern nur für Einzelpraxen
+            if (!$kv && self::ORT[$f[0]] === 'kv') { if (!in_array($n, ['aerzte', 'bag'], true)) continue; if ($n === 'bag') $f[3] = 'Dann fehlen unter „Noch nie abgerechnet“ die Ziffern, die nur für Einzelpraxen gelten.'; }
+            if ($n === 'verband') $aus += $eigene;
+            if ($f[4] !== [] && !($f[4] === ['*'] ? $da : array_intersect_key(array_flip($f[4]), $schalter))) continue;
+            if ($n === 'psycho') $f[3] .= ' Gilt für ' . implode(', ', array_unique($je['psycho'])) . '.';
+            $aus[$n] = $f;
+        }
+        return array_filter($aus, static fn(array $f): bool => $ort === '' || self::ORT[$f[0]] === $ort);
     }
-    /** Verträge, die irgendwo in den eingelesenen Statistiken stehen. @return list<string> Stämme */
+    /** Benutzte Verträge, die irgendwo in den eingelesenen Statistiken stehen. @return list<string> Stämme */
     public static function vertraege(): array {
-        $aus = array_values(array_unique(array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'"))));
+        $aus = array_values(array_intersect(Einst::vertraege(), array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'"))));
         sort($aus);
         return $aus;
     }
@@ -116,8 +129,17 @@ final class Angaben {
     public static function quartalSpeichern(string $q, array $in, ?Regelstand $hzv): void {
         $f = [];
         foreach (self::jeQuartal(self::vertraege(), $hzv) as $wo => $b) foreach ($b as $n => $x) $f[$n] = [$x[0], ($wo === 'KV' ? '' : ($hzv->daten['vertraege'][$wo]['name'] ?? $wo) . ', ') . $x[1], $x[3]];
+        if (!Zahl::$geld) unset($f['hzv_satz']);      // steht dann nicht im Formular und bleibt, wie es ist
         $neu = self::lesen($f, $in);
         Speicher::schreiben(static function () use ($q, $f, $neu): void { Einst::setzen('quartal:' . $q, $neu + array_diff_key(self::quartal($q), $f)); });
+    }
+    /** Eigener Wert der Fachgruppe je KV-Fall; leer = der veröffentlichte gilt */
+    public static function vergleichSpeichern(string $wert, string $q): void {
+        if (trim($wert) === '') { Einst::weg('vergleich'); return; }
+        $w = (float)str_replace(',', '.', self::komma($wert, 'Euro je Fall'));
+        if ($w < 1 || $w > 1000) throw new \InvalidArgumentException('Euro je Fall: Bitte eine Zahl von 1 bis 1.000 eintragen.');
+        if (!in_array($q, Quartal::wahl(), true)) throw new \InvalidArgumentException('Bitte ein Quartal aus der Liste wählen.');
+        Einst::setzen('vergleich', ['wert' => $w, 'quartal' => $q]);
     }
     /** Eigene Beträge ab dem Stand $d; leer oder gleich der Vorgabe = Vorgabe. */
     public static function betraegeSpeichern(array $d, array $in): void {

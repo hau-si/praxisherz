@@ -49,6 +49,11 @@ class Vorlagen(unittest.TestCase):
         # Verwaltung der Drucker nur für @SYSTEM; Abfragen und Drucken für alle (sonst sehen Module ihre Drucker nicht).
         policy = text.split('<Policy default>', 1)[1]
         self.assertRegex(policy, r'<Limit CUPS-Add-Modify-Printer[^>]*>\s*AuthType Default\s*Require user @SYSTEM')
+        # Fremde Aufträge bricht niemand ab; Titel und Absender bleiben verborgen, fertige Aufträge vergisst der Druckserver nach einer Minute
+        self.assertRegex(policy, r'<Limit [^>]*\bCancel-Job\b[^>]*>\s*Require user @OWNER @SYSTEM')
+        self.assertIn('JobPrivateValues default', policy)
+        self.assertRegex(text, r'(?m)^PreserveJobHistory 60$')
+        self.assertIn('PreserveJobFiles No', text)
         self.assertRegex(policy, r'<Limit All>\s*Order deny,allow\s*</Limit>')
 
     def test_lizenzschluessel_ist_eingecheckt(self):

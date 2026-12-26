@@ -21,10 +21,13 @@ final class T2medZugang {
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'fragebogen-geri' => 'FG', 'sono' => 'SO', 'sono-archiv' => 'SA',
-        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK'];
+        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK', 'auswertung-offen' => 'AO'];
 
     /** Einstiege, die nur einen Patienten öffnen: nie Ersatzgerät für ein Ergebnis (Praxen haben dafür womöglich kein Gerät in T2med eingerichtet). */
-    public const NUR_HIN = ['telefon-patient'];
+    public const NUR_HIN = ['telefon-patient', 'auswertung-offen'];
+
+    /** Module, die ohne eigene Wahl keinen Aufruf annehmen (gleich ZUGANG_AUS in verbindungen.py): Der Aufruf bringt Gesundheitsdaten auf den Bildschirm. */
+    public const AUS = ['auswertung'];
 
     /** Informationstyp in T2med (Feld eintragFachinformationstyp): 2 = Befund, 145 = Sonographie (aus Exporten von T2med abgelesen). */
     public const INFOTYP = ['sono' => 145];
@@ -58,7 +61,7 @@ final class T2medZugang {
      */
     public static function von(array $stand, string $mid): array {
         $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
-        $z = array_replace(self::VORGABE, array_intersect_key($roh, self::VORGABE));
+        $z = array_replace(self::VORGABE, $roh === [] && in_array($mid, self::AUS, true) ? ['aufruf' => false] : [], array_intersect_key($roh, self::VORGABE));
         if (!array_key_exists('gdt', $roh)) {
             $z['gdt'] = $z['weg'] === 'gdt';
             if ($z['gdt']) $z['aufruf'] = false;
@@ -76,12 +79,14 @@ final class T2medZugang {
 
     /**
      * Zustand eines Moduls in einem Satz, z. B. „Patient per Klick: FHIR und GDT-Gerät. Zurück: FHIR, sonst GDT.“
+     * $nurHin = alle Einstiege sind reine Hinwege (nurHin()).
      * $klick = Modul hat Einstiege aus T2med ([[starters]]); ohne Einstiege (z. B. Dokumente) nur der Rückweg.
      */
-    public static function zustand(array $z, bool $klick): string {
+    public static function zustand(array $z, bool $klick, bool $nurHin = false): string {
         $hin = array_filter([$z['aufruf'] ? 'FHIR' : '', $z['gdt'] ? 'GDT-Gerät' : '']);
         $zurueck = array_filter([$z['aufruf'] && $klick ? 'FHIR' : '', $z['ohne'] ? 'Device Flow' : '', $z['gdt'] ? 'GDT' : '']);
         $satz = !$klick ? '' : ($hin ? 'Patient per Klick: ' . implode(' und ', $hin) . '. ' : 'Kein Patient per Klick. ');
+        if ($nurHin) return trim($satz) . ' Zurück in die Akte geht nichts.';
         return $satz . ($zurueck ? 'Zurück: ' . implode(', sonst ', $zurueck) . '.' : 'Zurück: kein Weg eingeschaltet.');
     }
 
@@ -124,6 +129,9 @@ final class T2medZugang {
         foreach ($modules->starters() as $s) if ($s['modul'] === $mid) $out[] = ['aktion' => $s['aktion'], 'name' => $s['label'], 'modul' => $mid];
         return $out ?: [['aktion' => $mid, 'name' => $modules->name($mid), 'modul' => $mid]];
     }
+
+    /** Öffnet dieses Modul nur und schreibt nie zurück (alle Geräte in NUR_HIN)? */
+    public static function nurHin(Modules $modules, string $mid): bool { return !array_diff(array_column(self::geraete($modules, $mid), 'aktion'), self::NUR_HIN); }
 
     /** Gerät zu einer Aktion (oder Modul-ID ohne Einstiege) suchen. */
     public static function geraet(Modules $modules, string $aktion): ?array {

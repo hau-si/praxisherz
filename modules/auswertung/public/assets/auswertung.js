@@ -24,18 +24,28 @@
     });
   });
 
+  // ---- Übersicht: Wer auf ein Quartal zeigt, liest seine Werte rechts ab
+  const werte = eins('[data-aw-werte]');
+  if (werte) {
+    const spalten = [...document.querySelectorAll('[data-aw-spalte]')], texte = [...werte.querySelectorAll('[data-aw-w]')].map((e) => [e, JSON.parse(e.dataset.awW)]);
+    const lesen = (i, an) => { texte.forEach(([e, w]) => { e.textContent = w[i]; }); spalten.forEach((s, n) => s.classList.toggle('an', an && n === i)); };
+    const zurueck = () => lesen(Number(werte.dataset.awWerte), false);
+    spalten.forEach((s, i) => { s.addEventListener('pointerenter', () => lesen(i, true)); s.addEventListener('click', () => lesen(i, true)); });
+    spalten[0].ownerSVGElement.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') zurueck(); });
+  }
+
   // ---- Ziffern
   const filter = eins('[data-aw-filter]'), tab = eins('[data-aw-tab]');
   if (filter && tab) {
     filter.hidden = false;
-    const zeilen = [...tab.tBodies[0].rows], suche = eins('[data-aw-suche]', filter), stark = eins('[data-aw-stark]', filter), ort = eins('[data-aw-ort]', filter), gruppe = eins('[data-aw-gruppe]', filter), zahl = eins('[data-aw-zahl]');
+    const zeilen = [...tab.tBodies[0].rows], suche = eins('[data-aw-suche]', filter), stark = eins('[data-aw-stark]', filter), ort = eins('[data-aw-ort]', filter), gruppe = eins('[data-aw-gruppe]', filter), zahl = eins('[data-aw-zahl]'), lagen = [...filter.querySelectorAll('[data-aw-lage]')];
     zeilen.forEach((z) => { z.awSuche = norm(z.dataset.suche); });
-    let bereich = '';
+    let bereich = '', lage = '';
     const zeigen = () => {
       const worte = norm(suche.value).split(/\s+/).filter(Boolean);
       let da = 0;
       zeilen.forEach((z) => {
-        const ja = (!bereich || z.dataset.b === bereich) && (!ort || !ort.value || z.dataset.ort === ort.value) && (!gruppe || !gruppe.value || z.dataset.g === gruppe.value)
+        const ja = (!lage || z.dataset.l === lage) && (!bereich || z.dataset.b === bereich) && (!ort || !ort.value || z.dataset.ort === ort.value) && (!gruppe || !gruppe.value || z.dataset.g === gruppe.value)
           && (!stark || stark.getAttribute('aria-pressed') !== 'true' || 'stark' in z.dataset) && worte.every((w) => z.awSuche.includes(w));
         z.hidden = !ja; z.classList.toggle('weg', !ja);
         if (ja) da++;
@@ -45,6 +55,7 @@
     suche.addEventListener('input', zeigen);
     [ort, gruppe].forEach((f) => f && f.addEventListener('change', zeigen));
     if (stark) stark.addEventListener('click', () => { stark.setAttribute('aria-pressed', stark.getAttribute('aria-pressed') !== 'true'); zeigen(); });
+    lagen.forEach((k) => k.addEventListener('click', () => { lage = lage === k.dataset.awLage ? '' : k.dataset.awLage; lagen.forEach((x) => x.setAttribute('aria-pressed', x.dataset.awLage === lage)); zeigen(); }));
     const knoepfe = [...filter.querySelectorAll('[data-aw-bereich]')];
     knoepfe.forEach((k) => k.addEventListener('click', () => {
       bereich = bereich === k.dataset.awBereich ? '' : k.dataset.awBereich;
@@ -117,8 +128,23 @@
       if (!neu.length || flaeche.classList.contains('laeuft')) return;
       flaeche.classList.add('laeuft'); fehler('');
       const schlecht = [];
+      let ziel = '', pdf = 0;
       for (const d of neu) {
         try {
+          if (/\.json$/i.test(d.name)) {      // Summen-Datei vom T2med-Server
+            if (d.size > 8000000) throw new Error('zu groß für eine Summen-Datei.');
+            const r = await fetch(basis + '/einlesen/summen', { method: 'POST', credentials: 'same-origin', body: d, headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf } });
+            const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+            if (!r.ok) throw new Error(a.error || 'Fehler');
+            ziel = a.ziel; continue;
+          }
+          if (/\.pdf$/i.test(d.name)) {      // Statistik der Prüfungsstelle
+            if (d.size > 5000000) throw new Error('zu groß (höchstens 5 MB).');
+            const r = await fetch(basis + '/einlesen/pruefstelle', { method: 'POST', credentials: 'same-origin', body: d, headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf } });
+            const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+            if (!r.ok) throw new Error(a.error || 'Fehler');
+            ziel = a.ziel; pdf++; continue;
+          }
           if (d.size > 2000000) throw new Error('zu groß für eine Statistik (höchstens 2 MB).');
           const r = await fetch(basis + '/einlesen/pruefen', { method: 'POST', credentials: 'same-origin', body: d, headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Auswertung-Zeit': String(Math.floor(d.lastModified / 1000)) } });
           const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
@@ -128,12 +154,14 @@
       }
       flaeche.classList.remove('laeuft');
       fehler(schlecht.join(' '));
+      if (ziel && !dateien.length && !schlecht.length) { location.href = ziel; return; }
+      if (pdf) { const p = el('p', 'notice', pdf === 1 ? 'Eine Statistik der Prüfungsstelle ist übernommen.' : pdf + ' Statistiken der Prüfungsstelle sind übernommen.'); p.setAttribute('role', 'status'); liste.before(p); }
       zeichnen();
     });
     eins('[data-aw-verwerfen]', ein).addEventListener('click', () => { dateien = []; fehler(''); zeichnen(); });
     los.addEventListener('click', async () => {
       const in_ = { dateien: dateien.map((d) => ({ id: d.id, quartal: d.quartal, ersetzen: d.lagen[d.quartal].ersetzt })) };
-      if (frage) { in_.fach = eins('[name=fach]', frage).value; in_.hzv = eins('[name=hzv]', frage).value; if (in_.hzv === '-') { fehler('Bitte noch das Bundesland für die HZV wählen.'); eins('[name=hzv]', frage).focus(); return; } }
+      if (frage) { in_.fach = eins('[name=fach]', frage).value; }
       los.disabled = true; fehler('');
       try {
         const r = await fetch(basis + '/einlesen/uebernehmen', { method: 'POST', credentials: 'same-origin', body: JSON.stringify(in_), headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf } });
@@ -144,9 +172,64 @@
     });
   }
 
+  // ---- Zahlen aus T2med: offene Seite neu laden, sobald der Agent geantwortet hat
+  const wartet = eins('[data-aw-wartet]');
+  if (wartet) setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const r = await fetch(wartet.dataset.basis + '/sicherung/stand', { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } });
+      if (r.ok && (await r.json()).stand !== wartet.dataset.awWartet) location.replace(wartet.dataset.basis + '/sicherung');
+    } catch (e) { /* nächster Versuch */ }
+  }, 10000);
+
+  // ---- „Je Regel“: sortieren per Klick auf die Spalte
+  const jeRegel = eins('[data-aw-sortiert]');
+  if (jeRegel) {
+    const koepfe = [...jeRegel.querySelectorAll('[data-aw-nach]')], koerper = jeRegel.tBodies[0];
+    koepfe.forEach((th) => {
+      const nach = th.dataset.awNach, zahl = ['n', 'eu', 'art'].includes(nach), k = el('button', '', th.textContent); k.type = 'button';
+      th.replaceChildren(k);
+      k.addEventListener('click', () => {
+        const auf = th.getAttribute('aria-sort') ? th.getAttribute('aria-sort') !== 'ascending' : !['n', 'eu'].includes(nach);
+        koepfe.forEach((x) => x.removeAttribute('aria-sort')); th.setAttribute('aria-sort', auf ? 'ascending' : 'descending');
+        koerper.append(...[...koerper.rows].sort((a, b) => (auf ? 1 : -1) * (zahl ? a.dataset[nach] - b.dataset[nach] : a.dataset[nach].localeCompare(b.dataset[nach], 'de'))));
+      });
+    });
+  }
+
+  // ---- Patienten: über alle suchen, auch die nicht gezeigten. Der Suchtext geht im Körper mit, nie in der Adresse.
+  const liste = eins('[data-aw-patliste]');
+  if (liste) {
+    const feld = eins('input[type=search]', liste), zeilen = eins('.vg-liste', liste), vorher = zeilen.innerHTML, wahl = JSON.parse(liste.dataset.wahl);
+    let warte = 0, nr = 0;
+    feld.hidden = false;
+    feld.addEventListener('input', () => {
+      clearTimeout(warte);
+      const text = feld.value.trim(), n = ++nr;
+      if (!text) { zeilen.innerHTML = vorher; return; }
+      warte = setTimeout(async () => {
+        try {
+          const r = await fetch(liste.dataset.suche, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': liste.dataset.csrf }, body: JSON.stringify({ ...wahl, text }) });
+          const a = await r.json();
+          if (n !== nr) return;
+          if (!r.ok) throw new Error(a.error);
+          zeilen.innerHTML = a.html;      // vom Server fertig und geprüft, wie die Liste selbst
+        } catch (f) { if (n === nr) { zeilen.textContent = ''; zeilen.append(el('p', 'vg-leer', f instanceof TypeError ? 'Der Server ist nicht erreichbar.' : f.message)); } }
+      }, 250);
+    });
+    const aktiv = eins('.vg-zeile.aktiv', zeilen);
+    if (aktiv) zeilen.scrollTop = Math.max(0, aktiv.offsetTop - zeilen.offsetTop - 80);
+  }
+
   // ---- Aufgabe daraus machen: legt sie im Modul Aufgaben an (Feld „auftraege“ seiner Hinweise)
-  const knopf = eins('[data-aw-aufgabe]'), form = eins('#aw-aufgabe');
-  if (knopf && form) {
+  document.querySelectorAll('[data-aw-alle]').forEach((alle) => {      // Listen: alle anhaken
+    const l = () => Array.from(alle.closest('table').querySelectorAll('input[name="p[]"]'));
+    alle.addEventListener('change', () => l().forEach((x) => { x.checked = alle.checked; }));
+    alle.closest('table').addEventListener('change', (e) => { if (e.target !== alle) alle.checked = l().every((x) => x.checked); });
+  });
+  document.querySelectorAll('[data-aw-aufgabe]').forEach((knopf) => {
+    const form = document.getElementById(knopf.dataset.awAufgabe || 'aw-aufgabe');
+    if (!form) return;
     const stand = eins('.aw-stand-aufgabe', form), wahl = (f, l) => l.forEach((x) => f.append(new Option(x.name, x.wert)));
     let ziel = null;
     knopf.addEventListener('click', async () => {
@@ -169,8 +252,16 @@
         const r = await fetch(ziel.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Auftrag': ziel.marke }, body: JSON.stringify({ art: 'neu', text: form.text.value, an: form.an.value, bis: form.bis.value }) });
         const a = await r.json();
         if (!r.ok || a.error) throw new Error(a.error || 'Das hat nicht geklappt.');
-        form.hidden = true; knopf.disabled = true; knopf.lastChild.textContent = 'Aufgabe angelegt';
+        knopf.disabled = true;
+        if (knopf.classList.contains('ib')) form.replaceChildren(el('p', 'aw-stand-aufgabe', 'Aufgabe angelegt.'));
+        else { form.hidden = true; knopf.lastChild.textContent = 'Aufgabe angelegt'; }
       } catch (f) { stand.textContent = f instanceof TypeError ? 'Der Server ist nicht erreichbar.' : f.message; k.disabled = false; }
     });
+  });
+  // Vom Fenster „Offene Ziffern“, Knopf „Aufgabe für MFA“: gleich die erste Aufgabe aufklappen; beim Neuladen nicht noch einmal
+  if (location.pathname.endsWith('/patienten') && new URLSearchParams(location.search).get('aufgabe') === '1') {
+    const knopf = eins('[data-aw-aufgabe]', document), u = new URL(location.href);
+    u.searchParams.delete('aufgabe'); history.replaceState(history.state, '', u);
+    if (knopf) { knopf.click(); document.getElementById(knopf.dataset.awAufgabe).scrollIntoView({ block: 'center' }); }
   }
 })();

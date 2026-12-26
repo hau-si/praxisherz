@@ -210,6 +210,71 @@ $ein = static function (string $koerper) use ($port, $ak): int {
 };
 check($ein('List-Unsubscribe=One-Click') === 200 && $ein('x=1') === 400, 'Knopf „Abbestellen“ im Mailprogramm');
 
+// ---- Grenzen, Fristen und Geräte ------------------------------------------------------------------------------------------
+check($bk->weite('192.0.2.7') === [] && $bk->weite('::ffff:192.0.2.7') === [], 'IPv4: nur die Adresse selbst');
+$w1 = $bk->weite('2001:db8:1:100::1'); $w2 = $bk->weite('2001:db8:1:1ff::1'); $w3 = $bk->weite('2001:db8:1:200::1');
+check($w1 === $w2 && $w1[0][0] !== $w3[0][0] && $w1[1] === $w3[1] && $bk->anschluss('2001:db8:1:100::1') !== $bk->anschluss('2001:db8:1:1ff::1'), 'IPv6: zusätzlich je /56 und /48');
+$ga = new Briefkasten("$dir/daten/g.sqlite", $config);
+$ga->abgleich(['tablets' => [['id' => $tid, 'pruef' => hash('sha256', $tz), 'name' => 'Wartezimmer']], 'umfrage' => ['schluessel' => $spki, 'inhalt' => ['praxis' => 'P', 'fragen' => [['id' => 'gesamt', 'typ' => 'gesichter', 'text' => 'Wie war es?']]]]], $jetzt);
+$gSende = static function (string $ip, int $zeit) use ($ga, $fPaket): int {
+    [, $o] = $ga->bewertungOeffnen($zeit);
+    for ($n = 0; !Briefkasten::powOk($o['ticket'], (string)$n, Briefkasten::BITS); $n++);
+    return $ga->bewertungSenden(['ticket' => $o['ticket'], 'zahl' => (string)$n, 'webseite' => '', 'paket' => $fPaket], $ga->anschluss($ip), $zeit + 20, $ga->weite($ip))[0];
+};
+$codes = [];
+for ($i = 0; $i < 41; $i++) $codes[] = $gSende(sprintf('2001:db8:1:1%02x::1', $i), $jetzt);
+check(count(array_keys($codes, 200, true)) === 40 && end($codes) === 429 && $gSende('2001:db8:1:200::1', $jetzt) === 200 && $gSende('192.0.2.7', $jetzt) === 200, 'viele Netze eines Anschlusses teilen sich eine Grenze: ' . implode(' ', $codes));
+// Gleichzeitig vom selben Anschluss: Prüfen und Zählen sind ein Schritt
+$roh = 'require $argv[1]; $m = new ReflectionMethod("Praxisherz\\Briefkasten\\Briefkasten", "plaetze"); $o = new Praxisherz\\Briefkasten\\Briefkasten($argv[2], json_decode($argv[3], true)); for ($i = 0; $i < 5; $i++) echo $m->invoke($o, [["gleich", 7, 99]], (int)$argv[4]) ? "j" : "n";';
+$laeufe = $rohre = []; $aus = '';
+for ($i = 0; $i < 6; $i++) $laeufe[$i] = proc_open([PHP_BINARY, '-r', $roh, dirname(__DIR__) . '/src/Briefkasten.php', "$dir/daten/g.sqlite", json_encode($config), (string)$jetzt], [1 => ['pipe', 'w']], $rohre[$i]);
+foreach ($laeufe as $i => $p) { $aus .= stream_get_contents($rohre[$i][1]); proc_close($p); }
+check(strlen($aus) === 30 && substr_count($aus, 'j') === 7, 'gleichzeitig: genau so viele wie erlaubt: ' . $aus);
+// Ohne Abgleich gelten die Löschfristen weiter; nach zwei Wochen nimmt er nichts Neues mehr an
+$gdb = new \PDO("sqlite:$dir/daten/g.sqlite");
+$ga->pflege($jetzt);
+$spaet = $jetzt + Briefkasten::RUHT_NACH + 60;
+check(!$ga->ruht($jetzt + 86400) && $ga->bewertungOeffnen($jetzt + 86400)[0] === 200 && $ga->ruht($spaet) && $ga->bewertungOeffnen($spaet)[0] === 404, 'ruht ohne Abgleich');
+$ga->pflege($spaet);
+check((int)$gdb->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() === 42, 'vor der Frist bleibt alles');
+$ga->pflege($jetzt + Briefkasten::AUFBEWAHREN + 3 * 86400);
+check((int)$gdb->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() === 0, 'nach der Frist gelöscht, auch ohne Abgleich');
+$ga->abgleich([], $spaet);
+check(!$ga->ruht($spaet) && $ga->bewertungOeffnen($spaet)[0] === 200, 'nach dem nächsten Abgleich geht es weiter');
+// Zwei Geräte mit demselben Koppel-Code: nacheinander ist normal, nebeneinander fällt es auf
+$g1 = str_repeat('g', 22); $g2 = str_repeat('h', 22);
+$holt = static fn(string $g, int $zeit) => $ga->tabletAbholen($tid, ['token' => $tz] + ($g !== '' ? ['geraet' => $g] : []), $zeit)[0];
+$geraete = static fn(int $zeit): int => $ga->abgleich([], $zeit)['tablets'][0]['geraete'];
+for ($i = 0; $i < 200; $i += 25) check($holt($g1, $spaet + $i) === 200, 'Tablet');
+for ($i = 200; $i < 600; $i += 25) $holt($g2, $spaet + $i);
+check($geraete($spaet + 600) === 1, 'erst im Browser, dann vom Home-Bildschirm: ein Gerät');
+for ($i = 600; $i < 900; $i += 25) { $holt($g1, $spaet + $i); $holt($g2, $spaet + $i); }
+check($geraete($spaet + 900) === 2, 'zwei nebeneinander');
+check(!str_contains((string)json_encode($gdb->query('SELECT * FROM tablet_geraete')->fetchAll()), $g1), 'nur ein Prüfwert der Kennung');
+check($geraete($spaet + 900 + Briefkasten::GERAETE_TAGE + 60) === 1, 'nach einer Woche vergessen');
+for ($i = 0; $i < 300; $i += 25) { $holt('', $spaet + $i); $holt($g2, $spaet + $i); }
+check($geraete($spaet + 300) === 2, 'ohne Kennung zählt es als eigenes Gerät');
+$ga->abgleich(['tablets' => [['id' => $tid, 'pruef' => hash('sha256', $tn = str_repeat('n', 43)), 'name' => 'Wartezimmer']]], $spaet + 300);
+check($geraete($spaet + 300) === 1 && $holt($g1, $spaet + 301) === 403, 'neu gekoppelt: nur noch das neue Gerät');
+// Wer sich jedes Mal anders nennt, fällt neben dem Tablet ebenso auf und verdrängt es nicht aus der Merkliste
+$neu = static fn(string $g, int $zeit) => $ga->tabletAbholen($tid, ['token' => $tn, 'geraet' => $g], $zeit)[0];
+for ($i = 0; $i < 300; $i += 25) check($neu($g1, $spaet + 400 + $i) === 200, 'neu gekoppeltes Tablet');
+check($geraete($spaet + 700) === 1, 'allein: ein Gerät');
+for ($i = 0; $i < 60; $i++) $neu(str_pad((string)$i, 22, 'k', STR_PAD_LEFT), $spaet + 700 + $i);
+$neu($g1, $spaet + 765);
+check($geraete($spaet + 765) === 2, 'wechselnde Kennungen neben dem Tablet fallen auf');
+// Einrichten: falscher Dokumentstamm, Fehlversuche
+check(Einrichtung::falscherOrdner('/public') && Einrichtung::falscherOrdner('/briefkasten/public/index.php') && !Einrichtung::falscherOrdner('') && !Einrichtung::falscherOrdner('/index.php') && !Einrichtung::falscherOrdner('/publicum'), 'Adresse über „public“');
+mkdir("$dir/ein");
+file_put_contents("$dir/ein/" . Einrichtung::DATEI, 'Erfundener-Code-1');
+$pr = new \ReflectionMethod(Einrichtung::class, 'codePruefen');
+$eo = new Einrichtung("$dir/ein");
+$meld = '';
+for ($i = 0; $i < 9; $i++) { try { $pr->invoke($eo, 'falsch'); check(false, 'falscher Code'); } catch (Fehler $x) { $meld = $x->getMessage(); } }
+check(str_contains($meld, 'Versuch 9 von 10') && !str_contains($meld, 'Zeichen'), $meld);
+$pr->invoke($eo, 'Erfundener-Code-1');
+try { $pr->invoke($eo, 'falsch'); check(false, 'zehnter'); } catch (Fehler $x) { check(str_contains($x->getMessage(), 'gelöscht') && $eo->code() === null, 'nach zehn falschen ist die Datei weg'); }
+
 // ---- Schriftgröße und Tablet-Darstellung ----------------------------------------------------------------------------------
 $css = (string)file_get_contents(dirname(__DIR__) . '/public/formular.css');
 $js = (string)file_get_contents(dirname(__DIR__) . '/public/formular.js');

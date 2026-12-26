@@ -159,6 +159,17 @@ pruefe($a['stand'] === 'aktiv' && $a['preis_cent'] === 8175 && abs($a['bezahlt_b
 pruefe((int)$la->eine($idA)['gueltig_bis'] === $a['bezahlt_bis'] + 5 * 86400 && (int)$la->eine($idA)['gueltig_bis'] > $vorher && $la->eine($idA)['typ'] === 'voll', 'Lizenz nicht bis zum bezahlten Ende plus Puffer verlängert');
 $dienst->bezahlt($idA);
 pruefe(abs($abos->von($idA)['bezahlt_bis'] - strtotime('+2 months')) < 5 && $abos->von($idA)['monate'] === 2, 'zweite Zahlung hängt nicht an');
+// Abgelaufen und von einem anderen Server gefragt: Zuerst zählt, wem der Schlüssel gehört
+$fremdS = $l->ausstellen('Praxis Muster', 'voll', time() + 3600);
+$l->stand($fremdS, str_repeat('a', 32));
+(new \PDO('sqlite:' . $d . '/lizenzen.sqlite'))->exec("UPDATE lizenzen SET gueltig_bis=" . (time() - 60) . " WHERE hash='" . Lizenzen::hash($fremdS) . "'");
+pruefe($l->stand($fremdS, str_repeat('a', 32))['status'] === 'abgelaufen' && $l->stand($fremdS, str_repeat('b', 32))['status'] === 'anderer-server', 'abgelaufen, fremder Server');
+// Versuche zählen, bevor geprüft wird; der richtige wird erlassen
+$nr = 0;
+for ($i = 0; $i < 3; $i++) $nr = $l->versuch('probe', 3, 600);
+pruefe($nr > 0 && $l->versuch('probe', 3, 600) === 0, 'vierter Versuch');
+$l->erlassen($nr);
+pruefe($l->versuch('probe', 3, 600) > 0 && $l->versuch('probe', 3, 600) === 0, 'erlassen');
 // signierte Antwort enthält die Abo-Auskunft, aber keine Kundennummer
 $j = json_decode(base64_decode($la->antwort($kA, SERVER_A, str_repeat('cd', 16))['daten']), true);
 pruefe($j['status'] === 'gueltig' && $j['abo']['stand'] === 'aktiv' && $j['abo']['stellen'] === $bsp && $j['abo']['code'] === $codeA && !isset($j['abo']['kunde']) && !isset($j['nr']), 'Abo in der Antwort: ' . json_encode($j));

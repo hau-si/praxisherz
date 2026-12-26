@@ -92,12 +92,17 @@ function sono_vorwerte(PraxisherzModul $k, array $vorher): array {
 function sono_datei(string $pfad, string $typ): never {
     $groesse = (int)filesize($pfad);
     header('Content-Type: ' . $typ);
-    header('Cache-Control: private, max-age=3600');
+    // Der Browser fragt jedes Mal nach (Anmeldung und Recht werden dabei geprüft), lädt Unverändertes aber nicht neu
+    $marke = '"' . dechex((int)filemtime($pfad)) . '-' . dechex($groesse) . '"';
+    header('Cache-Control: private, no-cache');
+    header('ETag: ' . $marke);
     header('Accept-Ranges: bytes');
     header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $marke) { http_response_code(304); exit; }
     $von = 0;
     $bis = $groesse - 1;
-    if (preg_match('/^bytes=(\d*)-(\d*)$/D', (string)($_SERVER['HTTP_RANGE'] ?? ''), $m) && ($m[1] !== '' || $m[2] !== '')) {
+    $teil = in_array(trim((string)($_SERVER['HTTP_IF_RANGE'] ?? '')), ['', $marke], true) ? (string)($_SERVER['HTTP_RANGE'] ?? '') : '';
+    if (preg_match('/^bytes=(\d*)-(\d*)$/D', $teil, $m) && ($m[1] !== '' || $m[2] !== '')) {
         if ($m[1] === '') { $von = max(0, $groesse - (int)$m[2]); } else { $von = (int)$m[1]; if ($m[2] !== '') $bis = min($bis, (int)$m[2]); }
         if ($von > $bis) { http_response_code(416); header('Content-Range: bytes */' . $groesse); exit; }
         http_response_code(206);

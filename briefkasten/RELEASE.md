@@ -1,5 +1,13 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.31
+
+- **Tablet:** Nutzen mehrere Geräte denselben Koppel-Code, erfährt es die Praxis, auch bei wechselnden Gerätekennungen. Der Code steht nicht mehr in der Adresszeile, sobald ein Patient das Tablet benutzt.
+- Löschfristen gelten auch, wenn der Praxisserver längere Zeit aus ist. Nach 14 Tagen ohne Abgleich nehmen feste Links und die Bewertung nichts Neues mehr an; danach geht es von selbst weiter.
+- Grenzen gegen massenhaftes Absenden verbessert.
+- Die Einrichtung bricht mit einer Erklärung ab, wenn die Subdomain auf den falschen Ordner zeigt.
+- **Muss auf dem Webspace aktualisiert werden.** Nicht auf einem echten iPad oder Webspace geprüft.
+
 ## 0.1.0-beta.30
 
 - **Fragebögen liegen nur noch verschlüsselt auf dem Webspace:** Titel und Fragen einer Einladung öffnet erst der Browser, mit dem Link. Kennt die Praxis das Geburtsdatum, fragt die

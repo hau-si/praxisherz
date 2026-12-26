@@ -1,0 +1,125 @@
+{
+ "format": 2,
+ "art": "hzv",
+ "land": "BY",
+ "fach": ["hausarzt"],
+ "vertrag": "BKK_BY_HZV",
+ "name": "BKK",
+ "kurz": "BKK",
+ "stand": "01.10.2026",
+ "fassung": 1,
+ "von": "2026-4",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-25",
+ "modul_ab": "0.1.0-beta.1",
+ "braucht": {"bund/hausarzt": 1, "kv/BY/hausarzt": 1},
+ "quellen": {
+  "anlage": {"name": "BKK, Honoraranlage ab 01.10.2026", "url": "https://www.hausaerzte-bayern.de/images/hzv/vertragsunterlagen/bkk/Honoraranlage_ab_01.10.26_BKK_GWQLV_BY_in_BY_Final-10.pdf"},
+  "uebersicht": {"name": "Gegenüberstellung der HZV-Verträge des Bayerischen Hausärzteverbands, ab 01.10.2026 (ohne Gewähr)", "url": ""}
+ },
+ "ziffern": {
+  "0000": {"name": "Arztkontakte", "betrag": {"0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 38.0, "ab 60 Jahre": 50.0}, "je": "quartal", "quelle": "anlage"},
+  "0003": {"name": "Chronikerzuschlag"},
+  "0004": {"name": "Vertreterpauschale"},
+  "0005": {"name": "Zielauftragspauschale"},
+  "1410": {"name": "Hausbesuch"},
+  "1413": {"name": "Mitbesuch"},
+  "03240": {"name": "Geriatrisches Basisassessment"},
+  "03360": {"name": "Geriatrisches Basisassessment"},
+  "01732": {"name": "Gesundheitsuntersuchung"},
+  "01745": {"name": "Hautkrebs-Früherkennung"},
+  "01746": {"name": "Hautkrebs-Früherkennung mit Gesundheitsuntersuchung"},
+  "01731": {"name": "Krebsfrüherkennung Mann"},
+  "33012": {"name": "Ultraschall Schilddrüse"},
+  "33042": {"name": "Ultraschall Abdomen"},
+  "35100": {"name": "Psychosomatik, Diagnostik"},
+  "35110": {"name": "Psychosomatik, Gespräch"}
+ },
+ "kontakte": ["0000"],
+ "chroniker": ["0003"],
+ "leistungsgruppen": [
+  {"id": "kontakte", "name": "Arztkontakte (0000)", "hzv": ["0000"]},
+  {"id": "pauschalen", "name": "Pauschalen", "hzv": ["0004", "0005", "0005D"]},
+  {"id": "chroniker", "name": "Chroniker", "hzv": ["0003"]},
+  {"id": "geriatrie", "name": "Geriatrie", "hzv": ["03240", "03360", "03362"]},
+  {"id": "besuche", "name": "Besuche", "hzv": ["1400", "1410", "1410Z", "1413", "1416", "1417"]},
+  {"id": "unzeiten", "name": "Unzeiten", "hzv": ["01100", "01100.2", "01101"]},
+  {"id": "palliativ", "name": "Palliativ", "hzv": ["0001", "3730"]},
+  {"id": "psychosomatik", "name": "Psychosomatik", "hzv": ["35100", "35110"]},
+  {"id": "vorsorge", "name": "Vorsorge", "hzv": ["01707", "01711-01721", "1724", "1725", "1726", "01731", "01732", "01737", "01745", "01746", "01747", "01748", "1790", "1791"]},
+  {"id": "sonographie", "name": "Sonographie", "hzv": ["33012", "33042", "33060", "33061", "2000"]},
+  {"id": "technik", "name": "Technik", "hzv": ["03321", "03322", "03324", "03330"]},
+  {"id": "wunden", "name": "Wunden und kleine Eingriffe", "hzv": ["2301", "02300-02302", "2310", "02311", "02311_L", "02311_R", "02312", "02312_L", "02312_R"]},
+  {"id": "impfungen", "name": "Impfungen", "hzv": ["89*"]},
+  {"id": "labor", "name": "Labor", "hzv": ["32460"]}
+ ],
+ "verwandt": [
+  ["35100", "35110"],
+  ["01732", "01745"]
+ ],
+ "beleg": "Zuordnung nach der Gegenüberstellung der Leistungsziffern des Hausärzteverbands, gültig ab 01.10.2026 (dort „Angaben ohne Gewähr“).",
+ "diagnosegruppen": {
+  "diabetes": ["E10*", "E11*", "E12*", "E13*", "E14*"],
+  "diabetesfolgen": ["G63.2", "G59.0", "I79.2", "I70.2*", "N08.3", "N18*", "N19*"]
+ },
+ "gruppen": {
+  "hzv_palliativ": ["0001"],
+  "impf_beruf_reise": ["89102V", "89102W", "89102X", "89112Y", "89115V", "89115W", "89115X", "89120V", "89133Y", "89134V", "89134W", "89134X", "89135V", "89135W", "89139Y", "89301V", "89301W", "89303Y", "89401V", "89401W"],
+  "impf_hzv": ["89100A", "89100B", "89100R", "89101A", "89101B", "89101R", "89102A", "89102B", "89102R", "89103A", "89103B", "89104A", "89104B", "89105A", "89105B", "89105R", "89106A", "89106B", "89107A", "89107B", "89107R", "89108A", "89108B", "89108R", "89110A", "89110B", "89111", "89112", "89113", "89115A", "89115B", "89115R", "89116A", "89116B", "89118A", "89118B", "89119", "89120", "89121A", "89121B", "89121R", "89122A", "89122B", "89122R", "89124A", "89124B", "89124R", "89125A", "89125B", "89126A", "89126B", "89127A", "89127B", "89128A", "89128B", "89129A", "89129B", "89140", "89201A", "89201B", "89201R", "89202A", "89202B", "89300A", "89300B", "89301A", "89301B", "89302", "89302R", "89303", "89303R", "89400", "89401A", "89401B", "89500A", "89500B", "89600A", "89600B"]
+ },
+ "ergaenzt": {
+  "chronikerziffer": ["0003"]
+ },
+ "letzte": ["1640"],
+ "kein_kontakt": ["1416", "1417", "32", "4", "88", "89", "99"],
+ "kontaktart": {
+  "besuch": ["1410", "1413"]
+ },
+ "suche": {
+  "geriatrie": ["03360", "03240", "03362", "3250"],
+  "chroniker": ["0003"],
+  "palliativ": ["@hzv_palliativ", "3730"],
+  "vorsorge": ["@checkup", "01745", "01746", "01731", "01737", "01747", "01748"],
+  "gespraech": ["35100", "35110"],
+  "besuch": ["1410", "1413", "1417"]
+ },
+ "regeln": [
+  {"kennung": "hzv-grundpauschale-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_persoenlich_min": 1, "zeitraum": "quartal", "hat_nicht": ["0000", "@hzv_palliativ", "0002", "0004", "0005", "1112"], "eingeschrieben": true}, "braucht": ["einschreibung", "kontaktart"], "um": ["0000"], "frage": "Eingeschrieben und persönlich da. Fehlt die Grundpauschale 0000?", "warum": "Die Grundpauschale gilt nur beim gewählten Hausarzt. Neben 0001 entfällt sie.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "War persönlich da. Pauschale vergessen?"},
+  {"kennung": "hzv-chroniker-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_min": 1, "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005"], "vorher": {"hat": ["0003"], "zeitraum": "4quartale"}, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["0003"], "frage": "Im letzten Jahr stand die 0003. Ging es jetzt auch um die chronische Krankheit?", "warum": "Die 0003 gilt nur, wenn die chronische Krankheit in diesem Quartal behandelt wurde.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Stand früher da. Diesmal vergessen?"},
+  {"kennung": "hzv-nicht-da", "art": "hzv", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"kontakte_max": 0, "zeitraum": "quartal", "eingeschrieben": true}, "braucht": ["einschreibung"], "um": [], "unter": ["chroniker-nicht-da"], "frage": "Eingeschrieben, in diesem Quartal noch kein Kontakt. Steht eine Kontrolle an?", "warum": "Nur zur Übersicht. Ohne medizinischen Anlass bitte nicht einbestellen.", "quelle": "Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr) (Pauschalen nur mit Kontakt)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-gu-bkk", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV Vorsorge", "versorgung": "hzv", "wenn": {"alter_ab": 35, "zeitraum": "kalenderjahr", "hat_nicht": ["@checkup"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung"], "um": ["01732"], "frage": "In diesem Jahr bei uns keine Gesundheitsuntersuchung. Ansprechen?", "warum": "BKK: Sie steht ab 35 Jahren jedes Jahr zu.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "kurz": "Gesundheitsuntersuchung ansprechen?"},
+  {"kennung": "hzv-geri-komplex", "art": "moeglich", "wichtigkeit": 2, "bereich": "HZV Geriatrie", "versorgung": "hzv", "wenn": {"alter_ab": 70, "zeitraum": "quartal", "diagnose": "geriatrie", "diagnose_sicherheit": "G", "hat_nicht": ["03362", "@hzv_palliativ"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung", "diagnosen"], "um": ["03362"], "frage": "Fand in diesem Quartal eine geriatrische Betreuung statt?", "warum": "Die 03362 geht einmal im Quartal und braucht hier kein Assessment.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-bkk-psycho", "art": "gestrichen", "wichtigkeit": 1, "bereich": "HZV Gespräch", "versorgung": "hzv", "wenn": {"hat": ["35100", "35110"], "zeitraum": "quartal"}, "braucht": ["einschreibung"], "frage": "BKK: 35100 und 35110 seit 1. Oktober 2026 nicht mehr einzeln. Stimmt das Datum?", "warum": "Ein fester Zuschlag hat sie ersetzt.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-palliativ-fehlt", "art": "vergessen", "wichtigkeit": 2, "bereich": "HZV Palliativ", "versorgung": "hzv", "wenn": {"zeitraum": "quartal", "diagnose": "palliativ", "diagnose_sicherheit": "G", "hat_nicht": ["@hzv_palliativ"], "kontakte_min": 1, "eingeschrieben": true}, "braucht": ["einschreibung", "diagnosen"], "um": ["0001"], "statt": ["0000", "0003"], "frage": "Z51.5 ist gesichert, die 0001 steht nicht da. Wurde palliativ betreut?", "warum": "Einmal im Quartal, nicht wenn Sie die SAPV abrechnen. Höchstens acht Quartale, und statt 0000 und 0003.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-palliativ-diagnose", "art": "diagnose", "wichtigkeit": 2, "bereich": "HZV Palliativ", "versorgung": "hzv", "wenn": {"zeitraum": "quartal", "hat": ["@hzv_palliativ"], "diagnose_fehlt": "palliativ", "diagnose_sicherheit": "G"}, "braucht": ["einschreibung", "diagnosen"], "frage": "Palliativziffer ohne gesicherte Z51.5. Ist sie in der Akte dokumentiert?", "warum": "Der Vertrag bezahlt die Palliativziffer nur zusammen mit der gesicherten Diagnose Z51.5.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-palliativ-wieder", "art": "diagnose", "wichtigkeit": 2, "bereich": "HZV Palliativ", "versorgung": "hzv", "wenn": {"zeitraum": "quartal", "hat_nicht": ["@hzv_palliativ"], "vorher": {"hat": ["@hzv_palliativ"], "zeitraum": "4quartale"}, "kontakte_min": 1, "diagnose_fehlt": "palliativ", "diagnose_sicherheit": "G", "eingeschrieben": true}, "braucht": ["einschreibung", "diagnosen"], "um_vorher": ["@hzv_palliativ"], "nein": {"text": "Nicht mehr palliativ", "kreis": "palliativ-weiter", "nach": "ziffern"}, "frage": "Zuletzt stand eine Palliativziffer, jetzt fehlt die Diagnose dazu. Ist das richtig?", "warum": "Der Vertrag bezahlt die Palliativziffer nur zusammen mit der gesicherten Diagnose Z51.5. Ob sie noch zutrifft, entscheidet nur der Arzt.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "", "nur_arzt": true},
+  {"kennung": "hzv-chroniker-neu", "art": "moeglich", "wichtigkeit": 3, "bereich": "HZV", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "kontakte_min": 1, "diagnose": "dmp", "diagnose_sicherheit": "G", "diagnose_vorher": "dmp", "zeitraum": "quartal", "hat_nicht": ["0003", "@hzv_palliativ", "0002", "0004", "0005"], "vorher_ohne": {"hat_nicht": ["0003"], "zeitraum": "4quartale"}}, "braucht": ["einschreibung", "diagnosen"], "um": ["0003"], "frage": "Gesicherte Dauerkrankheit ohne 0003: Ging es in diesem Quartal darum?", "warum": "Dann kann die 0003 gelten. Sie braucht einen Kontakt im Quartal und eine chronische Krankheit mit dauerhaftem Betreuungsbedarf.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "hzv-partner-vertretung", "art": "gestrichen", "wichtigkeit": 1, "bereich": "HZV", "versorgung": "hzv", "wenn": {"zusammen": [["0000"], ["0004", "0005", "0005D"]], "zeitraum": "quartal"}, "frage": "Vertretung oder Zielauftrag neben der 0000: War es ein Praxispartner?", "warum": "Innerhalb derselben Praxis gibt es keine Vertreter- und keine Zielauftragspauschale. Leistungen des Partners zählen zum gewählten Hausarzt.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026); Gegenüberstellung der HZV-Verträge (Bayerischer Hausärzteverband, 01.10.2026, ohne Gewähr)", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "impf-hzv-beruf", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_beruf_reise"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Berufs- oder Reise-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Impfungen mit Zusatz V, W, X oder Y gehören nicht zum Vertrag und laufen über die KVB.", "quelle": "Bayerischer Hausärzteverband, HZV-Leistungen, Abschnitt Impfungen (abgerufen 2026-12-25); Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"},
+  {"kennung": "impf-hzv-covid", "art": "gestrichen", "wichtigkeit": 1, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_covid"], "abgerechnet_ueber": "hzv"}, "braucht": ["einschreibung", "weg"], "frage": "Corona-Impfung in der HZV-Abrechnung. Gehört sie zur KV?", "warum": "Corona-Impfungen sind im Vertrag nicht enthalten. Sie laufen auch bei eingeschriebenen Patienten über die KVB.", "quelle": "Bayerischer Hausärzteverband, FAQ zur HZV (Impfungen, Corona) (abgerufen 2026-12-25); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"},
+  {"kennung": "impf-hzv-ueber-kv", "art": "diagnose", "wichtigkeit": 2, "bereich": "Impfungen", "versorgung": "hzv", "wenn": {"eingeschrieben": true, "zeitraum": "quartal", "hat": ["@impf_hzv"], "abgerechnet_ueber": "kv"}, "braucht": ["einschreibung", "weg"], "frage": "Impfung bei HZV-Patient über die KV abgerechnet. Gehört sie in die HZV?", "warum": "Impfungen ohne Berufs- oder Reisegrund sind Teil des Vertrags. Sie zählen als Einzelleistung.", "quelle": "Bayerischer Hausärzteverband, HZV-Leistungen, Abschnitt Impfungen (abgerufen 2026-12-25); HZV BKK Bayern, Honoraranlage, § 3 Punkt 6 (2026-10-01); Ziffernkranz (Anhang 1 zur Anlage 3) ab 01.10.2026", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": "2026-4"}
+ ],
+ "neu": [
+  {"kennung": "neu-hzv-diabetes-folgen", "rang": 3, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["3001", "3003"], "quartale_min": 4, "wenn": {"zeitraum": "kalenderjahr", "eingeschrieben": true, "diagnose": "diabetes", "diagnose_nicht": "diabetesfolgen", "diagnose_sicherheit": "G", "hat_nicht": ["3001", "3002", "3003", "3004", "3001N", "3002N", "3003N", "3004N"], "kontakte_min": 1}, "braucht": ["diagnosen", "einschreibung"], "name": "Früherkennung von Folgeerkrankungen", "frage": "Untersuchen Sie Diabetiker auf Folgeschäden?", "was": "Sie untersuchen Patienten mit Diabetes oder Bluthochdruck gezielt auf Schäden an Blase, Nerven, Gefäßen und Nieren.", "voraussetzung": "keine Genehmigung genannt; vorgeschriebene Untersuchung (z. B. Stimmgabel und Monofilament, Knöchel-Arm-Index, Kreatinin-Clearance und Mikroalbumin)", "haeufigkeit": "je Ziffer einmal im Kalenderjahr", "warum": "Je Untersuchung eine eigene Ziffer.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026), S. 8 f.", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-entscheidungshilfe", "rang": 2, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["3101"], "quartale_min": 4, "qualifikation": "entscheidungshilfe", "eingeschrieben": true, "name": "Gemeinsam entscheiden mit digitaler Hilfe", "frage": "Nutzen Sie ein Modul zur gemeinsamen Entscheidung?", "was": "Sie besprechen Nutzen und Risiken einer Behandlung am Bildschirm mit einem Beratungsprogramm.", "voraussetzung": "Beratungsmodule laut Anlage vorhanden (Selbstauskunft) und Schulung besucht", "haeufigkeit": "einmal je Quartal, höchstens zweimal im Kalenderjahr", "warum": "Gilt nur für die Module, die in der Anlage stehen.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026), S. 4", "sicher": "belegt", "an": false, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-op-betreuung", "rang": 3, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["2005"], "quartale_min": 4, "eingeschrieben": true, "name": "Betreuung nach einer Operation", "frage": "Betreuen Sie Patienten nach einer Operation?", "was": "Sie besprechen nach einer Operation den Arztbrief, prüfen die Medikamente und behandeln weiter.", "voraussetzung": "keine Genehmigung genannt", "haeufigkeit": "je Operation einmal, auch mehrfach im Quartal, spätestens sieben Kalendertage nach Klinikaufenthalt, ambulantem Eingriff oder stationärer Anschlussheilbehandlung", "warum": "Operation und Entlassungstag zeigen die Praxisdaten nicht.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026), S. 9", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""},
+  {"kennung": "neu-hzv-crp", "rang": 2, "bereich": "HZV", "versorgung": "hzv", "ziffern": ["32460"], "quartale_min": 4, "eingeschrieben": true, "name": "CRP-Schnelltest vor Antibiotika", "frage": "Machen Sie CRP-Schnelltests vor Antibiotika?", "was": "Ein Schnelltest hilft bei Atemwegsinfekt oder Mittelohrentzündung zu entscheiden, ob ein Antibiotikum nötig ist.", "voraussetzung": "quantitatives CRP-Testgerät; kurze Besprechung des Ergebnisses", "haeufigkeit": "keine Begrenzung in der Anlage genannt", "warum": "Der Betrag gilt nur im BKK-Vertrag.", "quelle": "HZV BKK Bayern, Anlage 3 (01.10.2026), S. 10", "sicher": "belegt", "an": true, "ab": "2026-4", "bis": ""}
+ ],
+ "posten": [
+  {"id": "pcm", "name": "PCM", "art": "e", "betrag": {"36": 3.5, "28": 2.63, "19": 1.75}, "schalter": "pcm"},
+  {"id": "psycho", "name": "Psychosomatik", "art": "e", "betrag": 4.0, "schalter": "psycho"},
+  {"id": "p2", "name": "Grundpauschale (P2)", "art": "k", "betrag": "0000", "ziffer": "0000", "hinweis": "Genau 60 Jahre ist im Vertrag nicht geregelt; angenommen ist die höchste Stufe."},
+  {"id": "verah", "name": "VERAH-Zuschlag zur Chronikerpauschale", "art": "c", "betrag": 10.0, "schalter": "verah"},
+  {"id": "palliativ", "name": "Palliativbesuche", "art": "angabe", "betrag": 20.0, "feld": "pal"}
+ ],
+ "warnung": {
+  "ziffern": ["35100", "35110"],
+  "text": "35100 und 35110 sind seit dem 01.10.2026 durch die Pauschale von 4,00 € ersetzt. Der Betrag in der Datei ist deshalb wohl zu hoch."
+ },
+ "nicht": [
+  ["Chronikerpauschale (P3)", "steht schon mit Betrag in der Datei"],
+  ["Vergütungsobergrenzen", "gelten im Durchschnitt aller Ärzte eines Vertrags"],
+  ["Ziffern mit 0 € im Ziffernkranz", "sind in der Pauschale enthalten"],
+  ["Geriatrie, Palliativ und Pharmakotherapie ohne Eintrag", "Diagnosen und Quoten stehen nicht in der Datei"]
+ ]
+}

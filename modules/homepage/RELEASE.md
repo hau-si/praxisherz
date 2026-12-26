@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.67
+
+- **Plugin 0.21.0:** Viele Absagen halten das Buchen nicht mehr auf und umgekehrt. Angefangene Bewerbungen nehmen fertigen keinen Platz mehr weg.
+- Das Plugin aktualisiert sich von selbst, wenn Sie das in WordPress erlaubt haben. Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.66
 
 - **Plugin 0.20.0:** Schreibt jemand unter „Sonstiges“ von akuten Beschwerden, schlägt das Formular den Akuttermin vor. Bei Notfallwörtern steht sofort die 112 da.

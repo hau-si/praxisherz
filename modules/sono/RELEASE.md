@@ -1,5 +1,14 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.64
+
+- **Bitte nach dem Update am Sonogerät prüfen:** Warteliste und Bildempfang nehmen nur noch eingerichtete Geräte an. Der Gerätename am Sonogerät muss mit Einstellungen → Geräte übereinstimmen. Tragen Sie dort auch die IP-Adresse ein; dann gilt nur diese. „Zuletzt kam das Gerät von …“ hilft dabei.
+- Bilder werden einer Untersuchung nur zugeordnet, wenn die Patientennummer passt.
+- Neue Geräte bekommen einen zufälligen Servernamen, vorhandene behalten ihren.
+- Meldet sich ein Gerät nicht mehr, endet die Verbindung nach 10 Minuten. Je Gerät sind acht Verbindungen gleichzeitig möglich. Bei fast voller Festplatte nimmt der Dienst keine Bilder mehr an.
+- Bilder und Clips lädt der Browser erst nach erneuter Prüfung von Anmeldung und Recht.
+- Datenbank Fassung 13. Nicht mit einem echten Gerät oder auf der VM geprüft.
+
 ## 0.1.0-beta.63
 
 - **Kontrolltermin geben:** Steht im abgeschlossenen Befund eine Kontrolle, öffnet ein Klick den Kalender mit Patient und Wunschzeit. Der Kalender merkt sich die Terminart je Untersuchung.

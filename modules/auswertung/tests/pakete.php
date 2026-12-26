@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+// Regelpakete: Schichten, Kopf, Signatur, zwei Verträge mit gleicher Ziffer, Land ohne Pakete, Anleitung und Programm im Gleichschritt. Alle Länder-, Vertrags- und Betragsangaben unter „HE“ sind erfunden.
+require __DIR__ . '/hilfe.php';
+use PraxisherzAuswertung\{Ansicht, Einst, Gruppen, Kennzahlen, Pakete, Patienten, Patientenhinweise, Quartal, Rechnung, Regelstand, Regelwerk, Speicher, Vergleich, Warnung, Zuschlaege, Ziffernsuche};
+
+$dir = einrichten(); $wurzel = dirname(__DIR__, 3); $echt = Pakete::$ordner; heute('2027-02-10');
+// ---- Mitgeliefertes
+$alle = Pakete::alle($fehler); check($fehler === [] && count($alle) === 8, 'alle mitgelieferten Pakete gelten: ' . json_encode($fehler, JSON_UNESCAPED_UNICODE));
+foreach ($alle as $r => $l) foreach ($l as $d) check($d['quellen'] !== [] && $d['geprueft_am'] !== '' && $d['fassung'] >= 1, "$r: Stand und Quelle");
+foreach ($alle as $r => $l) if (str_starts_with($r, 'hzv/')) { $v = explode('/', $r)[2]; $t = (string)json_encode($l); foreach (Pakete::vertraege('BY', 'hausarzt') as $x => $_) check($x === $v || !str_contains($t, (string)$x), "$v kennt $x"); }
+check(!preg_match('/Bayern|"BY"|_HZV/', (string)json_encode(array_map(static fn(array $d): array => array_diff_key($d, ['quellen' => 1]), $alle['bund/hausarzt']), JSON_UNESCAPED_UNICODE)), 'Bund ohne Bayerisches');
+// Kein Land, kein Fach und kein Vertrag im Programm, nur in den Paketen (Kommentare ausgenommen)
+$kuerzel = implode('|', array_map(static fn(int|string $v): string => preg_quote((string)$v), array_keys(Pakete::vertraege('BY', 'hausarzt'))));
+foreach ([...glob("$wurzel/modules/auswertung/{src,lib,public}/*.php", GLOB_BRACE), ...glob("$wurzel/modules/auswertung/public/assets/*.js")] as $f) {
+    $t = str_ends_with($f, '.js') ? (string)file_get_contents($f) : implode('', array_map(static fn(array|string $x): string => is_array($x) ? (in_array($x[0], [T_COMMENT, T_DOC_COMMENT], true) ? '' : $x[1]) : $x, token_get_all((string)file_get_contents($f))));
+    check(preg_match("/[\"']BY[\"']|[\"']hausarzt|$kuerzel|\\bAOK\\b|\\bBKK\\b|\\bIKK\\b|KVB\\b|Bayern/u", $t, $m) === 0, basename($f) . ' nennt ' . ($m[0] ?? ''));
+}
+// Der Haftungssatz: ein Wortlaut, in der Basis gleich, nie im Agent
+check(str_contains((string)file_get_contents("$wurzel/core/php/SicherungsWeg.php"), "'" . Ansicht::HAFTUNG . "'"), 'Basis: gleicher Wortlaut');
+foreach (['SicherungsSeite', 'HinweiseSeite', 'RechnungenSeite'] as $s) check(str_contains((string)file_get_contents("$wurzel/core/php/$s.php"), 'SicherungsWeg::HAFTUNG'), "$s zeigt ihn beim Einschalten");
+check(str_contains((string)file_get_contents("$wurzel/modules/kasse/public/assets/vorgaenge.js"), "'" . Ansicht::HAFTUNG . "'"), 'Kasse, Noch in T2med buchen: gleicher Wortlaut');
+foreach (['docs/REGELPAKETE.md', 'modules/auswertung/README.md', 'core/hilfe/auswertung.md'] as $f) check(substr_count((string)file_get_contents("$wurzel/$f"), Ansicht::HAFTUNG) === 1, "$f nennt den Haftungssatz einmal");
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$wurzel/core/client", FilesystemIterator::SKIP_DOTS)) as $f) if ($f->isFile() && $f->getSize() < 3_000_000) check(!str_contains((string)file_get_contents($f->getPathname()), 'Ohne Gewähr auf Richtigkeit'), 'nicht im Agent: ' . $f->getFilename());
+
+// ---- Anleitung und Programm kennen dieselben Wörter
+$text = (string)file_get_contents("$wurzel/docs/REGELPAKETE.md"); $klasse = new ReflectionClass(Patientenhinweise::class);
+foreach (['WENN', 'BRAUCHT', 'ZEITRAUM', 'ARTEN'] as $wo) foreach ($klasse->getConstant($wo) as $x) check(str_contains($text, "`$x`"), "die Anleitung kennt $x nicht");
+
+// ---- Die Beispiele der Anleitung laufen durch die echte Prüfung
+preg_match_all('/```json\n(.*?)```/s', (string)file_get_contents("$wurzel/docs/REGELPAKETE.md"), $m); $b = $m[1]; check(count($b) === 7, 'Beispiele in der Anleitung: ' . count($b));
+$teil = static function (string $t): array { $d = json_decode(str_starts_with(trim($t), '{') ? $t : '{' . $t . '}', true); check(is_array($d), 'kein JSON: ' . substr($t, 0, 80)); return $d; };
+[$kopf, $za, $zb, $regel, $posten, $kosten, $pruefung] = array_map($teil, $b);
+$o = $dir . '/pakete'; $schreib = static function (array $d, ?string $wohin = null) use ($o): string { $f = ($wohin ?? $o) . '/' . implode('/', array_filter([$d['art'], $d['land'] ?? '', $d['vertrag'] ?? '', $d['fach'][0], $d['von']])) . '.json'; if (!is_dir(dirname($f))) mkdir(dirname($f), 0755, true); file_put_contents($f, (string)json_encode($d, JSON_UNESCAPED_UNICODE)); return $f; };
+$neu = static function () use (&$n, $o): array { Pakete::$ordner = $o . str_repeat('/.', ++$n); Pakete::alle($f); return $f; };      // anderer Name desselben Ordners: neu laden
+foreach (glob("$echt/bund/hausarzt/*.json") as $f) $schreib(json_decode((string)file_get_contents($f), true));
+$anl = ['regeln' => [$regel]] + $posten + $kosten + $kopf; $schreib($anl); check(($f = $neu()) === [], 'Anleitung: Kopf, Regel, Vergütung: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
+$kv = ['art' => 'kv', 'name' => 'KV Hessen, Hausarzt', 'quellen' => ['vereinbarung' => ['name' => 'Prüfungsvereinbarung (erfunden)', 'url' => '']]] + $pruefung + array_diff_key($kopf, array_flip(['vertrag', 'kurz', 'stand', 'kontakte', 'chroniker', 'diagnosegruppen', 'gruppen', 'ziffern', 'regeln', 'posten']));
+$schreib($kv); check(($f = $neu()) === [], 'Anleitung: Prüfschwellen: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
+praxis('HE', 'Hessen'); check(Einst::vertraege() === ['BEISPIEL_HZV'] && Warnung::schwellen('2027-1')['ziffer'] === ['gelb' => 70, 'abweichung' => 150, 'betrag' => 2000, 'praxen' => 40] && Regelstand::kv('2027-1') === null, 'Hessen mit kleinem KV-Paket: Schwellen, aber keine Zuschläge');
+check(in_array($regel['kennung'], array_column(Patienten::paket('2027-1')['regeln'], 'kennung'), true), 'die Regel der Anleitung arbeitet');
+// Das Rechenbeispiel der Anleitung
+$z = static fn(string $v, string $x, int $n, int $euro = 0): array => ['vertrag' => $v . '_S1', 'ziffer' => $x, 'anzahl' => $n, 'summe' => $euro * 1_000_000_000, 'punkte' => 0];
+$r = Rechnung::rechnen(['quartal' => '2027-1', 'kv' => null, 'hzv' => Regelwerk::hzv('2027-1'), 'ebm' => [], 'ebm_vor' => [], 'hzv_zeilen' => [$z('BEISPIEL_HZV', '9000', 150), $z('BEISPIEL_HZV', '9003', 70), $z('BEISPIEL_HZV', '9035', 45)], 'a' => ['e.BEISPIEL_HZV' => 200, 'k.BEISPIEL_HZV' => 150, 'k1.BEISPIEL_HZV' => 5, 'k2.BEISPIEL_HZV' => 85, 'k3.BEISPIEL_HZV' => 60], 'eigene' => []])['hzv'];
+check(array_column($r['vertraege']['BEISPIEL_HZV']['posten'], 'betrag', 'id') === ['struktur' => 1000 * 1_000_000_000, 'grund' => 6175 * 1_000_000_000, 'chronisch' => 2100 * 1_000_000_000, 'gespraech' => 740 * 1_000_000_000], 'Rechenbeispiel der Anleitung: ' . json_encode($r['vertraege']));
+
+// ---- Zwei Verträge, gleiche Ziffer, anderer Name und Betrag
+foreach (['A' => $za, 'B' => $zb] as $n1 => $x) $schreib($x + ['name' => "Kasse $n1", 'kurz' => "Kasse $n1", 'posten' => [['id' => 'zuschlag', 'name' => 'Zuschlag', 'art' => 'je', 'betrag' => '9003', 'zaehler' => ['9003']]], 'leistungsgruppen' => $n1 === 'A' ? [['id' => 'chroniker', 'name' => 'Chroniker', 'hzv' => ['9003']]] : [], 'chroniker' => $n1 === 'A' ? ['9003'] : [], 'regeln' => []] + $kosten + $kopf);
+check(($f = $neu()) === [], 'zwei Verträge: ' . json_encode($f, JSON_UNESCAPED_UNICODE)); $g = new Gruppen();
+check($g->name('hzv', 'BEISPIEL_A_HZV_S3', '9003', 'x') === 'Chronikerpauschale' && $g->name('hzv', 'BEISPIEL_B_HZV', '9003', 'x') === 'Betreuungszuschlag ab 65 Jahren' && $g->name('hzv', 'ANDERER_HZV', '9003', 'Text der Datei') === 'Text der Datei', 'Name nur aus dem eigenen Vertrag');
+check($g->gruppe('hzv', 'BEISPIEL_A_HZV', '9003') === 'chroniker' && $g->gruppe('hzv', 'BEISPIEL_B_HZV', '9003') === 'sonstige', 'Gruppe nur aus dem eigenen Vertrag');
+// Eine EBM-Ziffer mit Namen bekommt in der HZV keinen geliehenen
+check($g->name('ebm', '', '03000', 'x') !== 'x' || $g->name('ebm', '', '03230', 'x') !== 'x', 'EBM hat Namen'); check($g->name('hzv', 'BEISPIEL_A_HZV', '03230', 'x') === 'x' && $g->gruppe('hzv', 'BEISPIEL_A_HZV', '03230') === 'sonstige', 'nichts aus dem EBM geliehen');
+$r = Rechnung::rechnen(['quartal' => '2027-1', 'kv' => null, 'hzv' => Regelwerk::hzv('2027-1'), 'ebm' => [], 'ebm_vor' => [], 'hzv_zeilen' => [$z('BEISPIEL_A_HZV', '9003', 2), $z('BEISPIEL_B_HZV', '9003', 2)], 'a' => ['verband' => true], 'eigene' => []])['hzv']['vertraege'];
+check(array_column($r['BEISPIEL_A_HZV']['posten'], 'betrag') === [60 * 1_000_000_000] && array_column($r['BEISPIEL_B_HZV']['posten'], 'betrag') === [25 * 1_000_000_000], 'Betrag je Vertrag: ' . json_encode($r));
+$hz = "Vertrag;Ziffer;Leistungstext;Anzahl;Betrag;Summe\nBEISPIEL_A_HZV;9003;Text;10;30;300\nBEISPIEL_B_HZV;9003;Text;4;12,5;50\n"; lies($hz, '2026-4'); $w = new Vergleich('2026-4', $g);
+check($w->finde('hzv', 'BEISPIEL_A_HZV', '9003', '')['jetzt'] === 10 && $w->finde('hzv', 'BEISPIEL_B_HZV', '9003', '')['jetzt'] === 4, 'nie über Verträge zusammengezählt');
+// Gleiche Kennung in zwei Verträgen: je Vertrag die eigenen Ziffern; widersprechen darf sie sich nicht
+$schreib(['regeln' => [['kennung' => 'he-gleich', 'vertrag' => ['BEISPIEL_A_HZV'], 'quelle' => 'A'] + $regel]] + $za + ['name' => 'Kasse A', 'kurz' => 'Kasse A', 'posten' => []] + $kopf);
+$schreib(['regeln' => [['kennung' => 'he-gleich', 'vertrag' => ['BEISPIEL_B_HZV'], 'quelle' => 'B', 'um' => ['9035'], 'wenn' => ['hat_nicht' => ['9035']] + $regel['wenn']] + $regel]] + $zb + ['name' => 'Kasse B', 'kurz' => 'Kasse B', 'posten' => []] + $kopf);
+check($neu() === [], 'gleiche Regel zweimal'); $x = array_column(Patienten::paket('2027-1')['regeln'], null, 'kennung')['he-gleich'];
+check($x['vertrag'] === ['BEISPIEL_A_HZV', 'BEISPIEL_B_HZV'] && Regelwerk::fuerVertrag($x, 'BEISPIEL_A_HZV')['um'] === ['9003'] && Regelwerk::fuerVertrag($x, 'BEISPIEL_B_HZV')['um'] === ['9035'] && Regelwerk::fuerVertrag($x, 'BEISPIEL_B_HZV')['quelle'] === 'B', 'je Vertrag eigene Ziffern und Quelle');
+
+// ---- Kopf und Aufbau
+$schlecht = static function (array $d, string $soll) use ($schreib, $neu, $o): void { $f = $schreib($d); $x = $neu(); check(str_contains((string)json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $soll), "$soll: " . json_encode($x, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); unlink($f); };
+$rt = ['vertrag' => ['TEST_HZV']] + $regel;
+foreach ([[['format' => 1], 'format oder art'], [['unsinn' => []], 'Unbekannter Abschnitt'], [['braucht' => ['bund/hausarzt' => 9]], 'ab Fassung 9'], [['braucht' => ['bund/zahnarzt' => 1]], 'Braucht bund/zahnarzt'], [['braucht' => ['bund/hausarzt']], 'Mindestfassung'], [['modul_ab' => '99.0.0'], 'neuere Version'], [['quellen' => ['x' => ['name' => 'x', 'url' => '']]], 'anlage'], [['geprueft_bis' => '2026-1'], 'von zuerst'], [['kurz' => ''], 'kurz oder stand'], [['quellen' => ['anlage' => ['name' => 'x', 'url' => 'http://example.org']]], 'unvollständig'],
+    [['regeln' => [['vertrag' => ['ANDERER_HZV']] + $regel]], 'nur in ihrem Vertrag'], [['regeln' => [$rt, $rt]], 'doppelt'], [['regeln' => [['sicher' => 'unklar'] + $rt]], 'nicht belegt'], [['regeln' => [['um' => ['@gibtsnicht'], 'wenn' => ['hat_nicht' => ['@gibtsnicht']] + $regel['wenn']] + $rt]], 'unbekannt'], [['ziffern' => ['9003' => ['name' => 'x', 'betrag' => 3]]], 'Ziffer 9003']] as [$anders, $soll]) $schlecht(['vertrag' => 'TEST_HZV'] + $anders + ['regeln' => []] + $kopf, $soll);
+// Falscher Aufbau: verständlich abgelehnt, nie ein Abbruch der Seite
+foreach ([[['land' => ['HE']], 'land muss ein Text sein'], [['posten' => 'x'], 'posten ist falsch aufgebaut'], [['neu' => 0], 'neu ist falsch aufgebaut'], [['kontakte' => ['9000', 5]], 'kontakte ist falsch aufgebaut'], [['gruppen' => ['a' => '9003']], 'gruppen ist falsch aufgebaut'], [['leistungsgruppen' => [['name' => 'x']]], 'braucht id und name'],
+    [['ziffern' => ['9003' => ['name' => 'x', 'betrag' => 3, 'je' => 'tag', 'quelle' => ['a']]]], 'Aufbau stimmt nicht'], [['liste_palliativ' => ['satz' => 'x']], 'braucht regel und satz']] as [$anders, $soll]) { $f = $schreib(['land' => 'HE', 'regeln' => []] + $anders + $kopf); file_put_contents($f, (string)json_encode($anders + ['regeln' => []] + $kopf, JSON_UNESCAPED_UNICODE)); $x = json_encode($neu(), JSON_UNESCAPED_UNICODE); check(str_contains((string)$x, $soll), "$soll: $x"); unlink($f); }
+$schlecht(['regeln' => [$regel]] + $kv, 'gehören in das Paket ihres Vertrags'); $schreib($kv);
+// KV mit Zuschlägen, aber ohne Sicherstellung: gilt und rechnet
+$by = json_decode((string)file_get_contents("$echt/kv/BY/hausarzt/2026-4.json"), true); $ohne = ['land' => 'HE', 'name' => 'KV Hessen, Hausarzt', 'posten' => array_values(array_filter($by['posten'], static fn(array $p): bool => !str_starts_with($p['id'], '97'))), 'betraege' => array_filter($by['betraege'], static fn(string $k): bool => !str_starts_with($k, '97'), ARRAY_FILTER_USE_KEY)] + array_diff_key($by, ['sicherstellung' => 1, 'dazu' => 1]);
+$f = $schreib($ohne); check(($x = $neu()) === [], 'KV ohne Sicherstellung: ' . json_encode($x, JSON_UNESCAPED_UNICODE)); $x = Rechnung::rechnen(['quartal' => '2027-1', 'kv' => Regelwerk::kv('2027-1'), 'hzv' => null, 'ebm' => [['ziffer' => '03003', 'anzahl' => 500, 'summe' => 0, 'punkte' => 0]], 'ebm_vor' => [], 'hzv_zeilen' => [], 'a' => [], 'eigene' => []])['kv'];
+check($x['bereiche'] === [] && !preg_match('/"97(009|010)/', (string)json_encode($x['posten'] ?? $x)), 'nichts aus Bayern dazu'); unlink($f); $schreib($kv);
+$f = $schreib($kopf); mkdir("$o/hzv/BW/BEISPIEL_HZV/hausarzt", 0755, true); rename($f, "$o/hzv/BW/BEISPIEL_HZV/hausarzt/2027-1.json"); check(str_contains((string)json_encode($neu()), 'Der Ort der Datei'), 'falscher Ort'); unlink("$o/hzv/BW/BEISPIEL_HZV/hausarzt/2027-1.json");
+// Neuere Datei übernimmt, was sie nicht nennt; alte Quartale behalten ihre Werte
+$schreib(['regeln' => []] + $kosten + ['ziffern' => $za['ziffern'], 'posten' => [['id' => 'z', 'name' => 'Zuschlag', 'art' => 'je', 'betrag' => '9003', 'zaehler' => ['9003']]]] + $kopf);
+$schreib(['von' => '2027-3', 'geprueft_bis' => '2027-3', 'fassung' => 2, 'ziffern' => ['9003' => ['name' => 'Neu', 'betrag' => 31, 'je' => 'quartal', 'quelle' => 'anlage']]] + array_diff_key($kopf, array_flip(['regeln', 'posten', 'gruppen', 'diagnosegruppen'])));
+check($neu() === [], 'zweite Datei'); $preis = static fn(string $q): mixed => Regelwerk::hzv($q)['vertraege']['BEISPIEL_HZV']['posten'][0]['betrag'] ?? null; check($preis('2027-1') == 30 && $preis('2027-2') == 30 && $preis('2027-3') == 31, 'jedes Quartal mit seinem Stand');
+
+// ---- Pakete im Datenordner: nur mit gültiger Signatur, nie eine ältere Fassung. Noch gibt es keinen Schlüssel und keinen Abruf.
+$da = Speicher::$data . '/pakete'; check(Pakete::$schluessel === [], 'ab Werk kein Schlüssel'); $paar = sodium_crypto_sign_keypair(); $f = $schreib(['name' => 'Aus dem Datenordner', 'fassung' => 5] + $kopf, $da);
+$name = static fn(): string => (string)(Pakete::vertraege('HE', 'hausarzt')['BEISPIEL_HZV'] ?? ''); $sig = static function (string $f) use ($paar): void { file_put_contents("$f.sig", base64_encode(sodium_crypto_sign_detached((string)file_get_contents($f), sodium_crypto_sign_secretkey($paar)))); };
+check(str_contains((string)json_encode($neu(), JSON_UNESCAPED_UNICODE), 'Signatur') && $name() !== 'Aus dem Datenordner', 'ohne Signatur nicht benutzt'); $sig($f); check($neu() !== [] && $name() !== 'Aus dem Datenordner', 'Signatur eines unbekannten Schlüssels');
+Pakete::$schluessel = [base64_encode(sodium_crypto_sign_publickey($paar))]; check($neu() === [], 'mit Schlüssel gültig'); check(Pakete::zum(Pakete::reihe('hzv', 'hausarzt', 'HE', 'BEISPIEL_HZV'), '2027-1')['name'] === 'Aus dem Datenordner', 'geht vor');
+file_put_contents($f, str_replace('Datenordner', 'Datenordnex', (string)file_get_contents($f))); check(str_contains((string)json_encode($neu(), JSON_UNESCAPED_UNICODE), 'Signatur') && Pakete::zum(Pakete::reihe('hzv', 'hausarzt', 'HE', 'BEISPIEL_HZV'), '2027-1')['fassung'] === 1, 'verändert: es gilt wieder das mitgelieferte');
+// Gültig signiert, aber fehlerhaft: Die mitgelieferte gilt weiter, eine gute daneben auch
+$f2 = $schreib(['name' => 'Fremde Regel', 'fassung' => 7, 'regeln' => [['vertrag' => ['ANDERER_HZV']] + $regel]] + $kopf, $da); $sig($f2); $x = (string)json_encode($neu(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); $jetzt = static fn(): ?array => Pakete::zum(Pakete::reihe('hzv', 'hausarzt', 'HE', 'BEISPIEL_HZV'), '2027-1');
+check(str_contains($x, 'daten: hzv/HE/BEISPIEL_HZV/hausarzt/2027-1') && str_contains($x, 'nur in ihrem Vertrag') && $jetzt()['fassung'] === 1, "fehlerhafte Datei: es gilt wieder die mitgelieferte: $x");
+$schreib(['name' => 'Braucht Neues', 'fassung' => 8, 'braucht' => ['bund/hausarzt' => 9]] + $kopf, $da); $sig($f2); $x = (string)json_encode($neu(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); check(str_contains($x, 'ab Fassung 9') && $jetzt()['fassung'] === 1, "fehlende Voraussetzung: $x");
+$bu = json_decode((string)file_get_contents("$echt/bund/hausarzt/2026-4.json"), true); $fb = $schreib(['fassung' => 7, 'diagnosegruppen' => [], 'regeln' => [], 'neu' => []] + $bu, $da); $sig($fb); $x = $neu(); check(Pakete::reihe('bund', 'hausarzt') !== [] && $jetzt() !== null, 'Bund ohne Gruppen lässt den Vertrag nicht verschwinden: ' . json_encode($x, JSON_UNESCAPED_UNICODE)); unlink($fb);
+$schreib(['name' => 'Aus dem Datenordner', 'fassung' => 5] + $kopf, $da); $sig($f);
+$schreib(['fassung' => 9] + $kopf); $sig($f); check(str_contains((string)json_encode($neu(), JSON_UNESCAPED_UNICODE), 'neuere Fassung'), 'ältere Fassung nicht zurückspielen'); Pakete::$schluessel = [];
+
+// ---- Land ganz ohne Pakete: Bund läuft, nichts Bayerisches, HZV-Umsatz bleibt
+Pakete::$ordner = $echt; check(Einst::vertraege() === [] && !Regelwerk::mitHzv() && Warnung::schwellen('2027-1') === null && Regelwerk::stelle() === null && Regelwerk::grenze('2027-1') === null, 'Hessen: keine Verträge, Schwellen, Grenzen');
+$p = Patienten::paket('2027-1'); check(count($p['regeln']) > 80 && !preg_match('/_HZV"/', (string)json_encode($p)) && !array_filter($p['regeln'], static fn(array $x): bool => isset($x['vertrag'])) && Patientenhinweise::pruefen($p) === [], 'Bundesregeln laufen'); check(array_keys(Ziffernsuche::alleListen()) === ['chroniker', 'dmp'], 'Listen ohne HZV');
+check((new Zuschlaege('2027-1'))->grund() !== '' && str_contains((new Zuschlaege('2027-1'))->grund(), 'Hessen'), 'ein Satz statt Zuschlägen'); check(Kennzahlen::reihe('2026-4')['2026-4']['w']['hzv'] === 350 * 1_000_000_000, 'HZV-Umsatz als Summe: ' . json_encode(Kennzahlen::reihe('2026-4')['2026-4']['w']));
+check(Regelwerk::vergleich('honorar')['bund'] === true && Kennzahlen::fachgruppe()['name'] === 'Hausärzte bundesweit, 3/2024', 'Vergleich bundesweit');
+praxis('HE', 'Hessen', ''); check(Patienten::paket('2027-1') === null && (new Gruppen())->gruppe('ebm', '', '03230') === 'sonstige', 'andere Fachrichtung: nichts springt ein');
+praxis(); Einst::vertraegeSetzen([]); check(Einst::vertraege() === [] && Einst::vertraegeGewaehlt() && !Regelwerk::mitHzv(), 'alle abgewählt ist auch eine Wahl');
+echo "Auswertung, Regelpakete: ok\n";

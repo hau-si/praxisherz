@@ -290,7 +290,7 @@ final class Warteliste {
     /** Alle fünf Minuten: Abgelaufenes freigeben, danach (nur „von selbst“) der Reihe nach anbieten; je Zeit einer. @return int Zahl der Angebote */
     public static function lauf(\PraxisherzModul $k): int {
         self::abgleichen($k);
-        if (self::modus() !== 'selbst' || !$k->nachrichtenBereit()['sms'] || Absage::wartet() || !self::offen($paket = Oeffnung::paket($k))) return 0;
+        if (self::modus() !== 'selbst' || Sicherungshalt::an() || !$k->nachrichtenBereit()['sms'] || Absage::wartet() || !self::offen($paket = Oeffnung::paket($k))) return 0;
         $n = 0; $merk = [];
         foreach (self::liste($k) as $w) {
             if ($n >= self::JE_LAUF) break;

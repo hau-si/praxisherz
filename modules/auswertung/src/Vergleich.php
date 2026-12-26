@@ -39,10 +39,12 @@ final class Vergleich {
         };
         foreach ($this->bereiche as $b => $x) {
             $jetzt = $sammeln((int)$x['jetzt']['id']); $vor = $x['vor'] === null ? [] : $sammeln((int)$x['vor']['id']);
+            // Datei neben Sicherung: Dort stehen freie Kürzel der Praxis zusammen in einer Zeile, sonst sähen sie wie „neu“ und „nicht mehr dabei“ aus
+            if ($x['vor'] !== null && $x['vor']['quelle'] !== $x['jetzt']['quelle']) [$jetzt, $vor] = [Abgleich::zusammen($jetzt), Abgleich::zusammen($vor)];
             foreach ($jetzt + $vor as $s => $z) {
                 $n = (int)($jetzt[$s]['anzahl'] ?? 0); $v = $x['vor'] === null ? null : (int)($vor[$s]['anzahl'] ?? 0);
                 if ($n === 0 && (int)$v === 0) continue;
-                $bezug = $this->gruppen->istBezug($b, $z['ziffer']);
+                $bezug = $this->gruppen->istBezug($b, (string)$z['vertrag'], $z['ziffer']);
                 if ($bezug) {
                     $o = $this->bezug[$b . "\t" . $z['vertrag']] ?? ['jetzt' => 0, 'vor' => $v === null ? null : 0];
                     $this->bezug[$b . "\t" . $z['vertrag']] = ['jetzt' => $o['jetzt'] + $n, 'vor' => $v === null ? null : $o['vor'] + $v];
@@ -97,6 +99,7 @@ final class Vergleich {
     /** Anzahl je Arzt für eine oder mehrere Zeilen. @param list<array<string,mixed>> $zeilen @return list<array{name:string, jetzt:int, vor:?int}> */
     public function jeArzt(array $zeilen): array {
         $aus = []; $b = $zeilen[0]['b'] ?? '';
+        if (in_array(Sicherung::EIGENE, array_column($zeilen, 'z'), true)) return [];      // zusammengezählt, je Arzt nicht vergleichbar
         // Fehlen die Spalten der Ärzte in einer der beiden Dateien, ist 0 keine Zahl, sondern eine Lücke: lieber nur die Summe
         $hat = fn(string $was): bool => ($e = $this->bereiche[$b][$was] ?? null) === null || Speicher::zahl("SELECT COUNT(*) FROM anteile WHERE einlesung = ? AND art = 'arzt'", [$e['id']]) > 0;
         if (!$hat('jetzt') || !$hat('vor')) return [];
@@ -116,8 +119,10 @@ final class Vergleich {
 
     /** Verlauf einer Ziffer über alle eingelesenen Quartale. @return list<array{quartal:string, anzahl:int, summe:int, voll:bool, stand:string}> */
     public static function verlauf(string $b, string $v, string $z, string $a): array {
-        return array_map(static fn(array $r): array => ['quartal' => $r['quartal'], 'anzahl' => (int)$r['anzahl'], 'summe' => (int)$r['summe'], 'voll' => (int)$r['voll'] === 1, 'stand' => $r['stand']],
-            Speicher::zeilen('SELECT e.quartal, e.voll, e.stand, COALESCE(z.anzahl, 0) AS anzahl, COALESCE(z.summe, 0) AS summe FROM einlesungen e LEFT JOIN zeilen z ON z.einlesung = e.id AND z.vertrag = ? AND z.ziffer = ? AND z.abr = ? WHERE e.aktiv = 1 AND e.bereich = ? ORDER BY e.quartal', [$v, $z, $a, $b]));
+        $r = array_map(Sicherung::mitStand(...), Speicher::zeilen('SELECT e.quartal, e.voll, e.stand, e.quelle, COALESCE(z.anzahl, 0) AS anzahl, COALESCE(z.summe, 0) AS summe FROM einlesungen e LEFT JOIN zeilen z ON z.einlesung = e.id AND z.vertrag = ? AND z.ziffer = ? AND z.abr = ? WHERE e.aktiv = 1 AND e.bereich = ? ORDER BY e.quartal', [$v, $z, $a, $b]));
+        // Freie Kürzel stehen in der Datei einzeln, aus der Sicherung nur zusammen: Quartale der anderen Quelle weglassen statt 0 zeigen
+        if (Sicherung::ziffer($z) === Sicherung::EIGENE) $r = array_values(array_filter($r, static fn(array $x): bool => ($z === Sicherung::EIGENE) === ($x['quelle'] === 'sicherung')));
+        return array_map(static fn(array $r): array => ['quartal' => $r['quartal'], 'anzahl' => (int)$r['anzahl'], 'summe' => (int)$r['summe'], 'voll' => (int)$r['voll'] === 1, 'stand' => $r['stand']], $r);
     }
     public function finde(string $b, string $v, string $z, string $a): ?array {
         foreach ($this->zeilen as $x) if ($x['b'] === $b && $x['v'] === $v && $x['z'] === $z && $x['a'] === $a) return $x;

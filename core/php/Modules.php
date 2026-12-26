@@ -43,6 +43,9 @@ final class Modules {
     /** @return list<array{id:string,label:string}> */
     public function rights(string $id): array { return $this->modules[$id]['rights'] ?? []; }
 
+    /** Neue Rechte, die bisher Teil eines anderen waren (module.toml: „wie“). @return array<string, string> Recht => bisheriges Recht */
+    public function rightsWie(string $id): array { return array_filter(array_column($this->rights($id), 'wie', 'id'), static fn($w) => is_string($w) && $w !== ''); }
+
     /**
      * @return list<array{modul:string,pfad:string,aktion:string,label:string}> Einstiege aus T2med ([[starters]] in module.toml:
      * praxisherz://?aktion=<aktion>&…), nach Aktion sortiert.
@@ -83,6 +86,9 @@ final class Modules {
 
     /** Antwortet das Modul der Patientenkarte (`[web] patient = true`, core_api 18: `POST <pfad>/patient-karte`)? */
     public function wantsPatient(string $id): bool { return ($this->modules[$id]['web']['patient'] ?? false) === true; }
+
+    /** Zeigt das Modul am PC ein eigenes Fenster des Agents (POST /agent/<modul>/fenster)? */
+    public function wantsWindow(string $id): bool { return ($this->modules[$id]['web']['agent_fenster'] ?? false) === true; }
 
     public function webPath(string $id): ?string { return $this->modules[$id]['web']['path'] ?? null; }
 

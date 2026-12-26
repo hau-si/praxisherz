@@ -16,7 +16,7 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
    ECDH P-256). `pq.js` enthält dafür @noble/post-quantum und @noble/curves (MIT, `pq.LICENSE.txt`). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
    Praxisserver geprüft. Keine Cookies, kein Speicher im Browser, keine fremden Dienste; gegen massenhaftes Absenden eine kleine Rechenaufgabe im Browser.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
-   die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
+   die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten und Bewertungen nach 30 Tagen, auch wenn der Praxisserver sich nicht mehr meldet. Nach 14 Tagen ohne Abgleich nehmen feste Links und die Bewertung nichts Neues mehr an. Protokolliert werden nur Fehler, ohne Inhalt.
 
 **Hinweis bei Warnzeichen:** Trägt eine Frage `stopp` (Modul Fragebogen, Editor: Antworten mit „Patient und Praxis warnen“), erscheint beim Antippen einer solchen Antwort sofort ein roter Kasten mit dem Rat, jetzt die 112 bzw. noch heute die
 Praxis (sonst 116117) anzurufen, am Handy mit Knopf zum Wählen, am Tablet der Praxis mit der Bitte, sich an der Anmeldung zu melden. Das rechnet nur der Browser; gemeldet wird dabei nichts.

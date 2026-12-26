@@ -243,6 +243,13 @@ final class Arbeitsplaetze {
     /** Sitzt der Browser wirklich an diesem PC? Der Agent ist verbunden und meldet sich von derselben Adresse (das Cookie allein kann jeder auf jeden PC stellen). */
     public static function erkannt(array $p, string $ip): bool { return time() - (int)$p['zuletzt'] <= self::ONLINE && $ip !== '' && self::gleicheAdresse((string)$p['ip'], $ip); }
 
+    /** Kennungen der Rechner, deren Agent gerade von dieser Adresse aus verbunden ist. @return list<string> */
+    public function vonAdresse(string $ip): array {
+        $aus = [];
+        foreach ($this->db->query('SELECT id, ip, zuletzt FROM arbeitsplaetze')->fetchAll() as $p) if (self::erkannt((array)self::frisch($this->db, $p), $ip)) $aus[] = (string)$p['id'];
+        return $aus;
+    }
+
     public function umbenennen(string $id, string $name): void {
         $name = trim($name);
         if (!preg_match(self::NAME, $name)) throw new Problem('Name: 1 bis 40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ ( ) -).', 400);
@@ -289,7 +296,7 @@ final class Arbeitsplaetze {
     private const BELEGT = 45;
 
     /**
-     * Liegende Ergebnisse für diesen Arbeitsplatz (oder ohne Arbeitsplatz) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.
+     * Liegende Ergebnisse für diesen Arbeitsplatz (ohne Angabe nur, wenn er der einzige ist) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.
      * $bauen(array $ergebnis, string $modul, string $system): Auftragsdaten (T2medZugang::ergebnisAuftrag) oder null = nicht erlaubt.
      * Die Datei wird vor dem Eintragen gelöscht (wer sie löschen konnte, hat sie); höchstens drei je Abfrage.
      * @return list<array{id:string,typ:string,daten:array,modul:string}>
@@ -312,6 +319,8 @@ final class Arbeitsplaetze {
             $j = json_decode((string)@file_get_contents($datei), true);
             if (!is_array($j) || ($j['format'] ?? null) !== 1 || ($j['art'] ?? '') !== 'gdt') { @unlink($datei); $melden($modul, $name, 'unlesbar'); continue; }
             $ziel = (string)($j['platz'] ?? '');
+            // Ohne Arbeitsplatz nur, wenn es keinen zweiten gibt: Sonst bekäme irgendein Rechner den Befund, und am richtigen fehlte er.
+            if ($ziel === '' && $this->db->one('SELECT 1 AS da FROM arbeitsplaetze WHERE id<>? LIMIT 1', [$platz['id']])) { $melden($modul, $name, 'wartet: Der PC dieses Vorgangs ist nicht bekannt'); continue; }
             if ($ziel !== '' && $ziel !== $platz['id']) continue;
             $grund = '';
             try {
@@ -395,6 +404,20 @@ final class Arbeitsplaetze {
             $out[] = ['id' => $id, 'typ' => 'gdt', 'daten' => $daten];
         }
         return $out;
+    }
+
+    /** „Ist da“ im Kalender: offen-<16 Hex>.json {format 1, art offen, platz, nummer, zeit}. Die jüngste für diesen PC gilt; jede Datei ist mit dem Lesen weg, alte auch. Patientennummer oder null */
+    public function istDa(string $platz, string $modul, ?int $jetzt = null): ?string {
+        $jetzt ??= time(); $aus = null; $neu = 0;
+        foreach (@glob(self::anrufOrdner() . '/' . $modul . '/offen-*.json') ?: [] as $datei) {
+            if (!preg_match('/\/offen-[0-9a-f]{16}\.json$/D', $datei) || is_link($datei) || is_link(dirname($datei)) || !is_file($datei)) continue;
+            $d = (int)@filesize($datei) <= 1024 ? json_decode((string)@file_get_contents($datei), true) : null;
+            $gut = is_array($d) && ($d['format'] ?? null) === 1 && ($d['art'] ?? '') === 'offen' && is_int($d['zeit'] ?? null) && $d['zeit'] <= $jetzt + 5 && $d['zeit'] > $jetzt - OffeneZiffern::FRIST
+                && is_string($d['nummer'] ?? null) && preg_match('/^[1-9][0-9]{0,11}$/D', $d['nummer']) === 1;
+            if ($gut && ($d['platz'] ?? '') !== $platz) continue;
+            if (@unlink($datei) && $gut && $d['zeit'] >= $neu) { $aus = $d['nummer']; $neu = $d['zeit']; }
+        }
+        return $aus;
     }
 
     /** Ordner der Verbindung „arbeitsplatz“: je Modul ein Unterordner, darin <Arbeitsplatz>.json (Tests setzen einen eigenen). */

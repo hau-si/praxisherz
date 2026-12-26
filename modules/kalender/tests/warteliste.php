@@ -92,6 +92,9 @@ $tun($neu(2)); $y = Speicher::zahl('SELECT MAX(id) FROM warteliste');
 check(is_file(Warteliste::marke()), 'Dienst läuft, solange jemand wartet');
 foreach ([['07:30', 'vor der Sprechzeit'], ['11:30', 'Frist reicht über den Schluss'], ['20:00', 'abends']] as [$u, $was]) { Zeit::$jetzt = uhr('2027-01-12', $u); check(Warteliste::lauf($k) === 0, $was); }
 Zeit::$jetzt = uhr('2027-01-12', '09:01'); $vor = count($sms());
+touch($halt = PraxisherzKalender\Sicherungshalt::datei());
+check(Warteliste::lauf($k) === 0 && count($sms()) === $vor && PraxisherzKalender\Sicherungshalt::was() === ['SMS der Warteliste'], 'Daten aus einer Sicherung: nichts von selbst');
+scheitert(fn() => $tun(['aktion' => 'sicherung-geprueft']), InvalidArgumentException::class, 'nur ein Admin'); check(is_file($halt), 'steht weiter'); unlink($halt);
 check(Warteliste::lauf($k) === 2 && count($sms()) === $vor + 2 && Warteliste::lauf($k) === 0, 'zwei Wartende, zwei Angebote, danach Ruhe');
 $b = array_column(Speicher::zeilen('SELECT w.id, t.beginn FROM warteliste w JOIN termine t ON t.id = w.angebot WHERE w.stand = \'angeboten\''), 'beginn', 'id');
 check(count(array_unique($b)) === 2 && $b[$x] < $b[$y], 'wer länger wartet, bekommt die frühere Zeit');

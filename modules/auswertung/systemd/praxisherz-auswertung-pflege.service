@@ -1,0 +1,32 @@
+# Praxisherz, Modul auswertung: Hinweise je Patient einmal am Tag neu rechnen (Alter, Tage) und nach 30 Tagen ohne neue Lieferung löschen.
+[Unit]
+Description=Praxisherz Modul auswertung (Hinweise je Patient pflegen)
+# Marke, die das Modul anlegt, solange es solche Hinweise gibt
+ConditionPathExists=/var/lib/praxisherz/auswertung/pflege.an
+
+[Service]
+Type=oneshot
+User=ph-auswertung
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/auswertung
+ExecStart=/usr/bin/php /opt/praxisherz/auswertung/current/lib/haken.php pflege
+TimeoutStartSec=300
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/auswertung -/run/praxisherz/auswertung

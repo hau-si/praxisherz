@@ -2,13 +2,13 @@
 declare(strict_types=1);
 namespace PraxisherzAuswertung;
 
-/** Einstellungen (nur Admin): Pakete, Zuschläge der KV, HZV-Pauschalen, Beträge der Regelstände, Hinweise, Personen, Ziffergruppen, Aufbewahrung. */
+/** Einstellungen (nur Admin): Regelpakete, Zuschläge der KV, HZV-Pauschalen, Beträge der Regelstände, Hinweise, Personen, Ziffergruppen, Aufbewahrung. */
 final class EinstAnsicht extends Ansicht {
-    /** Auswahl der Pakete; $wert null = noch nichts gewählt */
-    public static function wahl(string $art, ?string $wert, string $andere): string {
-        $o = '<select name="' . $art . '" required>' . ($wert === null ? '<option value="-">Bitte wählen</option>' : '');
-        foreach (Pakete::liste($art) as $id => $name) $o .= '<option value="' . self::h((string)$id) . '"' . ((string)$id === $wert ? ' selected' : '') . '>' . self::h($name) . '</option>';
-        return $o . '<option value=""' . ($wert === '' ? ' selected' : '') . '>' . $andere . '</option></select>';
+    /** Fachrichtungen, zu denen es Regeln gibt; $wert null = noch nichts gewählt: das erste Fach ist vorgewählt */
+    public static function wahl(?string $wert): string {
+        $o = '<select name="fach" required>'; $wert ??= (string)array_key_first(Pakete::faecher());
+        foreach (Pakete::faecher() as $id => $name) $o .= '<option value="' . self::h((string)$id) . '"' . ((string)$id === $wert ? ' selected' : '') . '>' . self::h($name) . '</option>';
+        return $o . '<option value=""' . ($wert === '' ? ' selected' : '') . '>andere, noch keine Regeln</option></select>';
     }
     private static function bereich(string $kopf, string $stand, string $inhalt): string {
         return $kopf . '<span class="muted">' . self::h($stand) . '</span></summary><div class="fold-body">' . $inhalt . '</div></details>';
@@ -18,35 +18,77 @@ final class EinstAnsicht extends Ansicht {
     }
 
     public static function seite(\PraxisherzModul $k, array $in = []): string {
-        $g = new Gruppen(); $fach = Pakete::liste('fach')[(string)Einst::fach()] ?? 'andere'; $hzv = Pakete::liste('hzv')[(string)Einst::hzv()] ?? 'ohne';
-        $belege = '';
-        foreach ($g->belege() as $name => $b) $belege .= '<p class="muted"><strong>' . self::h((string)$name) . ':</strong> ' . self::h($b) . '</p>';
-        $paket = self::form('paket', [], '<div class="form-zwei"><label>Fachrichtung' . self::wahl('fach', Einst::fach() ?? 'hausarzt', 'andere') . '</label><label>HZV: Bundesland' . self::wahl('hzv', Einst::hzv() ?? (Einst::landVorschlag($k) ?: null), 'anderes oder keine HZV') . '</label><label>Kassenärztliche Vereinigung' . self::kv() . '</label></div>'
-            . '<p class="muted">Bestimmt Leistungsgruppen, Vertragsnamen und Abrechnungsregeln. Ohne passende Auswahl steht alles unter „Sonstige“ mit dem Text aus T2med.</p><p><button class="primary">Speichern</button></p>') . ($belege !== '' ? '<details class="how"><summary>Woher die Zuordnung kommt</summary>' . $belege . '</details>' : '');
+        $g = new Gruppen();
         $hin = self::form('hinweise', [], '<div class="form-zwei"><label>Hinweis ab einer Änderung von' . self::zahlen('schwelle', Einst::SCHWELLEN, Einst::schwelle(), static fn(int $w): string => $w . ' %') . '</label><label>Nur bei Ziffern mit mindestens' . self::zahlen('mindest', Einst::MINDEST, Einst::mindest(), static fn(int $w): string => $w . ' Einträgen') . '</label></div>'
-            . '<p class="hilfe-zeile muted"><span>Kleinere Änderungen und seltene Ziffern sind oft Zufall.</span>' . \PraxisherzModul::hilfe("Beim EBM muss sich nicht nur die Anzahl so stark ändern, sondern auch die Anzahl je Versichertenpauschale. So gibt es keinen Hinweis, nur weil insgesamt mehr oder weniger Patienten da waren. Bei der HZV zählt dafür die Anzahl je Arztkontakt (0000). Bei Privat steht keine solche Zahl in der Datei.\n\n" . self::KONTAKTE) . '</p><p><button class="primary">Speichern</button></p>');
-        $gr = '<p class="muted">Eine Leistung fasst gleiche Ziffern aus EBM, HZV-Verträgen und Privat zusammen. Je Zeile ein Bereich.</p><details class="how"><summary>Schreibweise</summary><p><code>EBM: 03230</code> auch mit Buchstaben dahinter (03230V)<br><code>EBM: 03001-03005</code> von bis<br><code>EBM: 89*</code> alles, was so beginnt<br><code>HZV: 1410</code> alle Verträge, mit und ohne führende Null<br><code>HZV AOK_BY_HZV: 4401-4403</code> nur dieser Vertrag<br><code>Privat: 410</code></p></details>';
+            . '<p class="hilfe-zeile muted"><span>Kleinere Änderungen und seltene Ziffern sind oft Zufall.</span>' . \PraxisherzModul::hilfe("Beim EBM muss sich nicht nur die Anzahl so stark ändern, sondern auch die Anzahl je Versichertenpauschale. So gibt es keinen Hinweis, nur weil insgesamt mehr oder weniger Patienten da waren. Bei Privat steht keine solche Zahl in der Datei." . (Regelwerk::mitHzv() ? "\n\nBei der HZV zählt die Anzahl je Arztkontakt. " . self::kontakteHilfe($g) : '')) . '</p><p><button class="primary">Speichern</button></p>');
+        $gr = '<p class="muted">Eine Leistung fasst gleiche Ziffern aus EBM, HZV-Verträgen und Privat zusammen. Je Zeile ein Bereich.</p><details class="how"><summary>Schreibweise</summary><p><code>EBM: 03230</code> auch mit Buchstaben dahinter (03230V)<br><code>EBM: 03001-03005</code> von bis<br><code>EBM: 89*</code> alles, was so beginnt<br><code>HZV: 1410</code> alle Verträge, mit und ohne führende Null<br>' . (($b = array_key_first(Pakete::vertraege((string)Einst::land(), (string)Einst::fach()))) !== null ? '<code>HZV ' . self::h((string)$b) . ': 4401-4403</code> nur dieser Vertrag<br>' : '') . '<code>Privat: 410</code></p></details>';
         foreach ($g->gruppen as $id => $x) $gr .= '<details class="aw-gruppe"><summary>' . self::h($x['name']) . ' <span class="muted">' . count($x['muster']) . '</span></summary>' . self::gruppe((string)$id, $x['name'], Gruppen::alsText($x['muster']))
             . self::form('gruppe-weg', ['id' => (string)$id], '<button class="ib rot" title="Leistung löschen" aria-label="Leistung löschen: ' . self::h($x['name']) . '" data-loeschen="Leistung löschen?">' . self::ico('loeschen') . '</button>', 'inline aw-gw') . '</details>';
         $gr .= '<details class="aw-gruppe"><summary>' . self::ico('plus') . 'Neue Leistung</summary>' . self::gruppe('', '', '') . '</details>';
         if (Einst::lesen('gruppen') !== null) $gr .= self::form('gruppen-vorgabe', [], '<button class="secondary" data-frage="Alle Änderungen verwerfen?">Auf Vorgabe zurücksetzen</button>');
         $leute = self::leute($k);
         return self::kopfzeile('/einstellungen') . '<div data-einst>'
-            . self::bereich('<details class="fold" id="paket" data-symbol="arztpraxis" open><summary><h2>Fachrichtung und HZV</h2>', $fach . ', HZV ' . $hzv, $paket)
+            . self::bereich('<details class="fold" id="paket" data-symbol="arztpraxis" open><summary><h2>Regelpakete</h2>', implode(', ', array_filter([Pakete::faecher()[(string)Einst::fach()] ?? '', Einst::landName(), ($n = count(Einst::vertraege())) > 0 ? $n . ($n === 1 ? ' HZV-Vertrag' : ' HZV-Verträge') : ''])) ?: 'noch nichts gewählt', self::pakete($k, $g))
             . self::zuschlaege($k, $in)
             . self::bereich('<details class="fold" id="hinweise" data-symbol="glocke"><summary><h2>Hinweise</h2>', 'ab ' . Einst::schwelle() . ' %', $hin)
+            . self::bereich('<details class="fold" id="uebersicht" data-symbol="statistik"><summary><h2>Übersicht</h2>', Pruefzeit::jeArzt() ? 'Prüfzeit auch je Arzt' : 'Prüfzeit nur für die Praxis', self::uebersicht())
+            . (Empfang::basis($_SERVER)['hinweise'] !== '' ? self::bereich('<details class="fold" id="termine" data-symbol="kalender"><summary><h2>Nächste Termine</h2>', Termine::an() ? 'nächster Termin wird gelesen' : 'aus', self::termine()) : '')
             . self::bereich('<details class="fold" id="personen" data-symbol="team"><summary><h2>Ärzte und Benutzer</h2>', Einst::jeBenutzer() ? 'auch je Benutzer' : 'nur Ärzte', $leute)
             . self::bereich('<details class="fold" id="gruppen" data-symbol="liste"><summary><h2>Ziffergruppen</h2>', count($g->gruppen) . ' Leistungen', $gr)
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', ($j = Einst::aufheben()) > 0 ? $j . ' Jahre' : 'nichts löschen', self::form('aufbewahrung', [], '<label>Eingelesene Quartale löschen' . self::zahlen('aufheben', Einst::AUFHEBEN, $j, static fn(int $w): string => $w === 0 ? 'nie' : 'nach ' . $w . ' Jahren') . '</label><p class="muted">Gespeichert sind nur Summen, keine Patientendaten.</p><p><button class="primary">Speichern</button></p>')) . '</div>';
     }
 
-    private static function kv(): string {
-        $w = Einst::kv(); $o = '<select name="kv">' . ($w === null ? '<option value="">Bitte wählen</option>' : '');
-        foreach (Regelstand::laender() as $id => $name) $o .= '<option value="' . $id . '"' . ($id === $w ? ' selected' : '') . '>KV ' . self::h($name) . '</option>';
-        return $o . '<option value=""' . ($w === '' ? ' selected' : '') . '>andere</option></select>';
+    /** Prüfzeit je Arzt (ab Werk aus) und eigener Vergleichswert der Fachgruppe */
+    private static function uebersicht(): string {
+        $an = Pruefzeit::jeArzt(); $e = (array)Einst::lesen('vergleich', []); $f = Kennzahlen::fachgruppe();
+        $o = '<h3>Prüfzeit je Arzt</h3><p>Zeigt je Arzt die Stunden nach den Prüfzeiten der KV und, aus der T2med-Sicherung, die Zahl der Tage mit mehr als ' . Pruefzeit::paket()['stunden_tag'] . ' Stunden. Bei angestellten Ärzten ist das eine Leistungskontrolle. Klären Sie das vor dem Einschalten im Team und mit Ihrem Datenschutz. Sehen kann es nur, wer das Recht „Zahlen je Arzt“ hat.</p>'
+            . self::form('pruefzeit-arzt', ['an' => $an ? '0' : '1'], '<button class="secondary" ' . ($an ? 'data-frage="Ausschalten und Tage löschen?">Ausschalten und Tage je Arzt löschen' : 'data-frage="Prüfzeit je Arzt zeigen?">Prüfzeit je Arzt einschalten') . '</button>');
+        if (($s = Warnung::schwellen(Quartal::laufend())) !== null) $o .= '<h3>Warnfarben im Vergleich mit der Fachgruppe</h3><p class="muted">Rot richtet sich nach der Prüfungsvereinbarung und lässt sich nicht ändern. Gelb warnt vorher; Sie können es noch früher kommen lassen.</p>'
+            . self::form('warn-gelb', [], '<label>Gelb ab<select name="gelb">' . implode('', array_map(static fn(int $g): string => '<option value="' . $g . '"' . ($g === $s['ziffer']['gelb'] ? ' selected' : '') . '>' . $g . ' % der Schwelle' . ($g === Warnung::GELB[0] ? ' (Vorgabe)' : '') . '</option>', Warnung::GELB)) . '</select></label><p><button class="primary">Speichern</button></p>');
+        return $o . '<h3>KV je Fall: Vergleich mit der Fachgruppe</h3><p class="muted">' . ($f !== null && !$f['eigen'] ? 'Veröffentlicht: ' . self::h($f['name']) . '. ' : '') . 'Steht in Ihrem Honorarbescheid ein neuerer Wert, tragen Sie ihn ein. Er geht vor.</p>'
+            . self::form('vergleich', [], '<div class="form-zwei"><label>Euro je Fall in der Fachgruppe<input name="wert" inputmode="decimal" maxlength="8" autocomplete="off" value="' . (isset($e['wert']) ? self::betrag((float)$e['wert']) : '') . '"></label><label>Aus dem<select name="vq">' . implode('', array_map(static fn(string $w): string => '<option value="' . $w . '"' . ($w === ($e['quartal'] ?? '') ? ' selected' : '') . '>' . Quartal::name($w) . '</option>', Quartal::wahl())) . '</select></label></div><p class="muted">Leer: Der veröffentlichte Wert gilt.</p><p><button class="primary">Speichern</button></p>');
     }
 
-    /** Drei Bereiche: Zuschläge der KV, HZV-Pauschalen (nur mit HZV), Beträge */
+    /** Nächster Termin aus der T2med-Sicherung, ab Werk aus; Terminarten abwählbar */
+    private static function termine(): string {
+        $an = Termine::an(); $arten = Termine::arten(); $aus = Termine::aus();
+        $o = '<p>Der Agent schickt mit den Hinweisen je Patient den Tag des nächsten Termins, sonst nichts: keine Uhrzeit, keinen Grund, keine Terminart. In Suche und Listen steht dann der nächste Termin, und Sie können nach „Ohne Termin“ filtern. Stand ist immer die letzte Sicherung.</p>';
+        if (!$an) return $o . '<p class="muted">Für die Auswahl unten kommen dazu die Namen der Terminarten, die mindestens fünfmal vorkommen.</p>' . self::form('termine', ['an' => '1'], '<button class="primary" data-frage="Nächsten Termin lesen?">Einschalten</button>');
+        $l = '';
+        foreach ($arten as $a) $l .= '<label class="check"><input type="checkbox" name="mit[]" value="' . self::h($a['k']) . '"' . (in_array($a['k'], $aus, true) ? '' : ' checked') . '> ' . self::h($a['name']) . ' <span class="muted">' . Zahl::tausend((int)$a['n']) . '</span></label>';
+        return $o . ($l === '' ? '<p class="muted">Die Terminarten stehen hier nach der nächsten Sicherung. Bis dahin zählen alle.</p>' : self::form('termine', ['an' => '1'], '<h3>Diese Terminarten zählen</h3><p class="muted">Haken weg bei allem, was kein Besuch ist, zum Beispiel interne Notizen.</p>' . $l . '<p><button class="primary">Speichern</button></p>')) . self::form('termine', ['an' => '0'], '<button class="secondary" data-frage="Ausschalten?">Ausschalten</button>');
+    }
+    /** Welche Regeln hier gelten: Fach, Land aus der Basis, HZV-Verträge dieses Landes. Verträge anderer Länder stehen hier nie. */
+    private static function pakete(\PraxisherzModul $k, Gruppen $g): string {
+        $fach = (string)Einst::fach(); $land = Einst::land(); $name = Einst::landName(); $neu = Einst::landAbgleichen($k); $o = '';
+        if ($neu !== null) $o .= '<div class="aw-kasten"><div><p><strong>Das Bundesland hat sich geändert: ' . self::h($neu['name']) . '.</strong> Hier gelten noch die Regeln für ' . self::h($name) . '. Nach dem Umstellen sind sie abgeschaltet, nicht gelöscht.</p>' . self::form('land', [], '<button class="primary" data-frage="Auf ' . self::h($neu['name']) . ' umstellen?">Auf ' . self::h($neu['name']) . ' umstellen</button>') . '</div></div>';
+        $f = '<div class="form-zwei"><label>Fachrichtung' . self::wahl(Einst::fach()) . '</label><div><p><strong>Bundesland: ' . ($land === null ? 'noch nicht bekannt' : self::h($name)) . '</strong></p><p class="muted">Kommt aus Praxis → Öffnungszeiten, Feiertage.</p></div></div>';
+        $v = Pakete::vertraege((string)$land, $fach); $da = self::vorkommen(); $gewaehlt = Einst::vertraegeGewaehlt(); $an = $gewaehlt ? Einst::vertraege() : (array_values(array_intersect(array_map('strval', array_keys($v)), $da)) ?: array_map('strval', array_keys($v)));
+        if ($v) {
+            $f .= '<fieldset><legend>HZV-Verträge</legend><p class="muted">' . ($gewaehlt ? 'Regeln und Beträge gelten nur für die Verträge mit Haken.' : 'Noch nicht festgelegt, bis dahin gelten alle.' . (array_intersect($da, array_keys($v)) ? ' Vorgeschlagen sind die, die in Ihren Zahlen vorkommen.' : '')) . '</p><input type="hidden" name="mit_vertraegen" value="1"><div class="aw-haken">';
+            foreach ($v as $id => $n) $f .= '<label class="check"><input type="checkbox" name="vertrag[]" value="' . self::h((string)$id) . '"' . (in_array((string)$id, $an, true) ? ' checked' : '') . '> <span>' . self::h($n) . (in_array((string)$id, $da, true) ? ' <small class="muted">kommt in Ihren Zahlen vor</small>' : '') . '</span></label>';
+            $f .= '</div></fieldset>';
+        } elseif ($land !== null && isset(Pakete::faecher()[$fach])) $f .= '<p class="muted">Für dieses Bundesland gibt es noch kein HZV-Paket.</p>';
+        $o .= self::form('paket', [], $f . '<p><button class="primary">Speichern</button></p>');
+        if (isset(Pakete::faecher()[$fach])) {
+            if ($land !== null && !Pakete::reihe('kv', $fach, $land)) $o .= '<p class="muted">' . self::h(Zuschlaege::ohneKv()) . '</p>';
+            $o .= '<h3>Was hier gilt</h3><ul class="aw-bestand">';
+            foreach ([['bund', '', ''], ['kv', (string)$land, ''], ...array_map(static fn(string $x): array => ['hzv', (string)$land, $x], Einst::vertraege())] as [$art, $l, $x]) {
+                if ($art !== 'bund' && $l === '' || ($d = Pakete::zum(Pakete::reihe($art, $fach, $l, $x), Quartal::laufend())) === null) continue;
+                $quelle = $d['quellen']['anlage'] ?? null;
+                $o .= '<li><div><span><strong>' . self::h($d['name']) . '</strong><small>Gilt ab ' . Quartal::name($d['von']) . ', geprüft bis ' . Quartal::name($d['geprueft_bis']) . ', zuletzt am ' . Quartal::tag($d['geprueft_am']) . '. Quelle: ' . ($quelle !== null ? ZuschlagAnsicht::quelle($quelle) : implode(', ', array_unique(array_map(ZuschlagAnsicht::quelle(...), array_slice(array_values(array_column($d['quellen'], null, 'name')), 0, 3))))) . '</small></span></div></li>';
+            }
+            $o .= '</ul>';
+        } elseif (Einst::gefragt()) $o .= '<p class="muted">Für Ihre Fachrichtung gibt es noch kein Paket. Alles steht unter „Sonstige“ mit dem Text aus T2med.</p>';
+        Pakete::alle($fehler); if ($fehler) $o .= '<details class="how"><summary>' . (count($fehler) === 1 ? 'Eine Datei wird nicht benutzt' : count($fehler) . ' Dateien werden nicht benutzt') . '</summary>' . implode('', array_map(static fn(string $n, array $m): string => '<p class="muted"><strong>' . self::h($n) . ':</strong> ' . self::h($m[0]) . '</p>', array_keys($fehler), $fehler)) . '</details>';
+        $belege = '';
+        foreach ($g->belege() as $n => $b) $belege .= '<p class="muted"><strong>' . self::h((string)$n) . ':</strong> ' . self::h($b) . '</p>';
+        return $o . ($belege !== '' ? '<details class="how"><summary>Woher die Zuordnung kommt</summary>' . $belege . '</details>' : '');
+    }
+    /** Verträge, über die laut Statistik oder Sicherung abgerechnet wurde. @return list<string> */
+    private static function vorkommen(): array { return array_values(array_unique(array_map(static fn(array $z): string => Gruppen::stamm((string)$z['vertrag']), Speicher::zeilen("SELECT DISTINCT z.vertrag FROM zeilen z JOIN einlesungen e ON e.id = z.einlesung WHERE e.aktiv = 1 AND e.bereich = 'hzv'")))); }
+
+    /** Drei Bereiche: Zuschläge der KV (ohne deren Regeln nur „Angaben zur Praxis“), HZV-Pauschalen (nur mit HZV), Beträge */
     private static function zuschlaege(\PraxisherzModul $k, array $in): string {
         $v = Angaben::vertraege(); $a = Angaben::dauerhaft(); $zeiten = Angaben::randzeiten((array)$k->verbindung('zeiten'));
         $form = static function (string $ort) use ($v, $a, $zeiten): string {
@@ -57,10 +99,10 @@ final class EinstAnsicht extends Ansicht {
             }
             return self::form('angaben-' . $ort, [], $o . '</div><p><button class="primary">Speichern</button></p>');
         };
-        $land = Regelstand::laender()[(string)Einst::kv()] ?? null; $namen = array_map(static fn(string $x): string => (new Gruppen())->vertrag($x), $v);
-        $q = Quartal::gueltig($in['q'] ?? null) ? $in['q'] : (Regelstand::fuer('kv', Einst::kv(), Einst::fach(), Quartal::laufend()) === null ? (string)(Regelstand::reihe('kv', Einst::kv(), Einst::fach())[0]['von'] ?? Quartal::laufend()) : Quartal::laufend());
-        [$kv, $hzv] = [Regelstand::fuer('kv', Einst::kv(), Einst::fach(), $q), Regelstand::fuer('hzv', Einst::hzv(), Einst::fach(), $q)];
-        $o = self::bereich('<details class="fold" id="zuschlaege" data-symbol="euro"><summary><h2>Zuschläge der KV</h2>', $land !== null ? 'KV ' . $land : 'keine Regeln für Ihre KV', '<p class="muted">Was nicht in der Statistik steht, aber für die Zuschläge zählt. Zahlen, die sich jedes Quartal ändern, stehen unter <a href="' . self::a('/zuschlaege?ansicht=zahlen') . '">Zuschläge, Zahlen zum Quartal</a>.</p>' . $form('kv'));
+        $land = Regelwerk::ab('kv') ? Einst::landName() : null; $namen = array_map(static fn(string $x): string => (new Gruppen())->vertrag($x), $v);
+        $q = Quartal::gueltig($in['q'] ?? null) ? $in['q'] : (Regelstand::kv(Quartal::laufend()) === null ? (string)(Regelwerk::ab('kv')[0] ?? Quartal::laufend()) : Quartal::laufend());
+        [$kv, $hzv] = [Regelstand::kv($q), Regelstand::hzv($q)];
+        $o = self::bereich($land !== null ? '<details class="fold" id="zuschlaege" data-symbol="euro"><summary><h2>Zuschläge der KV</h2>' : '<details class="fold" id="zuschlaege" data-symbol="arztpraxis"><summary><h2>Angaben zur Praxis</h2>', $land !== null ? 'KV ' . $land : '', ($land === null ? '' : '<p class="muted">Was nicht in der Statistik steht, aber für die Zuschläge zählt. Zahlen, die sich jedes Quartal ändern, stehen unter <a href="' . self::a('/zuschlaege?ansicht=zahlen') . '">Zuschläge, Zahlen zum Quartal</a>.</p>') . $form('kv'));
         if ($v) $o .= self::bereich('<details class="fold" id="hzvpauschalen" data-symbol="rechnung"><summary><h2>HZV-Pauschalen</h2>', implode(', ', $namen), '<p class="muted">Gefragt wird nur, was für Ihre Verträge zählt. Meldungen gelten ab dem Quartal danach.</p>' . $form('hzv'));
         return $o . self::bereich('<details class="fold" id="betraege" data-symbol="tabelle"><summary><h2>Beträge und Regelstand</h2>', $kv !== null || $hzv !== null ? 'geprüft am ' . Quartal::tag(($kv ?? $hzv)->daten['geprueft_am']) : 'keine Regeln', self::betraege($kv, $hzv, $v, $q));
     }
@@ -78,7 +120,7 @@ final class EinstAnsicht extends Ansicht {
     private static function betrag(float $w, int $n = 2): string { [$g, $k] = explode(',', number_format($w, 6, ',', '')); $k = str_pad(rtrim($k, '0'), $n, '0'); return $g . ($k === '' ? '' : ',' . $k); }
 
     private static function betraege(?Regelstand $kv, ?Regelstand $hzv, array $vertraege, string $q): string {
-        $ab = array_values(array_unique(array_merge(array_column(Regelstand::reihe('kv', Einst::kv(), Einst::fach()), 'von'), array_column(Regelstand::reihe('hzv', Einst::hzv(), Einst::fach()), 'von')))); sort($ab);
+        $ab = array_values(array_unique([...Regelwerk::ab('kv'), ...Regelwerk::ab('hzv')])); sort($ab);
         if (!$ab) return '<p class="muted">Für Ihre Fachrichtung und Region gibt es noch keine Regeln. Praxisherz rechnet dann keine Zuschläge.</p>';
         $jetzt = max($kv?->daten['von'] ?? '', $hzv?->daten['von'] ?? ''); $o = '<p class="muted">Leer gilt die Vorgabe aus den veröffentlichten Regeln. Ein eigener Betrag gilt ab diesem Quartal weiter, auch wenn eine neue Vorgabe kommt.</p><nav class="vg-chips" aria-label="Regeln ab">';
         foreach ($ab as $s) $o .= '<a class="vg-chip' . ($s === $jetzt ? ' on' : '') . '" href="' . self::a('/einstellungen?q=' . $s . '#betraege') . '"' . ($s === $jetzt ? ' aria-current="true"' : '') . '>ab ' . Quartal::name($s) . '</a>';

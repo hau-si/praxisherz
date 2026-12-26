@@ -28,8 +28,8 @@ if (is_file($config->dataDir . '/kontaktliste.sqlite')) try {
         if ($n > 0) echo "Nächster Kontakt: $n gelöscht\n";
     }
 } catch (Throwable $e) { fwrite(STDERR, 'Nächster Kontakt: Aufräumen nicht möglich (' . $e::class . ")\n"); }
-// Die Seite wurde noch nie geöffnet, Sono hat nichts gemeldet, und es gibt kein Modul Dokumente, das die Liste der Anlässe braucht
-if (!is_file($config->dataDir . '/recall.sqlite') && !Recall::sonoWartet() && !is_dir(Recall::$dokumente)) exit(0);
+// Die Seite wurde noch nie geöffnet, Sono hat nichts gemeldet, und es gibt kein Modul Dokumente und keine Auswertung, die die Liste der Anlässe brauchen
+if (!is_file($config->dataDir . '/recall.sqlite') && !Recall::sonoWartet() && !is_dir(Recall::$dokumente) && !is_dir(Recall::$auswertung)) exit(0);
 $db ??= new Database($config->dataDir);
 $erg = array_filter((new Recall($db, new Zeiten($db), $config->dataDir, Recall::praxis($db, $config->practice)))->lauf());
 if ($erg) echo 'Recall: ' . implode(', ', array_map(fn($k, $n) => "$n $k", array_keys($erg), $erg)) . "\n";

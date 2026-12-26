@@ -24,6 +24,16 @@ function aw_basis(): string {
     $p = (string)($_SERVER['PRAXISHERZ_PFAD'] ?? '');
     return preg_match('#^/[a-z0-9-]{1,31}$#D', $p) ? $p : '/auswertung';
 }
+/** Zugang zu T2med für den Aufruf über FHIR (Fenster „Offene Ziffern“): nur der Patient zum übergebenen Kontext, sonst nichts. */
+function aw_fhir(PraxisherzModul $k): PraxisherzFhir {
+    if (($GLOBALS['aw_test_fhir'] ?? null) instanceof PraxisherzFhir) return $GLOBALS['aw_test_fhir'];
+    $v = $k->verbindung('t2med') ?? []; $pem = trim((string)($v['ca_pem'] ?? '')); $ca = '';
+    if ($pem !== '') {
+        $ca = PraxisherzAuswertung\Speicher::$data . '/t2med-ca.pem';
+        if (!is_file($ca) || file_get_contents($ca) !== $pem . "\n") { file_put_contents($ca, $pem . "\n"); chmod($ca, 0600); }
+    }
+    return new PraxisherzFhir($v, $ca);
+}
 function aw_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
 function aw_modul(): PraxisherzModul {

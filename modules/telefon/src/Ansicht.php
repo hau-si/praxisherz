@@ -1539,7 +1539,8 @@ class Ansicht {
             $o .= '<section class="tf-mail-anh" aria-label="Anhänge"><h3>' . self::sym('dokument') . ' Anhänge</h3><ul>';
             foreach ($anhaenge as $a) {
                 $seiten = (int)($a['seiten'] ?? 0);
-                $o .= '<li>' . $h((string)($a['name'] ?? 'Anhang')) . ' <small class="muted">' . ($seiten > 0 ? $seiten . ($seiten === 1 ? ' Seite' : ' Seiten') . ' · ' : '') . $h((string)max(1, (int)round(((int)($a['groesse'] ?? 0)) / 1024))) . ' KB</small></li>';
+                $o .= '<li>' . $h((string)($a['name'] ?? 'Anhang')) . ' <small class="muted">' . ($seiten > 0 ? $seiten . ($seiten === 1 ? ' Seite' : ' Seiten') . ' · ' : '') . $h((string)max(1, (int)round(((int)($a['groesse'] ?? 0)) / 1024))) . ' KB</small>'
+                    . (($a['ungeprueft'] ?? false) === true ? ' ' . self::tag('err', 'Nicht auf Viren geprüft') : '') . '</li>';
             }
             foreach ($gesperrt as $g) $o .= '<li class="tf-mail-gesperrt">' . $h($g) . ' <small>nicht angenommen (Dateiart gesperrt)</small></li>';
             foreach ($viren as $g) $o .= '<li class="tf-mail-gesperrt">' . $h($g) . ' <small>Virus gefunden – der Anhang wurde gelöscht</small></li>';

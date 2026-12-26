@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "quartale": ["2026-3", "2026-4"],
+  "gruppen": [
+    {"id": "chronisch_kv", "b": "ebm", "ziffern": ["03220-03222"]},
+    {"id": "impfung", "b": "ebm", "ziffern": ["89*", "88349"]},
+    {"id": "kontakt", "b": "hzv", "ziffern": ["0000"]},
+    {"id": "kontakt_1", "b": "hzv", "ziffern": ["0000"], "alter": [0, 5]},
+    {"id": "kontakt_2", "b": "hzv", "ziffern": ["0000"], "alter": [6, 59]},
+    {"id": "kontakt_3", "b": "hzv", "ziffern": ["0000"], "alter": [60, 150]},
+    {"id": "grund", "b": "hzv", "ziffern": ["0000", "0001", "0002"]},
+    {"id": "chronisch_hzv", "b": "hzv", "ziffern": ["0003"]}
+  ],
+  "zeit": {"grenze": 720, "minuten": {"03230": 10, "35100": 15, "35110": 15}}
+}

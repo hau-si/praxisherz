@@ -62,6 +62,7 @@ EXCHANGE_BASE = '/var/spool/praxisherz/austausch'
 # Abschnitte und Schlüssel, die erst ab dieser API-Version gelten.
 API_2 = '2'
 API_KARTE = 18            # ab hier [web] patient: das Modul antwortet der Patientenkarte
+API_AGENT = 21            # ab hier [web] agent und agent_fenster sowie „wie“ an einem Recht: ältere Basis kennt die Schlüssel nicht
 FORMAT = re.compile(r'^[a-z]+/[a-z0-9.+-]{1,60}$')
 
 LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewall': 20, 'rights': 30, 'printers': 10, 'paths': 20, 'fileshares': 3,
@@ -70,9 +71,10 @@ LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewa
 SCHEMA_SECTIONS = {
     'module': {'id', 'name', 'version', 'core_api', 'description', 'requires'},
     'system': {'packages', 'services', 'user', 'data', 'disables'},
-    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise', 'patient', 'websocket'},   # starter: alt, nur noch angenommen
+    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise', 'patient', 'websocket',
+            'agent', 'agent_fenster'},   # starter: alt, nur noch angenommen
     'firewall': {'name', 'port', 'proto', 'scope'},
-    'rights': {'id', 'label', 'mfa'},
+    'rights': {'id', 'label', 'mfa', 'wie'},
     'backup': {'paths', 'snapshot', 'settings', 'exclude', 'optional'},
     'printers': {'name', 'label', 'ppd', 'backend', 'command', 'formats', 'paper', 'share'},
     'printer_list': {'prefix', 'default', 'file', 'label', 'command', 'paper', 'formats', 'share', 'max'},
@@ -253,6 +255,9 @@ class _Checker:
             self.error('web.hinweise', 'gibt es erst mit core_api = "2".')
         if out['web'] and out['web']['patient'] and not (API.match(str(module.get('core_api'))) and int(module['core_api']) >= API_KARTE):
             self.error('web.patient', f'gibt es erst mit core_api = "{API_KARTE}".')
+        neu = [f'web.{k}' for k in ('agent', 'agent_fenster') if out['web'] and out['web'][k]] + [f'rights[{n}].wie' for n, r in enumerate(out['rights'], 1) if r['wie']]
+        if neu and not (API.match(str(module.get('core_api'))) and int(module['core_api']) >= API_AGENT):
+            self.error(neu[0], f'gibt es erst mit core_api = "{API_AGENT}".')
         out['setup'] = self.setup(data.get('setup', {}))
         out['hooks'] = self.hooks(data.get('hooks', {}))
         return None if self.errors else out
@@ -352,12 +357,22 @@ class _Checker:
                                       or ('tcp', websocket) in RESERVED_PORTS):
             self.error('web.websocket', 'muss ein freier Port zwischen 1024 und 65535 sein.')
             websocket = None
+        # agent: der Praxisherz-Agent darf dem Modul am Zertifikats-Port schicken (POST /agent/<modul>, höchstens 1 MB); welcher Rechner, sagt die Basis
+        agent = t.get('agent', False)
+        if not isinstance(agent, bool) or (agent and protocol != 'fastcgi'):
+            self.error('web.agent', 'muss true oder false sein (true nur mit protocol = "fastcgi").')
+            agent = False
+        # agent_fenster: das Modul füllt ein eigenes Fenster des Agents (POST /agent/<modul>/fenster); die Basis sagt dazu, wer am PC angemeldet ist
+        fenster = t.get('agent_fenster', False)
+        if not isinstance(fenster, bool) or (fenster and protocol != 'fastcgi'):
+            self.error('web.agent_fenster', 'muss true oder false sein (true nur mit protocol = "fastcgi").')
+            fenster = False
         settings = t.get('einstellungen')
         if settings is not None and (not isinstance(settings, str) or not re.fullmatch(r'/|/[A-Za-z0-9][A-Za-z0-9._-]{0,60}(/[A-Za-z0-9][A-Za-z0-9._-]{0,60}){0,3}', settings)):
             self.error('web.einstellungen', 'muss ein Pfad unter dem Webpfad sein, z. B. „/settings.php“.')
             settings = None
         return {'path': path, 'upstream': upstream, 'protocol': protocol, 'entry': entry, 'einstellungen': settings, 'uploads': uploads, 'personen': personen, 'hinweise': hinweise,
-                'patient': patient, 'websocket': websocket}
+                'patient': patient, 'websocket': websocket, 'agent': agent, 'agent_fenster': fenster}
 
     def firewall(self, items: list) -> list:
         if len(items) > LIMITS['firewall']:
@@ -407,13 +422,18 @@ class _Checker:
                 self.error(f'{where}.id', f'„{rid}“ ist reserviert (Admin-Rechte vergibt die Basis).')
             elif rid in seen:
                 self.error(f'{where}.id', f'„{rid}“ ist doppelt.')
+            # wie = "ansehen": Dieses Recht war bisher Teil eines anderen; wer das andere hat, behält es, bis ein Admin entscheidet.
+            wie = t.get('wie', '')
+            if not isinstance(wie, str) or ('wie' in t and wie not in seen):
+                self.error(f'{where}.wie', 'muss ein Recht nennen, das weiter oben in derselben Datei steht.')
+                wie = ''
             seen.add(rid)
             # mfa = true: Vorschlag der Basis, dieses Recht der Gruppe MFA zu geben (Rechte-Vorlage beim Installieren; der Admin entscheidet).
             mfa = t.get('mfa', False)
             if not isinstance(mfa, bool):
                 self.error(f'{where}.mfa', 'muss true oder false sein.')
                 mfa = False
-            out.append({'id': rid, 'label': self.text(t, 'label', where), 'mfa': mfa})
+            out.append({'id': rid, 'label': self.text(t, 'label', where), 'mfa': mfa, 'wie': wie})
         return out
 
     def backup(self, t: dict, mid: str | None) -> dict:

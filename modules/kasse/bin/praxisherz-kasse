@@ -81,6 +81,8 @@ try {
                 fwrite(STDERR, 'Fehler beim Abgleich der Zahlungen: ' . ($e instanceof RuntimeException ? $e->getMessage() : get_class($e)) . "\n");
                 $code = 1;
             }
+            try { foreach ((new PraxisherzKasse\T2medBezahlt($app->db, $app->config))->abgleichen() as $zeile) echo $zeile, "\n"; }
+            catch (\Throwable $e) { fwrite(STDERR, 'Fehler beim Abgleich mit T2med: ' . get_class($e) . "\n"); $code = 1; }
             try {
                 $app->besucheAufraeumen();    // Aufrufe ohne jede Zahlung nach 90 Tagen, einmal am Tag
             } catch (\Throwable $e) {

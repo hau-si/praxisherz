@@ -148,12 +148,25 @@ foreach ($faelle as $name => $sql) {
     check($bild === $soll, "Verschieben, $name sieht außen anders aus: " . json_encode([$soll, $bild], JSON_UNESCAPED_UNICODE));
 }
 
+// ---- Unlesbare zählen nur nacheinander: Kam dazwischen eine lesbare, passt der Schlüssel, und nur die einzelne Zeit bleibt gesperrt ----
+$klar = static function (string $b): array { global $wp; return ['buchung' => $b, 'platz' => $wp['buchungen'][$b], 'link' => str_repeat('A', 22)] + PATIENT; };
+[$dir, $k] = neuePraxis();
+foreach (['un', 'un', 'fremd', 'un', 'un', 'un'] as $i => $was) {
+    Zeit::$jetzt += 1;
+    $z1 = reset($wp['angebot']);
+    $bu = bucht(Zeit::uhrVon($z1['beginn']), [], Zeit::tagVon($z1['beginn']));
+    eingang($bu, $wp['buchungen'][$bu], $was === 'un' ? null : $klar($bu));
+    Online::schritt($k);
+    check(Speicher::zeile('SELECT ergebnis FROM online_eingang WHERE buchung = ?', [$bu])['ergebnis'] === ($was === 'un' ? 'unlesbar' : 'fremd') && in_array('unlesbar', array_column(Klaeren::offen(), 'grund'), true), "Nr. $i ($was): Zeit gesperrt, zu klären");
+    check((Online::halt()['grund'] ?? '') === ($i === 5 ? 'unlesbar' : ''), "Nr. $i ($was): angehalten erst nach drei nacheinander");
+}
+
 // ---- Abbruch an jeder Stelle: Der nächste Schritt holt nach, nichts doppelt, nichts verloren ----
 [$dir, $k] = neuePraxis();
 foreach (['AFTER INSERT ON main.termine', 'AFTER UPDATE ON main.zellen', 'AFTER INSERT ON main.verlauf', 'AFTER INSERT ON main.nachrichten', "AFTER UPDATE ON main.online WHEN new.stand = 'gebucht'", 'AFTER INSERT ON main.online_eingang', "AFTER UPDATE ON main.einstellungen WHEN new.name = 'online_folge'"] as $i => $wo) {
     if (!angebot()) { [$dir, $k] = neuePraxis(); }
     $uhr = angebot()[0];
-    $b = bucht($uhr);
+    $b = bucht($uhr, ['handy' => '+49160' . random_int(1000000, 9999999)]);
     Speicher::zuruecksetzen();
     check(ende(kind('stirbt', $dir, (string)Zeit::$jetzt, $wo)) === '', "Abbruch: $wo");
     check(is_file("$dir/homepage/eingang/$b.json") || Speicher::zahl('SELECT COUNT(*) FROM online_eingang WHERE buchung = ?', [$b]) === 1, "$wo: Paket noch da");

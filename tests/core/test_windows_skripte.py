@@ -48,5 +48,19 @@ class FruehereFassung(unittest.TestCase):
             self.assertIn(teil, linux)
 
 
+    def test_sicherung_lesen(self):
+        """T2med-Sicherung (starter/sicherung.go): Beim erneuten Einrichten behält die Zuordnung ihre engen Rechte, eine untergeschobene fliegt vorher heraus;
+        Linux startet den Dienst mit dem neuen Programm und räumt beim Entfernen auf."""
+        s = (CLIENT / 'install-windows.ps1').read_text(encoding='utf-8-sig')
+        self.assertLess(s.index("-like 'sicherung-*'"), s.index('/setowner'))
+        self.assertIn("-and $_.Name -notlike 'sicherung-*') { & icacls.exe $_.FullName /reset", s)
+        go = ''.join(p.read_text(encoding='utf-8') for p in sorted((CLIENT / 'starter').glob('sicherung*.go')))
+        dateien = set(re.findall(r'"(sicherung-[a-z]+\.json)"', go))
+        self.assertEqual(len(dateien), 3)
+        weg = (CLIENT / 'deinstallieren-linux.sh').read_text(encoding='utf-8')
+        for d in dateien:
+            self.assertIn(d, weg)
+        self.assertIn('systemctl restart praxisherz-agent.service', (CLIENT / 'install-linux.sh').read_text(encoding='utf-8'))
+
 if __name__ == '__main__':
     unittest.main()

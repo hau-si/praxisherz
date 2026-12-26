@@ -76,6 +76,7 @@ final class Settings {
         'invoice_inbox' => ['label' => 'Rechnungen übernehmen', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen über den Drucker „vKasse“ übernehmen'],
             'max_age_days' => ['type' => 'int', 'label' => 'Offene Rechnungen anbieten für (Tage)', 'default' => 14],
+            'bezahlt_abhaken' => ['type' => 'bool', 'label' => 'In T2med bezahlte Rechnungen von selbst abhaken', 'default' => false],
             'label_number' => ['type' => 'list', 'label' => 'Textschnipsel vor der Rechnungsnummer (einer pro Zeile)', 'optional' => true],
             'label_date' => ['type' => 'list', 'label' => 'Textschnipsel vor dem Rechnungsdatum', 'optional' => true],
             'label_total' => ['type' => 'list', 'label' => 'Textschnipsel vor der Gesamtsumme', 'optional' => true],

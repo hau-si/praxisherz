@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vorgaben für die Hinweise je Patient",
+  "description": "Welche Diagnosegruppen und Ziffern die eingeschalteten Regeln brauchen. Vorgaben können den Umfang nur einschränken, nie ein neues Feld erzeugen. Entsteht in Patientenhinweise::vorgaben aus dem Regelpaket.",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "ab", "icd", "gesperrt", "letzte", "zuschlag", "besuch", "video"],
+  "$defs": {
+    "anfang": {"type": "string", "pattern": "^[A-Z][0-9]{2}([.][0-9]{0,2})?$"},
+    "ziffer": {"type": "string", "pattern": "^[0-9]{1,5}[A-Z]?$"},
+    "ziffern": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/ziffer"}},
+    "je": {"type": "object", "additionalProperties": false, "required": ["ebm", "hzv", "goae"], "properties": {"ebm": {"$ref": "#/$defs/ziffern"}, "hzv": {"$ref": "#/$defs/ziffern"}, "goae": {"$ref": "#/$defs/ziffern"}}}
+  },
+  "properties": {
+    "format": {"const": 1},
+    "ab": {"type": "string", "pattern": "^20[0-9]{2}-[1-4]$", "description": "ältestes Quartal, höchstens vier vor dem laufenden"},
+    "icd": {"type": "array", "maxItems": 300, "items": {"$ref": "#/$defs/anfang"}, "description": "Anfänge; andere Diagnosen gehen nicht mit"},
+    "gesperrt": {"type": "array", "minItems": 1, "maxItems": 60, "items": {"$ref": "#/$defs/anfang"}, "description": "Anfänge, die nie mitgehen, auch wenn ein Vertragsverzeichnis sie nennt"},
+    "letzte": {"$ref": "#/$defs/ziffern", "description": "Vorsorgeziffern, von denen die letzten zwei Monate gebraucht werden"},
+    "zuschlag": {
+      "type": "array", "maxItems": 10, "description": "Zuschlagsziffern je Vertrag, zu denen die erlaubten Diagnosen aus dem Vertragsverzeichnis gebraucht werden",
+      "items": {"type": "object", "additionalProperties": false, "required": ["v", "z"], "properties": {"v": {"type": "string", "maxLength": 40, "pattern": "^[A-Z0-9]+(_[A-Z0-9]+)+$"}, "z": {"$ref": "#/$defs/ziffern"}}}
+    },
+    "termine": {
+      "type": "object", "additionalProperties": false, "required": ["aus"], "description": "freiwillig: Tag des nächsten Termins je Patient und die Terminarten zur Auswahl; fehlt bei Agents, die das nicht können",
+      "properties": {"aus": {"type": "array", "maxItems": 60, "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}, "description": "abgewählte Terminarten (Kennung aus „terminarten“)"}}
+    },
+    "besuch": {"$ref": "#/$defs/je", "description": "zeigen einen persönlichen Kontakt an"},
+    "video": {"$ref": "#/$defs/je", "description": "zeigen einen Videokontakt an"}
+  }
+}

@@ -1,0 +1,375 @@
+# Regelpakete für die Auswertung
+
+Stand: 26.12.2026. Diese Anleitung ist für Praxen und Verbände, die Abrechnungsregeln für ihr Bundesland, ihren HZV-Vertrag oder ihre Fachrichtung beisteuern oder die Rechnung selbst nachbauen wollen. Programmieren muss man dafür nicht: Ein Paket ist eine Textdatei im Format JSON.
+
+**Stand der Technik:** Alles hier beschreibt, wie Praxisherz rechnet. Nur Einreichen und Herunterladen gibt es noch nicht (Abschnitt 10). Mitgeliefert sind zurzeit die Bundesregeln für Hausärzte, die KV Bayern und sechs bayerische HZV-Verträge. Die Pakete liegen in `modules/auswertung/pakete`. Ein Test lädt jedes JSON-Beispiel dieser Anleitung durch die echte Prüfung.
+
+Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht zum Abrechnen verwenden.
+
+## 1. Aufbau in Schichten
+
+| Schicht | Datei | Inhalt |
+|---|---|---|
+| Bund | `bund/<fach>/<ab-quartal>.json` | EBM, GOÄ, Vorsorge- und Impfregeln, die überall gelten |
+| KV | `kv/<LAND>/<fach>/<ab-quartal>.json` | regionale Ziffern, Honorarverteilung, Prüfschwellen |
+| HZV | `hzv/<LAND>/<vertrag>/<fach>/<ab-quartal>.json` | genau ein Vertrag mit Regeln, Beträgen und Diagnoselisten |
+| Praxis | nur in der Praxis | ausgeschaltete Regeln, eigene Beträge, Qualifikationen |
+
+- Gelesen wird von oben nach unten. Ein KV-Paket darf eine Bundesregel ersetzen, indem es eine Regel mit derselben Kennung mitbringt. Mit `"an": false` schaltet es sie aus. Mit `dazu` hängt es nur einen Satz an die Begründung an.
+- Ein HZV-Paket ersetzt nichts, es ergänzt nur Regeln seines Vertrags.
+- Ein HZV-Paket kennt keinen anderen Vertrag. Gemeinsames steht in „Bund“ oder „KV“.
+- Angeboten werden nur Pakete für das Bundesland und das Fach der Praxis (Auswertung → Einstellungen → Regelpakete). Das Bundesland kommt aus Praxis → Öffnungszeiten, Feiertage. HZV-Verträge lassen sich einzeln wählen.
+- **Fehlt ein Paket, wird nichts ersetzt.** Eine Praxis in Hessen ohne hessisches HZV-Paket bekommt die Bundesregeln und keine HZV-Regeln, niemals die bayerischen.
+
+`<LAND>` ist das Kürzel des Bundeslands: BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN, ST, SH, TH. Nordrhein-Westfalen hat zwei Kassenärztliche Vereinigungen. Für deren Pakete sind `NW-NO` (Nordrhein) und `NW-WL` (Westfalen-Lippe) vorgesehen; auswählen lässt sich das noch nicht.
+
+## 2. Kopf jeder Datei
+
+```json
+{
+  "format": 2,
+  "art": "hzv",
+  "land": "HE",
+  "fach": ["hausarzt"],
+  "vertrag": "BEISPIEL_HZV",
+  "name": "Beispielkasse Hessen, Hausarztvertrag",
+  "kurz": "Beispielkasse",
+  "stand": "01.01.2027",
+  "fassung": 1,
+  "von": "2027-1",
+  "geprueft_bis": "2027-1",
+  "geprueft_am": "2026-12-20",
+  "modul_ab": "0.1.0-beta.1",
+  "braucht": { "bund/hausarzt": 1 },
+  "quellen": {
+    "anlage": { "name": "Honoraranlage, gültig ab 01.01.2027", "url": "https://example.org/honoraranlage.pdf" }
+  },
+  "kontakte": ["9000"],
+  "chroniker": ["9003"],
+  "diagnosegruppen": { "chronisch": ["I10.90", "E11*"] },
+  "gruppen": { "palliativ": ["9040", "9041"] },
+  "ziffern": {},
+  "regeln": [],
+  "posten": []
+}
+```
+
+- `von`: erstes Quartal, für das die Datei gilt. Sie gilt, bis eine neuere beginnt.
+- `geprueft_bis`: So weit wurden die Quellen angesehen. Danach rechnet das Programm weiter, warnt aber.
+- `fassung`: bei jeder Berichtigung um eins erhöhen.
+- `braucht`: auf welchen Paketen es aufbaut, je mit der Mindestfassung. Fehlt eines, wird die Datei nicht benutzt.
+- `modul_ab`: älteste Version des Moduls Auswertung, die das Paket versteht.
+- `kurz` und `stand` gibt es nur beim HZV-Vertrag: kurzer Name für Listen und Gültigkeitsdatum der Honoraranlage. Dort muss eine der Quellen `anlage` heißen.
+- `kontakte` und `chroniker` (nur HZV): mit welchen Ziffern der Vertrag Kontakte und Chroniker zählt.
+- Ein unbekannter Abschnitt ist ein Fehler, damit ein Tippfehler auffällt.
+- Quartale schreibt man `JJJJ-Q`, also `2027-1`.
+- **Ändern sich Beträge oder Regeln zu einem neuen Quartal: neue Datei anlegen, die alte nicht überschreiben.** Sonst rechnen alte Quartale falsch. Die neue Datei braucht nur die Abschnitte, die sich ändern; alle anderen gelten aus der vorigen Datei weiter.
+
+Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Paketen:
+
+| Abschnitt | Wofür |
+|---|---|
+| `leistungsgruppen` | Gruppen für den Vergleich der Quartale, je mit `id`, `name` und Ziffern. Gleiche `id` in mehreren Paketen ergibt eine gemeinsame Zeile |
+| `neu` | Leistungen, die die Praxis noch nie abgerechnet hat; aufgebaut wie Regeln |
+| `letzte` | Ziffern, deren letztes Datum auch nach fünf Quartalen noch gebraucht wird |
+| `kein_kontakt` | Ziffern, die allein keinen Arztkontakt belegen |
+| `kontaktart` | Ziffern, die einen Besuch (`besuch`) oder eine Videosprechstunde (`video`) belegen |
+| `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
+| `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
+| `nicht` | was nicht gerechnet wird, je mit Grund |
+
+## 3. Was in ein Paket gehört und was nicht
+
+**Hinein:** Ziffern, Diagnosecodes, Altersgrenzen, Zeiträume, Beträge, eigene kurze Sätze und zu jeder Regel die Quelle.
+
+**Nicht hinein:**
+- Patientendaten, Praxisdaten, LANR oder BSNR
+- abgeschriebene Vertragstexte oder Listen aus anderen Programmen. Erklären Sie die Regel mit eigenen Worten und nennen Sie die Seite der Quelle
+- Aufforderungen, etwas abzurechnen, das nicht erbracht wurde
+- Vorschläge für Diagnosen
+
+## 4. Welche Daten zur Verfügung stehen
+
+Wer die Rechnung nachbauen will, braucht je Patient:
+
+| Angabe | Beispiel | Bemerkung |
+|---|---|---|
+| Fälle je Quartal | `ebm`, `hzv` (mit Vertrag) oder `goae` | werden nie gemischt |
+| Leistungen | Tag, Nummer des Kontakts, Ziffern, Kontaktart | Nummer 0 = Uhrzeit unbekannt |
+| Kontaktart | persönlich, Video, Termin | „Termin“ oder keine Angabe gilt als „unbekannt“; Telefon und Angehörige kennt die Regel, die Daten nennen sie noch nicht |
+| Diagnosen | ICD-Code und Sicherheit | G gesichert, V Verdacht, A Ausschluss, Z Zustand nach |
+| Dauerdiagnosen | wie oben | gelten in jedem Quartal |
+| Letzte Leistung | je Ziffer die letzten Monate | für „alle zwei Jahre“ und Ähnliches |
+| Einschreibung | Vertrag, Stand, Quartal | aktiv, Vertretung oder zuletzt bestätigt |
+| Stammdaten | Geburtsdatum, Geschlecht, Pflegeheim | |
+
+**Grundregeln der Rechnung**
+1. Alle Bedingungen einer Regel müssen zutreffen (UND).
+2. **Fehlt eine nötige Angabe, bleibt die Regel still.** Es wird nicht geraten.
+3. Wer eingeschrieben ist oder es wahrscheinlich ist, bekommt keine EBM-Hinweise, sondern die des Vertrags.
+4. Wird ein Kontakt verlangt, zählen nur sichere Kontakte. Darf keiner da sein, zählen auch unsichere.
+5. Das Alter gilt am Tag der Leistung, sonst am Stichtag des Quartals.
+
+## 5. Gleiche Ziffer, anderer Vertrag
+
+**Eine Ziffer ist nur zusammen mit ihrem Vertrag eindeutig.** Dieselbe Ziffer kann in jedem HZV-Vertrag etwas anderes heißen, etwas anderes kosten und andere Bedingungen haben. Auch im EBM kann es sie mit wieder anderer Bedeutung geben. Deshalb beschreibt jedes HZV-Paket seine Ziffern selbst (Abschnitt `ziffern`):
+
+```json
+"vertrag": "BEISPIEL_A_HZV",
+"ziffern": {
+  "9003": { "name": "Chronikerpauschale", "betrag": 30.0, "je": "quartal", "quelle": "anlage" },
+  "9035": { "name": "Psychosomatisches Gespräch", "betrag": 20.0, "je": "leistung", "quelle": "anlage" }
+}
+```
+
+```json
+"vertrag": "BEISPIEL_B_HZV",
+"ziffern": {
+  "9003": { "name": "Betreuungszuschlag ab 65 Jahren", "betrag": 12.5, "je": "kontakt", "quelle": "anlage" },
+  "9035": { "name": "Gespräch, in der Pauschale enthalten", "betrag": 0, "je": "leistung", "quelle": "anlage" }
+}
+```
+
+| | Vertrag A | Vertrag B |
+|---|---|---|
+| 9003 | Chronikerpauschale, 30,00 € je Quartal | Betreuungszuschlag, 12,50 € je Kontakt |
+| 2 Kontakte im Quartal | 30,00 € | 25,00 € |
+
+Daraus folgt:
+- **Schlüssel ist immer Vertrag und Ziffer**, nie die Ziffer allein. Beim EBM und bei der GOÄ steht an der Stelle des Vertrags `ebm` oder `goae`.
+- **Nie über Verträge zusammenzählen**, auch wenn die Ziffer gleich geschrieben ist. Eine gemeinsame Zeile, zum Beispiel „Chronikerpauschalen aller Verträge“, entsteht nur über eine Gruppe, in der jedes Paket seine eigene Ziffer nennt.
+- **Name und Betrag kommen aus dem Paket des Vertrags.** Fehlt dort eine Ziffer, zeigt das Programm sie ohne Namen und ohne Betrag und übernimmt nichts aus einem anderen Vertrag oder dem EBM.
+- **Eine Regel gilt nur in ihrem Vertrag.** Ist sie in zwei Verträgen gleich, steht sie in beiden Paketen, jeweils mit eigener Quelle.
+- **`je`** sagt, wie oft gezahlt wird: `leistung`, `kontakt`, `tag`, `quartal` oder `jahr`.
+- **Schreibweise wie im Vertrag:** `1410` und `01410` können dieselbe Leistung meinen. Dann trägt das Paket die zweite Schreibweise unter `auch` ein: `"1410": { "name": "Hausbesuch", "auch": ["01410"] }`.
+- **Ändert der Vertrag Namen oder Betrag,** gibt es eine neue Datei ab diesem Quartal. Alte Quartale behalten ihre Werte.
+
+## 6. Eine Regel
+
+```json
+{
+  "kennung": "he-beispiel-chroniker-fehlt",
+  "art": "vergessen",
+  "wichtigkeit": 2,
+  "bereich": "Chroniker",
+  "versorgung": "hzv",
+  "vertrag": ["BEISPIEL_HZV"],
+  "wenn": {
+    "zeitraum": "quartal",
+    "kontakte_persoenlich_min": 1,
+    "diagnose": "chronisch",
+    "diagnose_sicherheit": "G",
+    "hat_nicht": ["9003"],
+    "vorher": { "hat": ["9003"], "zeitraum": "4quartale" },
+    "eingeschrieben": true
+  },
+  "braucht": ["einschreibung", "kontaktart", "diagnosen"],
+  "um": ["9003"],
+  "frage": "Früher mit 9003 abgerechnet, in diesem Quartal noch nicht. Fehlt sie?",
+  "warum": "Die 9003 gibt es einmal im Quartal bei persönlichem Kontakt und gesicherter Dauerdiagnose.",
+  "quelle": "Honoraranlage ab 01.01.2027, S. 4",
+  "sicher": "belegt",
+  "an": true,
+  "ab": "2027-1",
+  "bis": ""
+}
+```
+
+Gelesen heißt das: *Der Patient ist eingeschrieben, war dieses Quartal persönlich da, hat eine gesicherte Diagnose aus der Liste „chronisch“ und bekam die 9003 in den letzten vier Quartalen, aber noch nicht in diesem.*
+
+### Felder
+
+| Feld | Bedeutung |
+|---|---|
+| `kennung` | eindeutig, Kleinbuchstaben und Bindestriche; später nie ändern |
+| `art` | siehe nächste Tabelle |
+| `wichtigkeit` | 1 wichtig, 2 mittel, 3 zur Übersicht |
+| `versorgung` | `ebm`, `hzv`, `kasse` (beide) oder `privat` |
+| `um` | Ziffern, um die es geht; danach sucht die Ziffernsuche |
+| `braucht` | Angaben, ohne die die Regel still bleibt |
+| `nur_mit` | nötige Genehmigung oder Qualifikation, zum Beispiel `ultraschall` |
+| `unter` | Kennungen, neben denen diese Regel nicht erscheint |
+| `um_diagnose` | welche Ziffer zu welcher Diagnosegruppe gehört |
+| `um_vorher` | wie `um`, gezeigt wird die zuletzt abgerechnete Ziffer |
+| `statt` | Ziffern, die dafür wegfallen; davon hängt der gezeigte Betrag ab |
+| `frage`, `warum` | ein kurzer Satz als Frage, darunter die Begründung |
+| `sicher` | `belegt` oder `unklar`; Unklares bleibt ausgeschaltet |
+| `kurz` | freiwillig: kurze Frage für das Fenster am PC, höchstens 60 Zeichen, ohne Diagnose |
+| `nur_arzt` | freiwillig: Die Frage entscheidet nur der Arzt, das Fenster am PC zeigt sie nicht |
+| `an` | ab Werk eingeschaltet |
+| `ab`, `bis` | gültig von und bis Quartal; `bis` leer = offen |
+
+### Arten
+
+| `art` | Anzeige | Beispiel |
+|---|---|---|
+| `vergessen` | Nachtrag | Leistung erbracht, Ziffer fehlt |
+| `diagnose` | Bitte prüfen | passende Diagnose fehlt oder ist nicht gesichert |
+| `gestrichen` | Wird gestrichen | zwei Ziffern schließen sich aus |
+| `moeglich` | Potenzial, ohne Betrag | Vorsorge steht zu |
+| `chroniker`, `hzv` | Potenzial | noch nicht da gewesen |
+| `privat` | Bitte prüfen | GOÄ |
+
+### Bedingungen in `wenn`
+
+**Zeitraum** (`zeitraum`): `tag`, `quartal`, `4quartale`, `5quartale`, `kalenderjahr`, `2kalenderjahre`, `24monate`, `36monate`, `saison`, `vorsaison`, `jemals`.
+
+| Bedingung | Bedeutung | Beispiel |
+|---|---|---|
+| `hat` | mindestens eine der Ziffern ist da | `["9001"]` |
+| `hat_nicht` | keine der Ziffern ist im Zeitraum da | `["9003", "@palliativ"]` |
+| `jemals_ohne` | noch nie abgerechnet | `["9010"]` |
+| `vorquartal_hat`, `vorquartal_ohne` | dasselbe für das vorige Quartal | `["9100"]` |
+| `vorher`, `vorher_ohne` | in den Quartalen davor da bzw. nicht da | `{"hat": ["9003"], "zeitraum": "4quartale"}` |
+| `zusammen` | aus jeder Liste kommt eine Ziffer vor | `[["9001"], ["9002"]]` |
+| `verschiedene` | mindestens zwei der Einträge kommen vor; senkrechter Strich trennt Gleichwertige | `["9001\|9002", "9005"]` |
+| `mehr_als` | häufiger als erlaubt | `{"ziffern": ["9020"], "anzahl": 1}` |
+| `quartale_mit_ziffer` | in mindestens so vielen von fünf Quartalen | `{"ziffern": ["9001"], "min": 5}` |
+| `serie` | erste Impfung da, letzte fehlt | `{"erste": ["9500A"], "letzte": ["9500B"], "monate_ab": 2, "monate_bis": 18}` |
+| `alter_ab`, `alter_bis` | Alter in Jahren | `70` |
+| `alter_monate_ab`, `alter_monate_bis` | Alter in Monaten | `12` |
+| `alter_je_ziffer` | jünger als für die Ziffer erlaubt | `{"9030": 35}` |
+| `alter_ueber_je_ziffer` | älter als für die Ziffer erlaubt | `{"9031": 17}` |
+| `geschlecht` | `m` oder `w` | `"w"` |
+| `diagnose`, `diagnose_nicht` | Diagnose aus der Gruppe ist da bzw. nicht da | `"chronisch"` |
+| `diagnose_fehlt` | keine passende Diagnose; `*` = gar keine | `"psyche"` |
+| `diagnose_sicherheit` | verlangte Sicherheit | `"G"` |
+| `diagnose_vorher` | die Diagnose war in mindestens zwei der drei Quartale davor gesichert | `"chronisch"` |
+| `diagnose_dauer` | nur Dauerdiagnosen zählen | `true` |
+| `diagnose_zeitraum` | Diagnose im vorigen Quartal statt in diesem | `"vorquartal"` |
+| `diagnose_quartale_min` | in so vielen der letzten vier Quartale | `3` |
+| `kontakte_min`, `kontakte_max` | Zahl der Kontakte im Quartal | `2` |
+| `kontakte_persoenlich_min`, `kontakte_persoenlich_max` | nur persönliche Kontakte | `1` |
+| `kontakte_nur_telefon` | nur telefonischer Kontakt | `true` |
+| `quartale_mit_kontakt_min`, `quartale_mit_kontakt_max` | Quartale mit Kontakt in den letzten vier | `3` |
+| `eingeschrieben` | im Vertrag eingeschrieben | `true` |
+| `kasse_mit_hzv` | die Kasse bietet einen HZV-Vertrag an | `true` |
+| `heim` | wohnt im Pflegeheim | `true` |
+| `ganzer_tag` | der ganze Tag zählt statt eines Kontakts | `true` |
+| `quartal_fertig` | erst nach Quartalsende fragen | `true` |
+| `andere_als` | nur GOÄ: am selben Tag steht noch etwas anderes | `["3"]` |
+| `qualifikation_fehlt` | die nötige Genehmigung ist nicht eingetragen | `true` |
+| `abgerechnet_ueber` | die Leistung läuft über den HZV-Vertrag (`hzv`) oder die KV (`kv`) | `"hzv"` |
+| `monate`, `tag_von`, `tag_bis` | nur in diesen Monaten oder Tagen | `[9, 10, 11]` |
+| `nicht_wenn` | Ausnahme | `{"geschlecht": "m", "alter_ab": 65}` |
+
+**Was `braucht` nennen darf:** `kontaktart`, `diagnosen`, `einschreibung`, `heim`, `qualifikation`, `kasse`, `weg` (Abrechnung über HZV oder KV), `dmp`, `zone` (Wegegeld), `goae_blut` und `goae_weg` (Blutabnahme und Wegegeld in der GOÄ).
+
+Je Regel ist nur eine dieser Bedingungen erlaubt, weil an ihr die gezeigten Tage hängen: `hat`, `zusammen`, `verschiedene`, `mehr_als`, `alter_je_ziffer`, `alter_ueber_je_ziffer`, `serie`. `andere_als` darf dazukommen.
+
+### Schreibweisen
+
+- **Ziffern als Text**, immer in Anführungszeichen: `"03000"`, nicht `3000`. Führende Nullen zählen.
+- **Zifferngruppen** stehen einmal unter `gruppen` und werden mit `@` benutzt: `"gruppen": {"palliativ": ["9040", "9041"]}`, dann `"@palliativ"`.
+- **Diagnosegruppen** ebenso, dort ohne `@`: `"diagnosegruppen": {"chronisch": ["I10.90", "E11*"]}`. Der Stern steht für alles, was so beginnt.
+- **Gesperrte Diagnosen:** Die Codes F10 bis F16, F18 und F19 (Sucht außer Tabak) werden grundsätzlich nicht übertragen. Eine Regel darauf kann nie zutreffen.
+
+## 7. Vergütung eines HZV-Vertrags
+
+Diese Posten ergänzen, was die Statistik nicht mit Betrag ausweist. Steht eine Ziffer dort schon mit Betrag, wird der Posten nicht noch einmal gerechnet.
+
+```json
+"posten": [
+  { "id": "struktur", "name": "Strukturpauschale", "art": "e", "betrag": 5.0 },
+  { "id": "grund", "name": "Grundpauschale", "art": "k", "ziffer": "9000",
+    "betrag": { "0 bis 5 Jahre": 40.0, "6 bis 59 Jahre": 35.0, "ab 60 Jahre": 50.0 } },
+  { "id": "chronisch", "name": "Chronikerpauschale", "art": "c", "betrag": 30.0, "ziffer": "9003" },
+  { "id": "gespraech", "name": "Gespräch", "art": "je", "betrag": 20.0, "zaehler": ["9035"], "anteil": 25 }
+]
+```
+
+| `art` | Betrag wird gerechnet je … |
+|---|---|
+| `e` | eingeschriebenem Patienten, auch ohne Kontakt |
+| `k` | Patient mit Kontakt im Quartal |
+| `c` | Patient mit Chronikerpauschale |
+| `je` | erbrachter Leistung aus `zaehler` |
+| `angabe` | Zahl, die die Praxis selbst einträgt (`feld`) |
+
+| Grenze | Bedeutung |
+|---|---|
+| `anteil` | höchstens so viel Prozent der Patienten mit Kontakt, abgerundet |
+| `satz` | mit `anteil`: Hinweis zur Ziffer auf der Seite „Grenzen“ |
+| `je_patient` | höchstens so oft je Patient |
+| `deckel` | höchstens so viele Patienten, gestaffelt nach Wochenstunden: `{"38": 700, "19": 350}` |
+| `schalter` | nur, wenn die Praxis die Voraussetzung angehakt hat; Fragen, die nur dieser Vertrag braucht, stehen im Paket unter `angaben` |
+| `ohne_betrag` | zählt nur Leistungen, die in der Statistik mit 0 € stehen |
+
+### Rechenbeispiel
+
+Eingeschrieben 200, davon mit Kontakt 150 (5 Kinder bis 5 Jahre, 85 von 6 bis 59, 60 ab 60 Jahren), 70 Chroniker, 45 Gespräche.
+
+| Posten | Rechnung | Betrag |
+|---|---|---|
+| Struktur | 200 × 5,00 € | 1.000,00 € |
+| Grundpauschale | 5 × 40 € + 85 × 35 € + 60 × 50 € | 6.175,00 € |
+| Chroniker | 70 × 30,00 € | 2.100,00 € |
+| Gespräche | höchstens 25 % von 150 = 37, also 37 × 20,00 € | 740,00 € |
+| **Summe** | | **10.015,00 €** |
+
+Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getrennt gezeigt. Der Satz steht im KV-Paket unter `hzv_kosten` oder, wenn er nur für diesen Vertrag gilt, im HZV-Paket:
+
+```json
+"betraege": {
+  "abzug.mitglied": { "name": "Verwaltungskosten für Mitglieder", "wert": 2.0, "einheit": "%", "quelle": "anlage", "sicher": "belegt" },
+  "abzug.andere": { "name": "Verwaltungskosten für andere", "wert": 4.0, "einheit": "%", "quelle": "anlage", "sicher": "belegt" }
+}
+```
+
+Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
+
+## 8. EBM-Beträge
+
+Betrag = Punkte × Punktwert. Der Punktwert steht mit Quelle und Jahr im KV-Paket, weil er regional abweichen kann. Quotierte Leistungen, Laborbudget und Honorarverteilung sind Näherungen und werden als solche gekennzeichnet (`"sicher": "naeherung"`). Maßgeblich bleibt der Honorarbescheid.
+
+Ein KV-Paket darf klein anfangen, zum Beispiel nur mit `pruefung` oder nur mit `regeln`. Erst mit `posten` rechnet das Programm Zuschläge aus. Dann braucht es auch `ti` und unter `betraege` mindestens `punktwert`, `ti`, `vk.mit` und `vk.ohne` (Verwaltungskosten mit und ohne Abrechnung über das Internet). Vorlage: `modules/auswertung/pakete/kv/BY/hausarzt`. Was dort nur in Bayern gilt (97…-Ziffern, Sicherstellung), lassen Sie weg.
+
+## 9. Prüfschwellen
+
+Prüfschwellen gehören ins KV-Paket, denn jede Prüfvereinbarung ist anders:
+
+```json
+"pruefung": {
+  "quelle": "vereinbarung", "stand": "2026-12-20",
+  "ziffer": { "abweichung": 150, "betrag": 2000, "praxen": 40, "gelb": 70 },
+  "gruppe": { "abweichung": 50, "betrag": 8000, "gelb_abweichung": 35, "gelb_betrag": 5600 }
+}
+```
+
+- **Je Ziffer rot:** mehr als 150 % über der Fachgruppe **und** mehr als 2.000 € **und** mindestens 40 % der Praxen rechnen sie ab. Gelb ab 70 % dieser Schwellen.
+- **Je Leistungsgruppe rot:** ab 50 % darüber **und** ab 8.000 €; gelb nach den beiden eigenen Werten.
+- `quelle` nennt einen Eintrag aus `quellen`.
+- `statistik` ist freiwillig. Dort steht, welche Stelle die Statistik der Fachgruppe herausgibt und wie die Dateien heißen.
+
+Die Zahlen sind erfunden. Fehlt der Abschnitt, zeigt das Programm keine Warnfarben und sagt, dass die regionalen Regeln fehlen.
+
+## 10. Vom Entwurf zum Paket
+
+1. **Quellen sammeln:** Vertrag mit Honoraranlage, EBM, Bekanntmachungen der KV. Keine Foren, keine Abrechnungstipps ohne Beleg.
+2. **Klein anfangen:** zuerst Pauschalen und klare Ausschlüsse, dann der Rest. Zehn richtige Regeln helfen mehr als hundert unsichere.
+3. **Testfälle schreiben:** je Regel mindestens ein erfundener Patient, bei dem sie anschlägt, und einer, bei dem sie knapp nicht anschlägt (ein Tag, ein Jahr, eine Ziffer daneben).
+4. **Gegenlesen:** Eine zweite Person vergleicht jede Regel mit der Quelle. Beide Prüfdaten kommen ins Paket.
+5. **Selbst prüfen:** `php modules/auswertung/lib/regelstand.php` lädt alle Pakete und nennt jeden Fehler. Mit zwei Dateien dahinter zeigt es, was sich geändert hat.
+6. **Einreichen:** Neue Pakete kommen zurzeit nur mit einer neuen Version des Moduls. Herunterladen gibt es noch nicht. Vorbereitet ist: Ein Paket im Datenordner des Moduls (`pakete/…`) ginge vor, aber nur mit gültiger Signatur (Ed25519, Datei mit der Endung `.sig`) und nicht mit einer älteren Fassung. Noch ist kein Schlüssel hinterlegt, deshalb wird von dort nichts benutzt.
+7. **Jedes Quartal prüfen:** Hat sich nichts geändert, nur `geprueft_bis` und `geprueft_am` weitersetzen.
+
+### Prüfliste
+
+- [ ] Jede Regel hat eine Quelle mit Datum und Seite
+- [ ] Unsicheres steht auf `"sicher": "unklar"` und `"an": false`
+- [ ] `frage` ist eine Frage, kein Auftrag
+- [ ] Keine Diagnose wird vorgeschlagen
+- [ ] Jede Ziffer hat Namen und Betrag aus genau diesem Vertrag
+- [ ] Ausschlüsse sagen, ob sie für denselben Kontakt, den Tag oder das Quartal gelten
+- [ ] Altersgrenzen einzeln geprüft: „ab 35“ schließt 35 ein, „bis 59“ schließt 59 ein
+- [ ] Keine Patienten- oder Praxisdaten, kein übernommener Vertragstext
+
+## 11. Andere Fachrichtung
+
+Der Aufbau bleibt gleich, nur `fach` ändert sich, zum Beispiel `["gynaekologie"]`. Neu zu schreiben sind das Bundespaket mit den Kapiteln des EBM für dieses Fach und das KV-Paket. Gilt eine Regel für mehrere Fächer, werden sie in der Liste genannt: `["hausarzt", "kinderarzt"]`.
+
+## Haftung
+
+**Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.**
+
+Die Hinweise sind Fragen und ersetzen keine Prüfung. Verantwortlich für die Abrechnung bleibt der Arzt oder die Ärztin.

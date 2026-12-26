@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // GDTMax: größte Auftragsdatei von T2med, die angenommen wird.
@@ -82,10 +83,20 @@ func gdtPruefen(datenordner string, gdtOrdner string) {
 		return
 	}
 	for datei, aktion := range gdtAuftraegeSuchen(cfg, gdtOrdner) {
+		if cfg.imFenster(aktion) { // Fenster an diesem PC statt Browser (offen.go)
+			gezeigt, err := offenAusDatei(datenordner, gdtOrdner, datei, aktion, time.Now())
+			if err != nil {
+				logError(datenordner, err)
+			} else if gezeigt {
+				protokoll(datenordner, "GDT-Aufruf aus T2med gezeigt: %s", aktion)
+			}
+			continue
+		}
 		roh, err := gdtUebernehmen(gdtOrdner, datei)
 		if err != nil {
 			continue
 		}
+		offenSchliessen(datenordner) // womöglich ein anderer Patient
 		link, err := gdtStarten(cfg, aktion, roh, nil)
 		if err == nil {
 			err = browserOeffnen(cfg, link)

@@ -9,7 +9,7 @@ OHNE_ANGABE: set[str] = set()
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
-    'auswertung': ['paket', 'zuschlaege', 'hzvpauschalen', 'betraege', 'hinweise', 'personen', 'gruppen', 'aufbewahrung'],
+    'auswertung': ['paket', 'zuschlaege', 'hzvpauschalen', 'betraege', 'hinweise', 'uebersicht', 'personen', 'gruppen', 'aufbewahrung'],
     'dokumente': ['eingaenge', 'post', 'aufbereitung', 'ki', 'benennung', 'emails', 'mail-regeln', 'regeln', 'rechnungen', 'vidierknoepfe', 'ablauf', 'vertretung', 't2med',
                   'fax', 'faxdrucker', 'antworten',
                   'patientenpost', 'aufbewahrung', 'auswertung'],

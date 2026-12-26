@@ -1023,7 +1023,9 @@ def render_extensions(c: dict) -> tuple[str, str]:
                         '_+49900X.', '_+49137X.', '_+49138X.', '_+49118X.')
             for p in gesperrt:
                 out += f'exten => {p},1,NoOp(Sonderrufnummer gesperrt)\n same => n,Playback(ss-noservice)\n same => n,Hangup(21)\n'
-        out += 'exten => _X.,1,Goto(kfx-phone-out,${EXTEN},1)\n'
+        # Hinaus geht nur eine reine Ziffernfolge: „_X.“ prüft bloß die erste Stelle, die Sperren darüber sollen aber die ganze Nummer sehen
+        out += ('exten => _X.,1,Set(PH_ZIFFERN=${FILTER(0-9,${EXTEN})})\n same => n,GotoIf($[${LEN(${PH_ZIFFERN})}=${LEN(${EXTEN})}]?kfx-phone-out,${PH_ZIFFERN},1)\n'
+                ' same => n,NoOp(Keine Rufnummer)\n same => n,Playback(ss-noservice)\n same => n,Hangup(28)\n')
         gate = '' if tel['aus_zaehlt'] else 'dial'
         out += ('\n[kfx-phone-out]\nexten => _X.,1,NoOp(Telefonie ausgehend)\n'
                 + (f' same => n,Goto({gate})\n' if gate else '') +

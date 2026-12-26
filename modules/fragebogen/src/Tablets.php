@@ -54,7 +54,7 @@ final class Tablets {
     /** Neues Geheimnis: Das bisher gekoppelte Gerät kommt nicht mehr hinein, der QR-Code muss neu gescannt werden. */
     public static function neuKoppeln(\PraxisherzModul $k, string $id): void {
         if (!self::eins($id)) throw new \InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
-        Speicher::pdo()->prepare('UPDATE tablets SET geheim = ?, gesehen = 0, auftrag = \'\' WHERE id = ?')->execute([$k->verschluesseln(random_bytes(32), 'tablet'), $id]);
+        Speicher::pdo()->prepare('UPDATE tablets SET geheim = ?, gesehen = 0, geraete = 1, auftrag = \'\' WHERE id = ?')->execute([$k->verschluesseln(random_bytes(32), 'tablet'), $id]);
         Speicher::pdo()->prepare('UPDATE einladungen SET tablet = \'\' WHERE tablet = ?')->execute([$id]);
     }
 
@@ -188,10 +188,14 @@ final class Tablets {
             if (!is_array($t) || !is_string($t['id'] ?? null)) continue;
             $auftrag = is_string($t['auftrag'] ?? null) && preg_match(self::ID, $t['auftrag']) ? $t['auftrag'] : '';
             $pdo->prepare('UPDATE tablets SET gesehen = MAX(gesehen, ?), auftrag = ? WHERE id = ?')->execute([max(0, min(time() + 300, (int)($t['gesehen'] ?? 0))), $auftrag, $t['id']]);
+            if (is_int($t['geraete'] ?? null)) $pdo->prepare('UPDATE tablets SET geraete = CAST(? AS INTEGER) WHERE id = ? AND geraete <> CAST(? AS INTEGER)')->execute([$g = max(1, min(99, $t['geraete'])), $t['id'], $g]);
             // Steht der Fragebogen nicht mehr am Tablet (ausgefüllt, abgelaufen, zu oft falsches Geburtsdatum), die Marke an der Einladung lösen.
             if (!$wartet) $pdo->prepare('UPDATE einladungen SET tablet = \'\' WHERE tablet = ? AND id <> ?')->execute([$t['id'], $auftrag]);
         }
     }
+
+    /** Nutzt neben dem Tablet der Praxis noch ein anderes Gerät denselben Koppel-Code? */
+    public static function mehrere(array $t): bool { return (int)($t['geraete'] ?? 1) > 1; }
 
     /** Hat das Tablet in den letzten zwei Minuten nachgefragt? */
     public static function verbunden(array $t, ?int $jetzt = null): bool { return (int)$t['gesehen'] > ($jetzt ?? time()) - 120; }

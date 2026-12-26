@@ -22,7 +22,7 @@ final class Besuchsdaten {
     public const KLINGEL_MAX = 40;
     public const WEG_MAX = 120;
     private const PATIENT = ['wohnform' => '', 'stock' => '', 'tuer' => '', 'klingel' => '', 'weg' => '', 'h_rid' => 0, 'h_stock' => '', 'hzv' => '', 'betreuarzt' => 1, 'pflegegrad' => -1, 'geri' => '',
-        'palliativ' => '', 'sapv' => 0, 'anlage30' => 0, 'assess' => '', 'wer' => '', 'zeit' => 0];
+        'palliativ' => '', 'sapv' => 0, 'anlage30' => 0, 'assess' => '', 'hzv_stand' => '', 'hzv_quartal' => '', 'hzv_name' => '', 'hzv_quelle' => '', 'chronisch' => 0, 'wer' => '', 'zeit' => 0];
     private const HEIM = ['koop' => 0, 'koop_ab' => '', 'koop_bis' => '', 'kvb' => '', 'koord' => 0, 'personal' => 1, 'stationen' => 0, 'auskunft' => '', 'wer' => '', 'zeit' => 0];
     public const PERSON = ['rolle' => '', 'naepa' => '', 'verah' => '', 'tele' => '', 'palli_zusatz' => false, 'palli_kvb' => '', 'kurs40' => false, 'geri' => false];
 
@@ -36,6 +36,37 @@ final class Besuchsdaten {
         $pdo->exec("CREATE TABLE heime (rid INTEGER PRIMARY KEY, koop INTEGER NOT NULL DEFAULT 0, koop_ab TEXT NOT NULL DEFAULT '', koop_bis TEXT NOT NULL DEFAULT '', kvb TEXT NOT NULL DEFAULT '', koord INTEGER NOT NULL DEFAULT 0,
             personal INTEGER NOT NULL DEFAULT 1, stationen INTEGER NOT NULL DEFAULT 0, auskunft TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0)");
         $pdo->exec('CREATE TABLE stockwerke (bid INTEGER PRIMARY KEY, stock TEXT NOT NULL)');
+    }
+
+    /**
+     * Fassung 6, gefüllt nur vom Abgleich mit der Datensicherung (VerzeichnisAbgleich): hzv_stand aktiv | bestaetigt | vertretung ('' = keine Teilnahme bekannt oder von Hand gewählt),
+     * hzv_quartal J-Q, hzv_name = Kennung des Vertrags, hzv_quelle t2med = der Vertrag kam von dort; chronisch = Kennzeichen in der Akte.
+     */
+    public static function teilnahmeAnlegen(\PDO $pdo): void {
+        foreach (['hzv_stand', 'hzv_quartal', 'hzv_name', 'hzv_quelle'] as $k) $pdo->exec("ALTER TABLE angaben ADD COLUMN $k TEXT NOT NULL DEFAULT ''");
+        $pdo->exec('ALTER TABLE angaben ADD COLUMN chronisch INTEGER NOT NULL DEFAULT 0');
+    }
+
+    /** Kennung eines HZV-Vertrags aus der Datensicherung => Auswahl in HZV, '' = hier nicht vorgesehen (dann steht nur die Kennung da). */
+    public static function vertragVon(string $v): string {
+        return ['AOK_BY_HZV' => 'aok', 'BKK_BY_HZV' => 'bkk', 'EK_BY_HZV' => 'ek', 'TK_HZV' => 'tk', 'BKK_BAHN_HZV' => 'bahn', 'SI_IKK_HZV' => 'ikk'][$v] ?? (str_contains($v, 'BOSCH') ? 'bosch' : (preg_match('/SVLFG|LKK/', $v) ? 'svlfg' : ''));
+    }
+
+    /** „3/2026“ */
+    public static function quartalText(string $q): string { return preg_match('/^(\d{4})-([1-4])$/D', $q, $m) ? "$m[2]/$m[1]" : ''; }
+
+    /** Woran man an Karte und Eintrag erkennt, wie sicher die Teilnahme ist: [Stufe ok|warn, Text] oder null (nichts zu sagen). @param string $versicherung die im Verzeichnis gilt */
+    public static function teilnahmeText(array $a, string $versicherung): ?array {
+        $name = $a['hzv'] !== '' && isset(self::HZV[$a['hzv']]) ? self::HZV[$a['hzv']] : self::HZV[self::vertragVon($a['hzv_name'])] ?? '';
+        if ($name === self::HZV[''] || $name === '') $name = $a['hzv_name'];
+        $q = self::quartalText($a['hzv_quartal']);
+        return match (true) {
+            $a['hzv_stand'] === 'vertretung' && $versicherung !== 'privat' => ['warn', 'HZV bei einer anderen Praxis' . ($name !== '' ? " ($name)" : '') . ', hier nur Vertretung'],
+            $versicherung !== 'hzv' => null,
+            $a['hzv_stand'] === 'bestaetigt' => ['warn', 'HZV' . ($name !== '' ? " $name" : '') . ' zuletzt bestätigt ' . $q],
+            $a['hzv_stand'] === 'aktiv' => ['ok', 'HZV' . ($name !== '' ? " $name" : '') . ' bestätigt für ' . $q],
+            default => null,
+        };
     }
 
     private static function text(mixed $v, int $max): string { return trim(mb_substr(trim((string)preg_replace('/[\s\x00-\x1f\x7f]+/u', ' ', is_scalar($v) ? (string)$v : '')), 0, $max)); }
@@ -176,8 +207,29 @@ final class Besuchsdaten {
         return $neu;
     }
 
-    /** @param array<string,string|int> $neu Ergebnis von pruefen() */
-    public function speichern(int $rid, array $neu, string $wer): void { $this->schreiben('angaben', $rid, array_intersect_key($neu, self::PATIENT), $wer); }
+    /** Von Hand. Wer den Vertrag wählt, ersetzt damit den Stand aus der Datensicherung. @param array<string,string|int> $neu Ergebnis von pruefen() */
+    public function speichern(int $rid, array $neu, string $wer): void {
+        $neu = array_diff_key($neu, ['hzv_stand' => 1, 'hzv_quartal' => 1, 'hzv_name' => 1, 'hzv_quelle' => 1, 'chronisch' => 1]);
+        if (array_key_exists('hzv', $neu)) $neu += ['hzv_stand' => '', 'hzv_quartal' => '', 'hzv_name' => '', 'hzv_quelle' => ''];
+        $this->schreiben('angaben', $rid, array_intersect_key($neu, self::PATIENT), $wer);
+    }
+
+    /** Angaben mehrerer Patienten auf einmal; wer keinen Eintrag hat, fehlt. @param list<int> $rids @return array<int,array> */
+    public function viele(array $rids): array {
+        $o = [];
+        foreach (array_chunk(array_map('intval', $rids), 400) as $teil) foreach ($this->pdo->query('SELECT * FROM angaben WHERE rid IN (' . implode(',', $teil) . ')')->fetchAll(\PDO::FETCH_ASSOC) as $z) $o[(int)$z['rid']] = self::mitVorgabe($z, self::PATIENT);
+        return $o;
+    }
+
+    /** Aus der Datensicherung, alles in einem Zug. @param array<int,array<string,string|int>> $liste rid => geänderte Angaben */
+    public function ausSicherung(array $liste, string $wer): void {
+        if (!$liste) return;
+        $this->pdo->beginTransaction();
+        try { foreach ($liste as $rid => $neu) $this->schreiben('angaben', $rid, array_intersect_key($neu, self::PATIENT), $wer); $this->pdo->commit(); } catch (\Throwable $e) { $this->pdo->rollBack(); throw $e; }
+    }
+
+    /** Hat irgendein Patient das Kennzeichen? (Dann ist ein fehlendes eine Aussage, sonst kennt die Zuordnung es nicht.) */
+    public function chronische(): int { return (int)$this->pdo->query('SELECT COUNT(*) FROM angaben WHERE chronisch = 1')->fetchColumn(); }
 
     private function schreiben(string $tabelle, int $rid, array $neu, string $wer): void {
         if (!$neu) return;
