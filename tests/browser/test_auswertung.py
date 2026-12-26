@@ -155,9 +155,10 @@ class Auswertung(unittest.TestCase):
         s.click('.rueck button')
         s.wait_for_selector('text=Rückgängig gemacht.')
         s.click('.aw-karte:has-text("Weniger: Hausärztliches Gespräch")')
-        # Zuschläge: ohne geprüfte Regeln eine Warnung; Zwischenstand rechnet, „Bitte eintragen“ springt zum Feld
+        # Zuschläge: Zwischenstand rechnet, „Bitte eintragen“ springt zum Feld
         s.goto(self.url + '/zuschlaege?q=2026-3')
-        self.assertIn('Abrechnungsregeln nicht geprüft', s.inner_text('main'))
+        self.assertIn('Regeln geprüft am', s.inner_text('main'))
+        self.assertNotIn('nicht vergleichbar', s.inner_text('main'))
         s.goto(self.url + '/einlesen')
         s.select_option('[data-aw-quartal]', '2026-4')
         self.waehlen(s, 'ebm', 'hzv')
@@ -174,10 +175,20 @@ class Auswertung(unittest.TestCase):
         s.wait_for_selector('text=Gespeichert.')
         s.goto(self.url + '/zuschlaege?q=2026-4')
         self.assertIn('Laborbonus', s.inner_text('.aw-posten-karte >> nth=0'))
+        # Offene Fragen: eine Seite, ein Knopf; was beantwortet ist, steht nicht mehr da
+        s.click('.aw-hin a:has-text("Beantworten") >> nth=0')
+        s.wait_for_selector('.aw-frage')
+        n = s.locator('.aw-frage').count()
+        s.check('#f-napa')
+        s.check('#f-verah_std')
+        s.click('.aw-fragen button.primary')
+        s.wait_for_selector('text=Gespeichert.')
+        self.assertEqual(s.locator('.aw-frage').count(), n - 2)
+        s.goto(self.url + '/zuschlaege?q=2026-4')
         s.click('.aw-fehlt li:has-text("Eingeschriebene") a >> nth=0')
         s.wait_for_selector('#f-e-AOK_BY_HZV:focus')
         self.assertEqual(self.fehler, [])
-        for pfad in ('/', '/zuschlaege?q=2026-4', '/zuschlaege?q=2026-4&ansicht=voraussetzungen', '/zuschlaege?q=2026-4&ansicht=zahlen',
+        for pfad in ('/', '/zuschlaege?q=2026-4', '/zuschlaege?q=2026-4&ansicht=voraussetzungen', '/zuschlaege?q=2026-4&ansicht=zahlen', '/zuschlaege?q=2026-4&ansicht=fragen',
                      '/ziffern', '/ziffern?ansicht=gruppen', '/einlesen', '/einstellungen', '/ziffern?b=ebm&v=&z=03230&a='):
             for breite in (390, 820, 1440):
                 with self.subTest(pfad=pfad, breite=breite):

@@ -73,7 +73,7 @@ $s = Rechnungen::summen('2026-4'); unset($s['stand']);
 check($s === ['n' => 5, 'gestellt' => 34004, 'bezahlt_n' => 2, 'bezahlt' => 19671, 'offen_n' => 3, 'offen' => 14333, 'teilweise_n' => 1, 'storniert_n' => 1] && $s['gestellt'] === $s['bezahlt'] + $s['offen'], 'Summen: ' . json_encode($s));
 // Übersicht: gestellt, bezahlt, offen in der Zeile GOÄ; ohne Recht für Beträge oder ohne Lieferung nichts
 $w = ['kv' => 100000, 'kv_fall' => 5000, 'faelle' => 20, 'hzv' => null, 'hzv_pat' => null, 'privat' => 34004]; $reihe = [];
-foreach (['2026-1', '2026-2', '2026-3', '2026-4'] as $x) $reihe[$x] = ['w' => $w, 'zahl' => ['kv' => 20, 'hzv' => null, 'privat' => 5], 'laufend' => $x === '2026-4'];
+foreach (['2026-1', '2026-2', '2026-3', '2026-4'] as $x) $reihe[$x] = ['w' => $w, 'art' => array_fill_keys(array_keys($w), ''), 'zahl' => ['kv' => 20, 'hzv' => null, 'privat' => 5], 'laufend' => $x === '2026-4'];
 $zeile = static fn(): string => html_entity_decode(strip_tags(preg_match('/<small class="aw-rg".*?<\/small>/s', UebersichtAnsicht::bereiche($reihe, '2026-4'), $m) ? $m[0] : ''));
 check(preg_match('/^In Rechnung gestellt 340\D+\(5\)bezahlt 197\D+\(2\)offen 143\D+\(3\)$/u', $zeile()) === 1, 'Rechnungen in der Übersicht: ' . $zeile());
 Zahl::$geld = false; check($zeile() === '', 'ohne Beträge nichts'); Zahl::$geld = true;

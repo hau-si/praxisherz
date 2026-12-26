@@ -252,7 +252,20 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 				return fehler(err)
 			}
 			if v != nil {
-				if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa {
+				if v.ablehnbar() { // von Hand hochgeladen: Ja/Nein/Abbrechen, Warnung, Vorgabe Nein
+					switch sFenster(v.text()+"\n\n"+sHandFrage+"Abbrechen = später entscheiden.\n\nZustimmen?", 0x133) {
+					case sJa:
+					case sNein:
+						text, err := v.ablehnen(time.Now())
+						if err != nil {
+							return fehler(err)
+						}
+						sFenster(text, sInfoFenster)
+						return 0
+					default:
+						return 0
+					}
+				} else if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa {
 					return 0
 				}
 				text, err := v.uebernehmen(time.Now())

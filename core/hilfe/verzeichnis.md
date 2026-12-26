@@ -77,7 +77,7 @@ Der Praxisherz-Agent auf dem T2med-Server kann das Verzeichnis mit der nächtlic
 Sollen nicht alle Patienten kommen, wählen Sie unter „Welche Patienten?“ aus, am besten schon vor dem Einschalten. Mehr dazu steht unter [Altpatienten aus T2med auslassen](#altpatienten).
 
 #### Ansehen und übernehmen
-Nach wenigen Minuten steht dort, was sich ändern würde. Noch ist nichts geändert. Passt alles, klicken Sie auf [[Übernehmen]].
+Nach meist ein bis drei Minuten steht dort, was sich ändern würde. Den Stand zeigt die Karte von selbst. Noch ist nichts geändert. Passt alles, klicken Sie auf [[Übernehmen]].
 
 #### Jede Nacht von selbst
 Setzen Sie vor dem Übernehmen den Haken „Danach jede Nacht von selbst abgleichen“.
@@ -109,7 +109,7 @@ Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen 
 - **Ein Altpatient kommt wieder:** Sobald eine Ziffer eingetragen ist, steht er nach der nächsten Sicherung von selbst im Verzeichnis.
 - **Altpatienten stehen schon im Verzeichnis:** Sie bleiben, werden aber nicht mehr aktualisiert. Unter „Welche Patienten?“ können Sie sie entfernen. Wer dort etwas von Hand Eingetragenes, einen Wunsch, eine Einwilligung, ein Heim, einen Recall oder einen Hausbesuch hat, bleibt immer.
 
-> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn und klicken Sie dann auf „Jetzt lesen“. Bis dahin übernimmt Praxisherz nichts.
+> Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn und lesen Sie dann oben unter „Lesen“ noch einmal. Bis dahin übernimmt Praxisherz nichts.
 
 ## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
 

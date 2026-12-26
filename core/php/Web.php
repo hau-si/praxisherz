@@ -283,6 +283,7 @@ final class Web {
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
         if ($r->path === '/arbeitsplatz/auswertung-lesen' && !$get) return $this->sicherungLesen($r);
+        if ($r->path === '/arbeitsplatz/auswertung-stand' && $get) return $this->sicherungLesestand($r);
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
         if ($r->path === '/patienten/akte' && !$get) return $this->patientenAkte($r);
         if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
@@ -719,6 +720,7 @@ final class Web {
         // Knopf „Geri-Assessment“ der Übersicht: nur mit Modul Fragebogen und dem Recht auf die Scores
         $geri = $fb && $ansicht === 'uebersicht' && !$this->liz()->gesperrt('fragebogen') && in_array('scores', $this->users->access((int)$this->session['user_id'])['fragebogen']['rights'] ?? [], true);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri, $this->entfernungZeile(...));
+        $seite->abgleich = VerzeichnisAbgleich::weg($this->db);
         $seite->daten = new BesuchsdatenSeite(is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null, $this->darfHausbesuche(), (string)$this->session['csrf']);
         $seite->daten->vertraege = VerzeichnisAbgleich::vertraege($this->db);
         $st = Verzeichnis::stand();
@@ -3475,6 +3477,8 @@ final class Web {
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($r->path === '/verwaltung/t2med/stand' && $get) return $this->lieferstandJson();
+        if ($r->path === '/verwaltung/t2med/lesen' && !$get) return $this->t2medLesen($r, $admin);
         if ($r->path === '/verwaltung/t2med/auswertung' && !$get) return $this->sicherungsSchalter($r, $admin);
         if ($r->path === '/verwaltung/t2med/zuordnung' && !$get) return $this->zuordnungLaden($r, $admin);
         if ($r->path === '/verwaltung/t2med/datensicherung' && !$get) return $this->datensicherungAngaben($r, $admin);
@@ -5145,12 +5149,36 @@ final class Web {
     private function t2medKontaktTeil(array $e, array $zurueck): string {
         $an = ($e['rueckfrage'] ?? true) !== false;
         V::$status['Neue Kontaktdaten in T2med'] = [$an, 'mit Rückfrage', 'ohne Rückfrage'];
-        return '<h2>Neue Kontaktdaten in T2med</h2><p class="muted">Gilt für alle Module, die Telefonnummer oder E-Mail-Adresse in T2med eintragen.</p>'
+        return '<h2>Neue Kontaktdaten in T2med</h2>' . V::quellen('fhir', 'Weg nach T2med') . '<p class="muted">Gilt für alle Module, die Telefonnummer oder E-Mail-Adresse in T2med eintragen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-kontakt', $zurueck)
             . V::checkbox('rueckfrage', '1', 'Vorher fragen, wenn T2med keine Versionsnummer nennt', $an)
             . '<p class="muted small hilfe-zeile">Gefragt wird: „In T2med steht: …. Ersetzen durch …?“' . V::hilfe('Nennt T2med eine Versionsnummer, bemerkt es selbst, wenn dort inzwischen jemand etwas geändert hat; dann braucht es keine Rückfrage. Fehlt sie, fällt eine gleichzeitige Änderung nicht auf. Deshalb entscheidet vorher jemand aus der Praxis. Regeln, die ausdrücklich „Rückfrage“ oder „Nie“ sagen (Fragebogen → Neue Kontaktdaten), gelten unabhängig davon.') . '</p>'
             . '<p class="' . ($an ? 'muted small' : 'error') . '">' . ($an ? 'Ohne Rückfrage: ' : 'Rückfrage ist aus: ') . 'Hat jemand die Patientendaten in T2med im selben Augenblick geändert, kann diese Änderung unbemerkt verloren gehen. Praxisherz liest unmittelbar vorher und prüft danach, bei einer Abweichung fragt es trotzdem.</p>'
             . '<button>Speichern</button>' . ((int)($e['wann'] ?? 0) > 0 ? ' <span class="muted small">Zuletzt geändert am ' . V::h(View::date((int)$e['wann'])) . ' von ' . V::h((string)($e['wer'] ?? '')) . '</span>' : '') . '</form>';
+    }
+
+    /** Oben auf Einrichtung → T2med: was woher kommt und ob es an ist. Alles aus dem echten Stand. */
+    private function t2medWoher(array $st, bool $offen): string {
+        $tag = static fn(string $k, string $t): string => '<span class="tag ' . $k . '">' . V::h($t) . '</span>';
+        $t2 = $st['t2med'] ?? []; $fhir = trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false); $geraet = (bool)($st['t2med_geraet']['verbunden'] ?? false);
+        $je = ['aufruf' => 0, 'gdt' => 0, 'ohne' => 0]; $klick = array_column($this->modules->starters(), 'modul');
+        foreach (T2medZugang::module($this->modules) as $mid => $_) { $z = T2medZugang::von($st['t2med_zugang'] ?? [], $mid); foreach ($je as $n => $_x) if ($z[$n] && ($n !== 'aufruf' || in_array($mid, $klick, true))) $je[$n]++; }
+        $module = static fn(int $n): string => $n === 1 ? 'ein Modul' : $n . ' Module';
+        $frei = AkteLesen::frei($st['t2med_akte'] ?? []); $probe = AkteLesen::testpatienten($st['t2med_akte'] ?? []) !== [];
+        $z = [['Patient beim Klick in T2med übernehmen, Dokumente und Einträge zurück in die Akte', 'fhir', !$fhir ? $tag('warn', 'Verbindung fehlt') : ($je['aufruf'] ? $tag('ok', 'an, ' . $module($je['aufruf'])) : $tag('opt', 'aus')), $fhir ? '?reiter=zugang' : '#t2-adresse'],
+            ['Dasselbe über Dateien am PC', 'gdt', $je['gdt'] ? $tag('ok', 'an, ' . $module($je['gdt'])) : $tag('opt', 'aus'), '?reiter=zugang'],
+            ['In die Akte schreiben, ohne dass sie geöffnet ist (Device Flow)', 'fhir', !$je['ohne'] ? $tag('opt', 'aus') : ($geraet ? $tag('ok', 'an, ' . $module($je['ohne'])) : $tag('warn', 'Anmeldung fehlt')), $je['ohne'] && !$geraet ? '#t2med-geraet' : '?reiter=zugang'],
+            ['Medikamente und Impfungen aus der Akte', 'fhir', $frei ? $tag('ok', 'an') : ($probe ? $tag('warn', 'nur Testpatienten') : $tag('opt', 'aus')), '#akte-lesen']];
+        $pcs = array_column($this->ap()->liste(), null, 'id'); $ls = $this->ls(); $anker = ['auswertung' => '#zahlen', 'verzeichnis' => '#verzeichnis', 'hinweise' => '#hinweise', 'rechnungen' => '#rechnungen'];
+        foreach ($this->t2medWege() as $art => $w) {
+            $c = $w->conf(); $l = $ls->lage($art, $c, $pcs[$c['pc']] ?? null, $c['pc'] === '' ? null : $this->ds()->bericht($c['pc']));
+            $z[] = [T2medLieferstand::NAMEN[$art], 'sicherung', !$c['an'] ? $tag('opt', 'aus') : ($l === null ? $tag('err', 'Rechner fehlt') : $tag($l['klasse'], 'an, ' . $l['tag'])), '?reiter=auswertung' . $anker[$art]];
+        }
+        $z[] = ['Patientenliste von Hand einlesen', 'datei', ($zeit = (int)Verzeichnis::stand()['datei']) > 1 ? '<span class="small">zuletzt eingelesen am ' . date('d.m.Y', $zeit) . '</span>' : $tag('opt', 'noch nie'), PatientenSeite::PFAD . '?ansicht=einlesen'];
+        $o = '';
+        foreach ($z as [$was, $quelle, $stand, $link]) $o .= '<tr><td>' . V::h($was) . '</td><td data-t="Quelle">' . V::quelle($quelle) . '</td><td data-t="Stand"><a href="' . V::h(str_starts_with($link, '/') ? $link : '/verwaltung/t2med' . $link) . '" title="Dort einstellen">' . $stand . '</a></td></tr>';
+        return '<details class="fold" id="woher"' . ($offen ? ' open' : '') . '><summary><strong>Was kommt woher?</strong></summary><div class="fold-body"><p class="quelle-zeile"><span class="quelle-wort">Fünf Quellen, überall gleich gekennzeichnet.</span>' . V::hilfe(Symbole::QUELLEN_HILFE) . '</p>'
+            . '<div class="tabelle-rollen"><table class="t2-karten t2-woher"><thead><tr><th>Was</th><th>Quelle</th><th>Stand</th></tr></thead><tbody>' . $o . '</tbody></table></div></div></details>';
     }
 
     private function t2medPage(?string $error, string $reiter): Response {
@@ -5159,12 +5187,12 @@ final class Web {
         $t2 = $st['t2med'] ?? [];
         $links = $this->t2medReiter($reiter);
         $geheim = Connections::t2medGeheimText($st);
-        $body = V::error($error) . ($reiter === 'fhir' && $geheim !== '' ? '<p class="error">' . V::h($geheim) . '</p>' : '') . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '');
+        $body = V::error($error) . ($reiter === 'fhir' && $geheim !== '' ? '<p class="error">' . V::h($geheim) . '</p>' : '') . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '') . $this->t2medWoher($st, $reiter === 'fhir');
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
             $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
-                . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
+                . '<h2>Verbindung zu T2med (FHIR)</h2>' . V::quellen('fhir') . '<p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'id="t2-adresse" placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
                 . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'id="t2-schluessel" title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
@@ -5178,7 +5206,7 @@ final class Web {
                 . V::checkbox('pin', '1', 'Nur genau dieses Zertifikat annehmen (Pinning)', (bool)($t2['pin'] ?? false))
                 . '</div></div><button>Speichern</button></form>';
             if ($t2) {
-                $body .= '<h2>Zertifikat und Prüfung</h2><p>Zertifikat: ' . (($t2['zertifikat'] ?? '') !== '' ? '<code>' . V::h((string)$t2['zertifikat']) . '</code>' . ($t2['pin'] ? ' (fest hinterlegt)' : '') : '<strong>nicht hinterlegt</strong> (nur öffentlich beglaubigte Zertifikate werden angenommen)') . '</p>'
+                $body .= '<h2>Zertifikat und Prüfung</h2>' . V::quellen('fhir') . '<p>Zertifikat: ' . (($t2['zertifikat'] ?? '') !== '' ? '<code>' . V::h((string)$t2['zertifikat']) . '</code>' . ($t2['pin'] ? ' (fest hinterlegt)' : '') : '<strong>nicht hinterlegt</strong> (nur öffentlich beglaubigte Zertifikate werden angenommen)') . '</p>'
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('zertifikat-holen', $zurueck) . '<button>Zertifikat des Servers abrufen</button></form> '
                     . (($st['zertifikate']['t2med']['fingerprint'] ?? '') !== '' ? '<form method="post" action="/verwaltung/verbindungen" class="box">' . $this->hidden('zertifikat-uebernehmen', ['fingerprint' => (string)$st['zertifikate']['t2med']['fingerprint']] + $zurueck)
                         . '<p>Abgerufen: SHA-256 <code>' . V::h((string)$st['zertifikate']['t2med']['fingerprint']) . '</code>. Nur übernehmen, wenn der Fingerabdruck mit dem Zertifikat des T2med-Servers übereinstimmt (z. B. im Browser unter „Zertifikat anzeigen“).</p><button>Übernehmen und fest hinterlegen</button></form>' : '')
@@ -5196,7 +5224,7 @@ final class Web {
             $zeilen = '';
             foreach ($plaetze as $p) $zeilen .= '<tr><td>' . V::h((string)$p['name']) . '</td><td>' . ($p['online'] ? '<span class="tag ok">verbunden</span>' : '<span class="tag warn">nicht verbunden</span>') . '</td></tr>';
             $body .= $this->t2medGdtDownloads($st)
-                . '<h2>Akte öffnen per GDT</h2>'
+                . '<h2>Akte öffnen per GDT</h2>' . V::quellen('gdt', 'Weg')
                 . '<p>Mit „Akte öffnen“ springen die Module (z. B. Telefon, Kasse) in T2med zum Patienten. Praxisherz schickt dafür eine kleine GDT-Datei an den Praxisherz-Agent des PCs, an dem gerade gearbeitet wird; T2med liest sie ein und öffnet die Akte. Die Datei enthält nur die Patientennummer.</p>'
                 . '<h3>In T2med einrichten (einmal je PC bzw. Station)</h3><ol class="steps">'
                 . '<li>In T2med ein GDT-Gerät anlegen oder bearbeiten (z. B. „Praxisherz“ oder das vorhandene Gerät „Telefonaufruf“).</li>'
@@ -5212,7 +5240,7 @@ final class Web {
                 . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, erkennt Praxisherz, wenn der Agent die Seite öffnet (Mein Konto → Mein Arbeitsplatz).</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
-            $body .= '<h2>Drittanbieter</h2>'
+            $body .= '<h2>Drittanbieter</h2>' . V::quellen('fhir')
                 . '<p>Praxisherz ist in T2med ein Produkt mit einem Eintrag „Praxisherz“ und dem Schema <code>praxisherz://</code>. Welches Modul sich öffnet, sagt der Parameter <code>aktion</code>. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
                 . '<h3>Einträge in T2med</h3><ol class="steps">'
                 . '<li>Den Eintrag „Praxisherz“ und die zusätzlichen Einstiege (Tabelle unten) legt T2med in der Drittanbieter-Verwaltung an. Die Liste der Einstiege ist Teil der Anlage 2.</li>'
@@ -5221,13 +5249,16 @@ final class Web {
                 . '<h2>Deep Links für T2med</h2>' . $this->t2medAufrufe()
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } elseif ($reiter === 'auswertung') {
-            $mod = $this->modules->webPath(SicherungsWeg::MODUL);
-            $body .= (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion()))->html() . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung')
-                . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion()))->html()
-                . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)]))->html()
-                . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion()))->html();
+            // Eingerichtetes klappt zu, die freiwilligen Teile auch, solange sie aus sind. „Zahlen aus T2med“ ist der Anfang und bleibt ausgeschaltet offen.
+            if (!$error) V::$zu = [...($this->sw()->conf()['an'] ? ['Zahlen aus T2med'] : []), 'Zuordnung', 'Patientenverzeichnis', 'Hinweise je Patient', 'Bezahlte Rechnungen'];
+            $mod = $this->modules->webPath(SicherungsWeg::MODUL); $tl = $this->tl(); $stand = $tl->marken() + ['auswertung' => '', 'hinweise' => '', 'rechnungen' => ''];
+            $kasten = $tl->html($this->hidden('lesen'), T2medLesen::PFAD, '/verwaltung/t2med/stand');
+            $body .= ($kasten === '' ? '' : '<h2>Lesen</h2><span id="lesen"></span>' . V::quellen('sicherung') . $kasten) . (new SicherungsSeite($this->sw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod === null ? '' : $mod . '/sicherung', $this->agentVersion(), $stand['auswertung']))->html() . ($mod !== null && $this->sw()->conf()['an'] || !array_filter($stand) ? '' : SicherungsSeite::aktualisieren(false)) . $this->zu()->html($this->ap()->liste(), fn(string $a): string => $this->hidden($a), $kasten === '' ? '' : T2medLesen::HIER)
+                . (new VerzeichnisAbgleichSeite($this->va(), $this->ap()->liste(), fn(string $a, array $x = []): string => $this->hidden($a, $x), $this->agentVersion(), $stand['verzeichnis']))->html()
+                . (new HinweiseSeite($this->hw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)], $stand['hinweise']))->html()
+                . (new RechnungenSeite($this->rw(), $this->ap()->liste(), fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion(), $stand['rechnungen']))->html();
         } else {
-            $body .= '<h2>Knopf in der Funktionsleiste</h2>'
+            $body .= '<h2>Knopf in der Funktionsleiste</h2>' . V::quellen('fhir')
                 . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter</a>).</p>'
                 . '<h3>Knopf anlegen</h3><ol class="steps">'
                 . '<li><strong>„Funktionsleisten verwalten“</strong> öffnen, eine Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station).</li>'
@@ -5240,6 +5271,13 @@ final class Web {
         return $reiter === 'fhir' && $st['pending'] ? $response->with('Refresh', '2') : $response;
     }
 
+    /** „Alles jetzt lesen“ (ohne art) oder nur eine Lieferung; ob wirklich gelesen wird, entscheidet T2medLesen::bitte() */
+    private function t2medLesen(Request $r, string $admin): Response {
+        try { $x = $this->tl()->bitte($r->field('art', 12)); } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
+        if ($x['neu']) $this->audit->write($admin, 't2med-lesen', implode(' ', $x['neu']));
+        $this->flash($x['text']);
+        return Response::redirect(T2medLesen::HIER);
+    }
     /** Schalter „Zahlen aus T2med“ (SicherungsWeg): einschalten nur mit Rechner und bestätigter Warnung, ausschalten ohne Rückfrage. */
     private function sicherungsSchalter(Request $r, string $admin): Response {
         try {
@@ -5259,10 +5297,26 @@ final class Web {
         }
     }
 
-    /** Zuordnungsdatei vom Lizenzserver: laden, nachsehen, ältere ausdrücklich laden. Die Arbeit macht der root-Dienst. */
+    /** Zuordnungsdatei vom Lizenzserver: laden, nachsehen, ältere ausdrücklich laden (die Arbeit macht der root-Dienst). Oder selbst hochladen (core.js, data-zu-ablage: JSON-Antwort) und entfernen. */
     private function zuordnungLaden(Request $r, string $admin): Response {
         try {
             $art = $r->field('aktion');
+            if ($art === 'hochladen') {
+                try {
+                    $roh = base64_decode($r->field('daten', 4 * ZuordnungDatei::MAX), true);
+                    if ($roh === false) throw new Problem('Die Datei kam nicht richtig an. Bitte noch einmal versuchen.');
+                    $text = $this->zu()->hochladen($roh, (string)$this->session['login']);
+                } catch (Problem $e) { return Response::json(['ok' => false, 'meldung' => $e->getMessage()], $e->http >= 400 ? $e->http : 422); }
+                $this->audit->write($admin, 't2med-zuordnung', 'hochgeladen ' . substr((string)$this->zu()->hochgeladen()['pruef'], 0, 16));
+                $this->flash($text);
+                return Response::json(['ok' => true]);
+            }
+            if ($art === 'entfernen') {
+                $this->zu()->entfernen();
+                $this->audit->write($admin, 't2med-zuordnung', 'hochgeladene entfernt');
+                $this->flash('Entfernt. Was am T2med-Server schon eingespielt ist, läuft weiter.');
+                return Response::redirect('/verwaltung/t2med?reiter=auswertung');
+            }
             if (!in_array($art, ['laden', 'aelter', 'stand'], true)) throw new Problem('Unbekannte Aktion.');
             $this->zu()->auftrag($art === 'stand' ? 'stand' : 'laden', $art === 'aelter');
             if ($art !== 'stand') $this->audit->write($admin, 't2med-zuordnung', $art);
@@ -5291,7 +5345,6 @@ final class Web {
         try {
             if ($r->field('aktion') === 'aus') { $this->hw()->ausschalten(); $this->oz()->weg(); $this->ap()->istDa('', self::KALENDER, time() + 86400); $this->audit->write($admin, 't2med-hinweise', 'aus'); return Response::redirect($mod === null ? HinweiseSeite::HIER : $mod . '/patienten'); }
             if ($mod === null) throw new Problem('Dafür braucht es das Modul „Auswertung“.');
-            if ($r->field('aktion') === 'lesen') { $this->hw()->lesen(); $this->audit->write($admin, 't2med-hinweise', 'lesen'); $this->flash('Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'); return Response::redirect(HinweiseSeite::HIER); }
             if ($r->field('aktion') === 'fenster') {
                 if (!$this->hw()->conf()['an']) throw new Problem('Bitte zuerst „Hinweise je Patient“ einschalten.');
                 $this->oz()->waehlen($r->field('t2med', 5) === '1', $r->field('kalender', 5) === '1');
@@ -5314,7 +5367,6 @@ final class Web {
             $was = $r->field('aktion');
             if ($was === 'aus') { $this->rw()->ausschalten(); $text = 'Ausgeschaltet. Der T2med-Server liefert nichts mehr.'; }
             elseif (!$this->modules->has(SicherungsWeg::MODUL)) throw new Problem('Dafür braucht es das Modul „Auswertung“.');
-            elseif ($was === 'lesen') { $this->rw()->lesen(); $text = 'Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'; }
             elseif ($was === 'an') { $platz = $this->ap()->holen($r->field('pc', 16)); $this->rw()->einschalten($platz, $r->field('gelesen', 5) === '1', $admin); $was .= ' ' . $platz['name']; $text = 'Eingeschaltet. Der T2med-Server liest gleich die letzte Datensicherung.'; }
             else throw new Problem('Unbekannte Aktion.');
         } catch (Problem $e) { return $this->t2medPage($e->getMessage(), 'auswertung'); }
@@ -5324,7 +5376,7 @@ final class Web {
         return Response::redirect(RechnungenSeite::HIER);
     }
 
-    /** Patientenverzeichnis aus der Datensicherung (VerzeichnisAbgleich): Schalter, „Jetzt lesen“, übernehmen oder nicht. Ins Protokoll kommen nur Zahlen. */
+    /** Patientenverzeichnis aus der Datensicherung (VerzeichnisAbgleich): Schalter, übernehmen oder nicht. Ins Protokoll kommen nur Zahlen. */
     private function verzeichnisSchalter(Request $r, string $admin): Response {
         $a = $this->va(); $log = fn(string $was) => $this->audit->write($admin, 'verzeichnis-abgleich', $was);
         try {
@@ -5335,7 +5387,6 @@ final class Web {
                     $log('an ' . $platz['name']); $text = 'Eingeschaltet. Der T2med-Server liest gleich die letzte Datensicherung.';
                     break;
                 case 'aus': $a->ausschalten($admin); $log('aus'); $text = 'Ausgeschaltet. Der T2med-Server liefert nichts mehr.'; break;
-                case 'lesen': $a->schalter()->lesen(); $log('lesen'); $text = 'Der T2med-Server liest gleich. Das dauert meist wenige Minuten.'; break;
                 case 'nacht-an': case 'nacht-aus': $an = $r->field('aktion') === 'nacht-an'; $a->nachtsSetzen($an); $log($an ? 'nachts an' : 'nachts aus'); $text = $an ? 'Abgeglichen wird jetzt jede Nacht von selbst.' : 'Übernommen wird nur noch nach Ihrer Bestätigung.'; break;
                 case 'auswahl':
                     $neu = $a->auswahlSetzen($r->field('patienten', 6) === 'ziffer', $r->field('seit', 10), $r->list('aerzte')); $w = $a->auswahl->stand();
@@ -5362,17 +5413,31 @@ final class Web {
         return Response::redirect(VerzeichnisAbgleichSeite::HIER);
     }
 
-    /** „Jetzt lesen“ auf der Seite des Moduls Auswertung (Marke des Moduls wie bei „Akte öffnen“, Recht „einlesen“). */
+    /** Kasten „Lesen“ auf den Seiten des Moduls Auswertung (Marke des Moduls wie bei „Akte öffnen“, Recht „einlesen“). */
     private function sicherungLesen(Request $r): Response {
         $modul = SicherungsWeg::MODUL;
         $a = $this->users->access((int)$this->session['user_id'])[$modul] ?? null;
         if ($a === null || (!$a['admin'] && !in_array('einlesen', $a['rights'], true)) || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), $r->field('praxisherz-csrf', 100))) {
             return Response::html(V::page('Nicht möglich', '<p>Sitzung abgelaufen oder keine Berechtigung. Bitte die Seite „Zahlen aus T2med“ neu laden.</p>', $this->nav(), $this->config->practice), 403);
         }
-        $ziel = $this->modules->webPath($modul) . '/sicherung';
-        try { $this->sw()->lesen(); } catch (Problem $e) { return Response::redirect($ziel . '?fehler=' . rawurlencode($e->getMessage())); }
-        $this->audit->write((string)$this->session['login'], 't2med-zahlen', 'lesen');
+        $seite = $r->field('seite', 12) === 'patienten' ? 'patienten' : 'sicherung'; $ziel = $this->modules->webPath($modul) . '/' . $seite;
+        try { $x = $this->tl(self::LESEN_SEITEN[$seite])->bitte($r->field('art', 12)); } catch (Problem $e) { return Response::redirect($ziel . '?fehler=' . rawurlencode($e->getMessage())); }
+        if ($x['neu']) $this->audit->write((string)$this->session['login'], 't2med-lesen', implode(' ', $x['neu']));
         return Response::redirect($ziel);
+    }
+
+    /** Was auf welcher Seite des Moduls steht; das Patientenverzeichnis gehört der Basis und liest nur ein Admin unter Einrichtung → T2med */
+    private const LESEN_SEITEN = ['sicherung' => ['auswertung', 'hinweise', 'rechnungen'], 'patienten' => ['hinweise']];
+
+    /** GET /arbeitsplatz/auswertung-stand: der Kasten für das Modul (html=1) oder nur, was sich ändert. Ohne Patientendaten; schreibt nichts. */
+    private function sicherungLesestand(Request $r): Response {
+        $modul = SicherungsWeg::MODUL; if (!$this->modules->has($modul)) return Response::json(['error' => 'Das Modul Auswertung ist nicht installiert.'], 404);
+        $a = $this->users->access((int)$this->session['user_id'])[$modul] ?? null;
+        if ($a === null || (!$a['admin'] && !array_intersect(['ansehen', 'einlesen', 'patienten'], $a['rights']))) return Response::json(['error' => 'Dafür fehlt das Recht.'], 403);
+        $seite = ($r->query['seite'] ?? '') === 'patienten' ? 'patienten' : 'sicherung'; $tl = $this->tl(self::LESEN_SEITEN[$seite]); $admin = (int)$this->session['user_admin'] === 1;
+        if (($r->query['html'] ?? '') !== '1') return Response::json($tl->daten($admin));
+        $felder = $a['admin'] || in_array('einlesen', $a['rights'], true) ? '<input type="hidden" name="praxisherz-csrf" value="' . self::moduleCsrf((string)$this->session['csrf'], $modul) . '"><input type="hidden" name="seite" value="' . $seite . '">' : '';
+        return Response::json(['html' => $tl->html($felder, '/arbeitsplatz/auswertung-lesen', '/arbeitsplatz/auswertung-stand?seite=' . $seite, $admin, ($r->query['haupt'] ?? '') === '1')]);
     }
 
     // ---- Akte probelesen (nur Testpatient, nur Admin; Ergebnis nur flüchtig, siehe AkteProbe) ---------------------------
@@ -5675,9 +5740,27 @@ final class Web {
         $darf = static fn(string $modul, string $recht): bool => $alle !== [] && !array_filter($alle, static fn(array $z): bool => !isset($z[$modul]) || ($recht !== '' && !$z[$modul]['admin'] && !in_array($recht, $z[$modul]['rights'], true)));
         return ['person' => OffeneZiffern::kennung($platz, $ids), 'darf' => $darf(SicherungsWeg::MODUL, OffeneZiffern::RECHT), 'aufgaben' => $darf('tasks', '')];
     }
+    private function ls(): T2medLieferstand { return new T2medLieferstand($this->db, (string)$this->modules->webPath(SicherungsWeg::MODUL), null, $this->agentVersion()); }
+    /** @return array<string, SicherungsWeg> Lieferung → Schalter; ohne das Modul Auswertung nur das Patientenverzeichnis */
+    private function t2medWege(): array {
+        $da = $this->modules->has(SicherungsWeg::MODUL);
+        return ($da ? ['auswertung' => $this->sw()] : []) + ['verzeichnis' => $this->va()->schalter()] + ($da ? ['hinweise' => $this->hw(), 'rechnungen' => $this->rw()] : []);
+    }
+    /** @param ?list<string> $arten null = alle */
+    private function tl(?array $arten = null): T2medLesen {
+        return new T2medLesen($this->db, $this->ls(), $arten === null ? $this->t2medWege() : array_intersect_key($this->t2medWege(), array_flip($arten)), array_column($this->ap()->liste(), null, 'id'), $this->ds()->bericht(...));
+    }
+    /** GET /verwaltung/t2med/stand: fragt die offene Seite im Hintergrund (core.js); schreibt nichts */
+    private function lieferstandJson(): Response { return Response::json($this->tl()->daten()); }
+
     private function rw(): SicherungsWeg { return new SicherungsWeg($this->db, 'rechnungen'); }
     private function va(): VerzeichnisAbgleich { return new VerzeichnisAbgleich($this->db, $this->users->secrets(), fn(bool $neu): ?Besuchsdaten => $neu || is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null); }
-    private function sicherungsStand(): array { $pc = $this->sw()->conf()['pc']; return $this->sw()->kopf($pc !== '' ? $this->ap()->holen($pc) : null, $this->agentVersion()) + (($h = $this->hw()->conf())['an'] ? ['hinweise' => $h['pc']] : []) + (($h = $this->rw()->conf())['an'] ? ['rechnungen' => $h['pc']] : []); }
+    private function sicherungsStand(): array { $pc = $this->sw()->conf()['pc']; return $this->sw()->kopf($pc !== '' ? $this->ap()->holen($pc) : null, $this->agentVersion()) + (($h = $this->hw()->conf())['an'] ? ['hinweise' => $h['pc'], 'hinweise_stand' => $this->hinweiseLage($h)] : []) + (($h = $this->rw()->conf())['an'] ? ['rechnungen' => $h['pc']] : []); }
+    /** Dieselben Sätze wie auf der Karte, für die Seite „Patienten“ des Moduls (ohne Patientendaten) */
+    private function hinweiseLage(array $c): array {
+        foreach ($this->ap()->liste() as $p) if ($p['id'] === $c['pc']) return $this->ls()->lage('hinweise', $c, $p, $this->ds()->bericht($c['pc'])) ?? [];
+        return [];
+    }
     private function dp(): Druckplatz { return new Druckplatz($this->db, $this->printers); }
     private function nr(): Notruf { return new Notruf($this->db); }
 
@@ -5856,7 +5939,7 @@ final class Web {
         $res = new Response(204);
         if ($ws) return in_array($platz['id'], $this->bereiche()->rechnerTelefone(), true) ? $res : new Response(403);
         return $res->with('X-Praxisherz-Arbeitsplatz', rawurlencode(json_encode(['id' => $platz['id'], 'name' => $platz['name'], 'online' => true, 'erkannt' => true]
-            + ($mid === SicherungsWeg::MODUL ? ['t2med_zahlen' => ['an' => $this->sw()->darf((string)$platz['id']), 'marke' => $this->sw()->conf()['marke'], 'hinweise' => $this->hw()->darf((string)$platz['id']) ? (string)$platz['id'] : '', 'rechnungen' => $this->rw()->darf((string)$platz['id']) ? (string)$platz['id'] : '']] : []), JSON_UNESCAPED_UNICODE)));
+            + ($mid === SicherungsWeg::MODUL ? ['t2med_zahlen' => ['an' => $this->sw()->darf((string)$platz['id']), 'marke' => $this->sw()->conf()['marke'], 'hinweise' => $this->hw()->darf((string)$platz['id']) ? (string)$platz['id'] : '', 'hinweise_marke' => $this->hw()->conf()['marke'], 'rechnungen_marke' => $this->rw()->conf()['marke'], 'rechnungen' => $this->rw()->darf((string)$platz['id']) ? (string)$platz['id'] : '']] : []), JSON_UNESCAPED_UNICODE)));
     }
 
     /**
@@ -6518,7 +6601,7 @@ final class Web {
      */
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
-        $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
+        $o = '<h2>Zugang je Modul</h2>' . V::quellen(['fhir', 'gdt'], 'Wege') . '<p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
             . V::hilfe('Jeder Haken gilt für sich. GDT: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf: Klick auf den Eintrag „Praxisherz“, den T2med anlegt. '
             . 'Device Flow: Das Modul schreibt auch in die Akte, wenn sie nicht geöffnet ist – nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
             . 'Zurück in die Akte geht es über FHIR, solange der Aufruf gilt (4 Stunden), sonst über den Device Flow, sonst als GDT-Datei. '
@@ -6593,7 +6676,7 @@ final class Web {
                     . '<td><a class="ib" href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download title="Gerätedatei herunterladen" aria-label="Gerätedatei ' . V::h($g['name']) . ' herunterladen">' . V::icon('herunter') . '</a></td></tr>';
             }
         }
-        $o = '<h2 id="gdt-dateien">' . V::heading('Gerätedateien für T2med') . '</h2>';
+        $o = '<h2 id="gdt-dateien">' . V::heading('Gerätedateien für T2med') . '</h2>' . V::quellen('gdt', 'Weg');
         if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Schalten Sie GDT je Modul ein im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
         return $o . '<p>Jede Datei in T2med unter „Externe Aufträge“ → „Geräteverwaltung“ importieren (Administratorrechte). Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</p>'
             . '<div class="tabelle-rollen"><table class="t2-karten"><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
@@ -6638,7 +6721,7 @@ final class Web {
             : ($verbunden ? '<span class="tag ok">angemeldet seit ' . V::h(date('d.m.Y H:i', (int)$g['seit'])) . '</span>'
             : ($vorgang ? '<span class="tag warn">wartet auf Bestätigung</span>' : '<span class="tag warn">nicht angemeldet</span>'));
         $o = '<details class="fold"' . ($vorgang ? ' open' : '') . ' id="t2med-geraet"><summary><strong>Anmeldung ohne Aufruf aus der Akte (Device Flow)</strong> ' . $zustand . '</summary>'
-            . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
+            . V::quellen('fhir') . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
             . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
             . 'Für jeden solchen Eintrag sucht Praxisherz den Patienten nach Name und Geburtsdatum, nimmt ihn nur bei genau einem Treffer mit derselben Patientennummer und legt dann einen Kontext an (Arzt aus der LANR, Betriebsstätte aus der BSNR). '
             . 'Welche Module das dürfen, legen Sie unter Einrichtung → T2med → Zugang je Modul fest (nur mit Datum der Freigabe). Nur diese Module bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben verschlüsselt in der Basis.</p>'

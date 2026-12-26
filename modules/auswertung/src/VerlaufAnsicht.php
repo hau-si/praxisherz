@@ -12,10 +12,10 @@ final class VerlaufAnsicht extends Ansicht {
     /** Weitere Kennzahlen unter dem Diagramm, auf der Übersicht ohne eigene Kachel */
     private const WEITERE = ['je_kasse' => 'Je Kassenpatient', 'kasse' => 'Kassenpatienten', 'hzv_ein' => 'HZV eingeschrieben', 'hzv_anteil' => 'HZV-Anteil', 'chronik_kv' => 'Chroniker', 'gespraeche' => 'Gespräche', 'psycho_kv' => 'Psychosomatik'];
     private const WARUM = [
-        'umsatz' => 'Alles, was in der Statistik von T2med steht: KV, HZV und Privat. BG nur, wenn die Zahlen aus der T2med-Sicherung kommen. Pauschalen, die KV und HÄVG selbst zusetzen, stehen nicht darin.',
-        'je_kasse' => 'KV und HZV zusammen, geteilt durch alle Kassenpatienten des Quartals. Wer in beidem vorkommt, zählt einmal.',
-        'hzv_pat' => 'HZV-Summe der Statistik, geteilt durch die HZV-Patienten mit einer Leistung im Quartal. Die Pauschalen der HÄVG fehlen darin. Genauer ist der Betrag je Patient aus Ihrem Abrechnungsnachweis; tragen Sie ihn ein, gilt er.',
-        'kv_fall' => 'EBM-Summe der Statistik, geteilt durch die Behandlungsfälle der KV. Kommen die Zahlen aus der T2med-Sicherung, zählen die KV-Fälle der HZV-Patienten nicht mit: Dort stehen fast nur Kennnummern ohne Betrag.',
+        'umsatz' => 'KV, HZV und Privat zusammen, vor Abzug der Verwaltungskosten. Praxisherz nimmt die Zahlen aus T2med und rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale und Grundpauschalen. Auch fehlende Beträge sind ergänzt. Dabei gelten die Regeln von Praxisherz vor denen von T2med. BG nur, wenn die Zahlen aus der T2med-Sicherung kommen.',
+        'je_kasse' => 'KV und HZV zusammen, mit allen Zuschlägen, geteilt durch alle Kassenpatienten des Quartals. Wer in beidem vorkommt, zählt einmal. Die TI-Pauschale zählt nicht mit, sie hängt nicht am Patienten.',
+        'hzv_pat' => 'HZV-Summe mit den Pauschalen der HÄVG, geteilt durch die HZV-Patienten mit einer Leistung im Quartal. Die Grundpauschale (0000) zählt je Patient und Quartal einmal, egal wie oft sie eingetragen ist und auch, wenn T2med dafür 0 € nennt. Genauer ist der Betrag je Patient aus Ihrem Abrechnungsnachweis; tragen Sie ihn ein, gilt er.',
+        'kv_fall' => 'EBM-Summe mit den Zuschlägen der KV, geteilt durch die Behandlungsfälle der KV. Die TI-Pauschale zählt nicht mit. Kommen die Zahlen aus der T2med-Sicherung, zählen die KV-Fälle der HZV-Patienten nicht mit: Dort stehen fast nur Kennnummern ohne Betrag.',
         'faelle' => 'Behandlungsfälle der KV. Aus einer Statistik-Datei gezählt fehlen Fälle ohne Pauschale. Ihre eigene Zahl geht vor.',
         'kasse' => 'Patienten der KV und der HZV mit einer Leistung im Quartal, jeder einmal.', 'hzv_ein' => 'Alle, die im Quartal bei Ihnen eingeschrieben waren, auch ohne Besuch. Wer den Vertrag wechselt, zählt als weg und als neu.',
         'hzv_anteil' => 'HZV-Patienten mit einer Leistung im Quartal, geteilt durch alle Kassenpatienten.',
@@ -32,11 +32,14 @@ final class VerlaufAnsicht extends Ansicht {
         return $hzv ? ['umsatz', 'faelle', 'kv_fall', 'hzv_pat'] : ['umsatz', 'faelle', 'kv_fall', 'chronik_kv'];
     }
 
+    /** Das Jahr davor mit demselben Inhalt wie das Quartal: Was dort nur mangels Angabe fehlt, ist auch hier nicht dabei. null = nicht vergleichbar */
+    public static function davor(string $k, array $lang, string $q): int|float|null { $x = $lang[$q] ?? null; $v = $lang[Quartal::minus($q, 4)] ?? null; return $x === null || $v === null ? null : ($x['w'][$k] === null ? $v['w'][$k] : Kennzahlen::paar($k, $x, $v, true)['b'] ?? null); }
+
     public static function oben(\PraxisherzModul $m, string $q, array $in): string {
         // Vier Quartale mehr: Die gestrichelte Linie zeigt je Quartal das Jahr davor
         $lang = Kennzahlen::reihe($q, 12); $reihe = array_slice($lang, -8, null, true); $kacheln = self::kacheln($reihe); $tabelle = self::$tabelle;
         $k = is_string($in['k'] ?? null) && isset(Kennzahlen::REIHEN[$in['k']]) && (Zahl::$geld || !Kennzahlen::REIHEN[$in['k']][3]) ? $in['k'] : $kacheln[0];
-        if (in_array($k, ['kv', 'hzv', 'privat', 'bg'], true)) $k = 'umsatz'; if ($k === 'chronik_hzv') $k = 'chronik_kv'; if ($k === 'psycho_aok' && Regelwerk::grenze($q) === null) $k = $kacheln[0];
+        if (in_array($k, ['kv', 'hzv', 'privat', 'bg', 'umsatz_t2'], true)) $k = 'umsatz'; if ($k === 'chronik_hzv') $k = 'chronik_kv'; if ($k === 'psycho_aok' && Regelwerk::grenze($q) === null) $k = $kacheln[0];
         $o = '<div class="aw-ueber"><h2>Acht Quartale</h2><span class="zeitwahl" role="group" aria-label="Ansicht">';
         foreach (['kacheln' => 'Kacheln', 'tabelle' => 'Tabelle'] as $s => $t) $o .= '<a href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'sicht' => $s])) . '"' . (($s === 'tabelle') === $tabelle ? ' aria-current="true"' : '') . '>' . $t . '</a>';
         $o .= '</span></div>';
@@ -52,18 +55,18 @@ final class VerlaufAnsicht extends Ansicht {
         $x = $reihe[$q]; $vor = $reihe[Quartal::minus($q, 4)] ?? null; $f = Kennzahlen::fachgruppe(); $o = '<nav class="aw-kacheln" aria-label="Kennzahl">';
         foreach ($kacheln as $k) {
             $name = ['umsatz' => 'Umsatz', 'chronik_kv' => 'Chroniker KV | HZV', 'gespraeche' => 'Gespräche je 100 Fälle', 'hzv_ein' => 'HZV-Patienten', 'psycho_kv' => 'Psychosomatik je 100 Fälle'][$k] ?? Kennzahlen::name($k); $dazu = Kennzahlen::aenderungText($k, Kennzahlen::aenderung($k, $x, $vor)); $w = Kennzahlen::text($k, $x['w'][$k]);
-            $unter = $dazu !== '' ? 'zum Vorjahr' : ($x['laufend'] ? 'läuft noch' : '');
+            $unter = $dazu !== '' ? 'zum Vorjahr' : ($x['laufend'] ? 'läuft noch' : (Kennzahlen::anders($k, $x, $vor) ? 'Vorjahr anders gerechnet' : ''));
             if ($k === 'faelle') {
                 if (isset($f['faelle'])) $unter = 'Fachgruppe: ' . Zahl::tausend($f['faelle']) . ' je Arzt';
                 if (($z = $x['zahl']['hzv']) !== null && Regelwerk::mitHzv()) { $name = 'Fälle KV | HZV'; $w = ($x['w'][$k] === null ? '–' : $w) . ' | ' . Zahl::tausend($z); $r = UebersichtAnsicht::zuVorjahr($z, $vor['zahl']['hzv'] ?? null, $x['laufend'] || ($vor['laufend'] ?? true)); $dazu = $dazu !== '' && $r !== '' ? $dazu . ' | ' . $r : ''; }
             }
-            if ($k === 'kv_fall') { $name = 'Fallwert KV'; if ($f !== null) $unter = 'Fachgruppe: ' . Kennzahlen::text($k, $f['wert']); }
+            if ($k === 'kv_fall') { $name = 'Fallwert KV'; if ($f !== null && ($x['dazu']['kv']['gerechnet'] ?? false)) $unter = 'Fachgruppe: ' . Kennzahlen::text($k, $f['wert']); }
             if ($k === 'hzv_pat') { $name = 'Fallwert HZV'; if ($x['w']['hzv_anteil'] !== null) $unter = Kennzahlen::text('hzv_anteil', $x['w']['hzv_anteil']) . ' der Kassenpatienten'; }
             if ($k === 'chronik_kv') {
                 [$a, $b] = [$x['w']['chronik_kv'], $x['w']['chronik_hzv']]; $rund = static fn(int|float|null $y): string => $y === null ? '–' : (string)(int)round($y);
                 if ($a === null && $b === null) $w = 'fehlt'; elseif (!Regelwerk::mitHzv() && $b === null) { $name = 'Chroniker KV'; $w = $rund($a) . "\u{A0}%"; } else { $w = $rund($a) . ' | ' . $rund($b) . "\u{A0}%"; $dazu = ''; }
             }
-            $o .= '<a class="aw-kachel' . ($k === $aktiv ? ' an' : '') . ($w === 'fehlt' ? ' leer' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $k])) . '"' . ($k === $aktiv ? ' aria-current="true"' : '') . '><span>' . $name . '</span><strong>' . self::h($w) . '</strong>' . ($dazu !== '' ? '<em>' . self::h($dazu) . '</em>' : '') . ($unter !== '' ? '<small>' . self::h($unter) . '</small>' : '') . '</a>';
+            $o .= '<a class="aw-kachel' . ($k === $aktiv ? ' an' : '') . ($w === 'fehlt' ? ' leer' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $k])) . '"' . ($k === $aktiv ? ' aria-current="true"' : '') . '><span>' . $name . '</span><strong>' . self::h($w) . '</strong>' . ($dazu !== '' ? '<em>' . self::h($dazu) . '</em>' : '') . (($t2 = DazuAnsicht::t2($k, $x)) !== '' ? '<small>' . self::h($t2) . '</small>' : '') . ($unter !== '' ? '<small>' . self::h($unter) . '</small>' : '') . '</a>';
         }
         return $o . '</nav>';
     }
@@ -71,13 +74,13 @@ final class VerlaufAnsicht extends Ansicht {
     private static function bild(array $reihe, array $lang, string $q, string $k, array $kacheln): string {
         [$titel, $keys] = self::BILD[$k] ?? [Kennzahlen::name($k), [$k]]; $x = $reihe[$q]; $geld = Kennzahlen::REIHEN[$k][3]; $tsd = $k === 'umsatz';
         $keys = array_values(array_filter($keys, static fn(string $r): bool => array_filter($reihe, static fn(array $y): bool => $y['w'][$r] !== null) !== []));
-        $o = '<div class="kartenkopf"><h2>' . $titel . ' <span class="muted">über acht Quartale' . ($geld ? ' · ' . ($x['art']['hzv_pat'] === 'haevg' && $k === 'hzv_pat' ? 'HZV laut Nachweis der HÄVG' : 'laut Statistik, nicht der Auszahlungsbetrag') : '') . '</span></h2>' . (isset(self::WARUM[$k]) ? \PraxisherzModul::hilfe(self::WARUM[$k]) : '') . '</div>';
+        $o = '<div class="kartenkopf"><h2>' . $titel . ' <span class="muted">über acht Quartale' . ($geld ? ' · ' . ($x['art']['hzv_pat'] === 'haevg' && $k === 'hzv_pat' ? 'HZV laut Nachweis der HÄVG' : ($x['dazu'] ? 'mit Zuschlägen, geschätzt' : 'laut Statistik')) : '') . '</span></h2>' . (isset(self::WARUM[$k]) ? \PraxisherzModul::hilfe(self::WARUM[$k]) : '') . '</div>';
         if (!$keys) return $o . '<p class="muted">Dafür fehlen noch Zahlen.' . (in_array($k, ['hzv_ein', 'psycho_aok'], true) ? ' Sie kommen nur aus der T2med-Sicherung.' : '') . '</p>' . self::fehlt($k, $x, $q);
-        $marken = Marken::alle(); $f = $k === 'kv_fall' ? Kennzahlen::fachgruppe() : null; $teiler = $geld ? ($tsd ? Zahl::EURO * 1000 : Zahl::EURO) : 1;
+        $marken = Marken::alle(); $f = $k === 'kv_fall' && ($x['dazu']['kv']['gerechnet'] ?? false) ? Kennzahlen::fachgruppe() : null; $teiler = $geld ? ($tsd ? Zahl::EURO * 1000 : Zahl::EURO) : 1;
         $spalten = array_values(array_map(static fn(array $y): array => ['q' => $y['q'], 'laufend' => $y['laufend']], $reihe));
         $linien = array_map(static fn(string $r): array => ['klasse' => self::FARBE[$r] ?? 'aw-c-alle', 'werte' => array_values(array_map(static fn(array $y): ?float => $y['w'][$r] === null ? null : $y['w'][$r] / $teiler, $reihe))], $keys);
         // Bei einer einzigen Linie dazu das Jahr davor, auf derselben Achse
-        $davor = array_values(array_map(static fn(string $y): int|float|null => $lang[Quartal::minus($y, 4)]['w'][$keys[0]] ?? null, array_map('strval', array_keys($reihe)))); $mitDavor = count($keys) === 1 && array_filter($davor, static fn(int|float|null $w): bool => $w !== null) !== [];
+        $davor = array_values(array_map(static fn(string $y): int|float|null => self::davor($keys[0], $lang, $y), array_map('strval', array_keys($reihe)))); $mitDavor = count($keys) === 1 && array_filter($davor, static fn(int|float|null $w): bool => $w !== null) !== [];
         if ($mitDavor) array_unshift($linien, ['klasse' => 'aw-c-davor', 'werte' => array_map(static fn(int|float|null $w): ?float => $w === null ? null : $w / $teiler, $davor), 'davor' => true]);
         $o .= '<div class="aw-bildreihe">' . Diagramm::zeichnen($spalten, $linien, false, $q, $marken, $f === null ? null : ['wert' => $f['wert'] / $teiler, 'text' => $f['name']], static fn(float $w): string => rtrim(rtrim(number_format($w, 1, ',', '.'), '0'), ',') . (Kennzahlen::REIHEN[$k][2] === 'prozent' ? "\u{A0}%" : ''), $titel . ' über acht Quartale, Werte in der Tabelle');
         // Legende und Ablesen in einem: beim Zeigen auf ein Quartal stehen hier dessen Werte
@@ -89,8 +92,9 @@ final class VerlaufAnsicht extends Ansicht {
         if ($f !== null) $o .= '<li class="aw-c-bezug"><strong>' . Kennzahlen::text('kv_fall', $f['wert']) . '</strong> <span>' . self::h($f['name']) . '</span></li>';
         $o .= '</ul></div></div>';
         if ($x['laufend']) $o .= '<p class="muted aw-satz">' . Quartal::name($q) . ' läuft noch. Die Zahlen wachsen bis zum Quartalsende.</p>';
-        if ($k === 'hzv_pat' && $x['art']['hzv_pat'] !== 'haevg' && $x['w']['hzv_pat'] !== null) $o .= '<p class="muted aw-satz">HZV ohne die Pauschalen der HÄVG.</p>';
-        if ($f !== null) $o .= '<p class="muted aw-satz">Vergleichswert: ' . ($f['url'] !== '' ? '<a href="' . self::h($f['url']) . '" target="_blank" rel="noopener noreferrer">' . self::h($f['quelle']) . '</a>. Nur KV, älter als Ihre Zahlen und vor den Änderungen der Vergütung ab Oktober 2025.' : self::h($f['quelle']) . '.') . '</p>';
+        $o .= DazuAnsicht::hinweise($k, $reihe, $q, $lang[Quartal::minus($q, 4)] ?? null);
+        $o .= DazuAnsicht::karte($k, $x);
+        if ($f !== null) $o .= '<p class="muted aw-satz">Vergleichswert: ' . ($f['url'] !== '' ? '<a href="' . self::h($f['url']) . '" target="_blank" rel="noopener noreferrer">' . self::h($f['quelle']) . '</a>. Er enthält die Zuschläge der KV, wie Ihre Zahl auch. Die TI-Pauschale und die HZV sind in beiden nicht dabei. Der Wert ist älter als Ihre Zahlen und von vor den Änderungen der Vergütung ab Oktober 2025.' : self::h($f['quelle']) . '.') . '</p>';
         $mehr = ''; foreach (array_diff_key(self::WEITERE, array_flip($kacheln)) as $id => $t) if ((Zahl::$geld || !Kennzahlen::REIHEN[$id][3]) && array_filter($reihe, static fn(array $y): bool => $y['w'][$id] !== null)) $mehr .= '<a class="vg-chip' . ($id === $k ? ' on' : '') . '" href="' . self::a('/uebersicht?' . http_build_query(['q' => $q, 'k' => $id])) . '"' . ($id === $k ? ' aria-current="true"' : '') . '>' . $t . '</a>';
         return $o . self::fehlt($k, $x, $q) . ($mehr !== '' ? '<nav class="vg-chips aw-weitere" aria-label="Weitere Kennzahlen">' . $mehr . '</nav>' : '') . self::marken($reihe, $q, $k, $marken);
     }
@@ -164,7 +168,7 @@ final class VerlaufAnsicht extends Ansicht {
         if ($h === null || $e === null || $n === 0) return '';
         $z = new Zaehler(array_map(static fn(array $l): array => ['ziffer' => (string)$l['ziffer'], 'anzahl' => (int)$l['anzahl'], 'summe' => 0], Speicher::zeilen('SELECT ziffer, anzahl FROM zeilen WHERE einlesung = ?', [$e['id']])));
         $o = '<details class="card aw-fach"><summary><h2>Vergleich mit anderen Hausarztpraxen</h2></summary><div class="aw-rolle"><table class="aw-aerzte"><thead><tr><th>Je 100 KV-Fälle</th><th class="z">Ihre Praxis, ' . Quartal::kurz($x['q']) . '</th><th class="z">Bund, ' . Quartal::kurz($h['quartal']) . '</th></tr></thead><tbody>';
-        if ($f !== null && $x['w']['kv_fall'] !== null) $o .= '<tr><td>KV je Fall <small class="muted">' . self::h($f['name']) . '</small></td><td class="z"><strong>' . Kennzahlen::text('kv_fall', $x['w']['kv_fall']) . '</strong></td><td class="z">' . Kennzahlen::text('kv_fall', $f['wert']) . '</td></tr>';
+        if ($f !== null && $x['w']['kv_fall'] !== null && ($x['dazu']['kv']['gerechnet'] ?? false)) $o .= '<tr><td>KV je Fall mit Zuschlägen <small class="muted">' . self::h($f['name']) . '</small></td><td class="z"><strong>' . Kennzahlen::text('kv_fall', $x['w']['kv_fall']) . '</strong></td><td class="z">' . Kennzahlen::text('kv_fall', $f['wert']) . '</td></tr>';
         foreach (['03230' => 'Hausärztliches Gespräch', '35100' => 'Psychosomatik, Klärung', '35110' => 'Psychosomatik, Gespräch', '03220' => 'Chronikerpauschale', '03360' => 'Geriatrisches Assessment', '03362' => 'Geriatrische Betreuung', '01732' => 'Gesundheitsuntersuchung'] as $c => $name) if (isset($h['je_100'][$c])) $o .= '<tr><td>' . $name . ' (' . $c . ')</td><td class="z"><strong>' . number_format($z->n([(string)$c]) / $n * 100, 1, ',', '.') . '</strong></td><td class="z">' . number_format($h['je_100'][$c], 1, ',', '.') . '</td></tr>';
         return $o . '</tbody></table></div><p class="muted aw-satz">Quelle: <a href="' . self::h($b['url']) . '" target="_blank" rel="noopener noreferrer">' . self::h($b['quelle']) . '</a>, je 100 Fälle selbst gerechnet. Neuere Zahlen gibt es nicht. Gezählt sind abgerechnete Leistungen der KV ohne HZV. Mehr oder weniger als andere heißt nicht richtig oder falsch.</p></details>';
     }
@@ -176,8 +180,8 @@ final class VerlaufAnsicht extends Ansicht {
         foreach (Kennzahlen::REIHEN as $k => [$gruppe, $name, $einheit, $geld]) {
             $werte = array_values(array_map(static fn(array $y): int|float|null => $y['w'][$k], $reihe));
             if (($geld && !Zahl::$geld) || (!array_filter($werte, static fn(int|float|null $w): bool => $w !== null) && ($k === 'bg' || !Regelwerk::mitHzv() && (str_contains($k, 'hzv') || $k === 'psycho_aok') || $k === 'psycho_aok'))) continue;
-            $dazu = match (true) { $k === 'kv_fall' && $f !== null => $f['name'] . ': ' . Kennzahlen::text('kv_fall', $f['wert'], true), $k === 'hzv_ein' && $x['neu'] !== null => $x['neu'] . ' neu, ' . $x['weg'] . ' weg', $k === 'gespraeche' && isset($g['gespraeche']), $k === 'psycho_aok' && isset($g['psycho_aok']) => self::grenzenListe(['grenzen' => [$k => $g[$k]]] + $x)[0]['marke'], $k === 'pruefzeit' && isset($g['pruefzeit']['hoechstens']) => 'von ' . Zahl::tausend((int)round($g['pruefzeit']['hoechstens'])), default => '' };
-            $aus[] = ['gruppe' => $gruppe, 'name' => $name . (['tsd' => ', Tsd. €', 'euro' => ', €', 'prozent' => ', %', 'std' => ', Std.'][$einheit] ?? ''), 'k' => $k, 'werte' => $werte, 'texte' => array_map(static fn(int|float|null $w): string => Kennzahlen::text($k, $w, true), $werte), 'vorjahr' => Kennzahlen::aenderungText($k, Kennzahlen::aenderung($k, $x, $vor)), 'dazu' => $dazu];
+            $dazu = match (true) { $k === 'kv_fall' && $f !== null && ($x['dazu']['kv']['gerechnet'] ?? false) => $f['name'] . ': ' . Kennzahlen::text('kv_fall', $f['wert'], true), $k === 'hzv_ein' && $x['neu'] !== null => $x['neu'] . ' neu, ' . $x['weg'] . ' weg', $k === 'gespraeche' && isset($g['gespraeche']), $k === 'psycho_aok' && isset($g['psycho_aok']) => self::grenzenListe(['grenzen' => [$k => $g[$k]]] + $x)[0]['marke'], $k === 'pruefzeit' && isset($g['pruefzeit']['hoechstens']) => 'von ' . Zahl::tausend((int)round($g['pruefzeit']['hoechstens'])), default => '' };
+            $aus[] = ['gruppe' => $gruppe, 'name' => $name . (['tsd' => ', Tsd. €', 'euro' => ', €', 'prozent' => ', %', 'std' => ', Std.'][$einheit] ?? ''), 'k' => $k, 'werte' => $werte, 'texte' => array_map(static fn(int|float|null $w): string => Kennzahlen::text($k, $w, true), $werte), 'vorjahr' => Kennzahlen::aenderungText($k, Kennzahlen::aenderung($k, $x, $vor)), 'dazu' => $dazu !== '' ? $dazu : (Kennzahlen::anders($k, $x, $vor) ? 'Vorjahr anders gerechnet' : '')];
         }
         $je = array_map(self::aerzte(...), array_map('strval', array_keys($reihe)));
         foreach (array_unique(array_merge(...array_map(static fn(array $a): array => array_map('strval', array_keys($a)), $je ?: [[]]))) as $name) {
@@ -189,7 +193,8 @@ final class VerlaufAnsicht extends Ansicht {
     private static function tabelle(array $reihe, string $q): string {
         $marken = array_filter(Marken::alle(), static fn(array $m): bool => isset($reihe[$m['q']])); $ab = array_column($marken, 'q'); $qs = array_map('strval', array_keys($reihe));
         $k = static fn(string $x, string $dazu = ''): string => ' class="' . trim('z' . ($x === $q ? ' an' : '') . (in_array($x, $ab, true) ? ' aw-ab' : '') . $dazu) . '"';
-        $o = '<section class="card aw-acht"><p class="muted">Ein Klick auf eine Zeile zeigt das Diagramm.' . (Zahl::$geld ? ' Beträge laut Statistik, nicht der Auszahlungsbetrag.' : '') . '</p>';
+        $o = '<section class="card aw-acht"><p class="muted">Ein Klick auf eine Zeile zeigt das Diagramm.' . (Zahl::$geld ? ' Beträge mit Zuschlägen, vor Abzug der Verwaltungskosten. ' . DazuAnsicht::SCHAETZUNG : '') . '</p>';
+        $o .= DazuAnsicht::hinweise('umsatz', $reihe, $q, $reihe[Quartal::minus($q, 4)] ?? null);
         foreach ($marken as $m) $o .= '<p class="aw-abtext">Neu ab ' . Quartal::kurz($m['q']) . ': ' . self::h($m['text']) . '</p>';
         $o .= '<div class="aw-rolle"><table><thead><tr><th></th>'; foreach ($qs as $x) $o .= '<th' . $k($x) . '>' . Quartal::knapp($x) . ($reihe[$x]['laufend'] ? '<small>läuft</small>' : '') . '</th>';
         $o .= '<th class="aw-v8">Verlauf</th><th class="z">zum Vorjahr</th></tr></thead><tbody>'; $g = '';

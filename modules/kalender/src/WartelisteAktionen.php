@@ -34,8 +34,12 @@ final class WartelisteAktionen {
     /** „Rückgängig“ für eine Aktion aus RUECK. @return string Meldung */
     public static function rueckgaengig(\PraxisherzModul $k, string $aktion, string $daten, string $wer): string { return Warteliste::rueckgaengig($k, (int)$daten, $wer); }
 
-    /** Nach „Termin vergeben“. @return string Zusatz zur Meldung, '' = nichts */
-    public static function nachVergeben(\PraxisherzModul $k, array $in, int $termin, string $wer): string { return Warteliste::erledigt($k, $termin); }
+    /** Nach „Termin vergeben“: Stand er auf der Warteliste, erfährt es der Recall, außer jemand hat die Erinnerung selbst gewählt (RecallAktionen). @return string Zusatz zur Meldung, '' = nichts */
+    public static function nachVergeben(\PraxisherzModul $k, array $in, int $termin, string $wer): string {
+        $satz = Warteliste::erledigt($k, $termin);
+        if ($satz !== '' && ($in['recall'] ?? '') === '') RecallTermin::warteliste($termin);
+        return $satz;
+    }
 
     /** Nach „Absagen“ am einzelnen Termin. @return string Zusatz zur Meldung, '' = nichts */
     public static function nachAbsagen(\PraxisherzModul $k, array $in, int $termin, string $wer): string { return Warteliste::frei($k, $termin); }

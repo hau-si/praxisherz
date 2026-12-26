@@ -41,7 +41,7 @@ $d = $u->daten($p, '/kasse');
 pruefe(array_map(static fn($z) => $z['titel'] . '|' . $z['stand'], $d['offen']) === ['Rechnung 84,20 €|noch offen', 'Rechnung 84,20 €|zurückgestellt'] && $d['offen'][0]['link'] === "/kasse/?rechnung=$a", 'offen: ' . json_encode($d['offen'], JSON_UNESCAPED_UNICODE));
 pruefe(array_map(static fn($z) => $z['stand'] . '|' . $z['text'], $d['verlauf']) === ['Zahlung folgt|mitgegeben oder verschickt', 'bezahlt|mit Karte', 'bezahlt|IGeL · bar', 'storniert|IGeL', 'Überweisung offen|IGeL', 'hier nicht bezahlt|'], 'verlauf: ' . json_encode($d['verlauf'], JSON_UNESCAPED_UNICODE));
 pruefe($d['verlauf'][1]['link'] === '/kasse/vorgaenge?tag=' . date('Y-m-d', $tag(10)), 'Link zum Tag');
-pruefe(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'keine Leistungen, keine Patientendaten');
+pruefe(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)preg_replace('/rechnung=[0-9a-f]{32}/', '', (string)json_encode($d))), 'keine Leistungen, keine Patientendaten');          // zufällige Kennungen enthalten manchmal dieselben Ziffern
 pruefe($u->daten(['nur_nummer' => true] + $p, '/kasse')['offen'] === [], 'Namensvetter: Rechnungen ohne Nummer zählen nicht');
 
 $app->db->transaction(static function () use ($rechnung, $zahlung): void {

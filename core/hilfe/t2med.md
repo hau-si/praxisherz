@@ -3,13 +3,24 @@ titel: Praxisherz und T2med
 kurz: Praxisherz aus der Akte öffnen, die Akte aus Praxisherz öffnen und Hilfe, wenn etwas nicht in der Akte ankommt.
 gruppe: Für Admins: einrichten
 reihe: 165
-suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen
+suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter quelle woher kommen die daten aus der sicherung per fhir per gdt unterschied steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen
 programm: /verwaltung/t2med
 symbol: herz
 stand: 25.12.2026
-seiten: /verwaltung/t2med?reiter=zugang#nichts-in-akte /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
+seiten: /verwaltung/t2med?reiter=fhir#quelle /verwaltung/t2med?reiter=zugang#nichts-in-akte /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
 ---
 Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installation#teil-5). Hier geht es um die tägliche Arbeit damit.
+
+## Woher kommen die Daten? {#quelle}
+Jede Karte in den Einstellungen nennt ihre Quelle. Eine Übersicht mit „an“ und „aus“ steht oben auf [Einrichtung → T2med](/verwaltung/t2med#woher).
+
+- **aus der T2med-Sicherung:** Der Praxisherz-Agent am T2med-Server liest nachts die Datensicherung, er liest nur. Die Zahlen sind deshalb von gestern.
+- **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen.
+- **per GDT:** Bei jedem Aufruf geht eine kleine Datei über den PC hin und her.
+- **aus einer Datei:** Sie haben etwas aus T2med gespeichert oder gedruckt und hier eingelesen.
+- **von Hand:** Das hat jemand in Praxisherz eingetragen.
+
+> Tipp: Das „?“ neben der Quelle erklärt den Unterschied an Ort und Stelle.
 
 ## Knopf in T2med anlegen {#knopf}
 Ein Knopf in der Funktionsleiste öffnet zum Beispiel die Kasse gleich mit dem richtigen Patienten.

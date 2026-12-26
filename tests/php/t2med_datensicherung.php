@@ -73,15 +73,15 @@ $r = $ganz(); check($r->header('Refresh') !== null && str_contains($seite(), 'ho
 $ablage = $env->config->dataDir . '/fluechtig/datensicherung-' . $id; $k = ['kennung' => $soll['kennung']];
 $holen($server, $w = ['stand' => 'wartet', 'zahl' => 12, 'neueste' => $jetzt - 3600] + $k + $m); $vor = fileinode($ablage); $holen($server, $w); clearstatcache();
 check(fileinode($ablage) === $vor && $ganz()->header('Refresh') === null, 'gleiche Meldung schreibt nichts, Seite steht still');
-$h = $seite(); check(str_contains($h, 'wartet auf Zustimmung') && str_contains($h, 'Nächster Schritt am T2med-Server T2MED-SERVER') && str_contains($h, 'mit „Ja“ zustimmen') && str_contains($h, '12 Datensicherungen') && !str_contains($h, 'Jetzt lesen'), 'wartet: ' . $h);
+$h = $seite(); check(str_contains($h, 'wartet auf Zustimmung') && str_contains($h, 'Nächster Schritt am T2med-Server T2MED-SERVER') && str_contains($h, 'mit „Ja“ zustimmen') && str_contains($h, '12 Datensicherungen') && !str_contains($h, 'Weiter zum Lesen'), 'wartet: ' . $h);
 
 // ---- Es gilt: seit wann, wie viele, nächster Schritt „Jetzt lesen“
 $gilt = ['stand' => 'gilt', 'ordner' => ORDNER, 'werkzeug' => PROG, 'zeiten' => ['06:30', '18:00'], 'seit' => $jetzt, 'zahl' => 12, 'neueste' => $jetzt - 3600] + $k + $m;
 $holen($server, $gilt); $h = $seite();
-check(str_contains($h, 'gilt seit ') && str_contains($h, 'href="/auswertung/sicherung">Weiter zu „Jetzt lesen“') && !$ds->offen($id) && str_contains($ganz()->body, 'eingespielt'), 'gilt: ' . $h);
+check(str_contains($h, 'gilt seit ') && str_contains($h, 'href="/verwaltung/t2med?reiter=auswertung#lesen">Weiter zum Lesen') && !$ds->offen($id) && str_contains($ganz()->body, 'eingespielt'), 'gilt: ' . $h);
 foreach ([[['zahl' => 0], 'liegt keine Datensicherung'], [['neueste' => $jetzt - 9 * 86400], 'älter als 7 Tage'], [['programm' => 'fehlt'], 'Leseprogramm fehlt'], [['programm' => 'alt'], 'zu alt für diese Sicherungen'], [['stand' => 'fehler', 'fehler' => 'ordner'], 'gibt es dort nicht'],
     [['stand' => 'fehler', 'fehler' => 'name'], 'nicht das Leseprogramm'], [['stand' => 'fehler', 'fehler' => 'netz'], 'auf einem Netzlaufwerk'], [['stand' => 'fehler', 'fehler' => 'neu'], 'kann der Agent nicht lesen'], [['stand' => 'zuordnung'], 'gilt dann für beides']] as [$x, $text]) {
-    $holen($server, $x + $gilt); $h = $seite(); check(str_contains($h, $text) && !str_contains($h, 'Weiter zu „Jetzt lesen“') && $ds->offen($id), "Meldung: $text");
+    $holen($server, $x + $gilt); $h = $seite(); check(str_contains($h, $text) && !str_contains($h, 'Weiter zum Lesen') && $ds->offen($id), "Meldung: $text");
 }
 
 // ---- Datei mit Angaben: Felder bleiben leer, die Angabe der Datei steht daneben; leer ist erlaubt

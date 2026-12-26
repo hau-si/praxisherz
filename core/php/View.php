@@ -127,6 +127,8 @@ final class View {
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Patientenübersicht mit einem Klick aus der Akte', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'patientenübersicht aus t2med öffnen knopf akte telefon-patient deep link aufruf übersicht patient'],
+        ['T2med: Was kommt woher? (Sicherung, FHIR, GDT, Datei)', '/verwaltung/t2med#woher', 'T2med', 'quelle quellen woher kommen die daten aus der sicherung per fhir per gdt aus einer datei von hand unterschied übersicht an aus'],
+        ['T2med: Stand der Zahlen aus der Sicherung (gelesen, nicht geklappt)', '/verwaltung/t2med?reiter=auswertung#lesen', 'T2med', 'alles jetzt lesen stand dauer wie lange dauert der abgleich keine patienten angezeigt erfolgsmeldung fehlermeldung wartet liest gerade zuletzt gelesen nicht geklappt'],
         ['T2med: Fenster „Offene Ziffern“ am PC', '/verwaltung/t2med?reiter=auswertung#fenster', 'T2med', 'offene ziffern fenster popup abrechnung heute ansprechen klick in t2med ohne klick ist da hinweise patient'],
         ['T2med: Medikamente und Impfungen aus der Akte', '/verwaltung/t2med#akte-lesen', 'T2med', 'medikationsplan medikamentenplan medikamente tabletten impfungen impfung akte lesen eakte testpatient freigabe anlage 2 hausbesuch patientenübersicht'],
         ['T2med: Akte probelesen (Testpatient)', '/verwaltung/t2med#probelesen', 'T2med', 'akte lesen eakte probe testpatient medikationsplan impfungen aufbau fhir'],
@@ -134,7 +136,7 @@ final class View {
         ['T2med: Altpatienten auslassen (welche Patienten ins Verzeichnis kommen)', '/verwaltung/t2med?reiter=auswertung#auswahl', 'T2med', 'altpatienten alte patienten karteileichen vorgänger auslassen ausschließen filter auswahl abrechnungsziffer seit datum arzt kürzel entfernen patientenverzeichnis abgleich'],
         ['T2med: Hinweise je Patient einschalten (Abrechnung prüfen)', '/verwaltung/t2med?reiter=auswertung#hinweise', 'T2med', 'hinweise patienten abrechnung vergessene ziffern sicherung datensicherung einschalten ausschalten löschen'],
         ['T2med: Zahlen aus der Sicherung einschalten (Auswertung ohne Dateien)', '/verwaltung/t2med?reiter=auswertung', 'T2med', 'sicherung datensicherung zahlen aus t2med auswertung statistik automatisch einlesen agent t2med-server summen einschalten ausschalten'],
-        ['T2med: Zuordnung laden (Zahlen aus T2med)', '/verwaltung/t2med?reiter=auswertung#zuordnung', 'T2med', 'zuordnung zuordnungsdatei datei json laden neue fassung lizenzserver t2med-server einspielen aufbau geändert zahlen aus t2med'],
+        ['T2med: Zuordnung laden oder hochladen (Zahlen aus T2med)', '/verwaltung/t2med?reiter=auswertung#zuordnung', 'T2med', 'zuordnung zuordnungsdatei datei json laden hochladen importieren einlesen hineinziehen von hand neue fassung lizenzserver t2med-server einspielen aufbau geändert zahlen aus t2med'],
         ['T2med: Ordner der Datensicherung und Uhrzeiten (Zahlen aus T2med)', '/verwaltung/t2med?reiter=auswertung#datensicherung', 'T2med', 'datensicherung sicherung ordner pfad leseprogramm uhrzeit sicherungszeiten backup t2med-server suchen zahlen aus t2med nicht gefunden'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Adressen: senden und empfangen', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email e-mail smtp imap pop3 gmail absender postfach versand empfang abrufen efax app-passwort'],
@@ -210,10 +212,10 @@ final class View {
             ['Grenzen: Gespräche, Psychosomatik, Video, Prüfzeit', 'ziffern?ansicht=grenzen', 'grenze höchstzahl 03230 35100 35110 psychosomatik gespräch gesprächsbudget video 88220 prüfzeit stunden je arzt frei quote'], ['Statistik der Prüfungsstelle einlesen (PDF)', 'einlesen#pruefstelle', 'prüfungsstelle hw0021 hw0024 pdf häufigkeitsstatistik gesamtübersicht einlesen hochladen'],
             ['Leistungen über EBM und HZV zusammen', 'ziffern?ansicht=gruppen', 'geriatrie besuche impfungen vorsorge psychosomatik chroniker gruppe leistung zusammen ebm hzv'], ['Zahlen aus T2med (Datensicherung, Vergleich mit der Datei)', 'sicherung', 'zahlen aus t2med sicherung datensicherung automatisch lesen jetzt lesen vergleich geprüft summen agent'], ['Statistik aus T2med einlesen', 'einlesen', 'einlesen import csv export datei statistik ebm-ziffern goä-ziffern hzv quartal hochladen'],
             ['Zuschläge und Pauschalen (dazu kommt voraussichtlich)', 'zuschlaege', 'zuschläge zuschlag pauschale vorhaltepauschale 03040 03060 näpa verah laborbonus 32001 97009 ti-pauschale honorar schätzung grundpauschale hzv auszahlung'],
-            ['Vorhaltepauschale: 10 Voraussetzungen', 'zuschlaege?ansicht=voraussetzungen', 'vorhaltepauschale voraussetzungen kriterien 03040 03041 03042 zuschlag randzeiten qualitätszirkel 99340 sicherstellung 97009'], ['Zahlen zum Quartal eintragen', 'zuschlaege?ansicht=zahlen', 'hzv eingeschriebene patienten mit kontakt impfungen zahlen quartal eintragen'],
+            ['Vorhaltepauschale: 10 Voraussetzungen', 'zuschlaege?ansicht=voraussetzungen', 'vorhaltepauschale voraussetzungen kriterien 03040 03041 03042 zuschlag randzeiten qualitätszirkel 99340 sicherstellung 97009'], ['Zahlen zum Quartal eintragen', 'zuschlaege?ansicht=zahlen', 'hzv eingeschriebene patienten mit kontakt impfungen zahlen quartal eintragen'], ['Offene Fragen zu den Zuschlägen (ja oder nein)', 'zuschlaege?ansicht=fragen', 'offene fragen angaben fehlen noch nicht drin verah pcm näpa psychosomatik telemedizin arriba siegel hausärzteverband gemeldet ja nein'],
             ['Zuschläge der KV einstellen', 'einstellungen#zuschlaege', 'näpa laborbonus laborfallwert ti-pauschale randzeiten bag einwilligung vorhaltepauschale'], ['HZV-Pauschalen einstellen', 'einstellungen#hzvpauschalen', 'verah pcm telemedizin psychosomatik hausärzteverband hzv pauschale'], ['Beträge und Regelstand', 'einstellungen#betraege', 'regelstand regeln punktwert orientierungswert betrag beträge ändern geprüft aktuell'],
             ['Grenzen: Gespräche 03230, Psychosomatik, Prüfzeit', 'uebersicht', 'gesprächsvolumen gesprächsbudget 03230 35100 35110 höchstwert noch frei prüfzeit plausibilität tagesprofil quartalsprofil 780 stunden'], ['Prüfzeit je Arzt, eigener Vergleichswert', 'einstellungen#uebersicht', 'prüfzeit arzt fachgruppe vergleichswert honorarbescheid leistungskontrolle'],
-            ['Regelpakete: Bundesland, Fachrichtung, HZV-Verträge', 'einstellungen#paket', 'regelpakete regeln fachrichtung hausarzt hzv bundesland land wechseln bayern paket vertrag verträge kv quelle stand'], ['Wann ein Hinweis kommt', 'einstellungen#hinweise', 'schwelle prozent mindestzahl starke änderung hinweis auswertung'],
+            ['Regelpakete: Bundesland, Fachrichtung, HZV-Verträge', 'einstellungen#paket', 'regelpakete regeln fachrichtung hausarzt hzv bundesland land wechseln bayern paket vertrag verträge kv quelle stand'], ['Eigene Beträge je Ziffer', 'einstellungen#preise', 'preis preise betrag beträge fehlt unvollständig ziffer impfung impfziffer datenstamm eintragen'], ['Wann ein Hinweis kommt', 'einstellungen#hinweise', 'schwelle prozent mindestzahl starke änderung hinweis auswertung'],
             ['Kürzel aus T2med und Personen', 'einstellungen#personen', 'kürzel arztrolle arzt name zuordnen benutzer leistungskontrolle mfa'], ['Ziffergruppen', 'einstellungen#gruppen', 'ziffergruppe gruppe ziffern zuordnen leistung ändern'], ['Eingelesene Quartale löschen', 'einstellungen#aufbewahrung', 'löschfrist aufbewahrung quartal statistik löschen']]],
         'kasse' => ['seiten' => [['Vorgänge (Tag, Woche, Monat)', 'vorgaenge', 'zahlungen storno export excel'], ['Noch in T2med buchen', 'vorgaenge?ansicht=buchen', 'buchen gebucht abhaken abgehakt nachbuchen t2med rechnung bezahlt offen vergessen haken'], ['IGeL und Leistungen', 'igel', 'leistung katalog goä preis'], ['Einstellungen', 'einstellungen', 'sumup kartenleser beleg bondrucker rechnungsnummer'], ['Automatisch in T2med eintragen (nach der Bezahlung)', 'einstellungen#s-fhir', 'automatisch akte t2med dokumentation dokumentieren rückschrieb zurückschreiben eintrag ohne klick zahlung'], ['Rechnungsversand (E-Mail, Post, Duplikat)', 'einstellungen#s-versand', 'rechnung versenden email mail verschlüsselt pdf zip passwort sms geburtsdatum sammelversand massenversand duplikat post brief versandweg'],
             ['Was gedruckt wird (Rechnung und Quittung nach der Zahlung)', 'einstellungen#s-drucken', 'rechnung drucken druck ausdrucken automatisch nach der zahlung vorher quittung beleg barzahlung kartenzahlung praxisdrucker bondrucker igel eigene'],
@@ -477,6 +479,9 @@ final class View {
     /** Status-Schild hinter Kartenüberschriften: Titel => [erledigt, Text wenn ja, Text wenn nein]. Wird je Seite gesetzt und beim Aufbau der Karten verbraucht. */
     public static array $status = [];
 
+    /** Karten, die eingerichtet zuklappen: Überschriften. Offen bleibt, was fehlt, scheitert oder eine Antwort braucht. Wird je Seite gesetzt und beim Aufbau der Karten verbraucht. @var list<string> */
+    public static array $zu = [];
+
     /** Überschrift mit Symbol davor und Status-Schild dahinter (einheitlich im ganzen Projekt). */
     public static function heading(string $titleHtml): string {
         $title = html_entity_decode(strip_tags($titleHtml), ENT_QUOTES, 'UTF-8');
@@ -526,6 +531,11 @@ final class View {
 
     /** Hilfe an Ort und Stelle: „?“-Knopf neben einer Überschrift oder Beschriftung. */
     public static function hilfe(string $text): string { return Symbole::hilfe($text); }
+
+    /** Marke bzw. Zeile zur Quelle (aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei, von Hand): Symbole::QUELLEN. */
+    public static function quelle(string $art): string { return Symbole::quelle($art); }
+    /** @param string|list<string> $arten */
+    public static function quellen(string|array $arten, string $wort = 'Quelle', string $dazu = ''): string { return Symbole::quellen($arten, $wort, $dazu); }
 
     public static function icon(string $href, string $fallback = 'app'): string {
         $key = strtok($href, '?#') ?: $href;
@@ -648,6 +658,7 @@ final class View {
                 . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }
         $unten = '';
+        $dort = false;
         if ($einrichtung !== '') {
             // Seiten der Verwaltung, die nicht zu „Praxis“ gehören (auch Lizenz, Gruppen, Assistent …), zeigen die Einrichtung.
             $dort = $group !== 'Praxis' && (str_starts_with($path, '/verwaltung/') || $path === '/hilfe/arbeitsplatz');
@@ -697,10 +708,11 @@ final class View {
             $inApp = $inApp || $an;
             $mnav .= $mpunkt((string)$href, self::icon('modul:' . (string)(($nav['appmeta'][$href] ?? [])['id'] ?? ''), 'app'), (string)$label, $an, ' data-mnav-app="' . self::h((string)$href) . '"');
         }
-        $mnav = '<nav class="mnav" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
+        $mnav = '<nav class="mnav' . ($dort ? ' hier-einrichtung' : '') . '" aria-label="Schnellzugriff">' . $mnav . '<button type="button" data-mnav-mehr aria-expanded="false"' . ($path !== '/' && !$inApp ? ' class="an"' : '') . '>'
             . self::icon('st:mehr') . '<small>Mehr</small></button></nav>';
         $ansicht = '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>';
-        return $head . '<div class="layout"><aside class="side' . ($schmal ? ' schmal' : '') . '">' . $kopf . $notruf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
+        // in-einrichtung färbt das Menü hellblau (core.css); core.js schaltet die Klasse mit der Ansicht um.
+        return $head . '<div class="layout' . ($dort ? ' in-einrichtung' : '') . '"><aside class="side' . ($schmal ? ' schmal' : '') . '">' . $kopf . $notruf . $menu . $foot . $ansicht . '</aside><main' . $klasse . '>' . $inner . '</main>' . $mnav . '</div></body></html>';
     }
 
     /** Inhalt in Karten aufteilen: Jede Überschrift h2 beginnt eine neue Karte; Meldungen am Anfang bleiben darüber. */
@@ -733,11 +745,16 @@ final class View {
                 $out .= '<section class="card"><details class="fold"><summary><h2>' . self::heading($m[1]) . '</h2></summary>' . $m[2] . '</details></section>';
                 continue;
             }
+            if (preg_match('#^\s*<h2>([^<]*)</h2>(.*)$#s', $part, $m) && in_array($t = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'), self::$zu, true) && isset(self::$status[$t])
+                && (self::$status[$t][2] === 'aus' && !self::$status[$t][0] || (self::$status[$t][0] && !preg_match('#class="(?:error|notice warn)"|data-offen#', $m[2])))) {
+                $out .= '<details class="card klappkarte"><summary><h2>' . self::heading($m[1]) . '</h2></summary>' . $m[2] . '</details>';
+                continue;
+            }
             $out .= '<section class="card">' . $part . '</section>';
         }
         // Alle noch schlichten Überschriften (auch in verschachtelten Abschnitten) mit Symbol und Status versehen.
         $out = preg_replace_callback('#<h2>([^<]*)</h2>#', fn($h) => '<h2>' . self::heading($h[1]) . '</h2>', $out) ?? $out;
-        self::$status = [];
+        self::$status = self::$zu = [];
         return $out;
     }
 

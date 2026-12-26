@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.119
+
+- Ablage, Eintragstypen und neue Kontaktdaten nennen jetzt, woher die Daten kommen und auf welchem Weg sie in die Akte gehen: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand.
+- Braucht die Basis ab 0.22.0-beta.499. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.118
 
 - **Tablet verbinden:** Der QR-Code gilt nur noch einmal und 60 Minuten. Ist er abgelaufen, klicken Sie auf „Neuen Code zeigen“. Die Seite merkt von selbst, wenn das Tablet verbunden ist. Am iPad verbindet sich erst das Symbol auf dem Home-Bildschirm.

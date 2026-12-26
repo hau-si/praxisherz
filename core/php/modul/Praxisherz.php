@@ -82,6 +82,26 @@ final class PraxisherzModul {
         return \Praxisherz\Core\Symbole::hilfe($text);
     }
 
+    /** Marke zur Quelle ohne Hilfe: sicherung | fhir | gdt | datei | hand (core_api 22). */
+    public static function quelle(string $art): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Praxisherz\Core\Symbole::quelle($art);
+    }
+    /** Zeile „Quelle: …“ mit „?“ unter eine Überschrift der Einstellungen; $wort = „Weg in die Akte“, wenn etwas nach T2med geht (core_api 22). @param string|list<string> $arten */
+    public static function quellen(string|array $arten, string $wort = 'Quelle', string $dazu = ''): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Praxisherz\Core\Symbole::quellen($arten, $wort, $dazu);
+    }
+    /** Wege dieses Moduls nach T2med, wie sie unter Einrichtung → T2med → Zugang je Modul eingeschaltet sind. @return list<string> fhir (mit Aufruf oder Device Flow), gdt */
+    public function akteWege(): array {
+        $h = PraxisherzGdt::haken($this);
+        return array_keys(array_filter(['fhir' => $this->verbindung('t2med') !== null && $h['fhir'] || $this->ohneAufruf(), 'gdt' => $h['gdt']]));
+    }
+    /** Zeile „Weg in die Akte: …“ mit dem, was wirklich eingeschaltet ist (core_api 22). */
+    public function akteQuellen(): string {
+        return ($w = $this->akteWege()) ? self::quellen($w, 'Weg in die Akte') : '<p class="quelle-zeile"><span class="quelle-wort">Weg in die Akte:</span> <span class="tag warn">keiner eingeschaltet</span> ' . $this->ziel('t2med-zugang', $this->id) . '</p>';
+    }
+
     /** Angemeldeter Benutzer (von der Basis über nginx weitergereicht; nie aus Kopfzeilen des Browsers). */
     public function benutzer(): string { return (string)($this->server['PRAXISHERZ_BENUTZER'] ?? ''); }
     public function name(): string { return rawurldecode((string)($this->server['PRAXISHERZ_NAME'] ?? '')); }
@@ -408,7 +428,7 @@ final class PraxisherzModul {
     /** Zeile für die Einstellungen eines Moduls: Stand des Device Flows und direkter Link zu seiner Zeile in der Basis. $wozu = ein Satz, was dann geht. */
     public function ohneAufrufZeile(string $wozu): string {
         $fehlt = $this->ohneAufruf() && !$this->ohneAufrufBereit();
-        return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
+        return $this->akteQuellen() . '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte (per FHIR): ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
     }
 
     // ---- Texte und Signatur der Praxis (Praxis → Texte und Signatur; Verbindung „texte“, core_api 18) -------------------

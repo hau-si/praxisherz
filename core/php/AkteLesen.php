@@ -308,7 +308,7 @@ final class AkteLesen {
         $frei = self::frei($stand);
         $liste = '';
         foreach ($test as $n) $liste .= '<li>Nr. ' . V::h($n) . ': ' . (($w = $name($n)) !== '' ? V::h($w) : 'steht nicht im Verzeichnis') . '</li>';
-        return '<h2>Medikamente und Impfungen aus der Akte</h2><div id="akte-lesen"><p class="muted hilfe-zeile">Zeigt den Medikationsplan und die Impfungen aus der eigenen Praxis am Hausbesuch und in der Patientenübersicht.'
+        return '<h2>Medikamente und Impfungen aus der Akte</h2>' . V::quellen('fhir') . '<div id="akte-lesen"><p class="muted hilfe-zeile">Zeigt den Medikationsplan und die Impfungen aus der eigenen Praxis am Hausbesuch und in der Patientenübersicht.'
             . V::hilfe('Praxisherz liest die Akte nur, wenn jemand mit dem Recht „Akte“ den Patienten öffnet, höchstens zehn Jahre zurück. Es ändert nichts in T2med und speichert nichts dauerhaft. Wer das Recht hat, steht unter Einrichtung → Benutzer und Gruppen.') . '</p>'
             . '<p>' . ($frei ? '<span class="tag ok">Für alle Patienten, frei seit ' . self::tag($stand['freigabe']) . '</span>' : ($test ? '<span class="tag warn">Nur für Testpatienten</span>' : '<span class="tag opt">Aus</span>')) . '</p>'
             . ($bereit || (!$frei && !$test) ? '' : '<p class="error">Es fehlt die Anmeldung bei T2med. ' . V::ziel('t2med-geraet') . '</p>')

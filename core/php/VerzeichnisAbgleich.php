@@ -16,7 +16,7 @@ final class VerzeichnisAbgleich {
     public const KOERPER = 1_000_000;
     public const FRIST_TAGE = 14;
     private const TEILE_MAX = 200;
-    private const KEY = 'verzeichnis.sicherung.';
+    public const KEY = 'verzeichnis.sicherung.';
     private const ZWECK = 'verzeichnis-abgleich';
     private const BEISPIELE = 50;
     public const WER = 'T2med-Sicherung';
@@ -24,7 +24,7 @@ final class VerzeichnisAbgleich {
     public const GRUENDE = ['keine' => 'Auf dem T2med-Server liegt keine passende Datensicherung.', 'alt' => 'Die neueste Datensicherung ist älter als 7 Tage.', 'beschaedigt' => 'Die Datensicherung ist unvollständig.',
         'werkzeug' => 'Das Leseprogramm fehlt oder darf von Benutzern geändert werden.', 'aufbau' => 'T2med hat den Aufbau geändert. Es braucht eine neue Zuordnungsdatei.', 'werte' => 'Zu viele Angaben in der Sicherung sind unbekannt. Es braucht eine neue Zuordnungsdatei.',
         'grenze' => 'Die Datensicherung ist zu groß oder das Lesen dauert zu lange.', 'verboten' => 'Die Zuordnungsdatei auf dem T2med-Server erlaubt das Patientenverzeichnis nicht.', 'format' => 'Die Lieferung war unvollständig oder fehlerhaft. Es wurde nichts übernommen.',
-        'agent' => 'Der Agent auf dem T2med-Server ist zu alt, um Patienten auszulassen. Es wurde nichts übernommen. Bitte aktualisieren Sie ihn und klicken Sie dann auf „Jetzt lesen“.', 'wahl' => 'Diese Lieferung passte noch nicht zu Ihrer Auswahl der Patienten. Der T2med-Server liest noch einmal.'];
+        'agent' => 'Der Agent auf dem T2med-Server ist zu alt, um Patienten auszulassen. Es wurde nichts übernommen. Bitte aktualisieren Sie ihn und lesen Sie dann noch einmal.', 'wahl' => 'Diese Lieferung passte noch nicht zu Ihrer Auswahl der Patienten. Der T2med-Server liest noch einmal.'];
     /** kommen nie vom Agent */
     private const EIGENE = ['format', 'agent', 'wahl'];
     /** Warum der nächtliche Abgleich anhält und fragt */
@@ -450,6 +450,9 @@ final class VerzeichnisAbgleich {
 
     /** @return array{lauf:?array, letzte:?array, fehler:?array, nachts:bool, bestaetigt:bool} */
     public function stand(): array { return ['lauf' => $this->wert('lauf'), 'letzte' => $this->wert('letzte'), 'fehler' => $this->wert('fehler'), 'nachts' => $this->nachts(), 'bestaetigt' => $this->wert('grund') !== null]; }
+
+    /** Für Praxis → Patienten: '' = aus, 'an' = mit Bestätigung, 'nachts' = von selbst */
+    public static function weg(Database $db): string { return !(new SicherungsWeg($db, 'verzeichnis'))->conf()['an'] ? '' : (json_decode((string)$db->setting(self::KEY . 'nacht'), true) !== null ? 'nachts' : 'an'); }
 
     /** Wartet etwas auf eine Entscheidung? */
     public static function wartet(Database $db): bool { $l = json_decode((string)$db->setting(self::KEY . 'lauf'), true); return is_array($l) && ($l['phase'] ?? '') === 'offen'; }

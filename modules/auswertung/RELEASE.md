@@ -1,5 +1,25 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.5
+
+**Braucht die Basis ab 0.22.0-beta.499.** Alle Beträge sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.
+
+- **Umsatz und Fallwerte mit Zuschlägen:** Praxisherz rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale, Sicherstellungszuschlag und die Pauschalen der HZV. Klein darunter steht weiter die Zahl aus T2med; „Was Praxisherz dazurechnet“ zeigt jeden Posten mit Rechenweg und Quelle. Verwaltungskosten stehen nur unter „Zuschläge“.
+- **Grundpauschale der HZV (0000):** zählt je Patient und Quartal einmal, auch wenn T2med 0 € nennt. Die Zahl der Patienten kommt aus der T2med-Sicherung oder von Hand.
+- **Geprüfte Regeln von Praxisherz gehen vor T2med.** Nennt T2med einen anderen Betrag, zählt der geprüfte; beide stehen unter „Anders als T2med“ nebeneinander. Gespeichert bleibt, was T2med nennt.
+- **Fehlende Beträge werden ergänzt,** wo ein veröffentlichter Preis bekannt ist: Ziffern der BKK Bayern, 86 Impfziffern der BAHN-BKK, Wegepauschalen der KV Bayern. Impfungen in der HZV der BKK zählen wie bei der KV, so steht es im Vertrag. Was dann noch fehlt, tragen Sie ein unter Einstellungen → „Eigene Beträge je Ziffer“ ein.
+- **An einem Honorarbescheid geprüft (KVB, 4. Quartal 2025):** Preise für Impfungen, COVID-19-Impfung und Wegepauschalen sind für dieses Quartal belegt. Neu gerechnet wird der Zuschlag Notfalldatensatz (01641, bis Ende 2025). Hygienezuschlag ohne Videofälle, Leistungszuschlag Geriatrie je Kontakt einmal. DMP-Dokumentationen und Zuschläge für vermittelte Termine stehen nicht in T2med und fehlen deshalb im Umsatz; die Seite „Zuschläge“ sagt das.
+- „Zahlen aus T2med“ und „Patienten“ (solange noch keine da sind) zeigen denselben Knopf „Jetzt lesen“ und denselben Stand wie die Einrichtung.
+- **GOÄ ohne Rechnung** wird mit den üblichen Sätzen geschätzt und zählt nicht zum Umsatz.
+- **Frühere Quartale** rechnen ab dem 4. Quartal 2024 mit den Beträgen von damals. Wo ein Beleg fehlt, steht „Näherung“ dabei.
+- **Vergleich mit dem Vorjahr trotz fehlender Angaben:** Was in einem Quartal fehlt, bleibt auf beiden Seiten draußen, und ein Satz nennt es. Neue Zuschläge zählen als Änderung. Das gilt auch für Fallwerte, Verlauf, Excel, PDF und „Zuschläge“.
+- **Neu: Zuschläge → Offene Fragen.** Alle Ja/Nein-Fragen stehen auf einer Seite, mit ungefährem Betrag und einem Speichern-Knopf. Was mehrere Verträge fragen, beantworten Sie einmal. Hinweise aus Ihren Zahlen stehen als Vorschlag dabei; gerechnet wird erst nach Ihrer Antwort.
+- **Einmal neu gefragt:** Leere Haken aus früheren Einstellungen galten als „nein“. Sie stehen jetzt wieder unter „Offene Fragen“. Schätzung und Umsatz ändern sich dadurch nicht.
+- „Was Praxisherz dazurechnet“ ist kürzer: Summe für KV und HZV mit den drei größten Posten, der Rest zum Aufklappen.
+- **Patienten:** Die Seite zeigt, ob gerade gelesen wird oder woran es liegt, und erneuert sich von selbst. Bei Einlesen und Einstellungen steht die Quelle der Daten.
+- Wer die Zuordnungsdatei unter „Einlesen“ hineinzieht, erfährt, wohin sie gehört.
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.4
 
 - **Behoben:** Sehr alte Einträge (vor 2000) ließen die ganze Lieferung „Hinweise je Patient“ scheitern („Die Lieferung war nicht lesbar“). Sie werden jetzt übergangen.
