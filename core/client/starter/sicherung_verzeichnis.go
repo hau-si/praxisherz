@@ -163,7 +163,7 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	}); err != nil {
 		return nil, err
 	}
-	if fehl := r.fehl + nummern.fehl; len(fertig) == 0 || fehl > sFehlMin && fehl*200 > nummern.zahl {
+	if fehl := r.fehl + nummern.fehl; len(fertig) == 0 || r.zuViele(fehl, nummern.zahl) {
 		return nil, r.nichtPassend(nummern.zahl, nummern.fehlText(), fmt.Sprintf("%d Patienten fertig", len(fertig)))
 	}
 	vertraege := []string{}

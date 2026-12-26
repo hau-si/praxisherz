@@ -25,6 +25,7 @@
 - Nennt bei Aufrufen seinen PC und erklärt eine Ablehnung verständlich.
 - Windows: Die Einrichtung wartet auf das Anmelden. Vorher konnte der Agent danach ohne Verbindung bleiben, bis er neu gestartet wurde. Einen neuen Zugang übernimmt er jetzt auch im laufenden Betrieb.
 - Windows Server ohne Internetdruckclient: Der Agent richtet dort keine Drucker ein und startet den Druckdienst nicht mehr immer wieder neu.
+- **Behoben:** „Die Zahlen passen nicht zur Zuordnung – zu viele Angaben sind unbekannt“. Alte Fälle in T2med tragen teils einen Platzhalter statt eines Quartals. Dort gilt jetzt der Beginn des Falls, und einzelne solche Fälle halten das Lesen nicht mehr an. Eine neue Zuordnungsdatei ist dafür nicht nötig.
 - Passt eine Datensicherung nicht zur Zuordnung, nennt das Protokoll am T2med-Server die Stellen, ohne Werte und ohne Patientendaten.
 
 **Patientenverzeichnis aus T2med: Altpatienten auslassen**

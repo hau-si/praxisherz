@@ -203,7 +203,7 @@ func (r *sRechner) auswahlLesen(wahl *sAuswahl, teilnahme *sTeilnahmen) (*sAusge
 		}
 	}
 	// Eigene Grenze: Diese Tabellen haben viel mehr Zeilen als Patienten. Ohne jede Ziffer passt die Zuordnung nicht, sonst fielen alle weg.
-	if fehl := r.fehl - fehlVorher; len(s.je) == 0 || fehl > sFehlMin && fehl*200 > zeilen {
+	if fehl := r.fehl - fehlVorher; len(s.je) == 0 || r.zuViele(fehl, zeilen) {
 		return nil, r.nichtPassend(zeilen, "Auswahl der Patienten")
 	}
 	r.fehl, r.stellen = fehlVorher, stellenVorher

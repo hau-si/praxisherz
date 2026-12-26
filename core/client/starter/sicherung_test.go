@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -772,5 +773,43 @@ func TestWertForm(t *testing.T) {
 	r.dez(r.zeile.b(1))
 	if err := r.nichtPassend(7); !errors.Is(err, sWerte) || !strings.Contains(err.Error(), "2 × fall.faktor „-9“") {
 		t.Error(err)
+	}
+}
+
+// Alte Fälle mit einem Platzhalter statt eines Quartals (echte Datensicherung, 26.12.2026): Der Beginn gilt, und das Lesen hält nicht an,
+// solange es wenige von allen Fällen sind. Steht dort überall Falsches, hält es weiter an.
+func TestFallOhneGlaubwuerdigesQuartal(t *testing.T) {
+	z := demoZuordnung(t)
+	mal, plus := int64(z.Quartalszahl.Mal), int64(z.Quartalszahl.Plus)
+	fall := func(r *sRechner, quartal int64) int32 {
+		roh := fmt.Sprintf("a\t17\tb\t%d\t2012-05-03\t", quartal)
+		r.wo, r.spalten = "fall", []string{"id", "klasse", "vertrag", "quartal", "beginn"}
+		r.zeile = &sZeile{roh: []byte(roh), spalten: []int{0, 1, 2, 3, 4}, start: []int{0}}
+		for i, c := range roh {
+			if c == '\t' {
+				r.zeile.start = append(r.zeile.start, i+1)
+			}
+		}
+		return r.quartalszahl(r.zeile)
+	}
+	r := &sRechner{z: z}
+	for i := 0; i < 5000; i++ {
+		if q := fall(r, 2020*mal+3+plus); q != 2020*4+2 {
+			t.Fatalf("Quartal %d", q)
+		}
+	}
+	for i := 0; i < 50; i++ {
+		if q := fall(r, 1900*mal+1+plus); q != 2012*4+1 {
+			t.Fatalf("Platzhalter: Quartal %d", q)
+		}
+	}
+	if r.fehl != 0 || r.quartalFehl != 50 || r.zuViele(r.fehl, 1000) {
+		t.Fatalf("wenige Platzhalter halten an: %d %d", r.fehl, r.quartalFehl)
+	}
+	for i := 0; i < 100; i++ {
+		fall(r, 12)
+	}
+	if !r.zuViele(r.fehl, 1000000) || !strings.Contains(r.nichtPassend(1).Error(), "fall.quartal") {
+		t.Fatal("viele falsche Quartale halten nicht an")
 	}
 }

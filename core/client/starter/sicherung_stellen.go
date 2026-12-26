@@ -52,6 +52,10 @@ func wertForm(b []byte) string {
 // falsch zählt eine unpassende Angabe
 func (r *sRechner) falsch(stelle string) {
 	r.fehl++
+	r.vermerken(stelle)
+}
+
+func (r *sRechner) vermerken(stelle string) {
 	if r.stellen == nil {
 		r.stellen = map[string]int64{}
 	}
@@ -60,8 +64,18 @@ func (r *sRechner) falsch(stelle string) {
 	}
 }
 
+// zuViele: Passt zu vieles nicht? Unglaubwürdige Quartale von Fällen zählen gegen alle Fälle (darunter sehr alte), alles andere gegen gesamt.
+func (r *sRechner) zuViele(fehl, gesamt int64) bool {
+	return fehl > sFehlMin && fehl*200 > gesamt || r.quartalFehl > sFehlMin && r.quartalFehl*50 > r.fallZahl
+}
+
 // falschWert: wie falsch, die Spalte ergibt sich aus der Zeile, die gerade gelesen wird
 func (r *sRechner) falschWert(b []byte) {
+	r.fehl++
+	r.vermerkenWert(b)
+}
+
+func (r *sRechner) vermerkenWert(b []byte) {
 	spalte := "?"
 	if r.zeile != nil && len(b) > 0 {
 		for i := range r.zeile.spalten {
@@ -71,7 +85,7 @@ func (r *sRechner) falschWert(b []byte) {
 			}
 		}
 	}
-	r.falsch(r.wo + "." + spalte + " " + wertForm(b))
+	r.vermerken(r.wo + "." + spalte + " " + wertForm(b))
 }
 
 // nichtPassend: der Abbruch mit den häufigsten Stellen

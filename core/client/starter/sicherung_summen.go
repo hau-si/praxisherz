@@ -169,29 +169,30 @@ type sRechner struct {
 	stand time.Time
 	heute int32
 
-	quartale []int32
-	qNr      map[int32]int
-	patient  map[sKennung]int32
-	hzv      []sHzvVertrag
-	vertrag  []sVertrag
-	arten    []string
-	fall     []sFall
-	termin   []sTermin
-	ziffer   []string
-	leistung []sLeistung
-	posten   map[sPosten]int64
-	ebm      map[string][]*sEintrag
-	punkt    map[int32]int64
-	hzvZ     map[string][]*sEintrag // Liste + Tab + Ziffer ohne führende Nullen
-	hzvB     map[*sEintrag][]*sFassung
-	goae     map[string][]sGoae
-	art      map[string]*sArt
-	geburt   map[int32]int32
-	fehl     int64            // unpassende Angaben
-	stellen  map[string]int64 // welche (sicherung_stellen.go)
-	wo       string           // Tabelle und Zeile, die gerade gelesen werden
-	spalten  []string
-	zeile    *sZeile
+	quartale              []int32
+	qNr                   map[int32]int
+	patient               map[sKennung]int32
+	hzv                   []sHzvVertrag
+	vertrag               []sVertrag
+	arten                 []string
+	fall                  []sFall
+	termin                []sTermin
+	ziffer                []string
+	leistung              []sLeistung
+	posten                map[sPosten]int64
+	ebm                   map[string][]*sEintrag
+	punkt                 map[int32]int64
+	hzvZ                  map[string][]*sEintrag // Liste + Tab + Ziffer ohne führende Nullen
+	hzvB                  map[*sEintrag][]*sFassung
+	goae                  map[string][]sGoae
+	art                   map[string]*sArt
+	geburt                map[int32]int32
+	fehl                  int64            // unpassende Angaben
+	quartalFehl, fallZahl int64            // Fälle mit unglaubwürdigem Quartal, alle Fälle
+	stellen               map[string]int64 // welche (sicherung_stellen.go)
+	wo                    string           // Tabelle und Zeile, die gerade gelesen werden
+	spalten               []string
+	zeile                 *sZeile
 
 	kassen                          bool // auch Klasse und Kasse der Verhältnisse lesen (Verzeichnis, Hinweise)
 	mitSchein                       bool
@@ -481,9 +482,14 @@ func (r *sRechner) scheinLesen(faelle map[int32]bool) error {
 }
 
 // quartalszahl: Quartal des Falls; leer, solange nicht abgerechnet, dann der Beginn
+// oder wenn dort kein glaubwürdiges Jahr steht (alte Fälle tragen teils einen Platzhalter).
 func (r *sRechner) quartalszahl(z *sZeile) int32 {
-	if q := r.quartalAusZahl(z, 3); q > 0 {
+	r.fallZahl++
+	if q, ok := r.quartalLesen(z, 3); q > 0 {
 		return q
+	} else if !ok {
+		r.quartalFehl++
+		r.vermerkenWert(z.b(3))
 	}
 	return quartalVon(r.tag(z.b(4)))
 }
@@ -1010,7 +1016,7 @@ func (r *sRechner) summieren(e *sErgebnis) error {
 			}
 		}
 	}
-	if r.fehl > sFehlMin && r.fehl*200 > gesamt {
+	if r.zuViele(r.fehl, gesamt) {
 		return r.nichtPassend(gesamt)
 	}
 	for q := range form {

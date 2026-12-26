@@ -330,17 +330,25 @@ func (t *sTeilnahmen) fuer(p int32) (aus []sHzvStand, ok bool) {
 
 // quartalAusZahl: Quartal, wie es in der Sicherung als Zahl steht; 0 = ohne oder unlesbar
 func (r *sRechner) quartalAusZahl(z *sZeile, spalte int) int32 {
+	q, ok := r.quartalLesen(z, spalte)
+	if !ok {
+		r.falschWert(z.b(spalte))
+	}
+	return q
+}
+
+// quartalLesen: ok = false, wenn etwas dasteht, das kein Quartal sein kann
+func (r *sRechner) quartalLesen(z *sZeile, spalte int) (int32, bool) {
 	n, da, ok := z.ganz(spalte)
 	if !da {
-		return 0
+		return 0, true
 	}
 	if ok {
 		mal := int64(r.z.Quartalszahl.Mal)
 		x := n - int64(r.z.Quartalszahl.Plus) - 1
 		if q := x % mal; x > 0 && q < 4 && x/mal > 1900 && x/mal < 2200 {
-			return int32(x/mal*4 + q)
+			return int32(x/mal*4 + q), true
 		}
 	}
-	r.falschWert(z.b(spalte))
-	return 0
+	return 0, false
 }
