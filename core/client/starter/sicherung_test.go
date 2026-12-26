@@ -668,7 +668,7 @@ func TestSicherungWacheGruende(t *testing.T) {
 	w.weiter(uhr, 5*time.Minute, 10)
 	soll("ohne Zuordnung", "abbruch werkzeug")
 	log, _ := os.ReadFile(filepath.Join(w.ordner, "starter.log"))
-	if n := strings.Count(string(log), "\n"); n != 3 {
+	if n := strings.Count(string(log), "\n"); n != 4 { // einmal mehr für den neuen Agent
 		t.Errorf("Protokoll: %s", log)
 	}
 }

@@ -2,7 +2,8 @@
 
 ## 0.22.0-beta.498
 
-- **Zuerst die Basis, dann die Module aktualisieren:** Kasse 2.3.4-beta.170, Telefon 0.1.0-beta.222, Fragebogen 0.1.0-beta.118, Sono 0.1.0-beta.65. Auf dem Webspace: Briefkasten 0.1.0-beta.32.
+- **Zuerst die Basis, dann die Module aktualisieren:** Kasse 2.3.4-beta.170, Telefon 0.1.0-beta.222, Fragebogen 0.1.0-beta.118, Sono 0.1.0-beta.65, Auswertung 0.1.0-beta.3. Auf dem Webspace: Briefkasten 0.1.0-beta.32 und Lizenzserver 0.1.0-beta.25.
+- **T2med-Server:** Dort das Paket (Praxisherz-Setup.exe) einmal neu ausführen. Der Agent aktualisiert sich dort nicht von selbst.
 - Was eingerichtet ist, läuft weiter: Vorhandene PCs, Tablets und Tischtelefone müssen Sie nicht neu verbinden, und die Firewall schaltet sich nicht von selbst um.
 
 **Neue PCs erst nach Freigabe**
@@ -25,8 +26,15 @@
 - Nennt bei Aufrufen seinen PC und erklärt eine Ablehnung verständlich.
 - Windows: Die Einrichtung wartet auf das Anmelden. Vorher konnte der Agent danach ohne Verbindung bleiben, bis er neu gestartet wurde. Einen neuen Zugang übernimmt er jetzt auch im laufenden Betrieb.
 - Windows Server ohne Internetdruckclient: Der Agent richtet dort keine Drucker ein und startet den Druckdienst nicht mehr immer wieder neu.
-- **Behoben:** „Die Zahlen passen nicht zur Zuordnung – zu viele Angaben sind unbekannt“. Alte Fälle in T2med tragen teils einen Platzhalter statt eines Quartals. Dort gilt jetzt der Beginn des Falls, und einzelne solche Fälle halten das Lesen nicht mehr an. Eine neue Zuordnungsdatei ist dafür nicht nötig.
+- **Behoben:** „Die Zahlen passen nicht zur Zuordnung – zu viele Angaben sind unbekannt“. Bei einzelnen Fällen in T2med steht kein mögliches Quartal. Dort gilt jetzt der Beginn des Falls, und einzelne solche Fälle halten das Lesen nicht mehr an. Woran der frühere Agent scheiterte, versucht der neue von selbst noch einmal. Eine neue Zuordnungsdatei ist dafür nicht nötig.
 - Passt eine Datensicherung nicht zur Zuordnung, nennt das Protokoll am T2med-Server die Stellen, ohne Werte und ohne Patientendaten.
+
+**Zahlen aus T2med: Zuordnung laden, Datensicherung einstellen**
+
+- Die Zuordnung laden Sie mit einem Klick unter Einrichtung → T2med → Zahlen aus T2med. Dafür braucht es eine gültige Lizenz. Am T2med-Server erscheint dann am Symbol neben der Uhr „Zuordnung bereit – hier klicken“; gelesen wird erst, wenn dort ein Administrator zustimmt. Eine Datei von Hand einzuspielen geht weiter.
+- Ordner der Sicherungen, Leseprogramm und Uhrzeiten stellen Sie je T2med-Server in Praxisherz ein. „Am T2med-Server suchen“ schlägt sie vor. Leere Felder nehmen die Angabe aus der Zuordnungsdatei.
+- Ein neuer Ordner oder ein neues Leseprogramm gilt erst mit der Zustimmung am T2med-Server, Uhrzeiten gelten sofort. Netzwerkadressen und Verknüpfungen nimmt der Agent nicht an.
+- Die Seite sagt, woran es liegt: Ordner nicht gefunden, keine Sicherung darin, älter als 7 Tage, Leseprogramm fehlt oder zu alt, wartet auf Zustimmung.
 
 **Patientenverzeichnis aus T2med: Altpatienten auslassen**
 
