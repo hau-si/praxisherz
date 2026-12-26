@@ -58,7 +58,10 @@ Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─
 - **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nicht selbst. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
   unterschreiben, wenn die Agents dort aktualisiert sind.
 - **Zurückziehen:** Praxisserver geben die Datei nicht mehr weiter. Schon eingespielte bleiben und werden nicht aus der Ferne entfernt.
-- Eine Datei für alle passt nur, wenn Ordner der Sicherung und Leseprogramm auf allen T2med-Servern gleich liegen: Beides steht in der Zuordnung.
+- **Eine Datei für alle Praxen:** Ordner der Sicherungen, Leseprogramm und Uhrzeiten (`sicherung.ordner|werkzeug|zeiten`) dürfen fehlen, nur `muster` ist Pflicht. Jede Praxis trägt sie in Praxisherz ein
+  (`docs/MODUL-SCHNITTSTELLE.md`, „Datensicherung je T2med-Server“); die unterschriebene Datei bleibt dabei unverändert. Beim Hochladen weist der Lizenzserver auf solche Angaben hin und
+  lässt sie auf Wunsch weg (Haken, vorgewählt; `Zuordnung::ohneJePraxis`). Die Datei hat danach einen neuen Prüfwert, am T2med-Server braucht es also eine neue Zustimmung. Was dort schon galt, gilt
+  weiter. **Ein älterer Agent nimmt eine Datei ohne diese Angaben nicht an:** erst die Agents auf den T2med-Servern aktualisieren, dann eine solche Datei hochladen.
 
 ## Reihenfolge der Umstellung
 

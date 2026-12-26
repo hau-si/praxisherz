@@ -106,6 +106,21 @@ pruefe(str_contains($aktion(['aktion' => 'zuordnung-gelten', 'id' => '9', 'passw
 pruefe(str_contains($aktion(['aktion' => 'zuordnung-zurueck', 'passwort' => PASSWORT]), 'Zurückgezogen') && $lesen($holen('/stand')[1])['nummer'] === 0 && $holen()[0] === 410, 'zurückgezogen');
 $aktion(['aktion' => 'zuordnung-gelten', 'id' => '2', 'passwort' => PASSWORT]);
 
+// Angaben einer einzelnen Praxis: Hinweis beim Mitschicken, Haken lässt sie weg; alles andere bleibt gleich
+$form = anfrage('/verwaltung/zuordnung')[1];
+pruefe(preg_match('/<input type="checkbox" name="ohne_praxis" value="1" checked>/', $form) === 1 && str_contains($form, 'Ordner der Sicherungen, Leseprogramm, Uhrzeiten'), 'Haken zum Weglassen ist gesetzt');
+$ordner = json_decode($demo, true)['sicherung']['ordner'];
+pruefe(str_contains($hoch($mit('2026-12-27') . ' '), 'nur zu einer Praxis passen (Ordner der Sicherungen, Leseprogramm, Uhrzeiten)') && !str_contains($seite, $ordner), 'freundlicher Hinweis ohne Inhalt');
+$aktion(['aktion' => 'zuordnung-hochladen', 'passwort' => PASSWORT, 'ohne_praxis' => '1', 'datei' => new \CURLStringFile($mit('2026-12-27'), 'zuordnung.json', 'application/json')]);
+$x = $lesen($holen()[1]); $neu = json_decode((string)base64_decode($x['inhalt']), true); $alt = json_decode($mit('2026-12-27'), true);
+pruefe(str_contains($seite, 'Weggelassen wurden Angaben') && !str_contains($seite, $ordner) && array_keys($neu['sicherung']) === ['muster'] && $x['pruef'] === hash('sha256', (string)base64_decode($x['inhalt'])), 'weggelassen');
+unset($alt['sicherung'], $neu['sicherung']);
+pruefe($alt === $neu && str_contains((string)base64_decode($x['inhalt']), '"format": 1,'), 'der Rest bleibt gleich');
+$allgemein = (string)base64_decode($x['inhalt']);
+pruefe(Zuordnung::jePraxis($allgemein) === [] && Zuordnung::ohneJePraxis($allgemein) === $allgemein, 'Datei für alle bleibt Byte für Byte');
+pruefe(str_contains($hoch(str_replace('"muster"', '"musterx"', $allgemein)), 'unvollständig oder fehlerhaft'), 'Dateiname bleibt Pflicht');
+$aktion(['aktion' => 'zuordnung-gelten', 'id' => '2', 'passwort' => PASSWORT]);
+
 // Nur mit gültiger Lizenz, gleiche Regeln wie Updates
 pruefe($holen('', str_repeat('b', 32)) === [403, ['fehler' => 'Lizenz nicht gültig (anderer-server).']], 'anderer Server');
 pruefe($holen('', '', 'PH-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA')[0] === 403 && anfrage('/v1/zuordnung')[0] === 400, 'unbekannter oder fehlender Schlüssel');

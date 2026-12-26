@@ -45,9 +45,12 @@ func nurAdminAendert(pfad string) bool {
 	}
 }
 
+// werkzeugErlaubt: Hier gibt es keine geschützte Kopie, das Programm muss an seinem Ort sicher sein.
+func werkzeugErlaubt(pfad string) bool { return nurAdminAendert(pfad) }
+
 func werkzeugVorbereiten(_, werkzeug string) error {
 	if st, err := os.Stat(werkzeug); err != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Bitte den Ort in der Zuordnungsdatei prüfen.", werkzeug)
+		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Bitte den Ort prüfen (Praxisherz: Einrichtung → T2med → Zahlen aus T2med).", werkzeug)
 	}
 	if !nurAdminAendert(werkzeug) {
 		return fmt.Errorf("Das Leseprogramm %s oder ein Ordner darüber gehört nicht root oder darf von anderen geändert werden. So wird es nicht benutzt.", werkzeug)
@@ -57,7 +60,7 @@ func werkzeugVorbereiten(_, werkzeug string) error {
 
 // sZustimmung zeigt, was erlaubt wird; nur ein ausgeschriebenes „ja“ zählt.
 func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
-	fmt.Fprintf(aus, "%s\n\nEinspielen? Bitte „ja“ eingeben: ", text)
+	fmt.Fprintf(aus, "%s\n\nZustimmen? Bitte „ja“ eingeben: ", text)
 	if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
 		fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
 		return false
@@ -65,7 +68,7 @@ func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
 	return true
 }
 
-// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei: die geladene des Herstellers), --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
+// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei: was auf Zustimmung wartet), --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
 func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer) int {
 	fehler := func(err error) int { fmt.Fprintln(aus, "Fehler:", err); return 1 }
 	if os.Geteuid() != 0 && sBesitzer == 0 {
@@ -74,11 +77,11 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 	}
 	switch {
 	case args[0] == "--sicherung-einrichten" && len(args) == 1: // die geladene des Herstellers
-		p, err := geladenBereit(ordner)
+		v, err := vorschlagBereit(ordner)
 		if err != nil {
 			return fehler(err)
 		}
-		if p == nil {
+		if v == nil {
 			if zuordnungDa(ordner) {
 				fmt.Fprintln(aus, "Es wartet keine neue Zuordnung. Die eingespielte gilt weiter.")
 				return 1
@@ -86,10 +89,10 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 			fmt.Fprintln(aus, sDateiHinweis+"\n\nMit einer solchen Datei: --sicherung-einrichten <Datei>")
 			return 1
 		}
-		if !sZustimmung(geladenText(ordner, p), ein, aus) {
+		if !sZustimmung(v.text(), ein, aus) {
 			return 1
 		}
-		text, err := geladenEinspielen(ordner, p, time.Now())
+		text, err := v.uebernehmen(time.Now())
 		if err != nil {
 			return fehler(err)
 		}
@@ -99,10 +102,11 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 		if err != nil {
 			return fehler(err)
 		}
-		if !sZustimmung(sWarnung(z), ein, aus) {
+		v := vorschlagMit(ordner, roh, z)
+		if !sZustimmung(v.text(), ein, aus) {
 			return 1
 		}
-		text, err := einspielen(ordner, roh, z, time.Now())
+		text, err := v.uebernehmen(time.Now())
 		if err != nil {
 			return fehler(err)
 		}

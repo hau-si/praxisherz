@@ -825,9 +825,16 @@ final class Verwaltung {
         if ($code === UPLOAD_ERR_NO_FILE) throw new Fehler('Bitte eine Datei auswählen.');
         if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) throw new Fehler('Die Datei ist zu groß. Erlaubt sind 256 KB. Ist es wirklich die Zuordnungsdatei?');
         if ($code !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) throw new Fehler('Die Datei ist nicht angekommen (Fehler ' . $code . '). Bitte noch einmal versuchen.');
-        $neu = $this->zuordnung->hochladen((string)file_get_contents((string)$f['tmp_name'], false, null, 0, Zuordnung::MAX + 1), $this->feld('notiz', Zuordnung::NOTIZ_MAX));
+        $roh = (string)file_get_contents((string)$f['tmp_name'], false, null, 0, Zuordnung::MAX + 1);
+        $je = Zuordnung::jePraxis($roh); $ohne = $je && $this->feld('ohne_praxis', 1) === '1';
+        $neu = $this->zuordnung->hochladen($ohne ? Zuordnung::ohneJePraxis($roh) : $roh, $this->feld('notiz', Zuordnung::NOTIZ_MAX));
         $this->log('Zuordnungsdatei Nr. ' . $neu['nummer'] . ' (Fassung ' . Zuordnung::tag($neu['fassung']) . ') hochgeladen.');
-        return 'Hochgeladen. Nr. ' . $neu['nummer'] . ' (Fassung ' . Zuordnung::tag($neu['fassung']) . ') gilt ab sofort für alle Praxen mit gültiger Lizenz.';
+        return 'Hochgeladen. Nr. ' . $neu['nummer'] . ' (Fassung ' . Zuordnung::tag($neu['fassung']) . ') gilt ab sofort für alle Praxen mit gültiger Lizenz.'
+            . match (true) {
+                !$je => '',
+                $ohne => ' Weggelassen wurden Angaben, die nur zu einer Praxis passen: ' . implode(', ', $je) . '. Jede Praxis trägt sie in Praxisherz ein. Ihre Datei auf dem PC ist unverändert.',
+                default => ' Bitte beachten: In der Datei stehen Angaben, die nur zu einer Praxis passen (' . implode(', ', $je) . '). Alle Praxen bekommen sie mit, und in anderen Praxen stimmen sie meist nicht. Zum Weglassen die Datei noch einmal hochladen und den Haken setzen.',
+            };
     }
 
     private function zuordnungSeite(): string {
@@ -843,8 +850,9 @@ final class Verwaltung {
         $out .= '<p><small>Praxen mit gültiger Lizenz laden sie in Praxisherz unter „Einrichtung → T2med → Zahlen aus T2med“. Der Inhalt wird hier nirgends angezeigt.</small></p></section>'
             . '<section class="karte"><h2>Neue Datei hochladen</h2><form method="post" enctype="multipart/form-data" action="' . $this->ziel() . '" class="raster">' . $this->csrf()
             . '<input type="hidden" name="aktion" value="zuordnung-hochladen"><label>Datei (.json, höchstens 256 KB) <input type="file" name="datei" accept=".json,application/json" required></label>'
-            . '<label>Notiz für die Praxen <input name="notiz" maxlength="' . Zuordnung::NOTIZ_MAX . '" placeholder="Zum Beispiel: für T2med ab Version …"></label>' . $pw . '<button>Hochladen</button></form>'
-            . '<p><small>Sie wird vorher geprüft und gilt danach sofort. Die Notiz sehen auch die Praxen.</small></p></section>';
+            . '<label>Notiz für die Praxen <input name="notiz" maxlength="' . Zuordnung::NOTIZ_MAX . '" placeholder="Zum Beispiel: für T2med ab Version …"></label>'
+            . '<label><input type="checkbox" name="ohne_praxis" value="1" checked> Angaben einer einzelnen Praxis weglassen (Ordner der Sicherungen, Leseprogramm, Uhrzeiten)</label>' . $pw . '<button>Hochladen</button></form>'
+            . '<p><small>Sie wird vorher geprüft und gilt danach sofort. Die Notiz sehen auch die Praxen. Weggelassene Angaben trägt jede Praxis in Praxisherz ein. Das geht erst mit einem neuen Agent; ältere nehmen eine Datei ohne diese Angaben nicht an.</small></p></section>';
         if ($gilt) $out .= '<section class="karte"><h2>Zurückziehen</h2><p>Dann bekommt keine Praxis mehr eine Datei. Schon eingespielte bleiben auf den T2med-Servern.</p>'
             . $this->formular('zuordnung-zurueck', $pw . '<button class="warn">Zurückziehen</button>') . '</section>';
         if (!$liste) return $out;

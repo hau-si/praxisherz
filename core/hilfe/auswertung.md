@@ -55,11 +55,14 @@ Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sa
 #### Zuordnung laden
 Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
 
+#### Ordner und Uhrzeiten prüfen
+Darunter steht „Datensicherung auf …“. Der Agent sucht nach dem Einschalten einmal selbst und schlägt vor, was er findet: den Ordner der Sicherungen, das Leseprogramm und die Uhrzeiten, zu denen T2med sichert. Prüfen Sie die Angaben und klicken Sie auf [[Speichern]]. Noch einmal suchen lassen Sie mit [[Am T2med-Server suchen]]. Steht dort schon „gilt“, brauchen Sie nichts zu tun.
+
 #### Am T2med-Server zustimmen
 Melden Sie sich am T2med-Server als Administrator an.
 **Windows:** Klicken Sie auf das Symbol von Praxisherz neben der Uhr und dann auf „Zuordnung bereit – hier klicken“.
 **Linux:** Geben Sie im Terminal ein: `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten`
-Lesen Sie, was die Zuordnung erlaubt, und stimmen Sie zu. Vorher liest der Agent nichts.
+Lesen Sie, was dort steht, und stimmen Sie zu. Zuordnung, Ordner und Leseprogramm bestätigen Sie zusammen. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
 Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist wenige Minuten.
@@ -74,6 +77,8 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
 - **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Gibt es sie, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) „Neue Fassung verfügbar“. Laden Sie sie und stimmen Sie am T2med-Server noch einmal zu. Die alten Zahlen bleiben stehen.
 - **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt.
+- **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
+- **„Wartet auf Zustimmung“:** Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. So kann niemand aus der Ferne ändern, was der Agent dort liest und startet. Neue Uhrzeiten gelten sofort.
 - **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Der Weg von Hand steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
 

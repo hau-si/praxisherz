@@ -210,6 +210,7 @@ const ROUTEN = [
     '/verwaltung/t2med' => [['GET', '/verwaltung/t2med', K_ADMIN, ['ok' => [200, 503]]]],
     '/verwaltung/t2med/verzeichnis' => [['POST', '/verwaltung/t2med/verzeichnis', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/hinweise' => [['POST', '/verwaltung/t2med/hinweise', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
+    '/verwaltung/t2med/datensicherung' => [['POST', '/verwaltung/t2med/datensicherung', K_ADMIN, ['post' => ['aktion' => 'suchen', 'pc' => 'x'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/zuordnung' => [['POST', '/verwaltung/t2med/zuordnung', K_ADMIN, ['post' => ['aktion' => 'laden'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/rechnungen' => [['POST', '/verwaltung/t2med/rechnungen', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],
     '/verwaltung/t2med/auswertung' => [['POST', '/verwaltung/t2med/auswertung', K_ADMIN, ['post' => ['aktion' => 'an'], 'ok' => [422, 503]]]],

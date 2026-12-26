@@ -79,7 +79,7 @@ $ablage = (string)$env->config->dataDir . '/fluechtig/zuordnung-' . $server['id'
 check(fileinode($ablage) === $vor, 'gleiche Meldung schreibt nichts');
 $holen($server, ['nummer' => 3, 'pruef' => hash('sha256', 'Datei 3'), 'bereit' => 0]); check(str_contains($h = $seite(), 'eingespielt</span> auf T2MED-SERVER') && str_contains($h, 'Nach neuer Fassung sehen'), 'eingespielt');
 $holen($server, ['nummer' => 0, 'pruef' => '', 'bereit' => 0, 'fehler' => 'unterschrift']); check(str_contains($seite(), 'nimmt die Zuordnung nicht an'), 'vom Agent abgelehnt');
-check(!isset($holen($server, null)['zuordnung']) && str_contains($h = $seite(), 'zu alt dafür') && str_contains($h, 'Praxisherz-Setup.exe'), 'älterer Agent: verständlicher Hinweis, kein Feld');
+check(!isset($holen($server, null)['zuordnung'], $holen($server, null)['datensicherung']) && str_contains($h = $seite(), 'zu alt dafür') && str_contains($h, 'Praxisherz-Setup.exe'), 'älterer Agent: verständlicher Hinweis, kein Feld');
 
 // ---- Neue, ältere, zurückgezogene Fassung; von Hand eingespielt
 $holen($server, ['nummer' => 3, 'pruef' => hash('sha256', 'Datei 3'), 'bereit' => 0]);

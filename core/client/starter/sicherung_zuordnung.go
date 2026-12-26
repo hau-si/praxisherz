@@ -48,6 +48,9 @@ type sZuordnung struct {
 	Quartalszahl struct{ Mal, Plus int }      `json:"quartalszahl"`
 	Tabellen     map[string]*sTabelle         `json:"tabellen"`
 	Werte        map[string]map[string]string `json:"werte"`
+	Eigen        sOrt                         `json:"-"` // Ordner und Programm, wie sie in der Datei stehen; „sicherung“ gilt danach für diesen Server (anwenden)
+	EigenZeiten  []string                     `json:"-"`
+	Kennung      string                       `json:"-"` // Pruef und Angaben dieses Servers: anders ⇒ noch einmal versuchen
 	Pruef        string                       `json:"-"` // erste 16 Zeichen von SHA-256 über die Datei
 }
 
@@ -107,7 +110,8 @@ func zuordnungLesen(roh []byte) (*sZuordnung, error) {
 	if f := z.pflicht(); f != "" {
 		return nil, fmt.Errorf("Die Zuordnungsdatei ist unvollständig: „%s“ fehlt für das, was sie erlaubt.", f)
 	}
-	z.Pruef = pruef
+	z.Pruef, z.Kennung = pruef, pruef
+	z.Eigen, z.EigenZeiten = sOrt{z.Sicherung.Ordner, z.Sicherung.Werkzeug}, z.Sicherung.Zeiten
 	return &z, nil
 }
 

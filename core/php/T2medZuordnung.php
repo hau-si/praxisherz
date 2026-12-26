@@ -83,8 +83,8 @@ final class T2medZuordnung {
     // ---- Seite
     private static function tag(string $fassung): string { return implode('.', array_reverse(explode('-', $fassung))); }
 
-    /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) */
-    public function html(array $pcs, \Closure $felder): string {
+    /** @param list<array> $pcs Arbeitsplaetze::liste() @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Seite mit „Jetzt lesen“ */
+    public function html(array $pcs, \Closure $felder, string $lesen = ''): string {
         $s = $this->stand(); $g = $s['geladen']; $da = $s['da'];
         $gewaehlt = array_values(array_filter($pcs, fn(array $p): bool => $this->darf((string)$p['id'])));
         if (!$gewaehlt && $g === null) return '';      // erst nach dem Einschalten gebraucht
@@ -93,7 +93,8 @@ final class T2medZuordnung {
         $alt = $da !== null && $da['nummer'] < ($g['nummer'] ?? $s['hoechste']); $neu = $da !== null && !$alt && ($g === null || $da['nummer'] > $g['nummer']);
         // ohne geladene zählt auch eine von Hand eingespielte
         $fertig = $gewaehlt && !array_filter($gewaehlt, function (array $p) use ($g): bool { $m = $this->gemeldet((string)$p['id']); return !is_array($m) || $m['pruef'] === '' || ($g !== null && $m['pruef'] !== $g['pruef']); });
-        V::$status['Zuordnung'] = [$fertig && !$neu, 'eingespielt', $g === null ? 'noch laden' : ($neu ? 'neue Fassung' : 'noch einspielen')];
+        $ds = new T2medDatensicherung($this->db); $offen = (bool)array_filter($gewaehlt, static fn(array $p): bool => $ds->offen((string)$p['id']));
+        V::$status['Zuordnung'] = [$fertig && !$neu && !$offen, 'eingespielt', $g === null && !$fertig ? 'noch laden' : ($neu ? 'neue Fassung' : ($fertig ? 'Datensicherung prüfen' : 'noch einspielen'))];
         $o = '<h2>Zuordnung</h2><span id="zuordnung"></span><p>Die Zuordnungsdatei sagt dem Agent, wo in der Datensicherung was steht. Ohne sie liest er nichts. Praxisherz lädt sie vom Hersteller, mit gültiger Lizenz.</p>';
         if ($g !== null) $o .= '<p>Geladen: <strong>Fassung ' . V::h(self::tag($g['fassung'])) . '</strong> (Nr. ' . $g['nummer'] . ') am ' . V::h(V::date($g['zeit'])) . '.' . ($da !== null && $da['nummer'] === $g['nummer'] && $s['fehler'] === '' && $s['geprueft'] > 0 ? ' Sie ist aktuell, nachgesehen am ' . V::h(V::date($s['geprueft'])) . '.' : '') . '</p>'
             . ($da !== null && $da['nummer'] === $g['nummer'] && $da['notiz'] !== '' ? '<p class="muted">Vom Hersteller: ' . V::h($da['notiz']) . '</p>' : '');
@@ -108,7 +109,7 @@ final class T2medZuordnung {
             $neu => $form('laden', '<button class="primary">Neue Fassung laden</button>'),
             default => $form('stand', '<button class="secondary">Nach neuer Fassung sehen</button>'),
         } . ($alt && !$wartet ? $form('aelter', '<button class="secondary" data-frage="Ältere Fassung laden?">Ältere Fassung laden</button>') : '') . '</div>';
-        foreach ($gewaehlt as $p) $o .= $this->amServer($p, $g);
+        foreach ($gewaehlt as $p) $o .= ($x = $this->amServer($p, $g)) . $ds->html($p, $felder, $lesen, str_contains($x, self::schritte()));
         return $o . '<details class="how"><summary>Ohne Internet: Datei von Hand einspielen</summary><p>Nur als Ersatz. Lassen Sie sich die Zuordnungsdatei (Endung .json) vom Hersteller von Praxisherz geben und speichern Sie sie am T2med-Server.</p><ol class="steps">'
             . '<li><strong>Windows:</strong> Windows-Taste und R zusammen drücken, das hier einfügen und Enter drücken: <code>' . V::h(self::WINDOWS) . '</code>. Dann die Datei auswählen.</li>'
             . '<li><strong>Linux:</strong> <code>' . V::h(self::LINUX) . ' &lt;Datei&gt;</code></li></ol></details>';
@@ -118,7 +119,7 @@ final class T2medZuordnung {
     private function amServer(array $p, ?array $g): string {
         $name = V::h((string)$p['name']); $m = $this->gemeldet((string)$p['id']);
         if ($g === null) return is_array($m) && $m['pruef'] !== '' ? '<p><span class="tag ok">eingespielt</span> auf ' . $name . (($m['nummer'] ?? 0) > 0 ? ' (Nr. ' . $m['nummer'] . ').' : ', von Hand. Wenn Sie hier laden, sehen Sie künftig auch neue Fassungen.') . '</p>' : '';
-        if (is_array($m) && $m['pruef'] === $g['pruef']) return '<p><span class="tag ok">eingespielt</span> auf ' . $name . '. Hier ist nichts mehr zu tun.</p>';
+        if (is_array($m) && $m['pruef'] === $g['pruef']) return '<p><span class="tag ok">eingespielt</span> auf ' . $name . '.</p>';
         if ($m === false) return '<div class="error" role="note"><p><strong>Der Agent auf ' . $name . ' ist zu alt dafür.</strong> Bitte zuerst dort aktualisieren:</p>' . SicherungsSeite::anleitung() . '</div>';
         if (!$p['online']) return '<div class="notice warn" role="note">' . $name . ' ist nicht verbunden. Bitte den Rechner einschalten. Danach holt der Agent die Zuordnung von selbst.</div>';
         if ($m === null) return '<p>' . $name . ' hat sich noch nicht gemeldet. Bitte die Seite gleich noch einmal öffnen.</p>';
@@ -130,6 +131,6 @@ final class T2medZuordnung {
     public static function schritte(): string {
         return '<ol class="steps"><li>Dort als Administrator anmelden.</li>'
             . '<li><strong>Windows:</strong> Auf das Symbol von Praxisherz neben der Uhr klicken, dann auf „Zuordnung bereit – hier klicken“. <strong>Linux:</strong> Im Terminal eingeben: <code>' . V::h(self::LINUX) . '</code></li>'
-            . '<li>Lesen, was die Zuordnung erlaubt, und mit „Ja“ zustimmen.</li></ol>';
+            . '<li>Lesen, was dort steht, und mit „Ja“ zustimmen.</li></ol>';
     }
 }

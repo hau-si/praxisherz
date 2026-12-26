@@ -11,10 +11,10 @@ final class SicherungAnsicht extends Ansicht {
 
     /** Kennwort des Agents → [Überschrift, was zu tun ist] */
     public const GRUND = [
-        'keine' => ['Keine Datensicherung gefunden', 'Am T2med-Server liegt keine Sicherung im eingetragenen Ordner. Bitte prüfen, ob T2med nachts sichert.'],
+        'keine' => ['Keine Datensicherung gefunden', 'Am T2med-Server liegt keine Sicherung im eingetragenen Ordner. Bitte prüfen, ob T2med nachts sichert. Den Ordner sieht und ändert ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'],
         'alt' => ['Die letzte Datensicherung ist über 7 Tage alt', 'Bitte prüfen, ob T2med noch sichert. Das ist auch ohne die Auswertung wichtig.'],
         'beschaedigt' => ['Die Datensicherung ist nicht lesbar', 'Praxisherz versucht es mit der nächsten Sicherung von selbst. Kommt das öfter vor, bitte die Datensicherung von T2med prüfen lassen.'],
-        'werkzeug' => ['Am T2med-Server noch nicht eingerichtet', 'Dort fehlt noch die Zustimmung zur Zuordnung. Die Schritte stehen unten.'],
+        'werkzeug' => ['Am T2med-Server noch nicht eingerichtet', 'Dort fehlt noch die Zustimmung, der Ordner der Sicherungen oder das Leseprogramm. Was genau, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Die Schritte stehen unten.'],
         'aufbau' => ['T2med hat den Aufbau geändert', 'Meist nach einem Update von T2med. Praxisherz liest nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
         'werte' => ['Die Zahlen passen nicht zur Zuordnung', 'Zu viele Angaben sind unbekannt. Praxisherz übernimmt dann nichts. Sie brauchen eine neue Zuordnung. Ob es sie schon gibt, sieht ein Admin unter Einrichtung → T2med → Zahlen aus T2med. Bis dahin helfen die Statistik-Dateien.'],
         'grenze' => ['Das Lesen wurde abgebrochen', 'Es hat zu lange gedauert oder zu viel Speicher gebraucht. Bitte noch einmal versuchen, am besten abends.'],
@@ -123,7 +123,7 @@ final class SicherungAnsicht extends Ansicht {
         $grund = Einst::lesen('sicherung.fehler')['grund'] ?? ''; $auf = in_array($lage, ['aus', 'leer', 'stumm'], true) || ($lage === 'fehler' && in_array($grund, ['werkzeug', 'aufbau', 'werte'], true));
         $ein = '<li><b>Einschalten:</b> ' . ($admin ? '<a href="' . self::VERWALTUNG . '">Einrichtung → T2med → Zahlen aus T2med</a>' : 'Einrichtung → T2med → Zahlen aus T2med (Admin)') . '. Dort den T2med-Server wählen.</li>';
         return '<details class="card aw-weg" id="einrichten"' . ($auf ? ' open' : '') . '><summary><h2>Einmal am T2med-Server einrichten</h2></summary><ol class="steps">' . ($s['an'] ? '' : $ein)
-            . '<li><b>Zuordnung laden:</b> ' . ($admin ? '<a href="' . self::VERWALTUNG . '#zuordnung">Einrichtung → T2med → Zahlen aus T2med</a>' : 'Einrichtung → T2med → Zahlen aus T2med (Admin)') . ', dort „Zuordnung laden“. Sie sagt dem Agent, wo in der Sicherung was steht.</li>'
+            . '<li><b>Zuordnung laden:</b> ' . ($admin ? '<a href="' . self::VERWALTUNG . '#zuordnung">Einrichtung → T2med → Zahlen aus T2med</a>' : 'Einrichtung → T2med → Zahlen aus T2med (Admin)') . ', dort „Zuordnung laden“. Sie sagt dem Agent, wo in der Sicherung was steht. Darunter Ordner und Uhrzeiten der Datensicherung prüfen und speichern.</li>'
             . '<li><b>Am T2med-Server zustimmen:</b> als Administrator anmelden.<br><b>Windows:</b> auf das Symbol von Praxisherz neben der Uhr klicken, dann auf „Zuordnung bereit – hier klicken“ und zustimmen.<br><b>Linux:</b> <code>sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten</code></li>'
             . '<li>Hier „Jetzt lesen“ wählen.</li></ol><p class="muted">Danach liest der Agent nachts von selbst. Zum T2med-Server geht nie etwas zurück.</p><p><a href="/hilfe/auswertung#sicherung">Ausführliche Anleitung</a></p></details>';
     }

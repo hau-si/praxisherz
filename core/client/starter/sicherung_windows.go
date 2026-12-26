@@ -98,11 +98,14 @@ func besitzerAdmin(pfad string) error {
 	return versteckt(exec.Command("icacls.exe", pfad, "/setowner", "*S-1-5-32-544", "/Q")).Run()
 }
 
+// werkzeugErlaubt: Wo Benutzer ändern dürfen, legt werkzeugVorbereiten eine geschützte Kopie an.
+func werkzeugErlaubt(string) bool { return true }
+
 // werkzeugVorbereiten: Liegt das Leseprogramm in einem Ordner, in dem auch Benutzer ändern dürfen (üblich auf einem zweiten Laufwerk), bekommt der
 // Agent eine eigene, geschützte Kopie samt Bibliotheken. So kann niemand dem Agent, der mit Systemrechten läuft, ein anderes Programm unterschieben.
 func werkzeugVorbereiten(ordner, werkzeug string) error {
 	if st, err := os.Stat(werkzeug); err != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Ist das der T2med-Server? Sonst bitte den Ort in der Zuordnungsdatei prüfen.", werkzeug)
+		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Ist das der T2med-Server? Sonst bitte den Ort prüfen (Praxisherz: Einrichtung → T2med → Zahlen aus T2med).", werkzeug)
 	}
 	kopie := filepath.Join(ordner, sWerkzeugOrdner)
 	if eintraege, err := os.ReadDir(kopie); err == nil {
@@ -235,16 +238,16 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 	}
 	switch args[0] {
 	case "--sicherung-einrichten":
-		if angabe == "" { // zuerst die geladene des Herstellers
-			p, err := geladenBereit(ordner)
+		if angabe == "" { // zuerst, was auf Zustimmung wartet
+			v, err := vorschlagBereit(ordner)
 			if err != nil {
 				return fehler(err)
 			}
-			if p != nil {
-				if sFenster(geladenText(ordner, p)+"\n\nEinspielen?", 0x134) != sJa {
+			if v != nil {
+				if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa {
 					return 0
 				}
-				text, err := geladenEinspielen(ordner, p, time.Now())
+				text, err := v.uebernehmen(time.Now())
 				if err != nil {
 					return fehler(err)
 				}
@@ -273,10 +276,11 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 		if err != nil {
 			return fehler(err)
 		}
-		if sFenster(sWarnung(z)+"\n\nEinspielen?", 0x134) != sJa { // Ja/Nein, Warnung, Vorgabe Nein
+		v := vorschlagMit(ordner, roh, z)
+		if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa { // Ja/Nein, Warnung, Vorgabe Nein
 			return 0
 		}
-		text, err := einspielen(ordner, roh, z, time.Now())
+		text, err := v.uebernehmen(time.Now())
 		if err != nil {
 			return fehler(err)
 		}

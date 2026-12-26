@@ -47,6 +47,23 @@ final class Zuordnung {
         return (string)$d->fassung;
     }
 
+    /** Angaben unter „sicherung“, die nur zu einem Server passen; jede Praxis trägt sie sonst selbst in Praxisherz ein. */
+    private const JE_PRAXIS = ['ordner' => 'Ordner der Sicherungen', 'werkzeug' => 'Leseprogramm', 'zeiten' => 'Uhrzeiten'];
+
+    /** Welche Angaben einer einzelnen Praxis stehen in der Datei? Nur die Wörter, nie der Inhalt. @return list<string> */
+    public static function jePraxis(string $roh): array {
+        self::pruefen($roh);
+        return array_values(array_intersect_key(self::JE_PRAXIS, (array)json_decode($roh, false, 32)->sicherung));
+    }
+
+    /** Dieselbe Datei ohne diese Angaben, damit sie für alle passt */
+    public static function ohneJePraxis(string $roh): string {
+        if (!self::jePraxis($roh)) return $roh;
+        $d = json_decode($roh, false, 32);
+        foreach (array_keys(self::JE_PRAXIS) as $f) unset($d->sicherung->$f);
+        return json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR) . "\n";
+    }
+
     /** Neue Datei ablegen; sie gilt sofort. @return array{nummer: int, fassung: string} @throws Fehler */
     public function hochladen(string $roh, string $notiz): array {
         $fassung = self::pruefen($roh);
