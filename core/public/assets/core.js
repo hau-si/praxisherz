@@ -481,8 +481,10 @@ document.addEventListener('change', function (e) {
       e.preventDefault();
       if (!ziel.hidden) ziel = document.querySelector('nav.menu [data-menu-ansicht=alltag]');   // noch einmal auf „Einrichtung“ im Fuß: zurück zu den Anwendungen
       document.querySelectorAll('nav.menu [data-menu-ansicht]').forEach(function (x) { x.hidden = x !== ziel; });
+      var einrichtung = ziel.getAttribute('data-menu-ansicht') === 'einrichtung';
+      document.querySelector('.layout').classList.toggle('in-einrichtung', einrichtung);   // hellblaues Menü (core.css)
       var unten = document.querySelector('.side-foot a.menu-wechsel');
-      if (unten) { if (ziel.getAttribute('data-menu-ansicht') === 'einrichtung') unten.setAttribute('aria-current', 'true'); else unten.removeAttribute('aria-current'); }
+      if (unten) { if (einrichtung) unten.setAttribute('aria-current', 'true'); else unten.removeAttribute('aria-current'); }
       var leiste = document.querySelector('aside.side'); if (leiste) leiste.scrollTop = 0;
       var erster = ziel.querySelector('a[data-menu-zeigen]') || unten; if (erster) erster.focus({preventScroll: true});
     });

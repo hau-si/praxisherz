@@ -255,6 +255,16 @@ aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px;
 .side-foot > :is(a, button):is(:hover, :focus-visible) { background: var(--soft); color: var(--teal); } .side-foot > [aria-current] { background: var(--gruen-2); color: var(--gruen-10); }
 .side-foot :is(.badge, .todo-dot) { position: absolute; top: -3px; left: calc(50% + 5px); margin: 0; }
 @media (max-width: 760px) { .side-foot .side-klappen { display: none; } }
+/* Entwurf B (26.12.2026): Solange die Einrichtung gezeigt wird, ist das ganze Menü hellblau. .in-einrichtung setzt View::page, beim Umschalten core.js. */
+.in-einrichtung > aside.side { --line: var(--blau-2); --soft: var(--weiss); background: var(--blau-1); }
+.in-einrichtung > aside.side .menu-ansicht .ico { color: var(--blau-4); }
+.in-einrichtung > aside.side :is(.menu-untertitel, .ansicht-wahl, .side-foot > :is(a, button)) { color: var(--blau-5); }
+.in-einrichtung > aside.side .menu-ansicht a.current { background: var(--blau-4); color: var(--weiss); } .in-einrichtung > aside.side .menu-ansicht a.current .ico { color: inherit; }
+.in-einrichtung > aside.side .menu-ansicht a.menu-zurueck { background: var(--weiss); border-color: var(--blau-4); color: var(--blau-5); }
+.in-einrichtung > aside.side .menu-ansicht a.menu-zurueck:hover { background: var(--blau-2); }
+.in-einrichtung > aside.side .side-foot > [aria-current] { background: var(--blau-4); color: var(--weiss); }
+.in-einrichtung > aside.side :is(.menu-ansicht a.current, .side-foot > [aria-current]):is(:hover, :focus-visible) { background: var(--blau-5); }
+.in-einrichtung > aside.side :is(.menu-ansicht, .side-foot) :is(a, button):focus-visible { outline-color: var(--blau-5); }
 /* Schmale Leiste: Der Pfeil im Fuß lässt nur die Symbole stehen (Cookie ph_leiste). Am Handy ohne Wirkung. */
 .menu-suche > .ico { display: none; }
 @media (min-width: 761px) {
@@ -1831,10 +1841,16 @@ a.vg-chip { text-decoration: none; }
   .mnav .ico, .mnav svg { width: 24px; height: 24px; }
   .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mnav .an { color: var(--teal); }
+  /* Einrichtung hellblau: Die Leiste unten folgt der Seite, bei offenem „Mehr“ der gezeigten Ansicht. */
+  body:not(.menu-auf) .mnav.hier-einrichtung, body.menu-auf .in-einrichtung > .mnav { background: var(--blau-1); border-color: var(--blau-2); }
+  body:not(.menu-auf) .mnav.hier-einrichtung :is(a, button), body.menu-auf .in-einrichtung > .mnav :is(a, button) { color: var(--blau-5); }
+  body:not(.menu-auf) .mnav.hier-einrichtung .an, body.menu-auf .in-einrichtung > .mnav .an { background: var(--blau-4); color: var(--weiss); }
+  body:not(.menu-auf) .mnav.hier-einrichtung small, body.menu-auf .in-einrichtung > .mnav small { color: inherit; }
   .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
   /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
   body.menu-auf { overflow: hidden; }
   body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, var(--grau-2)); }
+  body.menu-auf .in-einrichtung > aside.side { background: var(--blau-1); }
   body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .menu-ansicht a { min-height: 46px; font-size: 16px; }
   body.menu-auf aside.side .menu-suche kbd { display: none; }
   /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
