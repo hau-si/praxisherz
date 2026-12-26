@@ -88,7 +88,7 @@ $fassung = static fn(PDO $db): int => (int)$db->query('PRAGMA user_version')->fe
 $arten = [
     'basis' => ['core.sqlite', 10, 'DROP TABLE notruf_kommt; DROP TABLE notruf_geraete; DROP TABLE notrufe'],
     'verzeichnis' => ['patienten.sqlite', 8, 'ALTER TABLE patienten DROP COLUMN geschlecht; DROP TABLE auskunft; DROP TABLE t2med_offen'],
-    'recall' => ['recall.sqlite', 2, 'ALTER TABLE sono_offen DROP COLUMN woher; DROP INDEX posten_marke; DROP INDEX posten_nach; DROP INDEX posten_termin; DROP TABLE fruehere; DROP TABLE unzustellbar; DROP TABLE vorschlag_weg; '
+    'recall' => ['recall.sqlite', 2, 'DROP INDEX posten_meldung; ALTER TABLE posten DROP COLUMN termin_m; ALTER TABLE posten DROP COLUMN termin_tag; ALTER TABLE posten DROP COLUMN termin_ab; ALTER TABLE sono_offen DROP COLUMN woher; DROP INDEX posten_marke; DROP INDEX posten_nach; DROP INDEX posten_termin; DROP TABLE fruehere; DROP TABLE unzustellbar; DROP TABLE vorschlag_weg; '
         . 'ALTER TABLE anlaesse DROP COLUMN auto; ALTER TABLE anlaesse DROP COLUMN nachfassen; ALTER TABLE anlaesse DROP COLUMN ab_alter; ALTER TABLE anlaesse DROP COLUMN geschlecht; ALTER TABLE anlaesse DROP COLUMN terminart; '
         . 'ALTER TABLE posten DROP COLUMN versuch; ALTER TABLE posten DROP COLUMN frei; ALTER TABLE posten DROP COLUMN hand; ALTER TABLE posten DROP COLUMN termin_zeit; ALTER TABLE posten DROP COLUMN nach; '
         . 'ALTER TABLE posten DROP COLUMN marke; ALTER TABLE posten DROP COLUMN an; ALTER TABLE posten DROP COLUMN termin_k; ALTER TABLE posten DROP COLUMN termin_url; ALTER TABLE posten DROP COLUMN vorher'],
