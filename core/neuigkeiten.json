@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.22.0-beta.499",
+    "punkte": [
+      {
+        "titel": "Umsatz mit Zuschlägen",
+        "text": "Die Auswertung rechnet jetzt dazu, was KV und HZV selbst zusetzen, zum Beispiel Vorhaltepauschale und Grundpauschale. Darunter steht weiter die Zahl aus T2med.",
+        "link": "/auswertung/",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Woher kommen die Daten?",
+        "text": "Bei jeder Einstellung zu T2med steht jetzt die Quelle: aus der T2med-Sicherung, per FHIR, per GDT, aus einer Datei oder von Hand. Dazu sehen Sie, ob gerade gelesen wird und was zu tun ist, wenn es nicht klappt.",
+        "link": "/verwaltung/t2med#woher",
+        "modul": "admin"
+      },
+      {
+        "titel": "Zuordnungsdatei selbst hochladen",
+        "text": "Haben Sie die Zuordnungsdatei schon, ziehen Sie sie auf die Seite und stimmen am T2med-Server zu. Vorher bitte den Agent dort aktualisieren.",
+        "link": "/verwaltung/t2med?reiter=auswertung#zuordnung",
+        "modul": "admin"
+      },
+      {
+        "titel": "Einrichtung in Hellblau",
+        "text": "Ist das Menü links hellblau, sind Sie in der Einrichtung.",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.498",
     "punkte": [
       {
