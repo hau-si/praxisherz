@@ -569,7 +569,9 @@ class Akuttermin(unittest.TestCase):
         """?anfrage=akut|kontakt, zum Beispiel aus dem Google-Unternehmensprofil."""
         def neu(pfad, breite=390, **mehr):
             if self.kontext:
+                self.kontext.pages[0].unroute_all(behavior='ignoreErrors')
                 self.kontext.close()
+            self.kontext = None
             return self.seite(pfad, breite, **mehr)
         self.angebot()
         s = neu('/praxis/?x=1&anfrage=akut&y=2#oben')
