@@ -203,11 +203,21 @@ function Anlegen($d, [int]$Versuche = 2) {
 }
 $todo = @($list | Where-Object { $p = Get-Printer -Name $_.name -ErrorAction SilentlyContinue; !$p -or !(Passt $p.PortName $_) })
 $ok = $list.Count - $todo.Count
+# Windows Server: Internetdrucken ist dort ein Serverfeature und heißt anders. Fehlt es, bleibt die Warteschlange von Windows unangetastet
+# (kein Neustart des Druckdienstes alle zehn Minuten): Auf einem Server druckt meist niemand über Praxisherz.
+$istServer = try { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).ProductType -ne 1 } catch { $false }
+if ($todo.Count -and $istServer) {
+    $feature = try { Get-WindowsFeature -Name Internet-Print-Client -ErrorAction Stop } catch { $null }
+    if ($feature -and !$feature.Installed) {
+        Write-Output 'Drucker: auf diesem Windows Server nicht eingerichtet (dort meist nicht nötig). Falls doch: im Server-Manager das Feature „Internetdruckclient“ hinzufügen.'
+        exit 0
+    }
+}
 if ($todo.Count) {
     # Internetdrucken nur einmal einschalten (DISM dauert als Systemdienst oft Minuten); danach merkt sich der Agent das.
     $script:merker = Join-Path (Split-Path -Parent $Liste) 'internetdrucken.ok'
     $merker = $script:merker
-    if (!(Test-Path $merker)) {
+    if (!$istServer -and !(Test-Path $merker)) {
         $f = MitFrist { Enable-WindowsOptionalFeature -Online -FeatureName Printing-Foundation-InternetPrinting-Client -NoRestart -ErrorAction Stop } -Sekunden 100
         if ($f -and $f.RestartNeeded) { Write-Output 'Drucker: Windows muss einmal neu gestartet werden (Internetdrucken eingeschaltet)'; exit 1 }
         if ($f) { Set-Content -Path $merker -Value (Get-Date -Format s) -ErrorAction SilentlyContinue }
