@@ -742,7 +742,7 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 
 // sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst.
 func sicherungAus(ordner string) error {
-	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben)}
+	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer)}
 	for _, l := range sLieferungen {
 		weg = append(weg, standDatei(ordner, l))
 	}

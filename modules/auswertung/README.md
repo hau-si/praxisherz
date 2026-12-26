@@ -64,7 +64,7 @@ T2med mit Zugang zu den Statistiken. Für den Vergleich ein früheres Quartal, a
 2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben.
 3. Auswertung → Einlesen: Dateien hineinziehen und beim ersten Mal die Fachrichtung bestätigen. Das Bundesland kommt aus Praxis → Öffnungszeiten.
    Danach unter Einstellungen → Regelpakete die HZV-Verträge ansehen; vorgewählt sind die, die in Ihren Zahlen vorkommen.
-4. Ohne Dateien (freiwillig): Einlesen → Zahlen aus T2med und den Schritten dort folgen. Es braucht den Praxisherz-Agent und eine Zuordnungsdatei auf dem T2med-Server.
+4. Ohne Dateien (freiwillig): Einlesen → Zahlen aus T2med und den Schritten dort folgen. Es braucht den Praxisherz-Agent auf dem T2med-Server und die Zuordnung, die ein Admin in Praxisherz lädt (mit gültiger Lizenz).
 5. Einstellungen → Zuschläge der KV und HZV-Pauschalen ausfüllen, danach je Quartal Zuschläge → Zahlen zum Quartal.
 
 Der Weg in T2med steht unter Hilfe → „Abrechnung auswerten“.

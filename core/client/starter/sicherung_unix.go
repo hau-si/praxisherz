@@ -55,7 +55,17 @@ func werkzeugVorbereiten(_, werkzeug string) error {
 	return nil
 }
 
-// sicherungBefehl: --sicherung-einrichten <Zuordnungsdatei>, --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
+// sZustimmung zeigt, was erlaubt wird; nur ein ausgeschriebenes „ja“ zählt.
+func sZustimmung(text string, ein io.Reader, aus io.Writer) bool {
+	fmt.Fprintf(aus, "%s\n\nEinspielen? Bitte „ja“ eingeben: ", text)
+	if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
+		fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
+		return false
+	}
+	return true
+}
+
+// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei: die geladene des Herstellers), --sicherung-datei [Ziel], --sicherung-aus. Rückgabe: Ende-Code
 func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer) int {
 	fehler := func(err error) int { fmt.Fprintln(aus, "Fehler:", err); return 1 }
 	if os.Geteuid() != 0 && sBesitzer == 0 {
@@ -63,14 +73,33 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 		return 1
 	}
 	switch {
+	case args[0] == "--sicherung-einrichten" && len(args) == 1: // die geladene des Herstellers
+		p, err := geladenBereit(ordner)
+		if err != nil {
+			return fehler(err)
+		}
+		if p == nil {
+			if zuordnungDa(ordner) {
+				fmt.Fprintln(aus, "Es wartet keine neue Zuordnung. Die eingespielte gilt weiter.")
+				return 1
+			}
+			fmt.Fprintln(aus, sDateiHinweis+"\n\nMit einer solchen Datei: --sicherung-einrichten <Datei>")
+			return 1
+		}
+		if !sZustimmung(geladenText(ordner, p), ein, aus) {
+			return 1
+		}
+		text, err := geladenEinspielen(ordner, p, time.Now())
+		if err != nil {
+			return fehler(err)
+		}
+		fmt.Fprintln(aus, text)
 	case args[0] == "--sicherung-einrichten" && len(args) == 2:
 		roh, z, err := zuordnungOeffnen(args[1])
 		if err != nil {
 			return fehler(err)
 		}
-		fmt.Fprintf(aus, "%s\n\nEinspielen? Bitte „ja“ eingeben: ", sWarnung(z))
-		if zeile, _ := bufio.NewReader(ein).ReadString('\n'); !strings.EqualFold(strings.TrimSpace(zeile), "ja") {
-			fmt.Fprintln(aus, "Abgebrochen, nichts geändert.")
+		if !sZustimmung(sWarnung(z), ein, aus) {
 			return 1
 		}
 		text, err := einspielen(ordner, roh, z, time.Now())
@@ -101,7 +130,7 @@ func sicherungBefehl(args []string, ordner string, ein io.Reader, aus io.Writer)
 		}
 		fmt.Fprintln(aus, "Entfernt. Der Agent aktualisiert sich wieder von selbst.")
 	default:
-		fmt.Fprintln(aus, "Aufruf: --sicherung-einrichten <Zuordnungsdatei> | --sicherung-datei [Ziel] | --sicherung-aus")
+		fmt.Fprintln(aus, "Aufruf: --sicherung-einrichten [Zuordnungsdatei] | --sicherung-datei [Ziel] | --sicherung-aus")
 		return 2
 	}
 	return 0

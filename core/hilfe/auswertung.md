@@ -3,7 +3,7 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden
+suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
 programm: /auswertung/
 symbol: statistik
 seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
@@ -47,18 +47,19 @@ T2med sichert seine Daten jede Nacht. Der Praxisherz-Agent auf dem T2med-Server 
 
 > Achtung: Das ist kein Angebot von T2med. Klären Sie vorher mit Ihrem Betreuer für T2med und Ihrem Datenschutz, ob Sie es nutzen dürfen.
 
-Sie brauchen den Praxisherz-Agent auf dem T2med-Server und eine Zuordnungsdatei. Ohne diese Datei liest der Agent nichts.
+Sie brauchen den Praxisherz-Agent auf dem T2med-Server und die Zuordnung. Sie sagt dem Agent, wo in der Datensicherung was steht. Praxisherz lädt sie vom Hersteller, dafür braucht es eine gültige Lizenz.
 
 #### Einschalten
 Öffnen Sie als Admin [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung). Wählen Sie den T2med-Server, lesen Sie die Warnung und klicken Sie auf [[Einschalten]].
 
-#### Zuordnungsdatei auf den T2med-Server bringen
-Melden Sie sich am T2med-Server als Administrator an. Speichern Sie die Zuordnungsdatei dort, zum Beispiel auf dem Schreibtisch.
+#### Zuordnung laden
+Auf derselben Seite unter „Zuordnung“ klicken Sie auf [[Zuordnung laden]]. Der Agent holt sie dann von selbst ab. Das dauert meist unter einer Minute.
 
-#### Einrichten
-**Windows:** Drücken Sie die Windows-Taste und R zusammen. Fügen Sie diesen Befehl mit den Anführungszeichen ein und drücken Sie Enter: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-einrichten`
-Bestätigen Sie den Hinweis und wählen Sie die Datei aus.
-**Linux:** Geben Sie im Terminal ein: `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten <Datei>`
+#### Am T2med-Server zustimmen
+Melden Sie sich am T2med-Server als Administrator an.
+**Windows:** Klicken Sie auf das Symbol von Praxisherz neben der Uhr und dann auf „Zuordnung bereit – hier klicken“.
+**Linux:** Geben Sie im Terminal ein: `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-einrichten`
+Lesen Sie, was die Zuordnung erlaubt, und stimmen Sie zu. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
 Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist wenige Minuten.
@@ -71,10 +72,12 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **Weicht ab:** Sie sehen jede abweichende Ziffer mit beiden Zahlen. Oft wurde nach dem Export noch etwas nachgetragen. Geben Sie die Datei dann neu aus. Bleibt der Unterschied, benutzen Sie weiter die Dateien.
 - **Datei und Sicherung zugleich:** Für ein ganzes Quartal gilt die Datei. Doppelt gezählt wird nie. Entfernen Sie die Datei unter [[Einlesen]], gelten die Zahlen aus der Sicherung.
 - **Beträge unvollständig:** Bei einigen Leistungen ist der Betrag nicht bekannt. Dann stimmt die Anzahl, die Summe ist zu niedrig.
-- **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnungsdatei. Die alten Zahlen bleiben stehen.
+- **T2med hat den Aufbau geändert:** Das kommt nach Updates von T2med vor. Der Agent liest dann nicht weiter, damit keine falschen Zahlen entstehen. Sie brauchen eine neue Zuordnung. Gibt es sie, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) „Neue Fassung verfügbar“. Laden Sie sie und stimmen Sie am T2med-Server noch einmal zu. Die alten Zahlen bleiben stehen.
+- **„Zuordnung bereit“ erscheint nicht:** Auf der Seite [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung) steht, woran es liegt: Lizenz, Lizenzserver, Rechner nicht verbunden oder Agent zu alt.
+- **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Der Weg von Hand steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).
 
-> Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows führen Sie den Befehl von oben noch einmal aus und wählen „Nein“. In Linux heißt der Befehl `--sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.
+> Tipp: Soll der T2med-Server nichts übertragen, kann er die Summen als Datei speichern. In Windows drücken Sie die Windows-Taste und R zusammen und geben ein: `"C:\Program Files\Praxisherz\praxisherz-starter.exe" --sicherung-datei`. In Linux heißt der Befehl `sudo /opt/praxisherz-agent/praxisherz-starter --sicherung-datei`. Die Datei ziehen Sie unter [[Einlesen]] in das Feld.
 
 ## Patienten prüfen {#patienten}
 Auf Wunsch zeigt Praxisherz, bei welchen Patienten sich ein Blick in die Abrechnung lohnt. Ab Werk ist das ausgeschaltet. Ein Admin schaltet es unter [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#hinweise) ein. Sie brauchen dafür das Recht „Hinweise je Patient ansehen und erledigen“.

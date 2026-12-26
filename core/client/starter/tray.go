@@ -152,6 +152,7 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 			v.Zeilen = append(v.Zeilen, Zeile{"Alte Drucker", kuerzen(wert, 110), Gelb})
 			v.Entfernen = append([]string(nil), s.AltDrucker...)
 		}
+		v.Zeilen = append(v.Zeilen, zuordnungZeilen(s)...)
 		if s.Aufrufe > 0 {
 			v.Zeilen = append(v.Zeilen, Zeile{"Aufrufe aus T2med", fmt.Sprintf("%d eingerichtet", s.Aufrufe), Gruen})
 		} else {

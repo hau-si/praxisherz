@@ -69,8 +69,10 @@ Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` errei
   Ein Preis wird nie nachträglich geändert: „Neue Fassung“ gilt für neue Abos, bestehende stellen Sie mit „Abos auf neue Fassung umstellen“ um (Stripe rechnet anteilig).
 - **Empfehlungen und Partner:** Übersicht „Praxis wirbt Praxis“; Vertriebspartner mit Code, Link `…/download?ref=<CODE>` und Provision, Abrechnung je Monat.
 - **Zahlungen:** bezahlte Rechnungen und Monatssummen (netto). Für die Buchhaltung zählen die Belege bei Stripe.
+- **Zuordnungsdatei:** Datei für „Zahlen aus T2med“ hochladen (.json, höchstens 256 KB, wird geprüft und gilt danach sofort), ansehen, welche gilt, eine frühere wieder gelten lassen, zurückziehen.
+  Jede Änderung verlangt das Passwort. Sie liegt nur in `daten/lizenzen.sqlite`; abholen können sie Praxen mit gültiger Lizenz (`docs/LIZENZ.md`).
 - **Einstellungen:** Bezahlung (aus, Testmodus ohne Zahlungsdienst, Stripe), Stripe-Schlüssel, Zwei-Faktor-Anmeldung, GitHub-Zugang.
-- **Protokoll:** Änderungen in der Verwaltung und Meldungen von Stripe.
+- **Protokoll:** Änderungen in der Verwaltung, Meldungen von Stripe und welche Lizenz die Zuordnungsdatei geholt hat.
 
 ### Stripe (vorerst nur Testmodus)
 

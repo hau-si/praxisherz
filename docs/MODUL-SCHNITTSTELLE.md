@@ -2295,7 +2295,11 @@ darin stehen. Der Agent nimmt dafür die zuletzt erhaltenen Vorgaben. Ohne Vorga
 
 Sagt dem Agent, welche Tabelle und Spalte welche Angabe enthält (`tabellen`), was Kennzahlen bedeuten (`werte`), welche Zeilen zählen (`nur`), wie ein Quartal als Zahl
 dasteht (`quartalszahl`) und wo die Sicherung liegt. **Nie Befehle oder Abfragen**; unbekannte Felder werden abgelehnt. Sie wird nur am T2med-Server als Administrator eingespielt
-und liegt dort nur für System und Administratoren lesbar. Praxisherz bekommt davon nur den Prüfwert.
+und liegt dort nur für System und Administratoren lesbar. Woher sie kommt und wer sie unterschreibt: `docs/LIZENZ.md`, „Zuordnungsdatei“.
+
+- Weitergabe an den Agent: Er schickt bei jeder Abfrage (`/agent/abholen`) `zuordnung {pruef, nummer, bereit, fehler?}` = eingespielt (SHA-256, Nummer; leer und 0 = keine), bereitliegende Nummer
+  und `unterschrift` oder `aufbau`, wenn er ein Paket ablehnt. Fehlt das Feld, ist er zu alt. Der gewählte T2med-Server bekommt `zuordnung {pfad, nummer, pruef}` zurück und holt das
+  Paket mit `POST /agent/zuordnung` (nur mit eingetragenem Zertifikat, nur solange einer der vier Schalter für ihn an ist).
 
 - `erlaubt` ist die Obergrenze dieses Rechners: `summen`, `verzeichnis`, `hinweise`, einzeln wählbar. Mehr liest der Agent nie, auch wenn Praxisherz danach fragt. Fehlt einer erlaubten Lieferung eine
   Tabelle, wird die Zuordnung abgelehnt (`sPflicht` in `sicherung_zuordnung.go`).

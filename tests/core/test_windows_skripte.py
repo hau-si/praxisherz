@@ -66,7 +66,7 @@ class FruehereFassung(unittest.TestCase):
         self.assertIn("-and $_.Name -notlike 'sicherung-*') { & icacls.exe $_.FullName /reset", s)
         go = ''.join(p.read_text(encoding='utf-8') for p in sorted((CLIENT / 'starter').glob('sicherung*.go')))
         dateien = set(re.findall(r'"(sicherung-[a-z]+\.json)"', go))
-        self.assertEqual(len(dateien), 3)
+        self.assertEqual(len(dateien), 5)
         weg = (CLIENT / 'deinstallieren-linux.sh').read_text(encoding='utf-8')
         for d in dateien:
             self.assertIn(d, weg)
