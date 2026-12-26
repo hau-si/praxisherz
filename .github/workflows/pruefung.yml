@@ -48,6 +48,9 @@ jobs:
       # Verschlüsselte Zugangsdaten zu T2med mit echtem systemd-creds (braucht ebenfalls root).
       - if: matrix.gruppe == 'kern'
         run: sudo python3 -B -m unittest -v tests.core.test_t2med_geheim
+      # Kopien der Datensicherung im Arbeitsspeicher: Einhängen darf nur root.
+      - if: matrix.gruppe == 'kern'
+        run: sudo PRUEFWERKZEUGE=pflicht python3 -B -m unittest -v tests.core.test_sicherung.ModulDaten -k arbeitsspeicher
   # Agent unter echtem Windows: Zugriffsrechte der lokalen Kanäle, Telefon, T2med-Anmeldung.
   # Unter Wine sind Dienst und Person derselbe Benutzer; was Windows ihnen untereinander verbietet, zeigt nur das echte.
   windows:

@@ -553,6 +553,8 @@ class ModulDaten(Umgebung):
         stand = self.t / 'data/sicherung/stand'
         stand.mkdir(parents=True, exist_ok=True)
         if subprocess.run(['/usr/bin/mount', '-t', 'tmpfs', 'x', str(stand)], capture_output=True).returncode != 0:
+            if os.geteuid() == 0 and os.environ.get('PRUEFWERKZEUGE') == 'pflicht':
+                self.fail('Einhängen als root gescheitert')
             self.skipTest('darf nichts einhängen')
         return stand                                        # bleibt eingehängt, wie nach einem abgebrochenen Lauf
 
