@@ -135,6 +135,15 @@ class Dienst(unittest.TestCase):
         self.assertNotIn('192.0.2.0/25', self.rules())
         self.assertEqual(self.fw.nachziehen(), 'gleich')
 
+    def test_abgelehnte_aenderung_laesst_die_laufende_firewall_an(self):   # sonst stünde dort „aus“ mit dem Knopf „Einschalten“
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'ssh': True}, confirm_after=0.3)
+        regeln, stand = (self.t / 'table').read_text(), self.state()
+        self.request({'action': 'apply', 'cidrs': ['8.8.8.0/24']})
+        neu = self.state()
+        self.assertEqual((neu['state'], neu['networks'], neu['ssh']), ('active', stand['networks'], True))
+        self.assertIn('nicht übernommen', neu['message'])
+        self.assertEqual((self.t / 'table').read_text(), regeln)
+
     def neu(self, adressen='192.168.1.5', gegenueber=''):
         """Neuinstallation mit nachgebautem ip und ss (Adressen des Servers, angemeldete SSH-Gegenstelle)."""
         (self.t / 'ip').write_text('#!/bin/sh\n' + ''.join(f"echo '2: eth0    inet {a}/24 brd x scope global eth0'\n" for a in ('127.0.0.1', *adressen.split()) if adressen))

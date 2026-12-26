@@ -1,5 +1,31 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.498
+
+- **Zuerst die Basis, dann die Module aktualisieren:** Kasse 2.3.4-beta.170, Telefon 0.1.0-beta.222, Fragebogen 0.1.0-beta.118, Sono 0.1.0-beta.65. Auf dem Webspace: Briefkasten 0.1.0-beta.32.
+- Was eingerichtet ist, läuft weiter: Vorhandene PCs, Tablets und Tischtelefone müssen Sie nicht neu verbinden, und die Firewall schaltet sich nicht von selbst um.
+
+**Neue PCs erst nach Freigabe**
+
+- Ein neu eingerichteter PC wartet, bis ein Admin auf der Startseite oder unter Einrichtung → Arbeitsplätze „Freigeben“ wählt. Bis dahin bekommt er keine Daten. Für viele PCs: „Neue PCs 60 Minuten lang ohne Rückfrage annehmen“.
+- Ein PC, der in Praxisherz entfernt wurde („Arbeitsplatz unbekannt oder entfernt“), braucht einmal das Paket und danach die Freigabe.
+- Der Starter-Schlüssel aus dem Paket gilt nur noch an freigegebenen PCs. Übergang: Solange sich ein PC mit einem Agent vor 2.32.0 meldet, dürfen unbekannte Adressen Module weiter aufrufen. Der T2med-Server, der sich absichtlich nicht selbst aktualisiert, und PCs, die 30 Tage still sind, zählen dabei nicht.
+
+**Firewall**
+
+- **Neue Server** schalten sie am Ende der Installation ein, auch Start-ISO und fertige VM. Erreichbar bleibt der Server aus allen privaten Netzen: Praxisherz, SSH, Drucken und die Ports der Module. Ports, die aus dem Internet erreichbar sein sollen (Telefonanbieter), gibt ein Admin selbst frei; die Seite nennt sie.
+- Sie bleibt aus und sagt es, wenn der Server nur eine öffentliche Adresse hat, jemand von außen per SSH angemeldet ist oder das Laden scheitert.
+- **Vorhandene Server:** Ist die Firewall aus, gibt es im Überblick und auf der Firewall-Seite den Knopf „Einschalten“; danach innerhalb von 2 Minuten bestätigen. Laufen auf dem Server noch andere eigene Programme, deren Ports vorher unter „Eigene Ports“ eintragen.
+- Wird eine Änderung nicht bestätigt oder abgelehnt, bleibt die vorherige Einstellung aktiv und wird auch so angezeigt.
+- Notweg an der Konsole: `sudo praxisherz-firewall aus`.
+
+**Praxisherz-Agent 2.32.0**
+
+- Zeigt „wartet auf Freigabe“ am Symbol und läuft danach von selbst weiter. Das Paket noch einmal auszuführen behält einen gültigen Zugang; nur kopierte oder unbekannte PCs melden sich neu an.
+- Nennt bei Aufrufen seinen PC und erklärt eine Ablehnung verständlich.
+
+Datenbanken: Basis Fassung 12, Kasse Fassung 42, Fragebogen Fassung 25. Nur mit Tests und Vorschau geprüft, nicht auf der VM; Agent für Windows und macOS nur gebaut, dort nicht ausgeführt.
+
 ## 0.22.0-beta.497
 
 - **Nach dem Update einmal nötig:** `cd ~/praxisherz && git pull && sudo bash installer/install.sh`. Grund: neue Wege für den Agent, neue Vorlage des Druckservers, neue Ordner zwischen den Modulen.

@@ -1036,7 +1036,7 @@ final class Ansicht {
                         : 'Der Code ist wie ein Schlüssel für dieses Tablet: bitte nicht fotografieren oder weitergeben. Bei Verlust des Geräts „Neu koppeln“ oder das Tablet entfernen.'
                             . (Postfach::fassung() !== '' ? ' Damit der Code künftig nur einmal gilt, bitte den Briefkasten auf dem Webspace aktualisieren (<a href="#briefkasten-neu">Anleitung</a>).' : '')) . '</p></div></div>';
             } catch (\Throwable) {
-                $o .= '<p class="fb-warnung">Der Zugang dieses Tablets ist nicht lesbar. Bitte „Neu koppeln“.</p>';
+                $o .= '<p class="fb-warnung">Der Zugang dieses Tablets ist nicht lesbar. Bitte „' . ($wartet ? 'Neuen Code zeigen' : 'Neu koppeln') . '“ klicken.</p>';
             }
             $o .= '<div class="fb-aktionen">' . self::form('tablet-name', ['id' => $t['id']], 'inline fb-tablet-name') . '<input name="name" maxlength="40" required value="' . fb_h($t['name']) . '" aria-label="Name des Tablets">'
                 . '<button class="secondary">Umbenennen</button></form>'

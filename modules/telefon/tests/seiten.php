@@ -96,6 +96,9 @@ check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone', 'nebenstel
 $xml = glob("$dir/daten/prov/*/000413a1b2c3.xml")[0];
 file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.9', 'pruef' => str_repeat('0', 64)]));
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&r=technik', '', 'admin'), 'Änderung noch nicht abgeholt'), 'Wartende Änderung sichtbar');
+file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.9', 'pruef' => str_repeat('0', 64), 'abgewiesen' => ['zeit' => time(), 'ip' => '192.0.2.10']]));
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&r=technik', '', 'admin');
+check(str_contains($o, 'neue Adresse im Netz') || str_contains($o, 'wartet auf Erlaubnis'), 'Neue Adresse: sagt, was zu tun ist');
 file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.9', 'pruef' => hash_file('sha256', $xml)]));
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&r=technik', '', 'admin'), 'das eingerichtete Telefon läuft weiter'), 'Abgeholt: nichts zu tun');
 unlink("$dir/daten/prov-stand/000413a1b2c3.json");

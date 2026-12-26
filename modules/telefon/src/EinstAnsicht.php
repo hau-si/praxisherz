@@ -1138,8 +1138,9 @@ final class EinstAnsicht extends Ansicht {
         $ab = $angemeldet ? null : Anlage::provAbgewiesen($mac);
         $t = $rest > 0 ? self::tag('ok', 'erlaubt, noch ' . $rest . ' Min.') . ' <span class="muted">Telefon jetzt neu starten.</span>'
             : ($ab !== null ? self::tag('warn', 'wartet auf Erlaubnis') . ' <span class="muted">Gefragt um ' . tf_h(date('H:i', $ab['zeit'])) . ' Uhr von ' . tf_h($ab['ip']) . '.</span>'
+            : (Anlage::provAusstehend($cfg, $mac) && Anlage::provAbgewiesen($mac) !== null ? self::tag('warn', 'Änderung noch nicht abgeholt') . ' <span class="muted">Das Telefon hat eine neue Adresse im Netz. Bitte einmal „Einstellungen neu laden“ klicken.</span>'
             : (Anlage::provAusstehend($cfg, $mac) ? self::tag('opt', 'Änderung noch nicht abgeholt') . ' <span class="muted">Das Telefon holt sie heute noch selbst, sofort mit „Einstellungen neu laden“.</span>'
-            : '<span class="muted">nicht erlaubt; das eingerichtete Telefon läuft weiter</span>'));
+            : '<span class="muted">nicht erlaubt; das eingerichtete Telefon läuft weiter</span>')));
         return '<dt>Einrichten</dt><dd>' . $t . '</dd>';
     }
 }

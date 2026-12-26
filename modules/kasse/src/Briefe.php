@@ -15,9 +15,12 @@ final class Briefe {
     /** Erst bestätigen? Vorgabe ja (Einstellungen → Letterxpress). */
     public function bestaetigen(): bool { return (bool)$this->config->get('letterxpress', 'bestaetigen', true); }
 
-    /** Rechnung auf die Bestätigung warten lassen. */
-    public function warten(string $id, string $pdf): void {
-        $this->db->query('UPDATE invoice_inbox SET brief_wartet=?, brief_info=? WHERE id=?', [time(), json_encode(self::lesen($pdf), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $id]);
+    /** Rechnung auf die Bestätigung warten lassen (in der Transaktion, die sie speichert); Seiten und Anschrift ergänzt danach lesbar(). */
+    public function merken(string $id): void { $this->db->query('UPDATE invoice_inbox SET brief_wartet=? WHERE id=?', [time(), $id]); }
+
+    /** Seitenzahl und Anschrift zur Anzeige nachtragen; ist der Brief inzwischen verschickt oder verworfen, bleibt es dabei. */
+    public function lesbar(string $id, string $pdf): void {
+        $this->db->query('UPDATE invoice_inbox SET brief_info=? WHERE id=? AND brief_wartet IS NOT NULL', [json_encode(self::lesen($pdf), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $id]);
     }
 
     public function zahl(): int { return (int)$this->db->one('SELECT COUNT(*) AS n FROM invoice_inbox WHERE brief_wartet IS NOT NULL AND superseded_at IS NULL')['n']; }

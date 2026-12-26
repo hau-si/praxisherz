@@ -293,6 +293,19 @@ def _unlink(path):
         pass
 
 
+def _weiter_aktiv(vorher: dict, text: str) -> None:
+    status('active', text, **{k: v for k, v in vorher.items() if k not in ('state', 'message', 'time', 'deadline')})
+
+
+def _nicht_uebernommen(text: str) -> None:
+    """Änderung abgelehnt. War die Firewall an, gilt ihre Einstellung weiter; „Fehler“ hieße für die Oberfläche „aus“ und böte an, sie neu einzuschalten."""
+    vorher = _stand()
+    if vorher.get('state') == 'active' and current_table():
+        _weiter_aktiv(vorher, 'Die letzte Änderung wurde nicht übernommen, es gilt weiter die vorherige Einstellung. ' + text)
+    else:
+        status('failed', text)
+
+
 def handle() -> None:
     """Eine Anfrage verarbeiten (ausgelöst durch die systemd-.path-Einheit)."""
     started = time.time()
@@ -329,18 +342,18 @@ def handle() -> None:
         custom = clean_custom(request.get('custom'))
         rules = build_rules(nets, ssh, ipp, samba, strict, [catalog[c] for c in chosen], custom)
     except (Rejected, ValueError, UnicodeDecodeError, KeyError, TypeError) as e:
-        status('failed', str(e) if isinstance(e, Rejected) else 'Anfrage ungültig.')
+        _nicht_uebernommen(str(e) if isinstance(e, Rejected) else 'Anfrage ungültig.')
         return
 
     check = nft('-c', '-f', '-', stdin=rules)
     if check.returncode != 0:
-        status('failed', 'Regeln werden von nftables abgelehnt: ' + check.stderr.strip()[:200])
+        _nicht_uebernommen('Regeln werden von nftables abgelehnt: ' + check.stderr.strip()[:200])
         return
     previous = current_table()
     applied = nft('-f', '-', stdin=rules)
     if applied.returncode != 0:
         restore(previous)
-        status('failed', 'Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
+        _nicht_uebernommen('Regeln konnten nicht geladen werden: ' + applied.stderr.strip()[:200])
         return
     vorher = _stand() if previous else {}
     summary = {'networks': nets, 'ssh': ssh is not None, 'ipp': ipp, 'samba': samba, 'strict': strict, 'modules': chosen, 'custom': custom,
@@ -357,9 +370,7 @@ def handle() -> None:
         time.sleep(1)
     restore(previous)
     if vorher.get('state') == 'active':        # die bestätigte Einstellung gilt weiter; „zurückgesetzt“ hieße für die Oberfläche „aus“
-        for k in ('state', 'message', 'time', 'deadline'):
-            vorher.pop(k, None)
-        status('active', 'Die letzte Änderung wurde nicht bestätigt. Es gilt weiter die vorherige Einstellung.', **vorher)
+        _weiter_aktiv(vorher, 'Die letzte Änderung wurde nicht bestätigt. Es gilt weiter die vorherige Einstellung.')
         return
     status('reverted', 'Nicht bestätigt: Die Änderung wurde zurückgenommen, die Firewall ist aus.')
 

@@ -45,6 +45,7 @@ final class Arbeitsplaetze {
     private const ANNAHME_KEY = 'arbeitsplatz.annahme';
     /** Ab dieser Fassung nennt der Agent bei Aufrufen aus T2med seinen PC (Kopf X-Praxisherz-Platz). */
     public const STARTER_AGENT = '2.32.0';
+    private const UEBERGANG_TAGE = 30;
 
     /**
      * Neuer Agent (Starter-Schlüssel schon geprüft). Er bekommt seinen Zugang gleich, der gilt aber erst nach der Freigabe durch einen Admin („wartet“);
@@ -150,15 +151,20 @@ final class Arbeitsplaetze {
     /**
      * Darf dieser Rechner mit dem gemeinsamen Starter-Schlüssel ein Modul aufrufen? Ja, wenn von seiner Adresse ein freigegebener PC arbeitet oder er dessen
      * Kennung nennt (Kopf X-Praxisherz-Platz; nötig, wenn Agent und Aufruf verschiedene Adressen nehmen, z. B. IPv4 und IPv6). Wartende und fremde Rechner nicht.
+     * Eine Kennung, die es nicht (mehr) gibt, zählt wie keine: Direkt nach dem Neueinrichten nennt der PC kurz noch seine frühere.
      * Ausnahme: Solange noch ein freigegebener PC mit einem älteren Agent da ist, der seine Kennung nicht nennt, bleiben unbekannte Adressen ohne Kennung erlaubt.
+     * Dafür zählen weder PCs, die sich UEBERGANG_TAGE nicht gemeldet haben, noch der Rechner, der sich absichtlich nicht selbst aktualisiert ($fest) –
+     * sonst endete die Ausnahme nie.
      */
-    public function starterDarf(string $ip, string $kennung): bool {
-        if ($kennung !== '') return $this->holen($kennung) !== null;
+    public function starterDarf(string $ip, string $kennung, string $fest = ''): bool {
+        if ($kennung !== '' && $this->holen($kennung) !== null) return true;
         $aelter = false;
-        foreach ($this->db->query('SELECT ip, version FROM arbeitsplaetze')->fetchAll() as $p) {
+        foreach ($this->db->query('SELECT id, ip, version, zuletzt FROM arbeitsplaetze')->fetchAll() as $p) {
             if (self::gleicheAdresse((string)$p['ip'], $ip)) return true;
-            $aelter = $aelter || ($p['version'] !== '' && version_compare((string)$p['version'], self::STARTER_AGENT, '<'));
+            $aelter = $aelter || ($p['id'] !== $fest && (int)$p['zuletzt'] > time() - self::UEBERGANG_TAGE * 86400
+                && $p['version'] !== '' && version_compare((string)$p['version'], self::STARTER_AGENT, '<'));
         }
+        if ($kennung !== '') return false;
         foreach ($this->db->query('SELECT ip FROM arbeitsplaetze_wartend')->fetchAll() as $w) if (self::gleicheAdresse((string)$w['ip'], $ip)) return false;
         return $aelter;
     }

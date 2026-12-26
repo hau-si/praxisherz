@@ -5467,7 +5467,7 @@ final class Web {
         if ($this->starter && $this->starter->verify($r->header('authorization'))) {
             $throttle->clear('starter');
             // Der Schlüssel steht in jedem Paket: Er allein genügt nicht, der PC muss auch freigegeben sein (Einrichtung → Arbeitsplätze).
-            if (!$this->ap()->starterDarf($r->remote, $r->header('x-praxisherz-platz'))) return new Response(403);
+            if (!$this->ap()->starterDarf($r->remote, $r->header('x-praxisherz-platz'), (string)$this->sw()->conf()['pc'])) return new Response(403);
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
             // Aufruf des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt) braucht den Haken GDT, der Deep Link „FHIR mit Aufruf“; beide gehen nebeneinander.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';

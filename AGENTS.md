@@ -53,9 +53,20 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 
 ## Hinweise für neue Sitzungen (Stand 26.12.2026)
 
-**Stand:** Basis 0.22.0-beta.497 (Agent 2.31.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.64, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.117, Briefkasten 0.1.0-beta.31, Lizenzserver 0.1.0-beta.24, Kasse (`kasse`) 2.3.4-beta.169, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.221, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.2, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.498 (Agent 2.32.0), Dokumente (`dokumente`) 0.1.0-beta.88, Sono (`sono`) 0.1.0-beta.65, Personal (`personal`) 0.1.0-beta.79, Fragebogen (`fragebogen`) 0.1.0-beta.118, Briefkasten 0.1.0-beta.32, Lizenzserver 0.1.0-beta.24, Kasse (`kasse`) 2.3.4-beta.170, Terminzettel 1.3.0-beta.57, Signatur 0.1.0-beta.119, Telefon 0.1.0-beta.222, QM (`qm`) 0.1.0-beta.37, Aufgaben (`tasks`) 0.1.0-beta.58, Homepage (`homepage`) 0.1.0-beta.67, Kalender (`kalender`) 0.1.0-beta.11, Auswertung (`auswertung`) 0.1.0-beta.2, Beispiel 0.2.1-beta.4; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Freigaben: Firewall, PCs, Tablets, Telefone, Briefe (Basis beta.498, Agent 2.32.0, Kasse beta.170, Telefon beta.222, Fragebogen beta.118, Briefkasten beta.32; fünf Punkte vom Nutzer freigegeben)
+
+- **Grundsatz:** Ein Update sperrt nie jemanden aus und schaltet nichts von selbst um; Vorhandenes gilt als freigegeben.
+- **Firewall:** `firewall.neuinstallation` (`praxisherz-firewall neu`, nur aus `install.sh`; Merker `/etc/praxisherz/.neuer-server`). Stand mit `werk: true` = noch nie vom Admin geändert: `modul_ports_nachziehen` (aus `module.register`) öffnet `scope = nets` von selbst, `any` nie (`Firewall::status()['zu']`). `NEU_NETZE` = `Firewall::PRIVATE_NETZE` (Test). Nicht bestätigt oder abgelehnt ⇒ Stand bleibt `active` (`_weiter_aktiv`), nie `failed`, solange die alten Regeln gelten. Konsole `praxisherz-firewall aus`.
+- **PCs:** Wartende stehen nur in `arbeitsplaetze_wartend` (DB 12); **alles in `arbeitsplaetze` ist freigegeben**. Antwort an Wartende immer 403 `{error, wartet: true}`, nie als Fehlversuch zählen. `freigeben` führt einen Eintrag mit gleichem Rechnernamen und gleicher Adresse weiter, wenn dessen Agent seitdem still ist; der Agent übernimmt die Kennung aus `id` in `/agent/abholen`. Tests, die PCs anmelden: vorher `(new Arbeitsplaetze($env->db))->annahme(true)`.
+- **Starter-Schlüssel:** `Arbeitsplaetze::starterDarf` (Adresse eines freigegebenen PCs oder Kopf `X-Praxisherz-Platz`; Übergang, solange sich ein Agent vor `STARTER_AGENT` meldet, ohne den Rechner mit der T2med-Sicherung). Neue Aufrufe im Agent mit dem Starter-Schlüssel ⇒ `platzNennen`.
+- **Tablets:** Link `#e.<Code>.<Abdruck>`, `POST /t/<id>/koppeln`; `tablets.geheim` wechselt vom Code zum Geheimnis des Tablets (`gekoppelt`, `koppel_bis`, DB 25). Kann der Briefkasten es nicht (`bk_koppeln`), gilt der frühere Link; `Tablets::frueher` läuft weiter.
+- **Tischtelefone:** `lib/prov-dienst` `darf_holen`: Fenster (`prov-fenster.json`, `Anlage::provErlauben`) oder geänderte Fassung einmal an die bekannte Adresse, sonst 404. Neue Änderung, die ein Telefon ohne Zutun holen soll ⇒ nichts weiter; neues Passwort oder neue MAC ⇒ `provNachAenderung`.
+- **Briefe:** `invoice_inbox.brief_wartet` (Kasse DB 42), `src/Briefe.php`, Seite `/kasse/briefe`; gesetzt in derselben Transaktion wie die Rechnung. Einstellung `letterxpress.bestaetigen`, Vorgabe an.
+- Nur mit Tests und Vorschau geprüft, nicht auf der VM, nicht mit echten Geräten, Webspace oder Versand.
 
 ### Recall und Termine (Basis beta.496, Kalender beta.10, Sono beta.63, Kasse beta.168)
 

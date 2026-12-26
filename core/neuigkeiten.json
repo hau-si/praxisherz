@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.22.0-beta.498",
+    "punkte": [
+      {
+        "titel": "Neue PCs geben Sie frei",
+        "text": "Richten Sie einen neuen PC ein, wartet er auf Ihre Zustimmung. Auf der Startseite klicken Sie auf „Freigeben“. Ihre vorhandenen PCs laufen einfach weiter.",
+        "link": "/hilfe/arbeitsplatz",
+        "modul": "admin"
+      },
+      {
+        "titel": "Firewall mit einem Klick",
+        "text": "Ist die Firewall noch aus, schalten Sie sie mit einem Klick ein und bestätigen kurz. Neue Server haben sie von Anfang an.",
+        "link": "/verwaltung/sicherheit?bereich=firewall",
+        "modul": "admin"
+      },
+      {
+        "titel": "Briefe vor dem Verschicken ansehen",
+        "text": "Was Sie in T2med auf „vBriefversand“ drucken, wartet jetzt in der Kasse unter „Briefe“. Erst mit „Verschicken“ geht es in die Post.",
+        "link": "/kasse/briefe",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Tablet sicherer verbinden",
+        "text": "Der QR-Code für ein Tablet gilt nur noch einmal und 60 Minuten. Verbundene Tablets laufen weiter. Dafür bitte den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/fragebogen/einstellungen#tablets",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Tischtelefone nur mit Erlaubnis einrichten",
+        "text": "Ein neues Telefon bekommt seine Einstellungen nur, wenn Sie das Einrichten für 30 Minuten erlauben. Eingerichtete Telefone laufen weiter.",
+        "link": "/telefon/einstellungen?b=einrichtung",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.497",
     "punkte": [
       {

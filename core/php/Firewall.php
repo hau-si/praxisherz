@@ -38,8 +38,8 @@ final class Firewall {
         $net = $this->network->detect();
         $stand = $this->status();
         $config = $this->config();
-        // Bei der Installation eingeschaltet, hier noch nie gespeichert: zeigen, was wirklich gilt.
-        if ($config === null && $stand['state'] === 'active') $config = ['cidrs' => $stand['networks'], 'ssh' => $stand['ssh'], 'ipp' => $stand['ipp'], 'samba' => $stand['samba'], 'strict' => $stand['strict'], 'modules' => [], 'custom' => $stand['custom']];
+        // Eingeschaltet: zeigen, was wirklich gilt (bei der Installation eingeschaltet und hier noch nie gespeichert, oder die letzte Änderung wurde nicht übernommen).
+        if ($stand['state'] === 'active' && $stand['networks']) $config = ['cidrs' => $stand['networks'], 'ssh' => $stand['ssh'], 'ipp' => $stand['ipp'], 'samba' => $stand['samba'], 'strict' => $stand['strict'], 'modules' => [], 'custom' => $stand['custom']];
         $covering = null;
         foreach ($net['interfaces'] as $i) foreach ($i['addresses'] as $a) if (Network::contains($a['network'], $client)) $covering = $a['network'];
         if ($config === null) {

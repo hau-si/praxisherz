@@ -1510,7 +1510,7 @@ final class App {
         // Die Original-PDF bleibt höchstens so lange wie der Eingang (invoice_inbox.max_age_days, Vorgabe 14 Tage) – zum Nachdruck aus den Vorgängen
         // (Wunsch des Nutzers 11.12.2026), für Ablage, Praxisdrucker, Post und E-Mail. Danach löscht purgeInbox() sie.
         $keep = $pdf;
-        $result = $this->db->transaction(function () use ($invoice, $keep): array {
+        $result = $this->db->transaction(function () use ($invoice, $keep, $viaLetter): array {
             $this->purgeInbox();
             $number = $invoice['number'];
             // Eine bereits bezahlte oder gerade laufende Rechnung nie erneut anbieten.
@@ -1527,11 +1527,13 @@ final class App {
             $stmt->bindValue(8, $keep, $keep === null ? \PDO::PARAM_NULL : \PDO::PARAM_LOB);
             $stmt->execute();
             if ($nein) $this->db->query('UPDATE invoice_inbox SET t2med_bezahlt_nein=1 WHERE id=?', [$id]);
+            // Gleich hier und nicht erst nach dem Lesen der Anschrift: Bricht etwas ab, geht der Brief nicht still verloren.
+            if ($viaLetter ? $this->briefe->bestaetigen() : $brief) $this->briefe->merken($id);
             // Antwort an den Druckserver ohne Patientendaten.
             return ['ok' => true, 'id' => $id, 'number' => $number, 'amount_cents' => $invoice['amount_cents'], 'brief' => $brief,
                 'message' => 'Rechnung ' . $number . ' über ' . Money::format($invoice['amount_cents']) . ' liegt zum Kassieren bereit.'];
         });
-        if ($result['brief'] && !$viaLetter && $keep !== null) $this->briefe->warten($result['id'], $keep);
+        if ($result['brief'] && !$viaLetter && $keep !== null) $this->briefe->lesbar($result['id'], $keep);
         unset($result['brief']);
         self::eingangMelden((string)$this->config->get('app', 'state_dir'));   // offene Kassenfenster holen die Rechnung sofort
         if ($keep !== null && $this->export->enabled() && $this->export->when() === 'received') {
@@ -1564,7 +1566,7 @@ final class App {
         }
         $stored = $this->storeInvoice($invoice, $pdf, true);
         if ($this->briefe->bestaetigen()) {
-            $this->briefe->warten($stored['id'], $pdf);
+            $this->briefe->lesbar($stored['id'], $pdf);
             return ['ok' => true, 'number' => $invoice['number'], 'ocr' => $ocr, 'filed' => null, 'wartet' => true,
                 'message' => 'Rechnung ' . $invoice['number'] . ' wartet in der Kasse unter „Briefe“ auf die Bestätigung. Verschickt wird sie erst danach.' . ($ocr ? ' (Text per Texterkennung ergänzt)' : '')];
         }

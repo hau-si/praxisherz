@@ -144,9 +144,14 @@ function test_starter_schluessel(): void {
     check($ruf('192.0.2.50') === 204 && $ruf('::ffff:192.0.2.50') === 204, 'freigegeben');
     // Agent und Aufruf mit verschiedenen Adressen: mit Kennung immer, ohne nur, solange ältere Agents da sind
     pf_req($b, '/agent/abholen', ['version' => Arbeitsplaetze::STARTER_AGENT], $a['token']);
-    check($ruf('2001:db8::5') === 403 && $ruf('2001:db8::5', ['x-praxisherz-platz' => $a['id']]) === 204 && $ruf('192.0.2.50', ['x-praxisherz-platz' => str_repeat('0', 16)]) === 403, 'Kennung entscheidet');
+    check($ruf('2001:db8::5') === 403 && $ruf('2001:db8::5', ['x-praxisherz-platz' => $a['id']]) === 204, 'Kennung genügt');
+    check($ruf('192.0.2.50', ['x-praxisherz-platz' => str_repeat('0', 16)]) === 204, 'veraltete Kennung sperrt einen freigegebenen PC nicht aus');
     pf_req($b, '/agent/abholen', ['version' => '2.31.0'], $a['token']);
-    check($ruf('2001:db8::5') === 204, 'Übergang mit älterem Agent');
+    check($ruf('2001:db8::5') === 204 && $ruf('2001:db8::5', ['x-praxisherz-platz' => str_repeat('0', 16)]) === 403, 'Übergang mit älterem Agent, aber nicht mit fremder Kennung');
+    check(!$ap->starterDarf('2001:db8::5', '', $a['id']) && $ap->starterDarf('192.0.2.50', '', $a['id']), 'ein Rechner ohne Selbstaktualisierung hält die Ausnahme nicht offen');
+    $env->db->query('UPDATE arbeitsplaetze SET zuletzt=?', [time() - 31 * 86400]);
+    check($ruf('2001:db8::5') === 403, 'ein lange stiller PC auch nicht');
+    $env->db->query('UPDATE arbeitsplaetze SET zuletzt=?', [time()]);
     pf_neu($b, $st, 'FREMD', '192.0.2.66');
     check($ruf('192.0.2.66') === 403, 'wartender PC auch im Übergang nicht');
     for ($i = 0; $i < 15; $i++) $ruf('192.0.2.66');
