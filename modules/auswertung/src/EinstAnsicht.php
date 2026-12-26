@@ -30,6 +30,7 @@ final class EinstAnsicht extends Ansicht {
         return self::kopfzeile('/einstellungen') . '<div data-einst>'
             . self::bereich('<details class="fold" id="paket" data-symbol="arztpraxis" open><summary><h2>Regelpakete</h2>', implode(', ', array_filter([Pakete::faecher()[(string)Einst::fach()] ?? '', Einst::landName(), ($n = count(Einst::vertraege())) > 0 ? $n . ($n === 1 ? ' HZV-Vertrag' : ' HZV-Verträge') : ''])) ?: 'noch nichts gewählt', self::pakete($k, $g))
             . self::zuschlaege($k, $in)
+            . self::bereich('<details class="fold" id="preise" data-symbol="euro"><summary><h2>Eigene Beträge je Ziffer</h2>', ($n = count(Preisliste::eigene())) === 0 ? 'keine' : $n . ($n === 1 ? ' Ziffer' : ' Ziffern'), Preishinweis::einstellung())
             . self::bereich('<details class="fold" id="hinweise" data-symbol="glocke"><summary><h2>Hinweise</h2>', 'ab ' . Einst::schwelle() . ' %', $hin)
             . self::bereich('<details class="fold" id="uebersicht" data-symbol="statistik"><summary><h2>Übersicht</h2>', Pruefzeit::jeArzt() ? 'Prüfzeit auch je Arzt' : 'Prüfzeit nur für die Praxis', self::uebersicht())
             . (Empfang::basis($_SERVER)['hinweise'] !== '' ? self::bereich('<details class="fold" id="termine" data-symbol="kalender"><summary><h2>Nächste Termine</h2>', Termine::an() ? 'nächster Termin wird gelesen' : 'aus', self::termine()) : '')

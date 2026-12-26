@@ -77,6 +77,26 @@ Weitere Abschnitte, alle freiwillig. Beispiele stehen in den mitgelieferten Pake
 | `suche` | Ziffern dieses Vertrags für die Schnellsuche, zum Beispiel unter `vorsorge` |
 | `ergaenzt` | hängt eigene Ziffern an eine Zifferngruppe aus „Bund“ oder „KV“ an |
 | `nicht` | was nicht gerechnet wird, je mit Grund |
+| `frueher` | Vergütung vor `von`, nur in der ältesten Datei einer Reihe |
+
+### Frühere Quartale
+
+`frueher` beschreibt, was vor dem ersten Quartal der Datei bezahlt wurde. So rechnet das Programm den Verlauf mit den Beträgen von damals. Jeder Eintrag nennt nur, was anders war; alles andere gilt wie in der Datei. Die Regeln je Patient ändert er nicht.
+
+```text
+"frueher": [
+  { "ab": "2025-1", "bis": "2025-4", "stand": "01.01.2025", "stelle": "S. 1 bis 3",
+    "quellen": { "anlage": "anlage_2501" },
+    "posten": { "p2": { "betrag": 42.0 }, "p5": null },
+    "naeherung": { "p4": "2027-1" } }
+]
+```
+
+- `ab`, `bis`: erstes und letztes Quartal. Zeiträume dürfen sich nicht überschneiden und enden vor `von`. Für Quartale dazwischen ohne Eintrag wird nichts gerechnet.
+- `posten`, `betraege`: je Kennung nur die geänderten Angaben, `null` heißt: Das gab es damals nicht. Ein Posten, den es nur damals gab, steht hier vollständig mit `name` und `art`. `zuschlaege` und `sicherstellung` ersetzen einzelne Teile im KV- und Bundespaket.
+- `quellen`: Welche Quelle an die Stelle welcher tritt. Beide stehen im Kopf der Datei. `stelle` nennt die Seiten.
+- `naeherung`: Was für diese Zeit nicht belegt ist, mit dem Quartal, dessen Betrag benutzt wird. Das Programm schreibt „Näherung“ und das Quartal dazu.
+- `stand`: Gültigkeitsdatum der damaligen Honoraranlage (nur HZV).
 
 ## 3. Was in ein Paket gehört und was nicht
 
@@ -317,6 +337,25 @@ Verwaltungskosten des Vertrags gehen danach als Prozentsatz ab und werden getren
 ```
 
 Statt eines Betrags darf bei einem Posten auch die Ziffer stehen (`"betrag": "9003"`). Dann gilt der Betrag aus `ziffern`.
+
+**Preise je Leistung** stehen im HZV-Paket im Abschnitt `preise`. T2med kennt manche Beträge nicht; mit einem geprüften Preis rechnet Praxisherz sie selbst (Anzahl mal Betrag), auch wenn T2med einen anderen Betrag nennt. Der Betrag aus T2med bleibt gespeichert und steht daneben.
+
+```json
+"vertrag": "BEISPIEL_A_HZV",
+"preise": {
+  "9041": [
+    { "ab": "2026-1", "bis": "2026-3", "betrag": 14.5, "je": "leistung", "quelle": "anlage", "stelle": "S. 6" },
+    { "ab": "2026-4", "bis": "2027-1", "enthalten": "In der Grundpauschale enthalten.", "quelle": "anlage", "stelle": "S. 5" }
+  ]
+}
+```
+
+- **`ab` und `bis`** sind Quartale, für die der Preis in einer Primärquelle geprüft ist. Außerhalb gilt, was T2med nennt. Zeiträume derselben Ziffer dürfen sich nicht überschneiden.
+- **`enthalten`** statt `betrag`: Die Leistung wird nicht einzeln bezahlt. Der Satz erscheint auf der Seite, der Betrag ist 0.
+- **`quelle` und `stelle`** (Seite) sind Pflicht. Nie einen Preis aus einem anderen Vertrag oder einer Zusammenfassung übernehmen.
+- **Nicht hierher gehört**, was von etwas abhängt, das die Zahlen nicht zeigen (Zone, Altersstufe, Obergrenze, „einmal im Quartal je Patient“). Das ist ein Posten.
+- Es gilt immer die jüngste Datei des Vertrags; sie enthält auch die Preise früherer Quartale.
+- **Im EBM** sind es die Posten der Art `ohne_betrag` mit `"sicher": "belegt"`. Eine Näherung gilt nicht als geprüft und bleibt bei den Zuschlägen.
 
 ## 8. EBM-Beträge
 
