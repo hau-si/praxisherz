@@ -153,9 +153,9 @@ class Auswertung(unittest.TestCase):
         s.click('.rueck button')
         s.wait_for_selector('text=Rückgängig gemacht.')
         s.click('.aw-karte:has-text("Weniger: Hausärztliches Gespräch")')
-        # Zuschläge: ohne geprüfte Regeln eine Warnung; Zwischenstand rechnet, „Bitte eintragen“ springt zum Feld
+        # Zuschläge: ein früheres Quartal rechnet mit den Beträgen von damals, ein Zwischenstand auch, „Bitte eintragen“ springt zum Feld
         s.goto(self.url + '/zuschlaege?q=2026-3')
-        self.assertIn('Abrechnungsregeln nicht geprüft', s.inner_text('main'))
+        self.assertIn('Regeln geprüft am', s.inner_text('main'))
         s.goto(self.url + '/einlesen')
         s.select_option('[data-aw-quartal]', '2026-4')
         self.waehlen(s, 'ebm', 'hzv')

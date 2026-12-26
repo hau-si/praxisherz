@@ -103,7 +103,7 @@ class Gueltig(unittest.TestCase):
         self.assertEqual(m['firewall'][0]['scope'], 'any')
 
     def test_api_aus_core_api(self):
-        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22'}))
+        self.assertEqual(manifest.supported_api(), frozenset(str(n) for n in range(1, 23)))
         self.assertRegex((ROOT / 'core' / 'VERSION').read_text().strip(), manifest.VERSION)
 
 

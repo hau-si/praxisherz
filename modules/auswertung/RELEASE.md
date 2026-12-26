@@ -1,5 +1,19 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.4
+
+**Braucht die Basis ab 0.22.0-beta.499.** Alle Beträge sind geschätzt, nicht der Honorarbescheid. Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.
+
+- **Umsatz und Fallwerte mit Zuschlägen:** Praxisherz rechnet dazu, was KV und HÄVG selbst zusetzen, zum Beispiel Vorhaltepauschale, Sicherstellungszuschlag und die Pauschalen der HZV. Klein darunter steht weiter die Zahl aus T2med; „Was Praxisherz dazurechnet“ zeigt jeden Posten mit Rechenweg und Quelle. Verwaltungskosten stehen nur unter „Zuschläge“.
+- **Grundpauschale der HZV (0000):** zählt je Patient und Quartal einmal, auch wenn T2med 0 € nennt. Die Zahl der Patienten kommt aus der T2med-Sicherung oder von Hand.
+- **Geprüfte Regeln von Praxisherz gehen vor T2med.** Nennt T2med einen anderen Betrag, zählt der geprüfte; beide stehen unter „Anders als T2med“ nebeneinander. Gespeichert bleibt, was T2med nennt.
+- **Fehlende Beträge werden ergänzt,** wo ein veröffentlichter Preis bekannt ist: Ziffern der BKK Bayern, 86 Impfziffern der BAHN-BKK, Wegepauschalen der KV Bayern. Preise für Impfungen der KV Bayern und der BKK zeigt die KVB nur nach Anmeldung; die tragen Sie unter Einstellungen → „Eigene Beträge je Ziffer“ ein.
+- **GOÄ ohne Rechnung** wird mit den üblichen Sätzen geschätzt und zählt nicht zum Umsatz.
+- **Frühere Quartale** rechnen ab dem 4. Quartal 2024 mit den Beträgen von damals. Wo ein Beleg fehlt, steht „Näherung“ dabei.
+- **Patienten:** Die Seite zeigt, ob gerade gelesen wird oder woran es liegt, und erneuert sich von selbst. Bei Einlesen und Einstellungen steht die Quelle der Daten.
+- Wer die Zuordnungsdatei unter „Einlesen“ hineinzieht, erfährt, wohin sie gehört.
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.3
 
 - Anleitung „Einmal am T2med-Server einrichten“ mit dem neuen Weg: Zuordnung laden, am T2med-Server zustimmen, „Jetzt lesen“.

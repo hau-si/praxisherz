@@ -36,7 +36,8 @@ class Lieferstand(unittest.TestCase):
                     r.fulfill(content_type='application/json', body=json.dumps({'stand': {'hinweise': stand['html']}}))
                 elif pfad.startswith('/seite'):
                     stand['seiten'] += 1
-                    r.fulfill(content_type='text/html; charset=utf-8', body=f'<!doctype html><html lang="de"><body><main>{stand["html"]}<input id="feld"></main><script src="/core.js"></script></body></html>')
+                    r.fulfill(content_type='text/html; charset=utf-8', body=f'<!doctype html><html lang="de"><body><main>{stand["html"]}<input id="feld"></main>'
+                              '<script src="/core.js"></script></body></html>')
                 else:
                     r.fulfill(status=404, body='')
             s.route('**/*', antwort)
