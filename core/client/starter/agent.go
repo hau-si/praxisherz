@@ -517,6 +517,20 @@ func (a *Agent) Laden() error {
 	return nil
 }
 
+// zugangNachladen: Nach einem Fehler den Zugang neu lesen, wenn die Einrichtung ihn ersetzt hat (sonst bliebe der Agent bis zum Neustart ohne Verbindung).
+func (a *Agent) zugangNachladen() bool {
+	if !a.zugangNeu() {
+		return false
+	}
+	if err := a.Laden(); err != nil {
+		logError(a.Ordner, err)
+		return false
+	}
+	a.stand, a.bindenVersuch = "", time.Time{} // der Server schickt den Sollzustand neu; Zertifikat gleich eintragen
+	protokoll(a.Ordner, "Neuer Zugang aus der Einrichtung übernommen")
+	return true
+}
+
 // Schritt: eine Abfrage mit allen Folgen. errNeustart, wenn ein neues Programm eingespielt wurde.
 func (a *Agent) Schritt() error {
 	meldung := map[string]any{"version": version, "stand": a.stand, "zustand": a.zustand}
@@ -1159,6 +1173,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			if err != nil {
 				a.anrufSetzen(nil) // ohne Verbindung keine veraltete Anzeige
 				logError(a.Ordner, err)
+				if a.zugangNachladen() {
+					pause = time.Second
+				}
 				if pause < 60*time.Second {
 					pause *= 2
 				}
@@ -1182,7 +1199,7 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 	a.t2med = &T2medAblage{}
 	a.karten = &Kartenwaechter{
 		Leser:     a.Kartenleser,
-		Server:    kartenServer(a.verbindung, a.ac.Token),
+		Server:    kartenServer(a.verbindung, func() string { return a.ac.Token }),
 		Sperren:   rechnerSperren,
 		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
 		Schutz: func(v *SchutzVorgabe) {

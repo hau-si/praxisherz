@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +55,19 @@ func TestSetupPaket(t *testing.T) {
 	defer f2.Close()
 	if err := paketEntpacken(zr2, t.TempDir()); err == nil {
 		t.Fatal("Pfad im Paket angenommen")
+	}
+}
+
+func TestSetupEnde(t *testing.T) {
+	dir := t.TempDir()
+	if setupEnde(0, dir) != "" || !strings.Contains(setupEnde(1, dir), "Fehler 1") || !strings.Contains(setupEnde(0xC000013A, dir), "bevor die Einrichtung fertig war") {
+		t.Error("Meldungen ohne Marke")
+	}
+	os.WriteFile(filepath.Join(dir, "fertig"), []byte("ok"), 0o600)
+	if m := setupEnde(0xC000013A, dir); m != "" {
+		t.Error("fertig und mit dem X geschlossen ist kein Fehler:", m)
+	}
+	if setupEnde(1, dir) == "" {
+		t.Error("echter Fehler verschwiegen")
 	}
 }
