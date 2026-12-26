@@ -245,6 +245,8 @@ final class Besuchsdoku {
     /** Was das Modul (über den Browser) meldet: fertig, unterwegs, unklar oder offen (sicher nicht geschrieben). Gilt nur, solange die Dokumentation gesperrt ist. */
     public function melden(string $kennung, string $stand, string $text, string $wer, ?int $jetzt = null): void {
         if (!in_array($stand, ['fertig', 'unterwegs', 'unklar', 'offen'], true)) throw new \InvalidArgumentException('Unbekannter Stand.');
+        // War schon unterwegs, und das Modul weiß nichts mehr davon (ältere Sicherung eingespielt): nachsehen lassen, sonst stünde es doppelt in der Akte
+        if ($stand === 'offen' && trim($text) === '' && $this->zeile($kennung)['stand'] === 'unterwegs') $stand = 'unklar';
         $this->setzen($kennung, $stand, $text, $wer, 't2med', $jetzt ?? time(), "stand IN ('schreibt', 'unterwegs', 'unklar')");
     }
 

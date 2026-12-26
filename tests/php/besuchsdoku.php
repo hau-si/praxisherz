@@ -57,7 +57,8 @@ $wirft(static fn() => $d->verwerfen($z['kennung'], $z['n']), 'inzwischen etwas g
 $d->melden($z['kennung'], 'offen', 'T2med nicht erreichbar.', 'Bert');
 check($d->offen($a)['stand'] === 'offen' && $d->offen($a)['meldung'] === 'T2med nicht erreichbar.' && $feld($d->offen($a))['therapie'] === 'Trinken', 'gescheitert: alles noch da, mit Grund');
 $wirft(static fn() => $d->melden($z['kennung'], 'fertig', '', 'x'), 'inzwischen etwas geändert');
-$d->bereit($z['kennung'], $z['n']); $d->melden($z['kennung'], 'unterwegs', 'Der PC holt sie ab.', 'Bert'); $d->melden($z['kennung'], 'unklar', '', 'Bert');
+$d->bereit($z['kennung'], $z['n']); $d->melden($z['kennung'], 'unterwegs', 'Der PC holt sie ab.', 'Bert'); $d->melden($z['kennung'], 'offen', '', 'Bert');
+check($d->offen($a)['stand'] === 'unklar', 'war unterwegs, das Modul weiß nichts mehr davon (Sicherung eingespielt): nachsehen lassen, nie still noch einmal');
 $h->erledigen($a, 'Carla');
 check(Hausbesuche::stand($env->db)['akte'] === 1 && count($d->liegen()) === 1, 'nach dem Besuch zählt sie als offen');
 $d->melden($z['kennung'], 'fertig', 'In die Akte per GDT.', 'Bert'); $d->melden($z['kennung'], 'fertig', 'In die Akte per GDT.', 'Bert');
@@ -130,6 +131,15 @@ check($r->status === 200 && json_decode($r->body, true)['texte'] === ['befund' =
 check(str_contains($c->get("$p?id=$b")->body, 'wird geschrieben') && !str_contains($c->get("$p?id=$b")->body, 'data-hb-doku '), 'gesperrt');
 check(json_decode($c->post($p, ['aktion' => 'doku-stand', 'still' => '1', 'id' => (string)$b, 'doku' => $j['doku'], 'stand' => 'fertig'])->body, true) === ['ok' => true], 'fertig gemeldet');
 check(!str_contains((string)@file_get_contents("$dir/audit.log"), 'hausbesuch-akte'), 'gelungene Übergabe nicht im Änderungsprotokoll');
+// Hängt das Schreiben fest und hat die Person das Modul Telefon nicht: Auch dann gilt ihre Antwort „Ja“
+$f = $h->vormerken($pat('4799', 'Ina', 'Probe'), ['tag' => 'heute', 'grund' => 'Kontrolle'], 'Carla')['id'];
+$y = $d->speichern($f, ['befund' => 'hängt'], [], '', 'Carla'); $d->bereit($y['kennung'], $y['n'], time() - Besuchsdoku::FRIST - 60);
+$html = $c->get("$p?id=$f")->body;
+$knopf = preg_match('~<form(?:(?!</form>).)*>Ja</button>~s', substr($html, (int)strpos($html, 'Steht der Eintrag in T2med?')), $m) ? $m[0] : '';
+preg_match_all('~<input type="hidden" name="([a-z]+)" value="([^"]*)"~', $knopf, $m);
+$r = $c->post($p, array_combine($m[1], $m[2]));
+check($knopf !== '' && $r->status === 303 && $d->offen($f) === null && count($d->fertige($f)) === 1, 'hängt, „Ja“: steht in T2med (' . $r->status . ')');
+
 $html = $c->get("$p?id=$b")->body;
 check(str_contains($html, 'in der Akte') && str_contains($html, 'Nachtrag schreiben'), 'steht in der Akte, Nachtrag zugeklappt');
 $druck = $c->get("$p/druck?doku=$b")->body;
