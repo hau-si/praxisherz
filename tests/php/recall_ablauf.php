@@ -193,6 +193,60 @@ $meint('abgesagt'); $lauf($s + 240); check($stehen() === ["schilddruese offen {$
 $meint('vergeben'); $lauf($s + 300); $pdo->exec("UPDATE posten SET faellig = '{$am(-3)}'"); $sono($am(200), 'schilddruese'); $lauf($s + 360);
 check($stehen() === ["schilddruese erledigt {$am(-3)} Kalender", "schilddruese offen {$am(200)} Sono"], 'altes Datum schon vorbei: eine neue Kontrolle: ' . json_encode($stehen()));
 
+// ---- Termin über die Warteliste des Kalenders: nur die passende Erinnerung wird abgehakt ------------------------------------------
+$leer = static function () use ($pdo, $dir): void { $pdo->exec('DELETE FROM posten'); foreach (['kal', 'sono'] as $o) array_map('unlink', glob("$dir/$o/recall-*")); array_map('unlink', glob("$dir/aus/*")); };
+$arten(false); $s = $werktag($s + 86400); $tag = Zeiten::plus(Zeiten::heute(), 5); $r->anhalten(false);
+$r->anlassSpeichern(2, ['auto_da' => '1', 'auto' => '', 'terminart' => 'vorsorge'] + $r->anlaesse()[2], true);
+$warte = static function (string $k, string $stand, string $art = 'vorsorge', string $nr = '1', string $geb = '1970-02-01', string $am = '') use ($dir, &$s, $tag): void {
+    file_put_contents("$dir/kal/recall-$k.json", json_encode(['format' => 1, 'kennung' => $k, 'zeit' => $s, 'was' => 'termin', 'stand' => $stand, 'warteliste' => true] + ($stand === 'vergeben' ? ['nummer' => $nr, 'geburt' => $geb, 'art' => $art, 'tag' => $am ?: $tag] : []))); };
+$da = static fn(): array => $pdo->query('SELECT anlass, stand, wer, termin_tag, termin_ab FROM posten ORDER BY id')->fetchAll(PDO::FETCH_NUM);
+$ka = str_repeat('a', 16); $kb = str_repeat('b', 16);
+// Mehrere Anlässe: Check-up (2) hat die Terminart, Aortenscreening (4) eine andere, Grippe (1) keine
+$leer(); $r->anlassSpeichern(4, ['terminart' => 'andere'] + $r->anlaesse()[4]); foreach ([2, 4, 1] as $a) $r->vormerken($eva, $a, $heute, 'Carla'); $r->vormerken($ben, 2, $heute, 'Carla');
+$r->schicken(2, 'Carla'); check($r->wartend() === 2, 'Nachrichten vorbereitet');
+$warte($ka, 'vergeben'); $o = $lauf($s); $x = $da();
+check($o['mit Termin erledigt'] === 1 && $x[0] === [2, 'erledigt', 'Kalender', $tag, 1] && $x[1] === [4, 'offen', 'Carla', '', 0] && $x[2] === [1, 'offen', 'Carla', $tag, 0], 'nur der passende, ohne Zuordnung nur ein Hinweis: ' . json_encode($x));
+check($x[3][0] === 2 && in_array($x[3][1], ['warte', 'unterwegs'], true) && !array_filter($jobs(), static fn($j) => $j['art'] === 'mail'), 'ein anderer Patient bleibt, an Eva geht nichts: ' . json_encode($x[3]));
+$p = $b->get('/verwaltung/recall?gruppe=erledigt')->body; check(str_contains($p, 'von selbst abgehakt, weil er über die Warteliste einen Termin am ' . Zeiten::lang($tag) . ' hat') && str_contains($p, 'title="Rückgängig: doch nicht erledigt"'), 'Liste nennt den Grund');
+$p = $b->get('/verwaltung/recall?anlass=1&gruppe=faellig')->body; check(str_contains($p, 'Hat Termin am ' . Zeiten::lang($tag)) && str_contains($p, '>Abhaken</button>'), 'Hinweis mit einem Klick');
+check(!str_contains($b->get('/verwaltung/recall?anlass=4&gruppe=faellig')->body, 'Hat Termin'), 'andere Terminart: kein Hinweis');
+// Verlegt: Tag nachgeführt; Abhaken von Hand; abgesagt: beide wieder offen, die nächste Fälligkeit fällt weg
+$neu = Zeiten::plus($tag, 3); $warte($ka, 'vergeben', am: $neu); $lauf($s + 60); check($da()[0][3] === $neu && $da()[2][3] === $neu, 'verlegt: neuer Tag');
+$grippe = (string)$eins('SELECT id FROM posten WHERE anlass = 1'); check($b->post('/verwaltung/recall', ['aktion' => 'schritt', 'id' => $grippe, 'was' => 'termin', 'gruppe' => 'faellig'])->status === 303 && $eins("SELECT stand || termin_ab FROM posten WHERE id = $grippe") === 'erledigt1', 'mit einem Klick abgehakt');
+check((int)$eins("SELECT COUNT(*) FROM posten WHERE rid = $eva") === 5, 'nächste Fälligkeiten angelegt');
+$warte($ka, 'abgesagt'); $lauf($s + 120); $x = $pdo->query("SELECT anlass, stand, termin_m, termin_tag FROM posten WHERE rid = $eva ORDER BY id")->fetchAll(PDO::FETCH_NUM);
+check($x === [[2, 'offen', '', ''], [4, 'offen', '', ''], [1, 'offen', '', '']], 'abgesagt oder nicht erschienen: wieder offen: ' . json_encode($x));
+// Rückgängig in der Liste gilt, auch wenn der Termin danach noch verlegt wird
+$warte($ka, 'vergeben'); $lauf($s + 180); $id = (string)$eins("SELECT id FROM posten WHERE anlass = 2 AND rid = $eva AND stand = 'erledigt'");
+check($b->post('/verwaltung/recall', ['aktion' => 'schritt', 'id' => $id, 'was' => 'offen', 'gruppe' => 'erledigt'])->status === 303, 'Rückgängig'); $warte($ka, 'vergeben', am: $neu); $lauf($s + 240);
+check($eins("SELECT stand || termin_tag FROM posten WHERE id = $id") === 'offen' . $neu, 'zurückgenommen bleibt offen, mit Hinweis');
+// „Schon erledigt“ hat mit dem Termin nichts zu tun: Eine Absage holt es nicht zurück
+$r->schritt((int)$id, 'erledigt', 'Carla'); $warte($ka, 'abgesagt'); $lauf($s + 300); check($eins("SELECT stand FROM posten WHERE id = $id") === 'erledigt', 'von Hand erledigt bleibt erledigt');
+// Verlegt auf eine andere Terminart: passt nicht mehr
+$leer(); $r->vormerken($eva, 2, $heute, 'Carla'); $warte($ka, 'vergeben'); $lauf($s); check($da()[0][1] === 'erledigt', 'passt'); $warte($ka, 'vergeben', 'sonst'); $lauf($s + 60); check(count($da()) === 1 && $da()[0][1] === 'offen' && $da()[0][3] === '', 'andere Terminart: wieder offen: ' . json_encode($da()));
+// Nichts passt: falsches Geburtsdatum, Angehöriger mit derselben Handynummer, unbekannte Nummer, erst in Jahren fällig
+$tochter = $pat('77', 'Mia', '01.02.2001', '', '0170 1111111'); Verzeichnis::zuruecksetzen();
+foreach ([['vorsorge', '1', '1971-02-01'], ['vorsorge', '77', '2001-02-01'], ['vorsorge', '99', '1970-02-01'], ['sonst', '1', '1970-02-01'], ['../x', '1', '1970-02-01']] as $i => $m) { $warte($kb, 'vergeben', ...$m); $lauf($s + 120 + $i); check($da()[0][1] === 'offen' && $da()[0][3] === '' && !is_file("$dir/kal/recall-$kb.json"), "nichts abgehakt: " . json_encode($m)); }
+$pdo->exec("UPDATE posten SET faellig = '" . Zeiten::plus($tag, 40) . "'"); $warte($kb, 'vergeben'); $lauf($s + 180); check($da()[0][1] === 'offen' && $da()[0][3] === '', 'erst später fällig: bleibt');
+$pdo->exec("UPDATE posten SET faellig = '" . Zeiten::plus($tag, 20) . "'"); $warte($kb, 'vergeben'); $lauf($s + 240); check($da()[0][1] === 'erledigt', 'bald nach dem Termin fällig: gemeint');
+// Zwei Anlässe mit derselben Terminart: nicht raten
+$leer(); $r->anlassSpeichern(4, ['terminart' => 'vorsorge'] + $r->anlaesse()[4]); foreach ([2, 4] as $a) $r->vormerken($eva, $a, $heute, 'Carla'); $warte($ka, 'vergeben'); $lauf($s);
+check(array_column($da(), 1) === ['offen', 'offen'] && array_column($da(), 3) === [$tag, $tag], 'zwei passende: nur Hinweise'); $r->anlassSpeichern(4, ['terminart' => ''] + $r->anlaesse()[4]);
+// Schon erinnert: erledigt, nach der Absage wieder „geschickt“
+$leer(); $r->vormerken($eva, 2, $heute, 'Carla'); $pdo->exec("UPDATE posten SET stand = 'gesendet', gesendet = $s, versuch = 1"); $warte($ka, 'vergeben'); $lauf($s); check($da()[0][1] === 'erledigt', 'nach der Nachricht'); $warte($ka, 'abgesagt'); $lauf($s + 60); check($da()[0][1] === 'gesendet', 'wieder wie vorher');
+// Nachricht liegt schon im Ausgang: zurückgeholt, der andere Anlass geht danach allein hinaus
+$leer(); $r->anlassSpeichern(2, ['text' => 'Vorsorge'] + $r->anlaesse()[2]); $r->anlassSpeichern(1, ['text' => 'Impfung'] + $r->anlaesse()[1]); foreach ([2, 1] as $a) { $r->vormerken($eva, $a, $heute, 'Carla'); $r->schicken($a, 'Carla'); }
+$s = $werktag($s + 86400); check($lauf($s)['uebergeben'] === 1 && str_contains($jobs()[0]['text'], 'Vorsorge, Impfung'), 'eine Nachricht im Ausgang');
+$warte($ka, 'vergeben'); $lauf($s + 60); check(!$jobs() && count(glob("$dir/aus/*.zurueck")) === 1 && is_file("$dir/kal/recall-$ka.json"), 'zurückgeholt, wartet'); $lauf($s + 200); check(!$jobs(), 'noch nicht');
+$lauf($s + 400); $x = $da(); check($x[0][1] === 'erledigt' && $x[1][1] === 'unterwegs' && count($jobs()) === 1 && str_contains($jobs()[0]['text'], 'Impfung') && !str_contains($jobs()[0]['text'], 'Vorsorge') && glob("$dir/aus/*.zurueck") === [], 'nur noch der andere Anlass: ' . json_encode($x));
+// Ging sie in demselben Augenblick doch hinaus: geschickt und erledigt, nichts doppelt
+$leer(); $r->vormerken($eva, 2, $heute, 'Carla'); $r->schicken(2, 'Carla'); $s = $werktag($s + 86400); $lauf($s); $warte($ka, 'vergeben'); $lauf($s + 60); $f = glob("$dir/aus/*.zurueck")[0]; file_put_contents(substr($f, 0, -8) . '.ergebnis', json_encode(['stand' => 'gesendet', 'zeit' => $s + 60]));
+$lauf($s + 120); $lauf($s + 180); check($da()[0][1] === 'erledigt' && (int)$eins('SELECT gesendet FROM posten LIMIT 1') === $s + 60 && !$jobs() && glob("$dir/aus/*") === [], 'doch verschickt: ' . json_encode($da()));
+// Ohne Recall liest niemand die Meldungen: nach einem Tag weg
+$leer(); $warte($ka, 'vergeben'); Recall::reste(time()); check(is_file("$dir/kal/recall-$ka.json"), 'frisch bleibt'); Recall::reste(time() + 90000); check(glob("$dir/kal/recall-*") === [], 'aufgeräumt');
+check(!str_contains((string)json_encode($pdo->query('SELECT sql FROM sqlite_master')->fetchAll()), 'patienten (') && !str_contains((string)file_get_contents(Verzeichnis::datei()), 'Vorsorge'), 'Anlass nie im Verzeichnis');
+$s = time();
+
 // ---- Daten aus einer Sicherung: nichts geht von selbst hinaus, bis ein Admin bestätigt --------------------------------------------
 $pdo->exec('DELETE FROM posten'); $r->anhalten(false); $marke = "$datei/wiederhergestellt";
 $r->vormerken($eva, 1, $heute, 'Carla'); $r->schicken(1, 'Carla'); file_put_contents($marke, "1\n"); $s = $werktag($s + 500 * 86400);

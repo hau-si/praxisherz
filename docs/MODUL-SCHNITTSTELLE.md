@@ -1792,7 +1792,7 @@ Jede Meldung ist ein eigener Eintrag. Verschickt wird dadurch nichts; dafür gel
 ## Termin aus dem Recall (Basis ↔ Kalender)
 
 Alles im Ordner der Verbindung `arbeitsplatz` des Kalenders (0660, zuerst als Punktdatei, dann umbenannt, höchstens 2 KB). Anlass, Name und Nachricht gehen nie an den
-Kalender, Terminart und Uhrzeit nie an die Basis.
+Kalender, die Uhrzeit nie an die Basis; Terminart und Tag nur bei einem Termin über die Warteliste (unten).
 
 - `terminzeiten.json`: je Terminart zusätzlich `link` (true = ein persönlicher Terminlink ist möglich). Nur solche lassen sich am Anlass wählen.
 - `recall-link-<32 Hex>.json` (Basis → Kalender): `{"format": 1, "kennung": "<32 Hex>", "art": "<Kennung der Terminart>", "nummer": "4711", "geburt": "1970-04-01", "zeit": …}` –
@@ -1801,7 +1801,13 @@ Kalender, Terminart und Uhrzeit nie an die Basis.
   - `{"was": "link", "link": "<32 Hex>", "adresse": "https://…"}` – leere Adresse = es geht nicht (keine freie Zeit, schon ein Termin dieser Art). Kommt 15 Minuten keine Antwort,
     geht die Nachricht ohne eigenen Link hinaus.
   - `{"was": "termin", "stand": "vergeben"|"abgesagt", …}` mit genau einem Verweis: `link` (32 Hex), `posten` (Nummer der Erinnerung) oder `sono` (Kennung aus der Meldung von
-    Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück. Verlegen meldet nichts.
+    Sono); bei `posten` und `sono` dazu `nummer` und `geburt`, die zum Eintrag passen müssen. „vergeben“ erledigt die Erinnerung, „abgesagt“ holt sie zurück
+    („abgesagt“ heißt auch: nicht erschienen, bis 7 Tage nach dem Termin). Verlegen meldet nichts.
+  - **Termin über die Warteliste:** `{"was": "termin", "warteliste": true, "stand": "vergeben", "nummer": "4711", "geburt": "1970-04-01", "art": "<Kennung der Terminart>", "tag": "JJJJ-MM-TT"}`, sobald ein Patient
+    ein Angebot annimmt oder als Wartender einen Termin dieser Terminart bekommt. Der Kalender weiß nicht, ob jemand im Recall steht, und schickt es deshalb für jeden mit Patientennummer. Neuer Tag oder andere Terminart: dieselbe
+    `kennung` noch einmal; weg: `{…, "warteliste": true, "stand": "abgesagt"}` ohne Patient. Die Basis (`Recall::wartelisteMeldung`) hakt nur ab, wenn genau eine offene Erinnerung des Patienten einen Anlass mit
+    dieser Terminart hat und spätestens vier Wochen nach dem Termin fällig wird. Ohne Terminart am Anlass oder bei mehreren passenden steht dort nur „Hat Termin am …“. Gespeichert wird allein der Tag.
+  Liegt die Nachricht zu einer vergebenen Erinnerung noch im Ausgang, holt die Basis sie zurück (`<auftrag>.zurueck` statt `.json`); steht mehr darin, geht der Rest nach fünf Minuten neu hinaus.
 
 **Adresse zum Vergeben:** `/kalender/vergeben?recall=posten:<Nummer>|sono:<16 Hex>&fuer=sono-<Untersuchungsart>&wunsch=JJJJ-MM-TT` (alles freiwillig). Nie Name, Nummer oder
 Geburtsdatum in der Adresse: Es gilt der Patient des Tabs. `fuer` = der Kalender merkt sich die zuletzt gewählte Terminart und wählt sie beim nächsten Mal vor. Die offenen Vorgaben

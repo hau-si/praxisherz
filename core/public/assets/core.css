@@ -2201,7 +2201,7 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .rc-liste li:target { background: var(--gruen-1); } .rc-liste .muted { font-size: 13px; }
 .rc-weg { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); } .rc-weg svg { width: 16px; height: 16px; }
 .rc-fehler { display: block; font-size: 13px; color: var(--error); }
-.rc-mehr { display: block; font-size: 13px; }
+.rc-mehr { display: block; font-size: 13px; } .rc-mehr form { display: inline; } .rc-mehr button { margin: 0 0 0 4px; }
 .rc-schritte { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .rc-ruf { display: flex; flex-direction: column; align-items: flex-end; } .rc-ruf button { margin: 0; } .rc-ruf p { max-width: 320px; margin: 6px 0 0; }
 [data-rc-nur][hidden] { display: none; }

@@ -91,8 +91,9 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Recall und Termine (Basis beta.496, Kalender beta.10, Sono beta.63, Kasse beta.168)
 
-- `core/php/RecallAblauf.php` (Teil von `Recall`: Tagesliste, Nachfassen, Terminlink, Meldungen; vor `Recall.php` laden), `recall.sqlite` Fassung 4. Je Patient und Anlass höchstens ein offener Eintrag (Index `posten_offen`): gesammelt auf „offen“ nur mit `UPDATE OR IGNORE`. `posten.vorher` holt den Stand nach einer Absage zurück. Von selbst höchstens zwei Nachrichten je Erinnerung.
+- `core/php/RecallAblauf.php` (Teil von `Recall`: Tagesliste, Nachfassen, Terminlink, Meldungen; vor `Recall.php` laden), `recall.sqlite` Fassung 5. Je Patient und Anlass höchstens ein offener Eintrag (Index `posten_offen`): gesammelt auf „offen“ nur mit `UPDATE OR IGNORE`. `posten.vorher` holt den Stand nach einer Absage zurück. Von selbst höchstens zwei Nachrichten je Erinnerung.
 - Kalender `RecallTermin|RecallAktionen`, `assets/recall.js`: Adresse `/kalender/vergeben?recall=…&fuer=sono-<art>&wunsch=…`, **nie mit Patientenangaben**; `recall.js` trägt die gewählte Erinnerung in Stichwort- und Anlass-Links weiter. `RecallTermin::WARTEN` = `Recall::LINK_WARTEN` (900 s).
+- Termin über die Warteliste: `Warteliste::beenden` → `RecallTermin::warteliste` → `Recall::wartelisteMeldung`. **Abgehakt wird nur über die Terminart am Anlass (`anlaesse.terminart`), nie über Namen**; sonst Hinweis `posten.termin_tag`. „Nicht erschienen“ zählt auf allen Wegen wie abgesagt. Zurückgeholte Nachricht = `.zurueck` im Ausgang. Online oder am Tresen ohne gewählte Erinnerung hakt weiter nichts ab.
 - Sono `src/Weiter.php`. „An die Kasse“ = `/kasse/?leistung=<32 Hex>[,…]` (`ks-vorwahl`, 60 s, einmal), Leistungsliste über `Vertraege::listeSchreiben`. Test `tests/browser/test_recall_termin.py`. Offen: Vorschlag aus dem Bogen zur Gesundheitsuntersuchung, Auswertung.
 
 ### Dokumentation der Hausbesuche (Basis beta.496, Telefon beta.220)

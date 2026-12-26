@@ -7,7 +7,7 @@ suche: recall von selbst automatisch tagesliste nachfassen vorschläge aortenscr
 programm: /verwaltung/recall
 symbol: glocke
 seiten: /verwaltung/recall?neu=1#vormerken /verwaltung/recall?ansicht=einlesen#liste /verwaltung/recall?ansicht=einstellungen#einstellen /verwaltung/recall?vorschlag=1#vorschlaege
-stand: 25.12.2026
+stand: 26.12.2026
 ---
 Mit dem Recall laden Sie Patienten zur richtigen Zeit wieder ein, zum Beispiel zur Impfung. Sie finden ihn unter **Praxis → Recall**.
 
@@ -68,7 +68,14 @@ Meldet sich jemand vier Wochen lang nicht, steht er einmal wieder unter „fäll
 #### Am Tresen
 Öffnen Sie im Kalender „Termin vergeben“. Oben steht „Offen im Recall“ mit einem Knopf je Erinnerung. Ein Klick stellt die Zeit ein.
 
-> Danach: Ist der Termin vergeben, ist die Erinnerung erledigt. Wird er abgesagt, kommt sie wieder.
+> Danach: Ist der Termin vergeben, ist die Erinnerung erledigt. Wird er abgesagt oder erscheint der Patient nicht, kommt sie wieder.
+
+#### Über die Warteliste
+Nimmt jemand über die Warteliste im Kalender einen Termin an, hakt Praxisherz die passende Erinnerung von selbst ab. Dazu muss am Anlass die Terminart gewählt sein (Stift am Anlass, „Terminart im Kalender“). Andere Erinnerungen des Patienten bleiben offen.
+
+> Gut zu wissen: Unter „Erledigt“ steht, warum abgehakt wurde. Mit dem Pfeil nehmen Sie es zurück.
+
+> Klappt nicht: Hat der Anlass keine Terminart oder passen mehrere, steht beim Patienten „Hat Termin am …“. Gehört der Termin dazu, klicken Sie auf [[Abhaken]].
 
 #### Patient wählt selbst
 Wählen Sie am Anlass eine Terminart. Dann steht in jeder Nachricht ein eigener Link zu den freien Zeiten. Das geht nur mit Terminarten, die Sie im Kalender für Terminlinks eingerichtet haben.
