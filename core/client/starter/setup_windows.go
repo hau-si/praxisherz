@@ -4,8 +4,8 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"os"
+	"os/exec"
 	"syscall"
 	"unsafe"
 )
@@ -59,8 +59,12 @@ func setupStart() bool {
 	code, err := shellStartenUndWarten("powershell.exe", `-NoProfile -ExecutionPolicy Bypass -File "`+dir+`\install-windows.ps1"`, dir)
 	if err != nil {
 		setupMeldung("PowerShell ließ sich nicht starten: " + err.Error())
-	} else if code != 0 {
-		setupMeldung(fmt.Sprintf("Die Einrichtung ist mit Fehler %d beendet. Bitte die Meldungen im Fenster bzw. das Protokoll %%TEMP%%\\praxisherz-einrichtung.log prüfen.", code))
+	} else if text := setupEnde(code, dir); text != "" {
+		// Die Einrichtung schaltet die Aufgabe des Agents ab, solange sie läuft. Wurde ihr Fenster vorher geschlossen, bliebe er sonst aus.
+		if versteckt(exec.Command("schtasks.exe", "/Change", "/TN", "Praxisherz-Agent", "/ENABLE")).Run() == nil {
+			_ = versteckt(exec.Command("schtasks.exe", "/Run", "/TN", "Praxisherz-Agent")).Run()
+		}
+		setupMeldung(text)
 	}
 	return true
 }

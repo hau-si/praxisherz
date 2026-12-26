@@ -96,6 +96,7 @@ func telAnfrage(cfg *Config, daten map[string]any, client *http.Client) (int, []
 		return 0, nil, err
 	}
 	anfrage.Header = http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + cfg.StarterSchluessel}, "X-Praxisherz-Weg": {"tel"}}
+	platzNennen(anfrage.Header, cfg)
 	antwort, err := client.Do(anfrage)
 	if err != nil {
 		return 0, nil, errors.New("Telefon: der Server ist nicht erreichbar")

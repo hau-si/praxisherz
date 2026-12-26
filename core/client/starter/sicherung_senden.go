@@ -106,6 +106,8 @@ type sWegAngabe struct {
 	Marke string `json:"marke"`
 	// nur Verzeichnis: Kennungen der gewählten Pins; fehlt das Feld (ältere Basis), gehen keine Pins mit
 	Pins *[]string `json:"pins"`
+	// nur Verzeichnis: welche Patienten; fehlt das Feld, gehen alle mit
+	Auswahl *sAuswahl `json:"auswahl"`
 }
 
 // sWeg: Verbindung zum Empfänger, wie sie die letzte Antwort der Basis erlaubt hat (nur mit eigenem Zertifikat).
@@ -115,6 +117,7 @@ type sWeg struct {
 	marke          string
 	lieferung      string // leer = Summen
 	pins           *[]string
+	auswahl        *sAuswahl
 }
 
 func (w *sWeg) senden(was map[string]any, ziel any) error {
@@ -132,6 +135,9 @@ func (w *sWeg) bereit(zuordnung, sicherung, stand string) (a sAntwort, err error
 	was := map[string]any{"action": "bereit", "zuordnung": zuordnung, "sicherung": sicherung, "stand": stand, "marke": w.marke}
 	if w.lieferung == "hinweise" {
 		was["kann"] = []string{"termine"} // nur dann stehen die Terminarten in den Vorgaben; ein älterer Agent kennte das Feld nicht
+	}
+	if w.lieferung == "verzeichnis" {
+		was["kann"] = []string{"auswahl"} // ein älterer Agent schickte alle Patienten
 	}
 	err = w.senden(was, &a)
 	if err == nil && a.Weiter && (!sLaufRe.MatchString(a.Lauf) || !platzRe.MatchString(a.Platz)) {

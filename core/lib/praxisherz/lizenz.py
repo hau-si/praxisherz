@@ -43,7 +43,9 @@ FRIST = 21 * TAG            # nur zur Auskunft; durchgesetzt wird sie in core/ph
 
 
 class Fehler(Exception):
-    pass
+    def __init__(self, text: str, code: int = 0):
+        super().__init__(text)
+        self.code = code        # Antwort des Lizenzservers (403 …), 0 = keine
 
 
 def adressen() -> list[str]:
@@ -134,12 +136,12 @@ def _anfrage(pfad: str, body: bytes | None, limit: int) -> bytes:
             if e.code in (502, 503, 504) or (e.code == 404 and not text):     # Server gestört oder dort (noch) kein Lizenzserver
                 fehler = Fehler(f'Lizenzserver meldet {e.code}.')
                 continue
-            raise Fehler(f'Lizenzserver meldet {e.code}' + (f': {text}' if text else '.')) from None
+            raise Fehler(f'Lizenzserver meldet {e.code}' + (f': {text}' if text else '.'), e.code) from None
         except OSError as e:
             fehler = Fehler(f'Lizenzserver nicht erreichbar: {str(e)[:120]}')
             continue
         if len(data) > limit:
-            raise Fehler('Antwort des Lizenzservers zu groß.')
+            raise Fehler('Antwort des Lizenzservers zu groß.', 413)
         return data
     raise fehler
 
@@ -293,6 +295,7 @@ def handle() -> None:
             os.unlink(REQUEST)
         except OSError:
             pass
+    from . import zuordnung
     try:
         req = json.loads(raw) if raw else None
     except ValueError:
@@ -310,6 +313,12 @@ def handle() -> None:
             pruefen(erzwingen=True)
         elif req.get('action') == 'pruefen':
             pruefen(erzwingen=True)
+            zuordnung.abgleichen()
+        elif req.get('action') == 'zuordnung':
+            if req.get('art') == 'laden':
+                zuordnung.laden(req.get('aelter') is True)
+            else:
+                zuordnung.abgleichen(immer=True)
         elif req.get('action') == 'abo' and req.get('art') in ABO_ARTEN and isinstance(req.get('daten'), dict):
             abo(req['art'], req['daten'])
 

@@ -136,7 +136,8 @@ class Vorlage(unittest.TestCase):
         from praxisherz import firewall
         self.assertEqual(firewall.AGENT_PORT, nginx.AGENT_PORT)
         pfad = re.compile(nginx.AGENT_PFADE)
-        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/verzeichnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
+        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/verzeichnis', '/agent/zuordnung',
+                    '/agent/programm/praxisherz-starter-windows-amd64.exe'):
             self.assertTrue(pfad.match(gut), gut)
         for schlecht in ('/agent/anmelden', '/agent/sichtschutz', '/verwaltung', '/agent/programm/../x', '/agent/abholen/x'):
             self.assertFalse(pfad.match(schlecht), schlecht)

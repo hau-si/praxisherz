@@ -1494,6 +1494,69 @@ class ProvDienst(unittest.TestCase):
                     server.shutdown()
                     server.server_close()
 
+    def test_einrichten_nur_mit_erlaubnis(self):
+        """Einstellungen (mit Passwort) nur im Fenster oder als neue Fassung an die bekannte Adresse; sonst 404 ohne Zählung als Fehlversuch."""
+        import http.client
+        import threading
+        from http.server import ThreadingHTTPServer
+        from importlib.machinery import SourceFileLoader
+        with tempfile.TemporaryDirectory() as d:
+            os.environ['PRAXISHERZ_DATEN'] = d
+            dienst = SourceFileLoader('prov_dienst_fenster', str(HERE.parent / 'lib' / 'prov-dienst')).load_module()
+            schluessel, mac = 'ef' * 16, '000413a1b2c3'
+            datei, stand, fenster = Path(d) / 'prov' / schluessel / f'{mac}.xml', Path(d) / 'prov-stand' / f'{mac}.json', Path(d) / 'prov-fenster.json'
+            datei.parent.mkdir(parents=True)
+            stand.parent.mkdir()
+            datei.write_text('<p>geheim-1</p>', encoding='utf-8')
+            server = ThreadingHTTPServer(('127.0.0.1', 0), dienst.Handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+
+            def hole(weg: str = 'GET', name: str = mac):
+                c = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
+                c.request(weg, f'/{schluessel}/{name}.xml', headers={'Host': 'praxis.example.org:8780', 'User-Agent': 'Mozilla/4.0 (compatible; snomD735-SIP 10.1.184.14 1.2)'})
+                r = c.getresponse()
+                body = r.read().decode()
+                time.sleep(0.05)   # der Merker entsteht erst nach dem Senden
+                return r.status, body
+
+            def erlaubt(**x):
+                fenster.write_text(json.dumps(x), encoding='utf-8')
+            jetzt = int(time.time())
+            try:
+                for _ in range(dienst.FEHLER_MAX + 5):      # neues Telefon ohne Erlaubnis; tägliches Nachfragen sperrt es nie aus
+                    self.assertEqual(hole(), (404, ''))
+                self.assertEqual(json.loads(stand.read_text())['abgewiesen']['ip'], '127.0.0.1')
+                for x in ({'alle': jetzt - 1}, {mac: jetzt - 1}, {'000413a1b2c4': jetzt + 600}, {'alle': jetzt + 999999}, {'alle': '9999999999'}):
+                    erlaubt(**x)                            # abgelaufen, anderes Telefon, zu weit in der Zukunft, kein Zeitpunkt
+                    self.assertEqual(hole()[0], 404, x)
+                fenster.write_text('kaputt', encoding='utf-8')
+                self.assertEqual(hole()[0], 404)
+                erlaubt(**{mac: jetzt + 600})
+                self.assertEqual(hole('HEAD')[0], 200)      # zählt nicht als abgeholt
+                self.assertNotIn('pruef', json.loads(stand.read_text()))
+                self.assertEqual(hole(), (200, '<p>geheim-1</p>'))
+                self.assertEqual(hole()[0], 200)            # im Fenster beliebig oft (Start, Neustart nach Firmware)
+                self.assertNotIn('abgewiesen', json.loads(stand.read_text()))
+                fenster.unlink()
+                self.assertEqual(hole()[0], 404)            # gleiche Fassung ohne Fenster: nichts
+                s = json.loads(stand.read_text())
+                self.assertEqual((s['modell'], s['pruef']), ('D735', dienst.pruefwert('<p>geheim-1</p>')))
+                # Änderung an Tasten: das bekannte Telefon holt sie genau einmal
+                datei.write_text('<p>geheim-2</p>', encoding='utf-8')
+                self.assertEqual([hole()[0], hole()[0]], [200, 404])
+                # andere Adresse: auch eine neue Fassung nur mit Erlaubnis
+                datei.write_text('<p>geheim-3</p>', encoding='utf-8')
+                stand.write_text(json.dumps({**json.loads(stand.read_text()), 'ip': '192.0.2.7'}))
+                self.assertEqual(hole()[0], 404)
+                # eingerichtet vor dieser Prüfung (ohne Prüfwert): einmal, damit nach dem Update nichts fehlt
+                stand.write_text(json.dumps({'zeit': jetzt, 'ip': '127.0.0.1', 'modell': 'D735', 'firmware': '10.1.184.14', 'server': '192.0.2.1'}))
+                self.assertEqual([hole()[0], hole()[0]], [200, 404])
+                self.assertEqual(hole(name='000413a1b2c9')[0], 404)     # unbekannte MAC: weiter ein Fehlversuch
+                self.assertEqual(len(dienst.fehler['127.0.0.1']), 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+
     def test_abruf(self):
         import http.client
         import threading
@@ -1505,6 +1568,7 @@ class ProvDienst(unittest.TestCase):
             schluessel = 'ef' * 16
             (Path(d) / 'prov' / schluessel).mkdir(parents=True)
             (Path(d) / 'prov' / schluessel / '000413a1b2c3.xml').write_text('<h>{{HOST}}</h>', encoding='utf-8')
+            (Path(d) / 'prov-fenster.json').write_text(json.dumps({'alle': int(time.time()) + 600}), encoding='utf-8')
             server = ThreadingHTTPServer(('127.0.0.1', 0), dienst.Handler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             port = server.server_address[1]

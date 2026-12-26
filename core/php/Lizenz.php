@@ -158,6 +158,13 @@ final class Lizenz {
 
     public function check(): void { $this->write(['action' => 'pruefen']); }
 
+    /** Zuordnungsdatei für „Zahlen aus T2med“: laden | stand (nur nachsehen, ob es eine neue gibt). Siehe T2medZuordnung. */
+    public function zuordnung(string $art, bool $aelter): void {
+        $s = $this->stand();
+        if (($s['schluessel'] ?? '') === '') throw new Problem('Dafür braucht es eine Lizenz. Bitte zuerst den Lizenzschlüssel eintragen: Einrichtung → Updates → Lizenz.', 409);
+        $this->write(['action' => 'zuordnung', 'art' => $art === 'laden' ? 'laden' : 'stand', 'aelter' => $aelter]);
+    }
+
     private function request(): string { return $this->db->directory . '/anfragen/lizenz.json'; }
 
     private function write(array $request): void {

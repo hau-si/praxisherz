@@ -35,7 +35,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import dateien, manifest, patienten, release, update
+from . import dateien, firewall, manifest, patienten, release, update
 
 E = os.environ.get
 STATE = Path(E('PRAXISHERZ_MODULE_STATE', '/var/lib/praxisherz/module'))
@@ -616,6 +616,8 @@ def register() -> None:
     r = _run([WEB, 'module'], timeout=900)
     if r.returncode != 0:
         raise Fehler('Webinterface ließ sich nicht anpassen: ' + (r.stderr or r.stdout).strip()[-300:])
+    if not without_systemd():
+        firewall.modul_ports_nachziehen()
 
 
 def hook(m: dict, name: str, env_extra: dict | None = None, timeout: int = 600) -> subprocess.CompletedProcess | None:

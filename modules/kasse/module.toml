@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.169"
+version = "2.3.4-beta.170"
 core_api = "20"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -80,7 +80,7 @@ share = ["ipp"]
 
 [[printers]]
 name = "vBriefversand"
-label = "Schickt Rechnungen aus T2med sofort per Post an Letterxpress."
+label = "Nimmt Rechnungen aus T2med für den Postversand über Letterxpress an."
 command = "printer/praxisherz-letterxpress"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"

@@ -32,7 +32,8 @@
     "sicherung": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ordner", "muster", "werkzeug", "zeiten"],
+      "description": "Ordner, Programm und Uhrzeiten sind in jeder Praxis anders: In einer Datei für alle fehlen sie, dann stehen sie in Praxisherz (Einrichtung → T2med → Zahlen aus T2med)",
+      "required": ["muster"],
       "properties": {
         "ordner": {"$ref": "#/$defs/pfad", "description": "Unterordner werden mit durchsucht"},
         "muster": {"type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[A-Za-z0-9_.*-]+$", "description": "Dateiname, * = beliebig", "not": {"pattern": "^[*.]*$"}},

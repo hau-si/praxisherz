@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   POST /f/<id>/senden      verschlüsselte Antworten abgeben (einmal)
  *   GET  /t/<id>             Tablet in der Praxis (Wartezimmer): Ruhebild, zeigt einen von der Praxis geschickten Fragebogen
  *   POST /t/<id>/abholen     Tablet fragt nach einem Auftrag (Zugang aus dem Koppel-QR-Code)
+ *   POST /t/<id>/koppeln     Koppel-Code einlösen (nur einmal, nur bis zu seinem Ablauf); danach gilt das eigene Geheimnis des Tablets
  *   GET  /d/<id>             „Stimmen Ihre Daten?“ am Tablet: die Angaben stehen nur im verschlüsselten Auftrag; Öffnen und Absenden wie /f/<id>
  *   GET  /n/<name>           fester Link zu einem Fragebogen ohne Einladung (Homepage, Terminbestätigung); POST /n/<name>/oeffnen, /n/<name>/senden
  *   GET  /a/<id>             Erinnerungen der Praxis abbestellen (abmelden.js meldet es, sobald die Seite sichtbar ist); POST /a/<id> = Knopf „Abbestellen“
@@ -147,7 +148,7 @@ try {
         return json_decode($roh, true);
     };
 
-    if (preg_match('#^/t/([A-Za-z0-9_-]{22})(/abholen)?$#D', $pfad, $m)) {
+    if (preg_match('#^/t/([A-Za-z0-9_-]{22})(/abholen|/koppeln)?$#D', $pfad, $m)) {
         if (($m[2] ?? '') === '') {
             if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
             $seite('Praxis-Tablet', '<main id="tb" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>'
@@ -157,7 +158,7 @@ try {
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
         // Nur Fehlversuche zählen: ein Tablet fragt alle paar Sekunden.
         if (!$bk->erlaubt('tab:' . $anschluss, 30, 600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
-        [$code, $antwort] = $bk->tabletAbholen($m[1], $eingabe(2000), $jetzt);
+        [$code, $antwort] = $m[2] === '/koppeln' ? $bk->tabletKoppeln($m[1], $eingabe(2000), $jetzt) : $bk->tabletAbholen($m[1], $eingabe(2000), $jetzt);
         if ($code !== 200) $bk->merken('tab:' . $anschluss, $jetzt);
         json($code, $antwort);
     }

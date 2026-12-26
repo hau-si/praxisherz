@@ -124,6 +124,12 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 	case alt:
 		v.Farbe, v.Kopf = Rot, "Agent läuft nicht"
 		v.Zeilen = append(v.Zeilen, Zeile{"Praxisherz-Agent", "keine Rückmeldung – PC neu starten oder Paket erneut ausführen", Rot})
+	case s.Wartet:
+		v.Farbe, v.Kopf = Gelb, "wartet auf Freigabe"
+		v.Zeilen = append(v.Zeilen, Zeile{"Freigabe", "In Praxisherz unter Einrichtung → Arbeitsplätze „Freigeben“ wählen; danach geht es von selbst weiter", Gelb})
+		v.Unter, v.Tooltip = s.Server, "Praxisherz – "+v.Kopf
+		v.Fuss = "Version " + s.Version + " · zuletzt " + time.Unix(s.Zeit, 0).Format("15:04")
+		return v
 	case !s.Verbunden:
 		v.Farbe, v.Kopf = Rot, "keine Verbindung"
 		v.Zeilen = append(v.Zeilen, Zeile{"Verbindung", kuerzen(s.Fehler, 90), Rot})
@@ -135,6 +141,8 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 		switch {
 		case len(s.Drucker) == 0:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "keine virtuellen Drucker in Praxisherz", Grau})
+		case s.DruckerOk && strings.HasPrefix(s.DruckerTxt, druckerServerText):
+			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", "auf diesem Server nicht eingerichtet (meist nicht nötig)", Grau})
 		case s.DruckerOk:
 			v.Zeilen = append(v.Zeilen, Zeile{"Drucker", strings.Join(s.Drucker, ", "), Gruen})
 		default:
@@ -152,6 +160,7 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 			v.Zeilen = append(v.Zeilen, Zeile{"Alte Drucker", kuerzen(wert, 110), Gelb})
 			v.Entfernen = append([]string(nil), s.AltDrucker...)
 		}
+		v.Zeilen = append(v.Zeilen, zuordnungZeilen(s)...)
 		if s.Aufrufe > 0 {
 			v.Zeilen = append(v.Zeilen, Zeile{"Aufrufe aus T2med", fmt.Sprintf("%d eingerichtet", s.Aufrufe), Gruen})
 		} else {
@@ -263,3 +272,6 @@ func gdtAnzeige() string {
 	}
 	return `C:\Praxisherz\GDT`
 }
+
+// druckerServerText: Anfang der Meldung von drucker-agent.ps1 auf einem Windows Server ohne „Internetdruckclient“.
+const druckerServerText = "Drucker: auf diesem Windows Server nicht eingerichtet"

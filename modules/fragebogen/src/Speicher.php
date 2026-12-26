@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 24;
+    public const VERSION = 25;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -293,6 +293,11 @@ final class Speicher {
             // Wie viele Geräte ein Tablet in den letzten Tagen nebeneinander nutzten (meldet der Briefkasten); mehr als eines = Koppel-Code auch anderswo in Gebrauch
             $spalten = array_column($pdo->query('PRAGMA table_info(tablets)')->fetchAll(), 'name');
             if (!in_array('geraete', $spalten, true)) $pdo->exec('ALTER TABLE tablets ADD COLUMN geraete INTEGER NOT NULL DEFAULT 1');
+        }
+        if ($v < 25) {
+            // Koppel-Code nur einmal gültig: bis wann der Code gilt und seit wann das Tablet ein eigenes Geheimnis hat (0 = noch nicht bzw. mit einem Code früherer Art gekoppelt)
+            $spalten = array_column($pdo->query('PRAGMA table_info(tablets)')->fetchAll(), 'name');
+            foreach (['koppel_bis', 'gekoppelt'] as $s) if (!in_array($s, $spalten, true)) $pdo->exec("ALTER TABLE tablets ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

@@ -47,7 +47,7 @@ func zuordnungDa(ordner string) bool {
 	return err == nil
 }
 
-// zuordnungLaden: nil, nil = keine eingespielt
+// zuordnungLaden: die eingespielte Zuordnung mit den Angaben dieses Servers (sicherung_server.go); nil, nil = keine eingespielt
 func zuordnungLaden(ordner string) (*sZuordnung, error) {
 	pfad := filepath.Join(ordner, sDateiZuordnung)
 	roh, err := dateiKlein(pfad, zuordnungMax)
@@ -57,7 +57,11 @@ func zuordnungLaden(ordner string) (*sZuordnung, error) {
 	if err != nil {
 		return nil, errors.New("Die Zuordnungsdatei ist nicht lesbar. Bitte als Administrator ausführen.")
 	}
-	return zuordnungLesen(roh)
+	z, err := zuordnungLesen(roh)
+	if err == nil {
+		z.anwenden(freigabeLaden(ordner), wunschLaden(ordner))
+	}
+	return z, err
 }
 
 func vorgabenLaden(ordner string) *sVorgaben {
@@ -99,12 +103,12 @@ func (d sDatei) unveraendert() bool {
 // sOrdnerTief: so viele Ordner unter dem eingetragenen werden durchsucht (T2med legt je Vollsicherung einen eigenen an).
 const sOrdnerTief = 3
 
-// sicherungenFinden: höchstens drei fertige Dateien, neueste zuerst, auch aus Unterordnern. Verknüpfungen werden nie verfolgt.
-func sicherungenFinden(z *sZuordnung, jetzt time.Time) (liste []sDatei, err error) {
-	muster := strings.ToLower(z.Sicherung.Muster)
-	wurzel := filepath.Clean(z.Sicherung.Ordner)
-	if st, e := os.Stat(wurzel); e != nil || !st.IsDir() {
-		return nil, sKeine
+// sicherungenAlle: alle passenden Dateien, neueste zuerst, auch aus Unterordnern. Verknüpfungen werden nie verfolgt.
+func sicherungenAlle(ordner, muster string) (liste []sDatei) {
+	muster = strings.ToLower(muster)
+	wurzel := filepath.Clean(ordner)
+	if st, e := os.Stat(wurzel); ordner == "" || e != nil || !st.IsDir() {
+		return nil
 	}
 	_ = filepath.WalkDir(wurzel+string(filepath.Separator), func(pfad string, d os.DirEntry, e error) error {
 		if d == nil || e != nil && !d.IsDir() {
@@ -126,6 +130,15 @@ func sicherungenFinden(z *sZuordnung, jetzt time.Time) (liste []sDatei, err erro
 		return nil
 	})
 	sort.Slice(liste, func(a, b int) bool { return liste[a].zeit.After(liste[b].zeit) })
+	return liste
+}
+
+// sicherungenFinden: höchstens drei fertige Dateien, neueste zuerst, auch aus Unterordnern. Verknüpfungen werden nie verfolgt.
+func sicherungenFinden(z *sZuordnung, jetzt time.Time) (liste []sDatei, err error) {
+	if !z.ordnerFest() {
+		return nil, sKeine
+	}
+	liste = sicherungenAlle(z.Sicherung.Ordner, z.Sicherung.Muster)
 	if len(liste) == 0 {
 		return nil, sKeine
 	}
@@ -183,6 +196,7 @@ type sAuftrag struct {
 	Stand     int64     `json:"stand"`
 	Lieferung string    `json:"lieferung,omitempty"` // leer = Summen
 	Pins      *[]string `json:"pins,omitempty"`      // nur Verzeichnis: gewählte Pins
+	Auswahl   *sAuswahl `json:"auswahl,omitempty"`   // nur Verzeichnis: welche Patienten
 	An        *sAntwort `json:"an,omitempty"`        // für wen verschlüsselt wird; ohne: nur der Prüfwert
 }
 type sAusgabe struct {
@@ -190,6 +204,7 @@ type sAusgabe struct {
 	Pakete   []*sPaket       `json:"pakete,omitempty"`   // Lieferungen je Patient verlassen den Leseprozess nur verschlüsselt
 	Ergebnis string          `json:"ergebnis,omitempty"` // ihr Prüfwert
 	Grund    sGrund          `json:"grund,omitempty"`
+	Stellen  []string        `json:"stellen,omitempty"` // zu „werte“: was nicht passt, ohne Werte; bleibt auf diesem Rechner
 }
 
 // sLauf liest eine Sicherung in diesem Prozess.
@@ -202,6 +217,10 @@ func sLauf(ctx context.Context, ordner string, a sAuftrag) sAusgabe {
 	grund := func(err error) sAusgabe {
 		var g sGrund
 		if errors.As(err, &g) {
+			var n *sNichtPassend
+			if errors.As(err, &n) {
+				return sAusgabe{Grund: g, Stellen: n.stellen}
+			}
 			return sAusgabe{Grund: g}
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
@@ -210,7 +229,7 @@ func sLauf(ctx context.Context, ordner string, a sAuftrag) sAusgabe {
 		return sAusgabe{Grund: sBeschaedigt}
 	}
 	z, err := zuordnungLaden(ordner)
-	if err != nil || z == nil {
+	if err != nil || z == nil || z.fehlt() {
 		return sAusgabe{Grund: sWerkzeug}
 	}
 	werkzeug, err := werkzeugFinden(ordner, z)
@@ -246,7 +265,7 @@ func patientenLauf(ctx context.Context, werkzeug string, z *sZuordnung, a sAuftr
 	var l *sLieferung
 	switch a.Lieferung {
 	case "verzeichnis":
-		l, err = verzeichnisRechnen(ctx, werkzeug, a.Datei, z, stand, a.Pins)
+		l, err = verzeichnisRechnen(ctx, werkzeug, a.Datei, z, stand, a.Pins, a.Auswahl)
 	case "rechnungen":
 		l, err = rechnungenRechnen(ctx, werkzeug, a.Datei, z, stand)
 	default:
@@ -270,6 +289,7 @@ func patientenLauf(ctx context.Context, werkzeug string, z *sZuordnung, a sAuftr
 func werkzeugFinden(ordner string, z *sZuordnung) (string, error) {
 	name := filepath.Base(filepath.FromSlash(strings.ReplaceAll(z.Sicherung.Werkzeug, `\`, "/")))
 	for _, p := range []string{filepath.Join(ordner, sWerkzeugOrdner, name), z.Sicherung.Werkzeug} {
+		p = werkzeugOrt(p)
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && nurAdminAendert(p) {
 			return p, nil
 		}
@@ -318,9 +338,11 @@ type sStand struct {
 	Zuordnung string `json:"zuordnung"`
 	Sicherung string `json:"sicherung"`
 	Marke     string `json:"marke"`
+	Auswahl   string `json:"auswahl,omitempty"`  // nur Verzeichnis: mit welcher Wahl gelesen
 	Ergebnis  string `json:"ergebnis,omitempty"` // Prüfwert der zuletzt angenommenen Lieferung
 	Gesendet  int64  `json:"gesendet,omitempty"` // nur Hinweise
 	Grund     sGrund `json:"grund,omitempty"`
+	Agent     string `json:"agent,omitempty"` // Fassung, die zuletzt gelesen hat
 	Zeit      int64  `json:"zeit"`
 }
 
@@ -370,7 +392,7 @@ type sWache struct {
 	gefragt          string               // Nacht, in der das Modul schon gefragt wurde (Vorgaben können sich ändern)
 	pause            time.Time            // nach einem Übertragungsfehler
 	erst             map[string]time.Time // Kennung einer Datei → zuerst so gesehen
-	vorab            [2]string            // ohne Vorgaben: Zuordnung, Sicherung und Pins → Prüfwert, damit eine gestörte Leitung kein neues Lesen auslöst
+	vorab            [2]string            // ohne Vorgaben: Zuordnung, Sicherung, Pins und Auswahl → Prüfwert, damit eine gestörte Leitung kein neues Lesen auslöst
 	jetzt            func() time.Time
 	prozesse         func() []string
 	lauf             func(context.Context, sAuftrag) (sAusgabe, error)
@@ -447,26 +469,32 @@ func (w *sWache) schritt() {
 		if b, err := dateiKlein(standDatei(w.ordner, w.lieferung), 4096); err == nil {
 			_ = json.Unmarshal(b, &w.stand)
 		}
+		if w.stand.Grund != "" && w.stand.Agent != version { // ein neuer Agent liest vielleicht, woran der alte scheiterte
+			// auch das Ergebnis vergessen: Praxisherz zeigt noch den Fehler und muss selbst Gleiches noch einmal bekommen
+			w.stand.Grund, w.stand.Zuordnung, w.stand.Ergebnis, w.stand.Gesendet = "", "", "", 0
+		}
 	}
-	neueMarke := weg.marke != w.stand.Marke
+	wahl := weg.auswahl.merker()
+	andereWahl := wahl != w.stand.Auswahl
+	neueMarke := weg.marke != w.stand.Marke || andereWahl && weg.auswahl != nil && weg.auswahl.An // auch nach der Aktualisierung eines Agents, der die Wahl nicht kannte
 	if !neueMarke && (!imFenster(jetzt) || jetzt.Sub(w.geschaut) < sSehen) {
 		return
 	}
-	neu := sStand{Marke: weg.marke, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
+	neu := sStand{Agent: version, Marke: weg.marke, Auswahl: wahl, Sicherung: w.stand.Sicherung, Zuordnung: w.stand.Zuordnung}
 	z, err := zuordnungLaden(w.ordner)
-	if err != nil || z == nil || !z.darf(w.lieferung) {
+	if err != nil || z == nil || z.fehlt() || !z.darf(w.lieferung) {
 		neu.Zuordnung = ""
 		g := sWerkzeug
-		if err == nil && z != nil && w.lieferung != "summen" {
+		if err == nil && z != nil && !z.darf(w.lieferung) && w.lieferung != "summen" {
 			g = sVerboten
 		}
 		w.melden(weg, neu, g)
 		w.geschaut = jetzt
 		return
 	}
-	neueZuordnung := z.Pruef != w.stand.Zuordnung
-	neu.Zuordnung = z.Pruef
-	if !neueZuordnung {
+	neueZuordnung := z.Kennung != w.stand.Zuordnung // auch neuer Ordner oder neues Programm
+	neu.Zuordnung = z.Kennung
+	if !neueZuordnung && !andereWahl { // eine andere Wahl liest andere Tabellen, dann gilt der alte Grund nicht
 		switch w.stand.Grund {
 		case sAufbau, sWerte: // hilft nur eine neue Zuordnung; „Jetzt lesen“ zeigt den Grund noch einmal
 			w.melden(weg, neu, w.stand.Grund)
@@ -513,10 +541,10 @@ func (w *sWache) schritt() {
 		return
 	}
 	neu.Sicherung = neueste
-	pins := weg.pins
+	pins, auswahl := weg.pins, weg.auswahl
 	if w.ohneVorgaben() { // Es braucht keine Vorgaben: erst rechnen und bei Gleichem gar nicht fragen, sonst verwirft Praxisherz eine Vorschau, die noch offen ist.
-		if k := z.Pruef + neueste + pinText(pins); w.vorab[0] != k {
-			e, _, ok := w.lesen(z, reif, sAuftrag{Lieferung: w.lieferung, Pins: pins})
+		if k := z.Pruef + neueste + pinText(pins) + auswahl.text(); w.vorab[0] != k {
+			e, _, ok := w.lesen(z, reif, sAuftrag{Lieferung: w.lieferung, Pins: pins, Auswahl: auswahl})
 			if !ok {
 				w.geschaut = time.Time{}
 				return
@@ -557,7 +585,7 @@ func (w *sWache) schritt() {
 	}
 	auftrag := sAuftrag{Vorgaben: a.Vorgaben}
 	if w.lieferung != "summen" {
-		auftrag.Lieferung, auftrag.An, auftrag.Pins = w.lieferung, &a, pins
+		auftrag.Lieferung, auftrag.An, auftrag.Pins, auftrag.Auswahl = w.lieferung, &a, pins, auswahl
 	}
 	e, d, ok := w.lesen(z, reif, auftrag)
 	if !ok {
@@ -569,6 +597,9 @@ func (w *sWache) schritt() {
 		return // inzwischen ausgeschaltet: nichts senden
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			protokoll(w.ordner, "T2med-Sicherung (%s): passt nicht zur Zuordnung: %s", w.lieferung, strings.Join(e.Stellen, "; "))
+		}
 		w.melden(weg, neu, e.Grund)
 		return
 	}
@@ -686,7 +717,7 @@ Diese Zuordnungsdatei erlaubt:
 		t += "\n- SUMMEN: An Praxisherz gehen Summen je Quartal, Ziffer, Vertrag und Arztkürzel, dazu Fallzahlen. Keine Angaben zu einzelnen Patienten.\n"
 	}
 	if z.darf("verzeichnis") {
-		t += "\n- PATIENTENVERZEICHNIS, mit Namen: An Praxisherz gehen je Patient Nummer, Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, gesetzlich oder privat, HZV-Verträge, chronisch krank, Pflegegrad und Sterbedatum. Dazu die Namen der Pins mit der Zahl der Patienten und je Patient ja oder nein, ob er einen Pin trägt, den Sie in Praxisherz ausgewählt haben.\n"
+		t += "\n- PATIENTENVERZEICHNIS, mit Namen: An Praxisherz gehen je Patient Nummer, Name, Geburtsdatum, Geschlecht, Telefon, E-Mail, Anschrift, gesetzlich oder privat, HZV-Verträge, chronisch krank, Pflegegrad und Sterbedatum. Dazu die Namen der Pins mit der Zahl der Patienten und je Patient ja oder nein, ob er einen Pin trägt, den Sie in Praxisherz ausgewählt haben. Wenn Sie es in Praxisherz so wählen, gehen nur Patienten mit einer Abrechnungsziffer mit, die übrigen bleiben hier. Der Agent liest dafür auch Leistungstage, Fälle und Termine; an Praxisherz gehen daraus nur Arztkürzel mit der Zahl der Patienten und die Zahl der Ausgelassenen.\n"
 	}
 	if z.darf("hinweise") {
 		t += "\n- HINWEISE JE PATIENT, Gesundheitsdaten: An Praxisherz gehen je Patientennummer die Leistungen mit Tag, Termine, der Tag des nächsten Termins, ausgewählte Diagnosen, HZV-Verträge und Behandlungsprogramme. Namen der Terminarten gehen für die Auswahl mit. Ohne Namen, aber über die Nummer zuzuordnen. Suchtdiagnosen außer Tabak bleiben hier.\n"
@@ -719,8 +750,10 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 	if _, err := os.Stat(filepath.Join(ordner, "client.json")); err != nil {
 		return "", errors.New("Auf diesem Rechner ist der Praxisherz-Agent noch nicht eingerichtet. Bitte zuerst das Paket von Einrichtung → Arbeitsplätze ausführen.")
 	}
-	if err := werkzeugVorbereiten(ordner, z.Sicherung.Werkzeug); err != nil {
-		return "", err
+	if z.Sicherung.Werkzeug != "" {
+		if err := werkzeugVorbereiten(ordner, z.Sicherung.Werkzeug); err != nil {
+			return "", err
+		}
 	}
 	pfad := filepath.Join(ordner, sDateiZuordnung)
 	if err := schreibeGeheim(pfad, roh); err != nil {
@@ -731,18 +764,12 @@ func einspielen(ordner string, roh []byte, z *sZuordnung, jetzt time.Time) (stri
 		return "", errors.New("Die Zuordnung ließ sich nicht schützen und wurde wieder entfernt.")
 	}
 	protokoll(ordner, "T2med-Sicherung: Zuordnung %s eingespielt, Selbstaktualisierung ist auf diesem Rechner aus", z.Pruef)
-	text := "Die Zuordnung ist eingespielt (Stand " + z.Fassung + ")."
-	if liste, err := sicherungenFinden(z, jetzt); err != nil {
-		text += "\n\nHinweis: " + err.Error()
-	} else if len(liste) > 0 {
-		text += "\n\nDie letzte fertige Datensicherung ist vom " + liste[0].zeit.Format("02.01.2006, 15:04") + " Uhr."
-	}
-	return text, nil
+	return "Die Zuordnung ist eingespielt (Stand " + z.Fassung + ")." + sicherungText(z, jetzt), nil
 }
 
 // sicherungAus entfernt alles auf diesem Rechner; danach aktualisiert sich der Agent wieder von selbst.
 func sicherungAus(ordner string) error {
-	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben)}
+	weg := []string{filepath.Join(ordner, sDateiZuordnung), filepath.Join(ordner, sDateiVorgaben), filepath.Join(ordner, sDateiNummer), filepath.Join(ordner, sDateiFreigabe), filepath.Join(ordner, sDateiWunsch)}
 	for _, l := range sLieferungen {
 		weg = append(weg, standDatei(ordner, l))
 	}
@@ -774,6 +801,9 @@ func summenDatei(ctx context.Context, ordner, ziel string, jetzt time.Time, proz
 	if z == nil {
 		return errors.New("Auf diesem Rechner ist noch keine Zuordnung eingespielt.")
 	}
+	if z.fehlt() {
+		return errors.New("Es fehlen noch Angaben zur Datensicherung. Bitte in Praxisherz unter „Einrichtung → T2med → Zahlen aus T2med“ eintragen und hier zustimmen.")
+	}
 	if !z.darf("summen") {
 		return errors.New("Die eingespielte Zuordnung erlaubt keine Summen.")
 	}
@@ -799,6 +829,9 @@ func summenDatei(ctx context.Context, ordner, ziel string, jetzt time.Time, proz
 		}
 	}
 	if e.Grund != "" {
+		if len(e.Stellen) > 0 {
+			return &sNichtPassend{e.Stellen}
+		}
 		return e.Grund
 	}
 	if err := schreibeAtomar(ziel, e.Summen, 0o600); err != nil {

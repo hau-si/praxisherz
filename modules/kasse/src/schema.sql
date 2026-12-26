@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS invoice_inbox (
     received_at INTEGER NOT NULL, superseded_at INTEGER,
     pdf BLOB, export_status TEXT NOT NULL DEFAULT '', export_error TEXT NOT NULL DEFAULT '', export_path TEXT NOT NULL DEFAULT '',
     printed_at INTEGER, lxp_status TEXT NOT NULL DEFAULT '', lxp_job_id TEXT NOT NULL DEFAULT '', lxp_sent_at INTEGER, lxp_mode TEXT NOT NULL DEFAULT '', lxp_error TEXT NOT NULL DEFAULT '',
-    lxp_duplikat INTEGER NOT NULL DEFAULT 0, mail_status TEXT NOT NULL DEFAULT '', mail_sent_at INTEGER, mail_weg TEXT NOT NULL DEFAULT ''
+    lxp_duplikat INTEGER NOT NULL DEFAULT 0, mail_status TEXT NOT NULL DEFAULT '', mail_sent_at INTEGER, mail_weg TEXT NOT NULL DEFAULT '',
+    brief_wartet INTEGER, brief_info TEXT NOT NULL DEFAULT ''
 );
 -- Versandweg je Patient (Schlüssel = HMAC über Name und Geburtsdatum, kein Klartext; Kontakt verschlüsselt).
 CREATE TABLE IF NOT EXISTS patient_versand (

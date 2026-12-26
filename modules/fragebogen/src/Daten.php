@@ -40,7 +40,8 @@ final class Daten {
                 : (self::bogenDort((string)$t['id']) ? 'dort steht noch ein Fragebogen' : ''));
             // Ist dort noch jemand anderes dran, bleibt der Knopf bedienbar: starten() fragt erst beim Briefkasten nach, ob er inzwischen fertig ist.
             $dort = $grund === '' ? self::dort((string)$t['id']) : null;
-            $hinweis = $dort && !self::gehoert($patient, $dort) ? 'dort prüft gerade jemand' : $grund;
+            // Ebenso ein Tablet, das vielleicht eben erst gekoppelt wurde.
+            $hinweis = $dort && !self::gehoert($patient, $dort) ? 'dort prüft gerade jemand' : ($grund === '' && Tablets::wartet($t) ? 'noch nicht gekoppelt' : $grund);
             $ziele[] = ['id' => 'tablet:' . $t['id'], 'name' => (string)$t['name'], 'bereit' => $grund === ''] + ($hinweis !== '' ? ['hinweis' => $hinweis] : []);
         }
         $vergleich = self::vergleich($k, $patient);
@@ -121,7 +122,7 @@ final class Daten {
     }
 
     /** Während etwas läuft, holt schon die Nachfrage der Karte die Antwort ab (sonst käme sie erst mit dem Dienst, jede Minute). */
-    private static function nachsehen(\PraxisherzModul $k, string $praxis): bool {
+    public static function nachsehen(\PraxisherzModul $k, string $praxis): bool {
         $s = Postfach::stand();
         if (time() - (int)Speicher::wert('daten_abgleich', '0') < ($s && !$s['ok'] ? self::TAKT_FEHLER : self::TAKT)) return false;
         Speicher::setzen('daten_abgleich', (string)time());
@@ -134,6 +135,8 @@ final class Daten {
         $jetzt ??= time();
         $t = str_starts_with($ziel, 'tablet:') ? Tablets::eins(substr($ziel, 7)) : null;
         if (!$t) throw new \InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
+        if (Tablets::wartet($t) && self::nachsehen($k, $praxis)) $t = Tablets::eins((string)$t['id']) ?? $t;       // vielleicht eben erst gekoppelt
+        if (Tablets::wartet($t)) throw new \InvalidArgumentException('Das Tablet „' . $t['name'] . '“ ist noch nicht gekoppelt (Fragebogen → Einstellungen → Tablets).');
         if (!self::moeglich()) throw new \InvalidArgumentException('Dafür braucht der Briefkasten auf dem Webspace die neue Fassung (Fragebogen → Einstellungen → Briefkasten).');
         if (Einladungen::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Fragebogen → Einstellungen → Briefkasten).');
         if (self::bogenDort((string)$t['id'])) throw new \InvalidArgumentException('Am Tablet „' . $t['name'] . '“ steht noch ein Fragebogen. Bitte erst ausfüllen lassen oder im Fragebogen vom Tablet nehmen.');

@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.65
+
+- Nur die Beschreibung: Auf neuen Servern sind die Ports 11112 und 11113 für private Netze schon offen.
+
 ## 0.1.0-beta.64
 
 - **Bitte nach dem Update am Sonogerät prüfen:** Warteliste und Bildempfang nehmen nur noch eingerichtete Geräte an. Der Gerätename am Sonogerät muss mit Einstellungen → Geräte übereinstimmen. Tragen Sie dort auch die IP-Adresse ein; dann gilt nur diese. „Zuletzt kam das Gerät von …“ hilft dabei.

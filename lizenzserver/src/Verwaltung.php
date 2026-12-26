@@ -15,7 +15,7 @@ namespace Praxisherz\Lizenzserver;
  */
 final class Verwaltung {
     private const SEITEN = ['' => 'Lizenzen', '/tarife' => 'Tarife', '/empfehlungen' => 'Empfehlungen und Partner', '/zahlungen' => 'Zahlungen',
-        '/einstellungen' => 'Einstellungen', '/protokoll' => 'Protokoll'];
+        '/zuordnung' => 'Zuordnungsdatei', '/einstellungen' => 'Einstellungen', '/protokoll' => 'Protokoll'];
     private string $seite = '';
 
     /**
@@ -23,7 +23,7 @@ final class Verwaltung {
      */
     public function __construct(private Lizenzen $lizenzen, private Quelle $quelle, private array $config, private string $basisPfad, private string $ip,
         private ?Einrichtung $einrichtung = null, private ?Abos $abos = null, private ?Protokoll $protokoll = null, private ?AboDienst $aboDienst = null,
-        private ?\Closure $stripe = null, private string $basis = '', private ?\Closure $sms = null) {}
+        private ?\Closure $stripe = null, private string $basis = '', private ?\Closure $sms = null, private ?Zuordnung $zuordnung = null) {}
 
     /** Zeit für den zweiten Schritt der Anmeldung und Gültigkeit eines SMS-Codes (Sekunden). */
     private const SCHRITT2 = 300;
@@ -241,6 +241,7 @@ final class Verwaltung {
                 session_regenerate_id(true);
                 $_SESSION['csrf'] = bin2hex(random_bytes(16));
                 return ['Abgemeldet.', ''];
+            case 'zuordnung-hochladen': case 'zuordnung-gelten': case 'zuordnung-zurueck': return [$this->zuordnungAktion($aktion, $id), ''];
             // Lizenzen
             case 'ausstellen':
                 $typ = (string)($_POST['typ'] ?? '');
@@ -515,6 +516,7 @@ final class Verwaltung {
             '/tarife' => $this->tarifSeite(),
             '/empfehlungen' => $this->empfehlungSeite(),
             '/zahlungen' => $this->zahlungSeite(),
+            '/zuordnung' => $this->zuordnungSeite(),
             '/einstellungen' => $this->einstellungSeite(),
             '/protokoll' => $this->protokollSeite(),
             default => $this->lizenzSeite($neu),
@@ -802,5 +804,70 @@ final class Verwaltung {
         }
         return '<section class="karte"><h2>Protokoll</h2>' . ($zeilen !== '' ? '<div class="breit"><table><thead><tr><th>Zeit</th><th>Von</th><th>Was</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>' : '<p>Noch keine Einträge.</p>')
             . '<p><small>Die neuesten 300 Einträge. Ohne Schlüssel, Passwörter oder Zahlungsdaten.</small></p></section>';
+    }
+
+    /** Zuordnungsdatei hochladen, wieder gelten lassen oder zurückziehen; immer mit Passwort, weil alle Praxen die Datei bekommen. */
+    private function zuordnungAktion(string $aktion, int $nr): string {
+        if (!$this->zuordnung) throw new Fehler('Nicht verfügbar.');
+        $this->passwortPruefen('Nichts geändert.');
+        if ($aktion === 'zuordnung-zurueck') {
+            $this->zuordnung->zurueckziehen();
+            $this->log('Zuordnungsdatei zurückgezogen.');
+            return 'Zurückgezogen. Praxen bekommen jetzt keine Zuordnungsdatei mehr. Schon eingespielte bleiben auf den T2med-Servern.';
+        }
+        if ($aktion === 'zuordnung-gelten') {
+            $this->zuordnung->gelten($nr);
+            $this->log('Zuordnungsdatei Nr. ' . $nr . ' gilt wieder.');
+            return 'Nr. ' . $nr . ' gilt wieder. Praxen, die schon eine neuere haben, übernehmen sie nur, wenn sie das ausdrücklich bestätigen.';
+        }
+        $f = $_FILES['datei'] ?? null;
+        $code = is_array($f) && is_int($f['error'] ?? null) ? $f['error'] : UPLOAD_ERR_NO_FILE;
+        if ($code === UPLOAD_ERR_NO_FILE) throw new Fehler('Bitte eine Datei auswählen.');
+        if ($code === UPLOAD_ERR_INI_SIZE || $code === UPLOAD_ERR_FORM_SIZE) throw new Fehler('Die Datei ist zu groß. Erlaubt sind 256 KB. Ist es wirklich die Zuordnungsdatei?');
+        if ($code !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'])) throw new Fehler('Die Datei ist nicht angekommen (Fehler ' . $code . '). Bitte noch einmal versuchen.');
+        $roh = (string)file_get_contents((string)$f['tmp_name'], false, null, 0, Zuordnung::MAX + 1);
+        $je = Zuordnung::jePraxis($roh); $ohne = $je && $this->feld('ohne_praxis', 1) === '1';
+        $neu = $this->zuordnung->hochladen($ohne ? Zuordnung::ohneJePraxis($roh) : $roh, $this->feld('notiz', Zuordnung::NOTIZ_MAX));
+        $this->log('Zuordnungsdatei Nr. ' . $neu['nummer'] . ' (Fassung ' . Zuordnung::tag($neu['fassung']) . ') hochgeladen.');
+        return 'Hochgeladen. Nr. ' . $neu['nummer'] . ' (Fassung ' . Zuordnung::tag($neu['fassung']) . ') gilt ab sofort für alle Praxen mit gültiger Lizenz.'
+            . match (true) {
+                !$je => '',
+                $ohne => ' Weggelassen wurden Angaben, die nur zu einer Praxis passen: ' . implode(', ', $je) . '. Jede Praxis trägt sie in Praxisherz ein. Ihre Datei auf dem PC ist unverändert.',
+                default => ' Bitte beachten: In der Datei stehen Angaben, die nur zu einer Praxis passen (' . implode(', ', $je) . '). Alle Praxen bekommen sie mit, und in anderen Praxen stimmen sie meist nicht. Zum Weglassen die Datei noch einmal hochladen und den Haken setzen.',
+            };
+    }
+
+    private function zuordnungSeite(): string {
+        if (!$this->zuordnung) return '<p>Nicht verfügbar.</p>';
+        $liste = $this->zuordnung->liste();
+        $pw = '<label>Ihr Passwort <input type="password" name="passwort" autocomplete="current-password" required></label>';
+        $gilt = array_values(array_filter($liste, static fn(array $z): bool => (int)$z['gilt'] === 1))[0] ?? null;
+        $out = '<section class="karte"><h2>Zuordnungsdatei für „Zahlen aus T2med“</h2>';
+        $out .= $gilt
+            ? '<p><span class="marke gruen">gilt</span> <strong>Nr. ' . (int)$gilt['nummer'] . ', Fassung ' . self::h(Zuordnung::tag($gilt['fassung'])) . '</strong> seit ' . self::datum((int)$gilt['gilt_seit'], true) . '</p>'
+                . ($gilt['notiz'] !== '' ? '<p>' . self::h($gilt['notiz']) . '</p>' : '') . '<p><small class="link">Prüfsumme (SHA-256) ' . self::h($gilt['pruef']) . '</small></p>'
+            : '<p><span class="marke gelb">keine</span> Gerade gilt keine Datei. Praxen können nichts laden.</p>';
+        $out .= '<p><small>Praxen mit gültiger Lizenz laden sie in Praxisherz unter „Einrichtung → T2med → Zahlen aus T2med“. Der Inhalt wird hier nirgends angezeigt.</small></p></section>'
+            . '<section class="karte"><h2>Neue Datei hochladen</h2><form method="post" enctype="multipart/form-data" action="' . $this->ziel() . '" class="raster">' . $this->csrf()
+            . '<input type="hidden" name="aktion" value="zuordnung-hochladen"><label>Datei (.json, höchstens 256 KB) <input type="file" name="datei" accept=".json,application/json" required></label>'
+            . '<label>Notiz für die Praxen <input name="notiz" maxlength="' . Zuordnung::NOTIZ_MAX . '" placeholder="Zum Beispiel: für T2med ab Version …"></label>'
+            . '<label><input type="checkbox" name="ohne_praxis" value="1" checked> Angaben einer einzelnen Praxis weglassen (Ordner der Sicherungen, Leseprogramm, Uhrzeiten)</label>' . $pw . '<button>Hochladen</button></form>'
+            . '<p><small>Sie wird vorher geprüft und gilt danach sofort. Die Notiz sehen auch die Praxen. Weggelassene Angaben trägt jede Praxis in Praxisherz ein. Das geht erst mit einem neuen Agent; ältere nehmen eine Datei ohne diese Angaben nicht an.</small></p></section>';
+        if ($gilt) $out .= '<section class="karte"><h2>Zurückziehen</h2><p>Dann bekommt keine Praxis mehr eine Datei. Schon eingespielte bleiben auf den T2med-Servern.</p>'
+            . $this->formular('zuordnung-zurueck', $pw . '<button class="warn">Zurückziehen</button>') . '</section>';
+        if (!$liste) return $out;
+        $zeilen = '';
+        $wahl = '';
+        foreach ($liste as $z) {
+            $nr = (int)$z['nummer'];
+            $zeilen .= '<tr><td>' . $nr . '</td><td>' . self::h(Zuordnung::tag($z['fassung'])) . '</td><td>' . self::datum((int)$z['hochgeladen'], true) . '</td><td>' . self::h($z['notiz']) . '</td><td>'
+                . number_format((int)$z['groesse'] / 1024, 1, ',', '.') . ' KB</td><td><small>' . self::h(substr($z['pruef'], 0, 16)) . '…</small></td><td>' . ((int)$z['gilt'] === 1 ? '<span class="marke gruen">gilt</span>' : '') . '</td></tr>';
+            if ((int)$z['gilt'] !== 1) $wahl .= '<option value="' . $nr . '">Nr. ' . $nr . ', Fassung ' . self::h(Zuordnung::tag($z['fassung'])) . '</option>';
+        }
+        $out .= '<section class="karte"><h2>Alle Dateien</h2><div class="breit"><table><thead><tr><th>Nr.</th><th>Fassung</th><th>Hochgeladen</th><th>Notiz</th><th>Größe</th><th>Prüfsumme</th><th></th></tr></thead><tbody>'
+            . $zeilen . '</tbody></table></div>';
+        if ($wahl !== '') $out .= '<h3>Eine frühere wieder gelten lassen</h3>' . $this->formular('zuordnung-gelten', '<label>Datei <select name="id">' . $wahl . '</select></label>' . $pw . '<button>Wieder gelten lassen</button>')
+            . '<p><small>Praxen, die schon eine neuere haben, müssen den Schritt zurück selbst bestätigen.</small></p>';
+        return $out . '</section>';
     }
 }

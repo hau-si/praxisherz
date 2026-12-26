@@ -60,7 +60,7 @@ async function api(action, body = {}) {
   if (!r.ok || j.error) throw new Error(j.error || 'Anfrage fehlgeschlagen.');
   return j;
 }
-const gruppeStatus = s => s === 'bezahlt' || s.startsWith('bezahlt laut T2med') ? 'bezahlt' : s === 'storniert' ? 'storniert' : ['offen', 'Überweisung offen', 'überwiesen (offen)'].includes(s) ? 'offen' : /Letterxpress|Postversand/.test(s) ? 'post' : 'zurueck';
+const gruppeStatus = s => s === 'bezahlt' || s.startsWith('bezahlt laut T2med') ? 'bezahlt' : s === 'storniert' ? 'storniert' : ['offen', 'Überweisung offen', 'überwiesen (offen)'].includes(s) ? 'offen' : /Letterxpress|Postversand|^Brief /.test(s) ? 'post' : 'zurueck';
 // Zeitraum (Tag | Woche | Monat | Jahr) als Umschalter der Basis (.zeitwahl), Filter als Blasen (.vg-chips).
 function chips(box, list, current, set) {
   const zeitraum = box.classList.contains('zeitwahl');

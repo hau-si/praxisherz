@@ -15,7 +15,7 @@ final class VerlaufAnsicht extends Ansicht {
         'umsatz' => 'Alles, was in der Statistik von T2med steht: KV, HZV und Privat. BG nur, wenn die Zahlen aus der T2med-Sicherung kommen. Pauschalen, die KV und HÄVG selbst zusetzen, stehen nicht darin.',
         'je_kasse' => 'KV und HZV zusammen, geteilt durch alle Kassenpatienten des Quartals. Wer in beidem vorkommt, zählt einmal.',
         'hzv_pat' => 'HZV-Summe der Statistik, geteilt durch die HZV-Patienten mit einer Leistung im Quartal. Die Pauschalen der HÄVG fehlen darin. Genauer ist der Betrag je Patient aus Ihrem Abrechnungsnachweis; tragen Sie ihn ein, gilt er.',
-        'kv_fall' => 'EBM-Summe der Statistik, geteilt durch die Behandlungsfälle der KV.',
+        'kv_fall' => 'EBM-Summe der Statistik, geteilt durch die Behandlungsfälle der KV. Kommen die Zahlen aus der T2med-Sicherung, zählen die KV-Fälle der HZV-Patienten nicht mit: Dort stehen fast nur Kennnummern ohne Betrag.',
         'faelle' => 'Behandlungsfälle der KV. Aus einer Statistik-Datei gezählt fehlen Fälle ohne Pauschale. Ihre eigene Zahl geht vor.',
         'kasse' => 'Patienten der KV und der HZV mit einer Leistung im Quartal, jeder einmal.', 'hzv_ein' => 'Alle, die im Quartal bei Ihnen eingeschrieben waren, auch ohne Besuch. Wer den Vertrag wechselt, zählt als weg und als neu.',
         'hzv_anteil' => 'HZV-Patienten mit einer Leistung im Quartal, geteilt durch alle Kassenpatienten.',

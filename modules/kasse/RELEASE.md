@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.170
+
+- **Briefe erst nach Bestätigung:** Was Sie in T2med auf „vBriefversand“ drucken, wartet unter Kasse → Briefe. Dort sehen Sie Anschrift und Vorschau und klicken auf „Verschicken“ oder „Verwerfen“. Nötig ist das Recht „Rechnungen per Post oder E-Mail versenden“.
+- Der Knopf „Briefe“ mit Zahl erscheint, sobald etwas wartet; dazu ein Hinweis im Menü. Wartende Briefe werden nie von selbst gelöscht oder verschickt.
+- **Wie bisher sofort verschicken:** Kasse → Einstellungen → Letterxpress, Bestätigung ausschalten. „Per Post“ an der Rechnung bleibt ohne weitere Rückfrage.
+- Jeder Brief geht nur einmal hinaus, auch bei Doppelklick oder zwei Arbeitsplätzen.
+- Datenbank Fassung 42. Nicht mit echtem Versand oder auf der VM geprüft.
+
 ## 2.3.4-beta.169
 
 - **In T2med schon bezahlt (ab Werk aus):** Die Kasse hakt Rechnungen selbst ab, wenn Nummer und Betrag stimmen und alles bezahlt ist. Es entsteht keine Einnahme, ein Klick macht es rückgängig. Einschalten: Kasse → Einstellungen → Rechnungseingang. Dafür muss der Agent auf dem T2med-Server die Rechnungen lesen (Einrichtung → T2med → Zahlen aus T2med).

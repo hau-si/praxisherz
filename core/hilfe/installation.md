@@ -292,17 +292,16 @@ Der Router ist das Gerät, das Ihre Praxis mit dem Internet verbindet. Stellen S
 > Danach: Oben in der Adresszeile steht der Name statt der Zahlen.
 > Klappt nicht: Findet der Browser die Seite nicht, kennt Ihr PC den Namen noch nicht. Nehmen Sie weiter die Adresse mit den Zahlen. Das Paket in Teil 4 trägt den Namen an jedem PC selbst ein.
 
-#### Schutzwall einschalten {#firewall}
-Die Firewall ist ein Schutzwall: Sie lässt nur Geräte aus Ihrem Praxisnetz an den Server.
+#### Schutzwall prüfen {#firewall}
+Die Firewall ist ein Schutzwall: Sie lässt nur Geräte aus Ihrer Praxis und über VPN an den Server. Neue Server schalten sie bei der Installation selbst ein.
 1. Öffnen Sie **Einrichtung → Sicherheit → Firewall**.
-2. Bei „Freigegebene Netze“ muss die Zeile mit „hier ist dieses Gerät“ angehakt sein.
-3. Setzen Sie den Haken bei [[Drucken über IPP (631)]]. Sonst drucken die PCs nicht nach Praxisherz.
-4. Setzen Sie bei „Ports der Module“ die Haken bei allen Modulen, die Sie nutzen. Ein Port ist eine Tür für ein bestimmtes Programm. Fehlt die Überschrift, brauchen Ihre Module keine.
-5. Klicken Sie auf [[Firewall laden]] und innerhalb von 2 Minuten auf [[Firewall bestätigen]].
+2. Steht neben der Überschrift „aktiv“, ist alles getan.
+3. Steht dort „aus“, klicken Sie auf [[Firewall einschalten]] und innerhalb von 2 Minuten auf [[Firewall bestätigen]].
+4. Steht dort „Noch zu“, zum Beispiel beim Telefon, klicken Sie unten auf [[Firewall laden]] und dann auf [[Firewall bestätigen]].
 
 > Danach: Neben der Überschrift „Firewall“ steht „aktiv“.
-> Klappt nicht: Ist die Seite nicht mehr erreichbar, warten Sie 2 Minuten. Ohne Ihre Bestätigung gilt von selbst wieder die alte Einstellung.
-> Tipp: Kommt später ein Modul dazu, setzen Sie hier auch dessen Haken und laden die Firewall neu.
+> Klappt nicht: Ist die Seite nicht mehr erreichbar, warten Sie 2 Minuten. Ohne Ihre Bestätigung gilt von selbst wieder die alte Einstellung. Kommt danach niemand mehr auf die Seite, melden Sie sich am Bildschirm des Servers an und tippen `sudo praxisherz-firewall aus` ein.
+> Tipp: Wer es enger mag, hakt bei „Freigegebene Netze“ nur das Netz mit „hier ist dieses Gerät“ an. Danach setzen Sie die Haken neuer Module bei „Ports der Module“ selbst.
 
 ## Teil 4: Praxis-PCs einrichten {#teil-4}
 Jeder PC bekommt einmal ein kleines Programm, den **Praxisherz-Agent**. Danach verschwindet die Warnung im Browser, die Drucker von Praxisherz sind da und T2med kann Praxisherz öffnen. Machen Sie die Schritte an **jedem** Praxis-PC. Sie brauchen dort das Windows-Passwort für Administratoren.
@@ -317,6 +316,12 @@ Jeder PC bekommt einmal ein kleines Programm, den **Praxisherz-Agent**. Danach v
 Doppelklicken Sie auf die Datei im Ordner „Downloads“. Windows meldet „Der Computer wurde durch Windows geschützt“, weil es das Programm noch nicht kennt. Klicken Sie auf [[Weitere Informationen]] und dann auf [[Trotzdem ausführen]]. Die nächste Frage beantworten Sie mit [[Ja]].
 > Danach: Ein Fenster zeigt mehrere Zeilen und am Ende „Arbeitsplatz eingerichtet“. Sehen Sie kein Fenster, liegt es vielleicht hinter dem Browser.
 > Klappt nicht: Fehlt „Trotzdem ausführen“, ist in Windows die „Intelligente App-Steuerung“ eingeschaltet oder die IT hat es gesperrt. Fragen Sie die IT. Endet das Fenster mit einer roten Meldung, machen Sie ein Foto davon und lesen Sie bei [„Wenn etwas nicht klappt“](#probleme) weiter.
+
+#### PC freigeben {#freigeben}
+Neue PCs bekommen erst Zugang, wenn ein Admin zustimmt. Auf der Startseite und ganz oben unter **Einrichtung → Arbeitsplätze** steht dann „Ein neuer PC wartet auf Freigabe“. Vergleichen Sie den Namen mit dem am Fenster der Einrichtung und klicken Sie auf [[Freigeben]].
+> Danach: Der PC macht innerhalb einer Minute von selbst weiter und steht als „verbunden“ in der Liste.
+> Tipp: Richten Sie viele PCs ein, klicken Sie auf [[Neue PCs 60 Minuten lang ohne Rückfrage annehmen]]. Mit [[Jetzt beenden]] hören Sie früher auf.
+> Klappt nicht: Kennen Sie den PC nicht, klicken Sie auf [[Ablehnen]].
 
 #### Aufräumen und prüfen
 Drücken Sie die Eingabetaste, um das Fenster zu schließen. Löschen Sie die Datei aus „Downloads“ und leeren Sie den Papierkorb. Sie enthält einen geheimen Schlüssel Ihrer Praxis. Schließen Sie den Browser ganz und öffnen Sie Praxisherz neu.
@@ -419,6 +424,8 @@ Klicken Sie auf [[Jetzt sichern]] und warten Sie, bis oben „erfolgreich“ ste
 | Nach dem Einschalten der Firewall geht etwas nicht mehr, zum Beispiel Drucken oder Telefon. | [Haken bei der Firewall](#firewall) prüfen und die Firewall neu laden. |
 | Sie haben Ihr eigenes Passwort vergessen. | Am Bildschirm des Servers wie oben anmelden und `sudo praxisherz-admin zuruecksetzen` mit Leerzeichen und Ihrem Anmeldenamen eintippen. Es erscheint ein Link für ein neues Passwort; danach richten Sie auch die Authenticator-App neu ein. |
 | Eine Person im Team hat ihr Passwort vergessen. | **Einrichtung → Benutzer und Gruppen**, Person anklicken, [[Neuen Einrichtungslink erzeugen]]. |
+| Am Herz neben der Uhr steht „wartet auf Freigabe“. | [PC freigeben](#freigeben). |
+| Niemand kommt mehr auf die Seite, seit die Firewall geändert wurde. | Am Bildschirm des Servers wie oben anmelden und `sudo praxisherz-firewall aus` eintippen. Danach unter **Einrichtung → Sicherheit → Firewall** wieder einschalten. |
 | Am PC fehlt das Herz neben der Uhr. | Auf den kleinen Pfeil neben der Uhr klicken. Ist es dort auch nicht, das Paket noch einmal ausführen. |
 | T2med sagt, dass Praxisherz nicht geöffnet werden kann. | An diesem PC fehlt das Paket aus Teil 4, oder es war vor den Modulen dran. Paket noch einmal ausführen. |
 

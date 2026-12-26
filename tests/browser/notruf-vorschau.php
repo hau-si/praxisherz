@@ -49,6 +49,7 @@ if ($neu) {
         foreach (['einarbeitung.aus.', 'tour.gesehen.'] as $k) $env->db->store($k . $id, '1');
         $env->db->store('neu.gelesen.' . $id, '99.0.0');
         foreach (array_keys($env->modules->all()) as $m) $env->users->setAccess($id, $m, $login === 'anna', $env->modules->rightIds($m));
+        $ap->annahme(true);
         if ($pc !== '') { $a = $ap->anmelden('PC-' . $login, 'windows', $ip); $ap->umbenennen($a['id'], $pc); $plaetze[$pc] = $a; }
         $b = new Browser($env, $ip);
         $b->post('/anmelden', ['login' => $login, 'password' => 'Wiesen-Blume-Fahrrad-7']);

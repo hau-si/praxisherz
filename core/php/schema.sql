@@ -155,6 +155,18 @@ CREATE TABLE IF NOT EXISTS arbeitsplatz_zertifikate (
     sha256 TEXT NOT NULL,
     seit INTEGER NOT NULL
 );
+-- Angemeldete PCs, die noch auf die Freigabe durch einen Admin warten (Arbeitsplaetze::anmelden). Eigene Tabelle: Alles, was in „arbeitsplaetze“
+-- steht, ist freigegeben; keine andere Abfrage muss an die Wartenden denken.
+CREATE TABLE IF NOT EXISTS arbeitsplaetze_wartend (
+  id TEXT PRIMARY KEY,
+  rechner TEXT NOT NULL,
+  system TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  ip TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT '',
+  zuletzt INTEGER NOT NULL,
+  erstellt INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS arbeitsplatz_auftraege (
     id TEXT PRIMARY KEY,
     platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,

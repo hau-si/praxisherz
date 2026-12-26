@@ -49,7 +49,7 @@ func rechnungenRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnun
 		betrag, da := sDezimal(z.b(3))
 		n, _, lesbar := z.ganz(2)
 		if !ok || tag > r.heute || !da || z.b(3) == nil || betrag < 0 || betrag > sBetragMax || !lesbar || n < 0 || n > 999_999 || !rNummerRe.MatchString(x.Nr) || !strings.ContainsAny(x.Nr, "0123456789") {
-			r.fehl++
+			r.falsch("privatrechnung.nummer " + wertForm(z.b(1)) + ", betrag " + wertForm(z.b(3)) + ", datum " + wertForm(z.b(4)))
 			return
 		}
 		x.betrag, x.Cent, x.Zusatz = betrag, (betrag+cent/2)/cent, n
@@ -69,7 +69,7 @@ func rechnungenRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnun
 		x := &liste[i]
 		betrag, ok := sDezimal(z.b(1))
 		if !ok || z.b(1) == nil {
-			r.fehl++
+			r.falschWert(z.b(1))
 			x.weg, x.Nr = false, "" // unlesbar: über diese Rechnung ist nichts sicher
 			return
 		}
@@ -81,7 +81,7 @@ func rechnungenRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnun
 		return nil, err
 	}
 	if zahl == 0 || r.fehl > sFehlMin && r.fehl*200 > zahl {
-		return nil, sWerte
+		return nil, r.nichtPassend(zahl)
 	}
 	liste = slices.DeleteFunc(liste, func(x rRechnung) bool { return x.Nr == "" })
 	slices.SortFunc(liste, func(a, b rRechnung) int {

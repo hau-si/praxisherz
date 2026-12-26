@@ -59,7 +59,7 @@ Klicken Sie beim neuen Gerät auf den Stift („Bearbeiten und Anleitung“). Do
 | Port für Bilder und Messwerte | 11113 |
 
 #### Netz erlauben
-Öffnen Sie **Einrichtung → Sicherheit → Firewall**. Geben Sie die Ports 11112 und 11113 für das Netz frei, in dem das Sonogerät steht.
+Öffnen Sie **Einrichtung → Sicherheit → Firewall**. Bei „Ports der Module“ müssen die Ports 11112 und 11113 von Sono angehakt sein. Auf neuen Servern ist das von selbst so. Fehlen die Haken, setzen Sie sie, klicken auf [[Firewall laden]] und dann auf [[Firewall bestätigen]].
 
 #### Speichern-Taste am Gerät prüfen
 Am Gerät muss eingestellt sein, dass gespeicherte Bilder an den Server gehen. Sonst bleiben sie nur im Gerät.

@@ -1,10 +1,13 @@
 #!/usr/bin/python3 -IB
-"""Firewall Praxisherz (nur root, gestartet von systemd).
+"""Firewall Praxisherz (nur root; gestartet von systemd und vom Installer, „aus“ von Hand).
 
+  praxisherz-firewall aus         Firewall ausschalten (Notweg an der Konsole, wenn niemand mehr auf die Seite kommt)
   praxisherz-firewall anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-firewall.path)
   praxisherz-firewall laden       bestätigte Regeln beim Start laden (praxisherz-firewall.service)
+  praxisherz-firewall neu         Firewall eines neu installierten Servers einschalten (Installer)
   praxisherz-firewall nachziehen  bestätigte Regeln um neue Ports der Basis ergänzen und laden (Installer)
 """
+import os
 import sys
 from pathlib import Path
 
@@ -22,5 +25,18 @@ if __name__ == '__main__':
         if ergebnis == 'angepasst':
             print('Firewall: neue Ports der Basis ergänzt.')
         sys.exit(1 if ergebnis == 'fehler' else 0)
+    if sys.argv[1:] == ['neu']:
+        try:
+            ergebnis, text = firewall.neuinstallation()
+        except Exception as e:      # der Installer soll daran nie scheitern, es aber melden
+            ergebnis, text = 'fehler', f'Firewall NICHT eingeschaltet: {e}'
+        print(text)
+        sys.exit(0 if ergebnis in ('an', 'schon') else 1)
+    if sys.argv[1:] == ['aus']:
+        if os.geteuid() != 0:
+            sys.exit('Bitte mit sudo ausführen: sudo praxisherz-firewall aus')
+        firewall.ausschalten()
+        print('Firewall ausgeschaltet. Wieder einschalten: Einrichtung → Sicherheit → Firewall.')
+        sys.exit(0)
     print(__doc__.strip(), file=sys.stderr)
     sys.exit(2)

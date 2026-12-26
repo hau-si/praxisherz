@@ -40,7 +40,7 @@ func feldJePatient(m map[string]any, feld string) map[string]any {
 
 func TestPatientenPins(t *testing.T) {
 	rechnen := func(wahl *[]string) (string, map[string]any) {
-		l, err := verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", demoZuordnung(t), demoStand, wahl)
+		l, err := verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", demoZuordnung(t), demoStand, wahl, nil)
 		return lieferungText(t, l, err)
 	}
 	if s, _ := rechnen(nil); strings.Contains(s, "pin") || strings.Contains(s, "Stop") {
@@ -63,7 +63,7 @@ func TestPatientenPins(t *testing.T) {
 	}
 	z := demoZuordnung(t)
 	delete(z.Tabellen, "pin")
-	if l, err := verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", z, demoStand, &[]string{stop}); err != nil || l.kopf["pinwahl"] != nil {
+	if l, err := verzeichnisRechnen(context.Background(), demoWerkzeug(t), "testdaten/demo.sicherung", z, demoStand, &[]string{stop}, nil); err != nil || l.kopf["pinwahl"] != nil {
 		t.Error("ohne Tabelle darf keine Auswahl gelten", err)
 	}
 	for ein, soll := range map[string]string{`{}`: "", `{a}`: "a", `{a,b}`: "a|b", `{"a,b",c}`: "a,b|c", `{"x\\"y",NULL,"NULL"}`: `x"y|NULL`, `a`: "", `{NULL}`: ""} {

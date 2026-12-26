@@ -72,7 +72,9 @@ final class Kennzahlen {
         if ($hzv && $da !== null && (int)$w['kasse'] >= $da && $w['kasse'] > 0) { $w['hzv_anteil'] = $da / $w['kasse'] * 100; $art['hzv_anteil'] = $art['kasse'] . $daArt; }
 
         // ---- Euro je Patient
-        if ($w['kv'] !== null && $w['faelle'] > 0) { $w['kv_fall'] = intdiv($w['kv'], $w['faelle']); $art['kv_fall'] = $fArt . $offen('ebm'); }
+        // KV-Fälle der HZV-Patienten tragen fast nur Kennnummern (88192, 88194) ohne Betrag; mitgezählt sähe jeder andere Fall zu klein aus.
+        $ohne = $fArt === 'sicherung' ? (int)($f['hzv'] ?? 0) : 0; $teil = (int)$w['faelle'] - $ohne;
+        if ($w['kv'] !== null && $teil > 0) { $w['kv_fall'] = intdiv($w['kv'], $teil); $art['kv_fall'] = $fArt . ($ohne > 0 ? '-hzv' : '') . $offen('ebm'); }
         if ($w['kasse'] > 0 && $w['kv'] !== null && ($w['hzv'] !== null || !$hzv || $da === 0)) { $w['je_kasse'] = intdiv($w['kv'] + (int)$w['hzv'], $w['kasse']); $art['je_kasse'] = $art['kasse'] . $offen('ebm', 'hzv'); }
         if (isset($hand['hzv_satz'])) { $w['hzv_pat'] = (int)round($hand['hzv_satz'] * Zahl::EURO); $art['hzv_pat'] = 'haevg'; }
         elseif ($w['hzv'] !== null && $da > 0) { $w['hzv_pat'] = intdiv($w['hzv'], $da); $art['hzv_pat'] = 'statistik' . $daArt . $offen('hzv'); }

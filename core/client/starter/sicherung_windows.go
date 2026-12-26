@@ -98,11 +98,22 @@ func besitzerAdmin(pfad string) error {
 	return versteckt(exec.Command("icacls.exe", pfad, "/setowner", "*S-1-5-32-544", "/Q")).Run()
 }
 
+// werkzeugOrt: der echte Ort. Geprüft und gestartet wird damit derselbe Pfad, auch wenn jemand eine Verknüpfung auf dem Weg dorthin austauscht.
+func werkzeugOrt(pfad string) string {
+	if p, err := filepath.EvalSymlinks(pfad); err == nil {
+		return p
+	}
+	return pfad
+}
+
+// werkzeugErlaubt: Wo Benutzer ändern dürfen, legt werkzeugVorbereiten eine geschützte Kopie an.
+func werkzeugErlaubt(string) bool { return true }
+
 // werkzeugVorbereiten: Liegt das Leseprogramm in einem Ordner, in dem auch Benutzer ändern dürfen (üblich auf einem zweiten Laufwerk), bekommt der
 // Agent eine eigene, geschützte Kopie samt Bibliotheken. So kann niemand dem Agent, der mit Systemrechten läuft, ein anderes Programm unterschieben.
 func werkzeugVorbereiten(ordner, werkzeug string) error {
 	if st, err := os.Stat(werkzeug); err != nil || !st.Mode().IsRegular() {
-		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Ist das der T2med-Server? Sonst bitte den Ort in der Zuordnungsdatei prüfen.", werkzeug)
+		return fmt.Errorf("Das Leseprogramm %s fehlt auf diesem Rechner. Ist das der T2med-Server? Sonst bitte den Ort prüfen (Praxisherz: Einrichtung → T2med → Zahlen aus T2med).", werkzeug)
 	}
 	kopie := filepath.Join(ordner, sWerkzeugOrdner)
 	if eintraege, err := os.ReadDir(kopie); err == nil {
@@ -214,7 +225,7 @@ const (
 	sJa, sNein     = 6, 7
 )
 
-// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei], --sicherung-datei [Ziel], --sicherung-aus, alles mit Fenstern und Administratorrechten.
+// sicherungBefehl: --sicherung-einrichten [Zuordnungsdatei] (ohne Datei zuerst die geladene des Herstellers), --sicherung-datei [Ziel], --sicherung-aus, alles mit Fenstern und Administratorrechten.
 func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int {
 	if r, _, _ := pIsUserAnAdmin.Call(); r == 0 {
 		exe, _ := os.Executable()
@@ -235,6 +246,23 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 	}
 	switch args[0] {
 	case "--sicherung-einrichten":
+		if angabe == "" { // zuerst, was auf Zustimmung wartet
+			v, err := vorschlagBereit(ordner)
+			if err != nil {
+				return fehler(err)
+			}
+			if v != nil {
+				if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa {
+					return 0
+				}
+				text, err := v.uebernehmen(time.Now())
+				if err != nil {
+					return fehler(err)
+				}
+				sFenster(text, sInfoFenster)
+				return 0
+			}
+		}
 		if angabe == "" && zuordnungDa(ordner) {
 			switch sFenster("Auf diesem Server ist schon eine Zuordnung eingespielt.\n\nJa: eine neue Zuordnungsdatei einspielen\nNein: die Zahlen der letzten Sicherung als Datei speichern (zum Einlesen von Hand)", 0x23) {
 			case sJa:
@@ -245,7 +273,10 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 			}
 		}
 		if angabe == "" {
-			if angabe = dateiFenster("Zuordnungsdatei auswählen", "", false); angabe == "" {
+			if sFenster(sDateiHinweis+"\n\nEine solche Datei jetzt auswählen?", 0x124) != sJa {
+				return 0
+			}
+			if angabe = dateiFenster("Zuordnungsdatei vom Hersteller auswählen (.json)", "", false); angabe == "" {
 				return 0
 			}
 		}
@@ -253,10 +284,11 @@ func sicherungBefehl(args []string, ordner string, _ io.Reader, _ io.Writer) int
 		if err != nil {
 			return fehler(err)
 		}
-		if sFenster(sWarnung(z)+"\n\nEinspielen?", 0x134) != sJa { // Ja/Nein, Warnung, Vorgabe Nein
+		v := vorschlagMit(ordner, roh, z)
+		if sFenster(v.text()+"\n\nZustimmen?", 0x134) != sJa { // Ja/Nein, Warnung, Vorgabe Nein
 			return 0
 		}
-		text, err := einspielen(ordner, roh, z, time.Now())
+		text, err := v.uebernehmen(time.Now())
 		if err != nil {
 			return fehler(err)
 		}

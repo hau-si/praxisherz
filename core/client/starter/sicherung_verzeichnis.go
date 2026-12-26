@@ -7,6 +7,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,16 +62,33 @@ var (
 	vLandRe   = regexp.MustCompile(`^[A-Z]{1,3}$`)
 )
 
-func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung, stand time.Time, wahl *[]string) (*sLieferung, error) {
+func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnung, stand time.Time, wahl *[]string, auswahl *sAuswahl) (*sLieferung, error) {
 	r := neuerRechner(ctx, werkzeug, datei, z, stand)
 	r.kassen = true
-	if err := r.pruefen("verzeichnis"); err != nil {
+	was := "verzeichnis"
+	if auswahl != nil {
+		was = "auswahl"
+	}
+	err := r.pruefen(was)
+	zaehlen := auswahl == nil || auswahl.An // sonst nur die Liste der Kürzel: Sie hält das Verzeichnis nie auf
+	if err == sAufbau && !zaehlen {
+		auswahl, err = nil, r.pruefen("verzeichnis")
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := r.stammdaten(); err != nil {
 		return nil, err
 	}
 	teilnahme, err := r.teilnahmenLesen()
+	if err != nil {
+		return nil, err
+	}
+	fehl, stellen, quartale, faelle := r.fehl, maps.Clone(r.stellen), r.quartalFehl, r.fallZahl
+	gewaehlt, err := r.auswahlLesen(auswahl, teilnahme)
+	if errors.Is(err, sWerte) && !zaehlen {
+		gewaehlt, err, r.fehl, r.stellen, r.quartalFehl, r.fallZahl = nil, nil, fehl, stellen, quartale, faelle
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +130,7 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 		p := vPatient{Nr: string(z.b(1)), Titel: text(2), Vorname: text(3), Vorsatz: text(4), Nachname: text(5), Nachsatz: text(6), Geburt: datum(r.tag(z.b(7))),
 			Geschlecht: r.z.Werte["patient.geschlecht"][z.text(8)], Telefon: telefon[nr], Email: email[nr], Versicherung: r.versicherung(teilnahme.vertrage[nr]), Chronisch: z.wahr(15), Pin: pins.gewaehlt(nr)}
 		if p.Nachname == "" {
-			r.fehl++
+			r.falsch("Patient ohne Nachnamen")
 			return
 		}
 		if len(p.Telefon) > 10 {
@@ -143,8 +163,8 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 	}); err != nil {
 		return nil, err
 	}
-	if fehl := r.fehl + nummern.fehl; len(fertig) == 0 || fehl > sFehlMin && fehl*200 > nummern.zahl {
-		return nil, sWerte
+	if fehl := r.fehl + nummern.fehl; len(fertig) == 0 || r.zuViele(fehl, nummern.zahl) {
+		return nil, r.nichtPassend(nummern.zahl, nummern.fehlText(), fmt.Sprintf("%d Patienten fertig", len(fertig)))
 	}
 	vertraege := []string{}
 	for _, h := range r.hzv {
@@ -162,6 +182,10 @@ func verzeichnisRechnen(ctx context.Context, werkzeug, datei string, z *sZuordnu
 		l.kopf["pinwahl"] = pins.wahl
 		l.erster = map[string]any{"pins": pins.liste(nummern)}
 	}
+	if gewaehlt == nil && !zaehlen {
+		l.zusatz("kuerzel", []sKuerzelZahl{}) // ließ sich nicht zählen
+	}
+	gewaehlt.anwenden(l, nummern, fertig)
 	l.patienten = nachNummer(nummern, fertig)
 	return l, nil
 }

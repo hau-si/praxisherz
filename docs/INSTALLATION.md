@@ -42,7 +42,8 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
    Zertifizierungsstelle bleibt. Passkeys funktionieren nur über diesen Namen.
 7. **Startseite → Einrichtung** zeigt, was noch fehlt: zweiter Admin, Firewall, Netzwerkspeicher, Sicherung,
    Schlüsselblatt, Schnappschüsse am NAS, Probe-Wiederherstellung – und darunter die Punkte der Module.
-8. **Einrichtung → Arbeitsplätze:** Auf jedem Windows-PC einmal `Praxisherz-Setup.exe` ausführen. Der Praxisherz-Agent
+   Die Firewall ist auf neuen Servern schon an (nur private Netze). Kommt niemand mehr auf die Seite: an der Konsole `sudo praxisherz-firewall aus`.
+8. **Einrichtung → Arbeitsplätze:** Auf jedem Windows-PC einmal `Praxisherz-Setup.exe` ausführen und den PC danach dort freigeben. Der Praxisherz-Agent
    richtet Zertifikat, Starter für T2med und die virtuellen Drucker der Module ein und hält sie aktuell. Für Mac, Linux
    oder wenn etwas schiefgeht, steht dort jeder Schritt zum Aufklappen (Zertifikat, auch für Handy und Tablet, und Drucker von Hand).
 
@@ -113,7 +114,7 @@ davon starten.
 - Dienste der Basis: Firewall, Updates, Verbindungen, Netzwerkspeicher, Sicherung, Einrichtungs-Überblick.
 - **CUPS und Samba als Druckserver** aus festen Vorlagen. Vorher werden die Vorlagen geprüft (`cupsd -t`, `testparm`),
   die ursprünglichen Dateien liegen unter `/etc/praxisherz/original/`. Samba hat keine Dateifreigaben, nur SMB 3, kein NetBIOS.
-  Aus dem Praxisnetz erreichbar erst nach Freigabe in **Einrichtung → Sicherheit → Firewall** (IPP 631, Windows-Freigabe 445).
+  Die Firewall lässt beides nur aus privaten Netzen zu; eingrenzen unter **Einrichtung → Sicherheit → Firewall** (IPP 631, Windows-Freigabe 445).
   Arbeitsgruppe: **Einrichtung → Drucker → Windows-Netz**. Windows 11 Pro (ab 24H2) lässt Gastzugriff auf
   Windows-Freigaben nicht mehr zu: dort über IPP drucken.
 - Automatische Sicherheitsupdates der Distribution **ohne automatischen Neustart**.

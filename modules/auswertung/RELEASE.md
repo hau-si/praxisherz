@@ -1,5 +1,13 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0-beta.3
+
+- Anleitung „Einmal am T2med-Server einrichten“ mit dem neuen Weg: Zuordnung laden, am T2med-Server zustimmen, „Jetzt lesen“.
+- Meldungen nennen den Ordner der Sicherungen und wo ein Admin ihn ändert.
+- **Behoben:** Kennnummern ohne Betrag (z. B. 88192, 32004) lösen kein „Beträge unvollständig“ mehr aus.
+- **Fallwert KV** aus der T2med-Sicherung zählt die KV-Fälle der HZV-Patienten nicht mehr mit. Dort stehen fast nur Kennnummern, der Fallwert sah dadurch viel zu klein aus.
+- Den neuen Weg gibt es mit der Basis ab 0.22.0-beta.498.
+
 ## 0.1.0-beta.2
 
 Alles, was Daten aus T2med liest, ist ab Werk aus. **Braucht die Basis ab 0.22.0-beta.497:** zuerst die Basis aktualisieren.

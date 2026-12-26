@@ -37,9 +37,10 @@ Ergebnis je Punkt hier abhaken und in `docs/RELEASE.md` bei der Version vermerke
 ## Meilenstein 3 – Firewall (Basis 0.3.0)
 
 Zweites Gerät bereithalten, das **nicht** im freigegebenen Netz liegt (z. B. Telefon im Gäste-WLAN), und eine Konsole an der VM
-(Hypervisor), falls man sich doch aussperrt: `sudo nft delete table inet praxisherz` hebt die Firewall sofort auf.
+(Hypervisor), falls man sich doch aussperrt: `sudo praxisherz-firewall aus` schaltet die Firewall sofort und dauerhaft aus.
 
-1. [ ] Einrichtung → Sicherheit → Firewall: vorgeschlagen ist das Netz dieses Arbeitsplatzes, SSH an, „Alles andere gesperrt“.
+0. [ ] Neuinstallation: Firewall ist „aktiv“, Seite und SSH sind aus jedem privaten Netz erreichbar, Module (Sono, Telefon) auch ohne eigene Haken.
+1. [ ] Vorhandener Server mit ausgeschalteter Firewall: vorgeschlagen ist das Netz dieses Arbeitsplatzes, SSH an, „Alles andere gesperrt“.
 2. [ ] Ein Netz wählen, in dem dieser Arbeitsplatz nicht liegt: Die Seite lehnt ab („wäre ausgesperrt“).
 3. [ ] Laden, **nicht** bestätigen: Nach 2 Minuten ist der vorherige Zustand zurück (`sudo nft list ruleset`).
 4. [ ] Laden und bestätigen: Zustand „aktiv“. Vom Gerät außerhalb ist weder 443 noch SSH erreichbar, vom Arbeitsplatz beides.

@@ -1,7 +1,9 @@
 /*
  * Praxisherz-Briefkasten: Tablet in der Praxis (z. B. im Wartezimmer). Die Praxis schickt einen Fragebogen direkt hierher, ohne QR-Code.
- * Koppeln: einmal den QR-Code aus Praxisherz (Fragebogen → Einstellungen → Tablets) scannen. Hinter „#“ stehen das Geheimnis des
- * Tablets (erreicht nie einen Server) und der Abdruck des Schlüssels der Bewertung. Aus dem Geheimnis entstehen (HKDF-SHA-256)
+ * Koppeln: einmal den QR-Code aus Praxisherz (Fragebogen → Einstellungen → Tablets) scannen. Hinter „#e.“ stehen der Koppel-Code
+ * (erreicht nie einen Server) und der Abdruck des Schlüssels der Bewertung. Das Tablet denkt sich damit einmalig ein eigenes Geheimnis aus und
+ * schickt es, mit dem Code verschlüsselt, an die Praxis (POST …/koppeln); danach ist der Code wertlos. Codes früherer Art (ohne „e.“) sind selbst
+ * das Geheimnis und gelten weiter, solange die Praxis nicht neu koppelt. Aus dem Geheimnis entstehen (HKDF-SHA-256)
  *   - der Zugang, mit dem das Tablet alle paar Sekunden nach einem Auftrag fragt (der Briefkasten kennt nur dessen Prüfwert), und
  *   - der Schlüssel, mit dem nur dieses Tablet den Auftrag lesen kann (AES-256-GCM; Initialen, Titel, Prüfwert des Geburtsdatums).
  * Der Patient tippt sein Geburtsdatum ein; erst wenn es stimmt (PBKDF2-Prüfwert), öffnet sich der Fragebogen. Texte nur als Text.
@@ -33,6 +35,18 @@
   }
   /** Zugang (43 Zeichen) für die Abfragen am Briefkasten. */
   async function zugang(geheim64) { return url64(await ableiten(vonB64(geheim64), 'praxisherz-tablet-zugang')); }
+
+  async function hexHash(text) {
+    return Array.prototype.map.call(new Uint8Array(await krypto.subtle.digest('SHA-256', kodierer.encode(text))), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+  }
+
+  /** Anfrage zum Einlösen eines Koppel-Codes: eigenes Geheimnis des Tablets, nur mit dem Code lesbar (AES-256-GCM), und der Prüfwert des neuen Zugangs. */
+  async function kopplung(code64, tabletId, geheim64) {
+    var aes = await krypto.subtle.importKey('raw', await ableiten(vonB64(code64), 'praxisherz-tablet-koppeln'), 'AES-GCM', false, ['encrypt']);
+    var iv = krypto.getRandomValues(new Uint8Array(12));
+    var ct = await krypto.subtle.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode('praxisherz-tablet-koppeln-v1|' + tabletId)}, aes, vonB64(geheim64));
+    return {token: await zugang(code64), neu: await hexHash(await zugang(geheim64)), paket: {iv: b64(iv), ct: b64(ct)}};
+  }
 
   /** Auftrag der Praxis entschlüsseln; Zusatzdaten = Kennung des Tablets und der Einladung. */
   async function auftragLesen(geheim64, tabletId, einladung, paket) {
@@ -97,10 +111,18 @@
     var id = main.getAttribute('data-id') || '';
     var merk = 'ph-tablet:' + id;
     var teile = (location.hash || '').replace(/^#/, '');
+    var einmal = /^e\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$/.exec(teile);
+    var ersatz = '';
+    function merkLesen(name) { try { return window.localStorage.getItem(name) || ''; } catch (e) { return ''; } }
     try {
-      if (/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/.test(teile)) window.localStorage.setItem(merk, teile);
-      else teile = window.localStorage.getItem(merk) || '';
-    } catch (e) { /* privater Modus: dann nur mit dem Link */ }
+      var selbst = merkLesen('ph-tablet-code:' + id) !== '' && merkLesen(merk) !== '';
+      if (/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/.test(teile) && !selbst) window.localStorage.setItem(merk, teile);
+      else {
+        // Dieses Gerät hat schon ein eigenes Geheimnis: Ein altes Lesezeichen mit einem Code früherer Art ersetzt es nur, wenn die Praxis das eigene nicht mehr annimmt.
+        if (!einmal && selbst) ersatz = teile;
+        teile = window.localStorage.getItem(merk) || '';
+      }
+    } catch (e) { if (einmal) teile = ''; /* privater Modus: dann nur mit einem Link früherer Art */ }
     var z = {geheim: teile.split('.')[0] || '', bewertung: teile.split('.')[1] || '', token: '', stand: null, auftrag: null, versuche: 0, sicht: '', fertig: '', meldung: '', bisMeldung: 0};
 
     var ich = geraet();
@@ -227,6 +249,14 @@
       if (z.fertig) koerper.fertig = z.fertig;
       var r = await fetch(basis + '/t/' + id + '/abholen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(koerper)});
       var j = await r.json().catch(function () { return {}; });
+      if (r.status === 403 && /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/.test(ersatz)) {
+        z.geheim = ersatz.split('.')[0];
+        z.bewertung = ersatz.split('.')[1];
+        z.token = await zugang(z.geheim);
+        try { window.localStorage.setItem(merk, ersatz); window.localStorage.removeItem('ph-tablet-code:' + id); } catch (e) { /* bis zum Neuladen */ }
+        ersatz = '';
+        return abholen();
+      }
       if (r.status === 403 || r.status === 404) { fehler(j.fehler || 'Bitte den QR-Code in Praxisherz erneut scannen.'); return; }
       if (!r.ok) throw new Error('netz');
       if (z.fertig) { z.fertig = ''; j.auftrag = null; }
@@ -269,17 +299,80 @@
     }
 
     if (!krypto || !krypto.subtle) { fehler('Dieser Browser kann nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'); return; }
-    if (!z.geheim) { fehler('Bitte den QR-Code aus Praxisherz scannen (Fragebogen → Einstellungen → Tablets).'); return; }
+    /** Ruhebild und Abfragen mit dem gespeicherten Geheimnis. */
+    function los() {
+      zugang(z.geheim).then(function (t) { z.token = t; ruhe(); runde(); }).catch(function () { fehler('Der QR-Code ist unvollständig. Bitte erneut scannen.'); });
+    }
+
+    /** iPad: Safari und das Symbol auf dem Home-Bildschirm merken sich nichts gemeinsam. Der Code wird deshalb erst beim Start vom Symbol eingelöst (die Adresse nimmt es mit). */
+    function symbolBitte(weiter) {
+      leeren();
+      var b = el('section', 'tb-bild');
+      b.appendChild(el('p', 'tb-gross', 'Noch ein Schritt'));
+      b.appendChild(el('p', 'tb-frage', 'Tippen Sie auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Starten Sie die Seite danach über das neue Symbol.'));
+      b.appendChild(el('p', 'tb-klein', 'Erst dabei verbindet sich das Tablet. Ein altes Symbol dieser Seite können Sie löschen.'));
+      var k = el('button', 'tb-bewerten', 'Ohne Symbol hier verbinden');
+      k.type = 'button';
+      k.addEventListener('click', function () { leeren(); weiter(); });
+      b.appendChild(k);
+      main.appendChild(b);
+      z.sicht = 'symbol';
+    }
+
+    /** Koppel-Code einlösen. Das eigene Geheimnis steht vorher im Speicher: Geht die Antwort verloren oder wird neu geladen, wiederholt das Tablet dieselbe Anfrage. */
+    async function koppeln(code, abdruck, gefragt) {
+      var warte = 'ph-tablet-warte:' + id;
+      var marke = await hexHash('code|' + code);
+      if (z.geheim && merkLesen('ph-tablet-code:' + id) === marke) { los(); return; }       // längst eingelöst (das Symbol trägt den alten Code noch in der Adresse)
+      var w = null;
+      try { w = JSON.parse(merkLesen(warte)); } catch (e) { w = null; }
+      if (!w || w.marke !== marke) {
+        if (!gefragt && window.navigator.standalone === false) { symbolBitte(function () { koppeln(code, abdruck, true); }); return; }
+        w = {marke: marke, geheim: url64(krypto.getRandomValues(new Uint8Array(32)))};
+        try { window.localStorage.setItem(warte, JSON.stringify(w)); } catch (e) { /* siehe unten */ }
+        if (merkLesen(warte) !== JSON.stringify(w)) {
+          fehler('Dieser Browser darf nichts speichern (privater Modus). Bitte die Seite in einem gewöhnlichen Fenster öffnen; der Code gilt noch.');
+          return;
+        }
+      }
+      var r = null, j = {};
+      try {
+        r = await fetch(basis + '/t/' + id + '/koppeln', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(await kopplung(code, id, w.geheim))});
+        j = await r.json().catch(function () { return {}; });
+      } catch (e) { r = null; }
+      if (r && r.ok) {
+        z.geheim = w.geheim;
+        z.bewertung = abdruck;
+        window.localStorage.setItem(merk, w.geheim + '.' + abdruck);
+        window.localStorage.setItem('ph-tablet-code:' + id, marke);
+        window.localStorage.removeItem(warte);
+        try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* der Code ist ohnehin verbraucht */ }
+        z.sicht = '';
+        los();
+        return;
+      }
+      if (r && (r.status === 403 || r.status === 400)) {
+        try { window.localStorage.removeItem(warte); } catch (e) { /* bleibt liegen */ }
+        if (z.geheim) { los(); return; }       // schon verbunden, hier wurde nur ein alter Code gescannt
+        fehler(j.fehler || 'Dieser Code gilt nicht mehr. Bitte in Praxisherz einen neuen Code zeigen lassen.');
+        return;
+      }
+      fehler(r ? 'Die Praxis bereitet die Verbindung noch vor. Bitte einen Moment warten.' : 'Keine Verbindung zum Internet. Es geht von selbst weiter, sobald sie wieder da ist.');
+      setTimeout(function () { koppeln(code, abdruck, true); }, r ? 20000 : ABSTAND);
+    }
+
+    if (!z.geheim && !einmal) { fehler('Bitte den QR-Code aus Praxisherz scannen (Fragebogen → Einstellungen → Tablets).'); return; }
     // Bildschirm wach halten, wo der Browser das erlaubt (sonst am Gerät „Automatische Sperre: Nie“ einstellen).
     var wach = function () { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) { /* nicht unterstützt */ } };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') wach(); });
     document.addEventListener('pointerdown', wach, {once: true});
     wach();
     setInterval(function () { if (z.sicht === 'ruhe') ruhe(); }, 10000);
-    zugang(z.geheim).then(function (t) { z.token = t; ruhe(); runde(); }).catch(function () { fehler('Der QR-Code ist unvollständig. Bitte erneut scannen.'); });
+    if (einmal) koppeln(einmal[1], einmal[2], false).catch(function () { fehler('Der QR-Code ist unvollständig. Bitte erneut scannen.'); });
+    else los();
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {zugang: zugang, auftragLesen: auftragLesen, bewertungLesen: bewertungLesen, gebStimmt: gebStimmt, datum: datum};
+  if (typeof module === 'object' && module.exports) module.exports = {zugang: zugang, kopplung: kopplung, auftragLesen: auftragLesen, bewertungLesen: bewertungLesen, gebStimmt: gebStimmt, datum: datum};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

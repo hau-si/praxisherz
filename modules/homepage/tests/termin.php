@@ -113,7 +113,8 @@ if ($buehne) {      // für den Browser-Test: beide Dienste wie im Betrieb
 }
 if (!$node) { echo "Akuttermin, ganzer Weg: übersprungen (Node fehlt)\n"; exit(0); }
 
-$js = 'const a = require(process.argv[1]), r = process.argv[2], d = JSON.parse(process.argv[3]); (async () => { const f = await (await fetch(r + "/termin/frei")).json(), v = a.ticketVorrat(r), p = d.art === "absage" ? "" : (d.platz || f.zeiten[0].platz);'
+// Immer die zweite freie Zeit: Die erste liegt an der Grenze der Vorlaufzeit und kann weg sein, bis der Test sie bucht.
+$js = 'const a = require(process.argv[1]), r = process.argv[2], d = JSON.parse(process.argv[3]); (async () => { const f = await (await fetch(r + "/termin/frei")).json(), v = a.ticketVorrat(r), p = d.art === "absage" ? "" : (d.platz || f.zeiten[1].platz);'
     . 'if (p) d.platz = p; console.log(await a.terminSenden(r, v, f.schluessel, d, p, "")); })().catch(e => { console.error(e); process.exit(1); });';
 $browser = static fn(array $d): string => trim((string)shell_exec('node -e ' . escapeshellarg($js) . ' ' . escapeshellarg((string)realpath(PLUGIN . '/anfrage.js')) . ' ' . escapeshellarg("$url/?rest_route=/praxisherz/v1") . ' ' . escapeshellarg((string)json_encode($d)) . ' 2>&1'));
 $frei = static fn(): array => (array)json_decode((string)file_get_contents("$url/?rest_route=/praxisherz/v1/termin/frei"), true);
@@ -208,7 +209,7 @@ check(count(array_filter(Klaeren::offen(), static fn(array $z): bool => $z['grun
 Online::weiter($k, true); $lauf('neu angelegt'); Online::schritt($k); $lauf('Angebot');
 
 // ---- Beschädigtes Paket, falscher Schlüssel ----
-$b = $kennung(); $zeit = $frei()['zeiten'][0];
+$b = $kennung(); $zeit = $frei()['zeiten'][1];
 check($browser($person($b, ['platz' => $zeit['platz']])) === 'ok', 'gebucht');
 $p = json_decode((string)$wpdb->get_var($wpdb->prepare('SELECT paket FROM wp_praxisherz_termin WHERE buchung = %s', $b)), true);
 $p['ct'] = base64_encode(strrev((string)base64_decode($p['ct'])));
@@ -276,7 +277,7 @@ if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
     $a = $frei()['arten'][0];
     check($a['name'] === 'Blutabnahme' && $a['frage'] === ['text' => 'Haben wir die Blutabnahme mit Ihnen vereinbart?', 'richtig' => 'ja', 'hinweis' => 'Bitte rufen Sie uns vorher an.'], 'Name und Frage: ' . json_encode($a['frage']));
     $b = $kennung();
-    check(($e = $browser($person($b, ['platz' => $a['zeiten'][0]['platz'], 'nachname' => 'Muster', 'vorname' => 'Lena', 'anlaesse' => [], 'text' => 'Bitte am linken Arm', 'beratung' => false]))) === 'ok', 'öffentlich gebucht: ' . $e);
+    check(($e = $browser($person($b, ['platz' => $a['zeiten'][1]['platz'], 'nachname' => 'Muster', 'vorname' => 'Lena', 'anlaesse' => [], 'text' => 'Bitte am linken Arm', 'beratung' => false]))) === 'ok', 'öffentlich gebucht: ' . $e);
     $warten(static fn(): bool => ($termin($b)['terminart'] ?? '') === $blut && $termin($b)['anlass'] === 'Bitte am linken Arm', 'im Kalender mit der richtigen Terminart');
     $art('link');
     $warten(static fn(): bool => ($frei()['arten'] ?? []) === [], 'nur mit Terminlink: Auf der Homepage steht davon nichts');
@@ -288,7 +289,7 @@ if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
         return $link !== '';
     }, static fn(): string => 'SMS mit Terminlink: ' . json_encode(Terminlink::eins($id)));
     $jsLink = 'const a = require(process.argv[1]), r = process.argv[2], c = process.argv[3]; (async () => { const w = await a.linkWert(c), l = await (await fetch(r + "/termin/link", {method: "POST", body: JSON.stringify({link: w})})).json(), v = a.ticketVorrat(r);'
-        . 'if (!l.zeiten.length) return console.log("nichts"); const d = {art: "buchung", buchung: process.argv[4], platz: l.zeiten[0].platz, link: c}; console.log(await a.terminSenden(r, v, l.schluessel, d, d.platz, "", w)); })().catch(e => { console.error(e); process.exit(1); });';
+        . 'if (l.zeiten.length < 2) return console.log("nichts"); const d = {art: "buchung", buchung: process.argv[4], platz: l.zeiten[1].platz, link: c}; console.log(await a.terminSenden(r, v, l.schluessel, d, d.platz, "", w)); })().catch(e => { console.error(e); process.exit(1); });';
     $mitLink = static fn(string $id): string => trim((string)shell_exec('node -e ' . escapeshellarg($jsLink) . ' ' . escapeshellarg((string)realpath(PLUGIN . '/anfrage.js')) . ' ' . escapeshellarg("$url/?rest_route=/praxisherz/v1") . ' ' . escapeshellarg($link) . " $id 2>&1"));
     // Von außen probiert: Geratene, kaputte und fremde Links bekommen dieselbe Antwort, und mit einem Link geht nur, wofür er gilt
     $post = static fn(string $weg, string $koerper): array => array_diff_key((array)json_decode((string)file_get_contents("$url/?rest_route=/praxisherz/v1/termin/$weg", false, stream_context_create(['http' => ['method' => 'POST', 'header' => 'Content-Type: application/json', 'content' => $koerper, 'ignore_errors' => true]])), true), ['jetzt' => 1]);

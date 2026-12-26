@@ -92,6 +92,7 @@ function test_seite_und_kopf(): void {
     [$b] = admin_browser($env);
     be_web($env, $st, $b);
     $ap = new Arbeitsplaetze($env->db);
+    $ap->annahme(true);
     $p = $ap->anmelden('EMPFANG-PC', 'windows', $b->ip);
     $env->db->query('UPDATE arbeitsplaetze SET zuletzt = ?', [time()]);
     file_put_contents(Bereiche::ordner('telefon') . '/telefone.json', json_encode(['format' => 1, 'telefone' => [['nummer' => '201', 'name' => 'Empfang']], 'plaetze' => (object)[]]));

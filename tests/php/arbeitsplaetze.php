@@ -22,6 +22,7 @@ function st_env(): array {
 }
 
 function st_web(Env $env, Starter $st, Browser $b): void {
+    (new Arbeitsplaetze($env->db))->annahme(true);   // neue PCs ohne Rückfrage; die Freigabe selbst prüft pc_freigabe.php
     $b->web = fn() => new Web($env->config, $env->db, $env->users, new Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
         static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 }
@@ -89,8 +90,13 @@ function test_agent(): void {
     check(ap_req($b, 'GET', '/agent/programm/praxisherz-starter-gibtsnicht.exe', [], $auth)->status === 404 && ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe')->status === 401, 'Programm nur vorhanden und mit Zugang');
     // Neuinstallation am selben PC: gleicher Eintrag, neuer Zugang
     $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'EMPFANG-PC<script>'], ['authorization' => 'Bearer ' . $k])->body, true);
-    check($a2['id'] === $a['id'] && $a2['token'] !== $a['token'] && ap_req($b, 'POST', '/agent/abholen', [], $auth)->status === 401, 'Neuinstallation ersetzt den Zugang');
+    check($a2['wartet'] === true && $a2['token'] !== $a['token'] && ap_req($b, 'POST', '/agent/abholen', [], $auth)->status === 200, 'Neuinstallation wartet auf Freigabe, der bisherige Zugang gilt weiter');
+    $env->db->query('UPDATE arbeitsplaetze SET zuletzt=? WHERE id=?', [time() - 60, $a['id']]);   // der alte Agent läuft nicht mehr
+    (new Praxisherz\Core\Fluechtig($env->db->directory))->verwerfen('platz-');
+    check((new Arbeitsplaetze($env->db))->freigeben($a2['id']) === $a['name'], 'freigegeben');
+    check(ap_req($b, 'POST', '/agent/abholen', [], $auth)->status === 401, 'Neuinstallation ersetzt den Zugang');
     $auth = ['authorization' => 'Bearer ' . $a2['token']];
+    check(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['id'] === $a['id'], 'gleicher Eintrag, der Agent erfährt seine Kennung');
     ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth);
 
     // Anruf am Telefon dieses Arbeitsplatzes (Verbindung „arbeitsplatz“ des Moduls Telefon): „Akte öffnen“ mit bis zu drei Patienten
@@ -265,13 +271,14 @@ function test_agent_zertifikat(): void {
     file_put_contents($env->dir . '/ap/telefon/telefone.json', json_encode(['format' => 1, 'telefone' => [['nummer' => '202', 'name' => 'Labor', 'pc' => $a['id']]]]));
     check($pruef('kasse-ws', $auth, $eins, 'GET')->status === 204, 'WebSocket mit Nebenstelle');
     // Ein Rechner mit laufendem Agent lässt sich mit dem Starter-Schlüssel nicht übernehmen
-    check(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->status === 409
+    check(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->status === 200
         && $port('POST', '/agent/abholen', $auth, $eins)->status === 200, 'laufender Agent bleibt angemeldet');
     $env->db->query('UPDATE arbeitsplaetze SET zuletzt=? WHERE id=?', [time() - 60, $a['id']]);
     // Paket neu ausführen (Anmelden mit dem Starter-Schlüssel): Eintrag gelöscht, neues Zertifikat eintragbar.
     $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->body, true);
     $auth2 = ['authorization' => 'Bearer ' . $a2['token']];
-    check($a2['id'] === $a['id'] && $port('POST', '/agent/zertifikat', $auth2, $zwei)->status === 200 && $port('POST', '/agent/abholen', $auth2, $zwei)->status === 200, 'Neuanmeldung erlaubt neues Zertifikat');
+    check((new Arbeitsplaetze($env->db))->freigeben($a2['id']) === 'LABOR-PC', 'freigegeben');
+    check($port('POST', '/agent/zertifikat', $auth2, $zwei)->status === 200 && $port('POST', '/agent/abholen', $auth2, $zwei)->status === 200, 'Neuanmeldung erlaubt neues Zertifikat');
 }
 
 /** Starterprogramm holt einen einmaligen Code, der Browser löst ihn ein und kennt danach seinen Arbeitsplatz. */

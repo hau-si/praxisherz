@@ -1669,9 +1669,68 @@ $tid = Tablets::anlegen($k, 'Wartezimmer');
 $praxisName = 'Praxis Dr. med. Erika Beispiel';
 Einladungen::abgleichen($k, $praxisName);
 $koppel = Tablets::koppelLink($k, Tablets::eins($tid));
-check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Geheimnis und Abdruck der Bewertung hinter #');
+check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#e\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Code und Abdruck der Bewertung hinter #');
+/** Wie das Tablet: Code aus dem Link einlösen. @return array{0:string,1:string,2:string,3:int,4:array} eigenes Geheimnis, Abdruck der Bewertung, Zugang, Antwort */
+$koppeln = static function (string $link, string $tid, string $eigen = '') use ($url, $knoten): array {
+    check(preg_match('/#e\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$/', $link, $m) === 1, 'Link mit einmaligem Code');
+    $eigen = $eigen !== '' ? $eigen : rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    [$anfrage, $zugang] = $knoten('tablet.js', 'return [await t.kopplung(process.argv[2], process.argv[3], process.argv[4]), await t.zugang(process.argv[4])];', [$m[1], $tid, $eigen]);
+    check(!str_contains((string)json_encode($anfrage), $eigen) && !str_contains((string)json_encode($anfrage), $m[1]) && !str_contains((string)json_encode($anfrage), $zugang), 'weder Code noch Geheimnis noch Zugang lesbar');
+    [$code, $j] = bk($url, "/t/$tid/koppeln", $anfrage);
+    return [$eigen, $m[2], $zugang, $code, $j];
+};
+// Der Code selbst öffnet nichts; solange niemand gekoppelt hat, geht auch kein Fragebogen dorthin
+$codeZugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
+check(bk($url, "/t/$tid/abholen", ['token' => $codeZugang])[0] === 403 && Tablets::wartet(Tablets::eins($tid)), 'Koppel-Code allein holt keine Aufträge ab');
+try { Tablets::schicken($k, $tid, ['id' => 'x', 'geburtsdatum' => '1970-04-01', 'status' => 'offen']); check(false, 'ungekoppelt'); } catch (InvalidArgumentException $x) { check(str_contains($x->getMessage(), 'noch nicht gekoppelt'), $x->getMessage()); }
+$g1 = $koppeln($koppel, $tid);
+check($g1[3] === 200, 'gekoppelt: ' . json_encode($g1[4]));
+$g2 = $koppeln($koppel, $tid);
+check($g2[3] === 403 && str_contains($g2[4]['fehler'], 'schon benutzt') && str_contains($g2[4]['fehler'], 'Neuen Code zeigen'), 'zweites Gerät mit demselben Code: abgelehnt');
+check(bk($url, "/t/$tid/abholen", ['token' => $g1[2]])[0] === 200 && bk($url, "/t/$tid/abholen", ['token' => $g2[2]])[0] === 403, 'nur das erste Gerät kommt hinein, sofort');
+check($koppeln($koppel, $tid, $g1[0])[3] === 200, 'Antwort verloren: dieselbe Anfrage gelingt noch einmal');
+// Der Abgleich übernimmt das Geheimnis; ging er verloren, liefert der Briefkasten es wieder
+$altZeile = Tablets::eins($tid);
+$dort = $bkDb->query("SELECT code, kopplung FROM tablets WHERE id = '$tid'")->fetch(PDO::FETCH_ASSOC);
+Einladungen::abgleichen($k, $praxisName);
+check((int)Tablets::eins($tid)['gekoppelt'] > 0 && !Tablets::wartet(Tablets::eins($tid)) && !Tablets::frueher(Tablets::eins($tid)) && Tablets::fuerBriefkasten($k, 'x')[0]['pruef'] === hash('sha256', $g1[2]), 'Praxis kennt das Geheimnis des Tablets');
+Speicher::pdo()->prepare('UPDATE tablets SET geheim = ?, gekoppelt = 0, koppel_bis = ?, gesehen = 0 WHERE id = ?')->execute([$altZeile['geheim'], $altZeile['koppel_bis'], $tid]);
+$bkDb->prepare('UPDATE tablets SET code = ?, kopplung = ? WHERE id = ?')->execute([$dort['code'], $dort['kopplung'], $tid]);
+Einladungen::abgleichen($k, $praxisName);
+check((int)Tablets::eins($tid)['gekoppelt'] > 0 && bk($url, "/t/$tid/abholen", ['token' => $g1[2]])[0] === 200, 'Antwort des Abgleichs verloren: beim nächsten Mal übernommen');
+check($bkDb->query("SELECT code || kopplung FROM tablets WHERE id = '$tid'")->fetchColumn() === '' && $koppeln($koppel, $tid)[3] === 403 && $koppeln($koppel, $tid, $g1[0])[3] === 200, 'danach hebt der Briefkasten nichts davon auf; der Code bleibt verbraucht');
+// Abgelaufen: ein neuer Code hilft
+Tablets::neuKoppeln($k, $tid);
+Speicher::pdo()->prepare('UPDATE tablets SET koppel_bis = ? WHERE id = ?')->execute([time() - 1, $tid]);
+Einladungen::abgleichen($k, $praxisName);
+$g3 = $koppeln(Tablets::koppelLink($k, Tablets::eins($tid)), $tid);
+check($g3[3] === 403 && str_contains($g3[4]['fehler'], 'abgelaufen') && bk($url, "/t/$tid/abholen", ['token' => $g1[2]])[0] === 403, 'abgelaufener Code');
+// Unlesbares Geheimnis (z. B. auf dem Webspace verändert): nie übernehmen, ein neuer Code hilft
+Tablets::neuKoppeln($k, $tid);
+Einladungen::abgleichen($k, $praxisName);
+check($koppeln($koppel = Tablets::koppelLink($k, Tablets::eins($tid)), $tid)[3] === 200, 'gekoppelt');
+$bkDb->prepare('UPDATE tablets SET kopplung = ? WHERE id = ?')->execute([json_encode(['iv' => base64_encode(random_bytes(12)), 'ct' => base64_encode(random_bytes(48))]), $tid]);
+Einladungen::abgleichen($k, $praxisName);
+check(Tablets::wartet(Tablets::eins($tid)) && (int)Tablets::eins($tid)['koppel_bis'] === 0, 'verändertes Geheimnis nicht übernommen');
+// Neuer Briefkasten, aber dieses Tablet läuft schon mit einem Code früherer Art: geht unverändert weiter
+$altCode = random_bytes(32);
+$altZugang = Tablets::zugang($altCode);
+Speicher::pdo()->prepare('UPDATE tablets SET geheim = ?, gekoppelt = 0, koppel_bis = 0, gesehen = ? WHERE id = ?')->execute([$k->verschluesseln($altCode, 'tablet'), time() - 60, $tid]);
+Einladungen::abgleichen($k, $praxisName);
+check(Tablets::frueher(Tablets::eins($tid)) && bk($url, "/t/$tid/abholen", ['token' => $altZugang])[0] === 200, 'Tablet mit früherem Code läuft weiter');
+Einladungen::abgleichen($k, $praxisName);
+check(bk($url, "/t/$tid/abholen", ['token' => $altZugang])[0] === 200 && Tablets::verbunden(Tablets::eins($tid)), 'auch nach weiteren Abgleichen');
+// Älterer Briefkasten (meldet „koppeln“ nicht): Link und Zugang wie bisher
+Speicher::setzen('bk_koppeln', '');
+Tablets::neuKoppeln($k, $tid);
+check(preg_match('/#([A-Za-z0-9_-]{43})\./', Tablets::koppelLink($k, Tablets::eins($tid))) === 1 && !isset(Tablets::fuerBriefkasten($k, 'x')[0]['koppeln']) && !Tablets::wartet(Tablets::eins($tid)), 'älterer Briefkasten: Code früherer Art');
+Speicher::setzen('bk_koppeln', '1');
+Einladungen::abgleichen($k, $praxisName);
+$koppel = Tablets::koppelLink($k, Tablets::eins($tid));
+[$km[1], $km[2], $zugang, $code] = $koppeln($koppel, $tid);
+Einladungen::abgleichen($k, $praxisName);
+check($code === 200 && (int)Tablets::eins($tid)['gekoppelt'] > 0, 'wieder gekoppelt');
 check($km[2] === Einladungen::abdruck(Bewertung::schluessel($k)), 'Abdruck der Bewertung im Koppel-Link');
-$zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
 // Zwei Geräte nebeneinander mit demselben Koppel-Code: Praxisherz meldet es, nach dem neuen Koppeln ist es vorbei
 check(!Tablets::mehrere(Tablets::eins($tid)), 'ein Gerät');
 foreach ([str_repeat('g', 22), str_repeat('h', 22)] as $g) bk($url, "/t/$tid/abholen", ['token' => $zugang, 'geraet' => $g]);
@@ -1682,8 +1741,8 @@ check(Tablets::mehrere(Tablets::eins($tid)) && count($h) === 1 && $h[0]['stufe']
 Tablets::neuKoppeln($k, $tid);
 Einladungen::abgleichen($k, $praxisName);
 check(!Tablets::mehrere(Tablets::eins($tid)) && bk($url, "/t/$tid/abholen", ['token' => $zugang])[0] === 403, 'neu gekoppelt: der alte Code gilt nicht mehr');
-preg_match('/\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$/', $koppel = Tablets::koppelLink($k, Tablets::eins($tid)), $km);
-$zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
+[$km[1], $km[2], $zugang] = $koppeln($koppel = Tablets::koppelLink($k, Tablets::eins($tid)), $tid);
+Einladungen::abgleichen($k, $praxisName);
 check(strlen($zugang) === 43 && hash('sha256', $zugang) === Tablets::fuerBriefkasten($k, $praxisName)[0]['pruef'], 'Zugang: Browser und Server leiten gleich ab');
 [$code, $seite] = bk($url, '/t/' . $tid);
 check($code === 200 && str_contains($seite, 'tablet.js') && !str_contains($seite, $km[1]), 'Tablet-Seite ohne Geheimnis');
@@ -2532,8 +2591,9 @@ $eva = ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburts
 $rid = $alsBasis(static function () use ($V) { $r = $V::speichern(0, ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '06.05.1980', 'tel' => ['0170 1234567'], 'email' => 'eva@example.org'], 'patient', 'Test'); $V::versicherungSetzen($r, 'privat', 'Test'); return $r; });
 Tablets::neuKoppeln($k, $tid);
 Einladungen::abgleichen($k, $praxisName);
-check(preg_match('/#([A-Za-z0-9_-]{43})\./', Tablets::koppelLink($k, Tablets::eins($tid)), $km) === 1, 'Tablet neu gekoppelt');
-$zugang = $knoten('tablet.js', 'return await t.zugang(process.argv[2]);', [$km[1]]);
+check($D::stand($k, $eva, $praxisName)['ziele'][0]['hinweis'] === 'noch nicht gekoppelt', 'Patientenkarte nennt es');
+[$km[1], $km[2], $zugang] = $koppeln(Tablets::koppelLink($k, Tablets::eins($tid)), $tid);
+Einladungen::abgleichen($k, $praxisName);
 bk($url, '/t/' . $tid . '/abholen', ['token' => $zugang]);
 check($D::moeglich() && $D::stand($k, $eva, $praxisName) == ['ziele' => [['id' => "tablet:$tid", 'name' => 'Wartezimmer', 'bereit' => true]], 'laeuft' => null, 'vergleich' => null], 'Tablet als Gerät: ' . json_encode($D::stand($k, $eva, $praxisName)));
 Speicher::setzen('bk_daten', '');

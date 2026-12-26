@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.222
+
+- **Tischtelefone einrichten nur mit Erlaubnis:** Zugangsdaten gibt die Anlage nur 30 Minuten lang heraus, für alle oder ein Telefon. Der Zeitraum öffnet sich von selbst bei neuer MAC-Adresse, neuem Passwort, beim Einschalten und mit „Einstellungen neu laden“.
+- Eingerichtete Telefone laufen weiter, auch nach einem Neustart. Geänderte Tasten oder Töne holen sie einmal ohne Erlaubnis; hat ein Telefon eine neue Adresse im Netz, sagt die Telefonliste, was zu tun ist.
+- Möchte ein nicht angemeldetes Telefon eingerichtet werden, steht das mit einem Knopf in der Telefonliste.
+- Nicht mit echten Tischtelefonen oder auf der VM geprüft.
+
 ## 0.1.0-beta.221
 
 - **Braucht die Basis ab 0.22.0-beta.497:** zuerst die Basis aktualisieren.

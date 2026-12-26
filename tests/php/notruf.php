@@ -14,6 +14,7 @@ function nr_env(): array {
     Notruf::$jetzt = null;
     $ap = new Arbeitsplaetze($env->db);
     $pc = [];
+    $ap->annahme(true);
     foreach (['Sprechzimmer 1' => '192.0.2.21', 'Sprechzimmer 2' => '192.0.2.22', 'Labor' => '192.0.2.23', 'Empfang links' => '192.0.2.24', 'Empfang rechts' => '192.0.2.25'] as $n => $ip) {
         $a = $ap->anmelden('PC' . count($pc), 'windows', $ip);
         $ap->umbenennen($a['id'], $n);

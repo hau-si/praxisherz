@@ -33,7 +33,7 @@ final class Postfach {
         $schluessel = strtolower(trim($schluessel));
         if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) throw new \InvalidArgumentException('Der Verbindungsschlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f).');
         if ($schluessel === '' && Speicher::wert('bk_schluessel') === '') throw new \InvalidArgumentException('Bitte den Verbindungsschlüssel aus der Einrichtung des Briefkastens eintragen.');
-        if ($url !== self::adresse()) foreach (['bk_version', 'bk_umschlag'] as $n) Speicher::setzen($n, '');      // anderer Briefkasten: was er kann, kommt mit dem nächsten Abgleich
+        if ($url !== self::adresse()) foreach (['bk_version', 'bk_umschlag', 'bk_koppeln'] as $n) Speicher::setzen($n, '');      // anderer Briefkasten: was er kann, kommt mit dem nächsten Abgleich
         Speicher::setzen('bk_url', $url);
         if ($schluessel !== '') Speicher::setzen('bk_schluessel', $k->verschluesseln($schluessel, 'briefkasten'));
     }
@@ -91,6 +91,7 @@ final class Postfach {
         Speicher::setzen('bk_schluessel', '');
         Speicher::setzen('bk_version', '');
         Speicher::setzen('bk_umschlag', '');
+        Speicher::setzen('bk_koppeln', '');
     }
 
     /**

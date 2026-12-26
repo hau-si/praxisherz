@@ -30,6 +30,39 @@ Praxisserver (Basis)  ── Schlüssel + Server-Kennung ──▶  Lizenzserver
   (`/v1/releases`, `/v1/datei/<tag>/<name>`). Ohne gültigen Schlüssel gibt es keine Updates. Signatur und Prüfsummen der Releases
   werden wie bisher geprüft.
 
+## Zuordnungsdatei für „Zahlen aus T2med“
+
+Sagt dem Agent auf dem T2med-Server, wo in der Datensicherung was steht (`docs/MODUL-SCHNITTSTELLE.md`, „Zuordnung“). Sie enthält keine Patientendaten, gehört aber nie
+ins öffentliche Repository: Der Herausgeber lädt sie in der Verwaltung des Lizenzservers hoch (Reiter „Zuordnungsdatei“), Praxen holen sie mit gültiger Lizenz ab.
+
+```
+Verwaltung ─▶ Lizenzserver (daten/lizenzen.sqlite) ── unterschrieben ─▶ praxisherz-lizenz (root) ── unverändert ─▶ Agent auf dem T2med-Server ── Administrator stimmt zu ─▶ gilt
+```
+
+- **Wer sie bekommt:** dieselbe Regel wie bei Updates, nur Status `gueltig`. Gesperrt, pausiert, abgelaufen, anderer Server, unbekannt: nichts, auch nicht, welche Fassung gilt. Die
+  Zuordnung ist Teil der laufenden Pflege wie ein Update; wer die nicht hat, behält, was schon da ist (geladen und eingespielt), bekommt aber nichts Neues. Eine Frist wie bei der
+  Sperre der Module braucht es deshalb nicht.
+- **Adressen** (nach der Lizenzprüfung, mit `X-Praxisherz-Lizenz` und `X-Praxisherz-Server`): `GET /v1/zuordnung/stand` = welche gilt, ohne Inhalt (60 in der Stunde je Lizenz);
+  `GET /v1/zuordnung` = Paket (10 in der Stunde). Jede Auslieferung steht im Protokoll, nur mit Nummer und Lizenznummer. 404 = Lizenzserver zu alt, 410 bzw. Nummer 0 = es gilt keine.
+- **Unterschrift:** `{daten, signatur}` wie bei der Lizenzprüfung, Ed25519 mit demselben Schlüssel über den ganzen Text `daten`. Paket: `format` = `praxisherz-zuordnung-1`, `zweck` =
+  `t2med-zahlen`, `nummer`, `fassung`, `pruef` (SHA-256 des Inhalts), `inhalt` (Base64, höchstens 256 KB). Stand: `format` = `praxisherz-zuordnung-stand-1`, dazu `server` und `zeit`. Weil
+  derselbe Schlüssel auch anderes unterschreibt, prüfen Basis und Agent Format **und** Zweck.
+- **Nummer:** steigt mit jeder hochgeladenen Datei und wird nie neu vergeben. Lässt der Herausgeber eine frühere wieder gelten, ist ihre Nummer kleiner: Die Basis lädt sie nur über den
+  eigenen Knopf „Ältere Fassung laden“ mit Rückfrage, der Agent warnt vor der Zustimmung. Das gilt auch, wenn die neuere vorher zurückgezogen wurde. Eine Fassung mit
+  einem Datum in der Zukunft nimmt der Lizenzserver nicht an, sonst wäre danach jede richtige „älter“.
+- **Basis:** `core/lib/praxisherz/zuordnung.py` (im Dienst `praxisherz-lizenz`), Ablage `/var/lib/praxisherz/lizenz/zuordnung.json` (0640 root:ph-core) und `zuordnung-stand.json` (ohne Inhalt).
+  Geladen wird nur auf Klick; ob es eine neue gibt, prüft der tägliche Lauf und „Jetzt prüfen“, und nur, wenn schon eine geladen war. Seite und Weitergabe: `core/php/T2medZuordnung.php`.
+- **Agent:** holt das Paket über die an sein Zertifikat gebundene Verbindung (`POST /agent/zuordnung`) und prüft die Unterschrift **selbst** mit dem Schlüssel im Programm
+  (`core/client/starter/schluessel`, gleich `installer/lizenz/keys`, Test). Ein übernommener Praxisserver kann ihm also keine eigene Zuordnung unterschieben, höchstens eine ältere echte –
+  davor warnt das Fenster. Grenze: Bis zur ersten Zustimmung aktualisiert sich der Agent noch vom Praxisserver; dieser Schutz gilt also erst ab dem Einspielen. Eingespielt wird erst, wenn ein Administrator am T2med-Server zustimmt (`sicherung_geladen.go`).
+- **Neuer Schlüssel des Lizenzservers:** Der Agent auf dem T2med-Server aktualisiert sich nicht selbst. Einen neuen Schlüssel deshalb zuerst zusätzlich ausliefern (beide Ordner) und erst damit
+  unterschreiben, wenn die Agents dort aktualisiert sind.
+- **Zurückziehen:** Praxisserver geben die Datei nicht mehr weiter. Schon eingespielte bleiben und werden nicht aus der Ferne entfernt.
+- **Eine Datei für alle Praxen:** Ordner der Sicherungen, Leseprogramm und Uhrzeiten (`sicherung.ordner|werkzeug|zeiten`) dürfen fehlen, nur `muster` ist Pflicht. Jede Praxis trägt sie in Praxisherz ein
+  (`docs/MODUL-SCHNITTSTELLE.md`, „Datensicherung je T2med-Server“); die unterschriebene Datei bleibt dabei unverändert. Beim Hochladen weist der Lizenzserver auf solche Angaben hin und
+  lässt sie auf Wunsch weg (Haken, vorgewählt; `Zuordnung::ohneJePraxis`). Die Datei hat danach einen neuen Prüfwert, am T2med-Server braucht es also eine neue Zustimmung. Was dort schon galt, gilt
+  weiter. **Ein älterer Agent nimmt eine Datei ohne diese Angaben nicht an:** erst die Agents auf den T2med-Servern aktualisieren, dann eine solche Datei hochladen.
+
 ## Reihenfolge der Umstellung
 
 1. Lizenzserver einrichten (`lizenzserver/README.md`), öffentlichen Schlüssel nach `installer/lizenz/keys/<name>.pub.pem` legen, Adresse in

@@ -4,7 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 // Virtueller Drucker „vBriefversand“: Rechnung lesen, Textebene sicherstellen (Texterkennung), sofort per Post senden, unter Vorgänge zeigen. API nachgebildet.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKasse\{App, Config, HttpClient, InvoiceExport, PdfText, Problem, Vorgaenge};
+use PraxisherzKasse\{App, Config, HttpClient, InvoiceExport, PdfText, Problem, TransportError, Vorgaenge};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -13,9 +13,14 @@ function rejects(callable $fn, string $message, int $http = 0): Problem {
 }
 final class LdFakeHttp extends HttpClient {
     public array $calls = [];
+    public int $status = 200;
+    public ?Closure $dabei = null;      // läuft, während die Anfrage unterwegs ist (gleichzeitiger Klick)
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array {
         check(str_starts_with($url, 'https://api.letterxpress.de/v3/'), 'Unerwarteter Netzwerkaufruf: ' . $url);
         $this->calls[] = ['method' => $method, 'url' => $url, 'body' => $body];
+        if ($this->dabei) ($this->dabei)();
+        if ($this->status === 0) throw new TransportError('Zeitüberschreitung', true);
+        if ($this->status !== 200) return ['status' => $this->status, 'body' => ['message' => 'Nicht möglich']];
         return ['status' => 200, 'body' => ['status' => 200, 'message' => 'OK', 'data' => ['id' => 4000 + count($this->calls)]]];
     }
 }
@@ -27,12 +32,12 @@ final class LdFakeExport extends InvoiceExport {
         $this->files[$name] = $data; $this->folders[$name] = $folder;
     }
 }
-function values(bool $letter, bool $inbox = false, string $mode = 'test'): array {
+function values(bool $letter, bool $inbox = false, string $mode = 'test', bool $sofort = true): array {
     $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-ld-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['invoice_inbox'] = ['enabled' => $inbox, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
-    if ($letter) $v['letterxpress'] = ['enabled' => true, 'username' => 'praxis-test', 'api_key' => 'lxp-secret-key', 'mode' => $mode];
+    if ($letter) $v['letterxpress'] = ['enabled' => true, 'username' => 'praxis-test', 'api_key' => 'lxp-secret-key', 'mode' => $mode] + ($sofort ? ['bestaetigen' => false] : []);
     return $v;
 }
 $dirs = [];
@@ -106,7 +111,88 @@ try {
         $r4 = $app4->letterPrint($text);
         check(count($http4->calls) === 1 && $r4['filed'] === false && str_contains($r4['message'], 'NICHT in der Ablage'), 'Fehler der Ablage stoppt den Versand oder bleibt unbemerkt');
     }
-    echo "OK: Drucker vBriefversand: Lesen, Texterkennung, Versand, Schutz vor Doppelversand, Vorgänge.\n";
+
+    // 7. Ab Werk (auch ohne den Eintrag in den Einstellungen, also nach dem Update): Der Brief wartet, bis jemand „Verschicken“ klickt.
+    $neu = function (string $mode = 'live', bool $inbox = true) use (&$dirs): array {
+        $v = values(true, $inbox, $mode, false); $dirs[] = $v['app']['state_dir'];
+        $http = new LdFakeHttp(); $app = new App(new Config($v), $http); $app->db->migrate();
+        return [$app, $http, $v];
+    };
+    [$a, $h, $v7] = $neu();
+    $r = $a->letterPrint($text);
+    $liste = $a->briefe()->liste();
+    check($r['wartet'] === true && $h->calls === [] && str_contains($r['message'], 'Bestätigung') && !str_contains($r['message'], 'Musterfrau'), 'Brief ging ohne Bestätigung hinaus: ' . json_encode($r));
+    check(count($liste) === 1 && $liste[0]['nummer'] === $r['number'] && $liste[0]['seiten'] >= 1 && $liste[0]['anschrift'] !== [] && $liste[0]['grund'] === '', 'Wartender Brief: ' . json_encode($liste, JSON_UNESCAPED_UNICODE));
+    $id = $liste[0]['id'];
+    check($a->briefHinweise('/kasse')[0]['zahl'] === 1 && array_sum(array_column($a->hinweise('/kasse'), 'zahl')) === 0, 'Brief zählt in der Seitenleiste nicht genau einmal');
+    $a->letterPrint($text);         // noch einmal gedruckt: ersetzt den ersten, kein zweiter Brief
+    check($a->briefe()->zahl() === 1 && ($id2 = $a->briefe()->liste()[0]['id']) !== $id, 'Zweiter Druck: ein Brief');
+    rejects(fn() => $a->briefSenden($id), 'Ersetzte Fassung verschickt', 409);
+    $a->storeInvoice(['number' => $r['number'], 'invoice_date' => '2026-05-04', 'amount_cents' => 1000, 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1970-01-01'], $text);
+    check($a->briefe()->zahl() === 1, 'Druck auf „vKasse“ lässt den wartenden Brief still verschwinden');
+    $id = $a->briefe()->liste()[0]['id'];
+    $vg = array_values(array_filter((new Vorgaenge($a->db, new Config($v7)))->list('tag', date('Y-m-d'))['items'], fn($i) => $i['number'] === $r['number']));
+    check(($vg[0]['status'] ?? '') === 'Brief wartet auf Bestätigung', 'Vorgänge: ' . json_encode($vg));
+    // Nie still gelöscht, auch nicht nach der Frist des Rechnungseingangs
+    $a->db->query('UPDATE invoice_inbox SET received_at=received_at-90*86400 WHERE id=?', [$id]);
+    $a->storeInvoice($other, "%PDF-1.6\nx\n");
+    check($a->briefe()->wartet($id) && $a->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$id])['pdf'] !== null, 'Wartender Brief wurde aufgeräumt');
+    // Abgelehnt: wartet weiter, der Grund steht dabei
+    $h->status = 402;
+    rejects(fn() => $a->briefSenden($id), 'Fehler von Letterxpress', 502);
+    check($a->briefe()->wartet($id) && $a->briefe()->liste()[0]['fehler'] !== '', 'Nach einem Fehler wartet der Brief nicht mehr');
+    // Bestätigt: genau einmal, auch wenn während der Anfrage ein zweiter PC klickt
+    $h->status = 200; $n = count($h->calls); $zweiter = [];
+    $b = new App(new Config($v7), $h2 = new LdFakeHttp());
+    $h->dabei = function () use ($b, $id, &$zweiter): void {
+        foreach ([fn() => $b->briefSenden($id), fn() => $b->briefVerwerfen($id), fn() => $b->vorgangPost($id)] as $tun) $zweiter[] = rejects($tun, 'Gleichzeitiger Klick', 409)->getMessage();
+    };
+    $s7 = $a->briefSenden($id); $h->dabei = null;
+    check($s7['status'] === 'sent' && count($h->calls) === $n + 1 && $h2->calls === [] && count($zweiter) === 3 && $a->briefe()->zahl() === 0, 'Bestätigter Brief: ' . json_encode([$s7, $zweiter]));
+    foreach ([$a, $b] as $x) rejects(fn() => $x->briefSenden($id), 'Doppelklick verschickt noch einmal', 409);
+    rejects(fn() => $a->briefVerwerfen($id), 'Verschickter Brief verworfen', 409);
+    rejects(fn() => $a->letterPrint($text), 'Verschickte Rechnung noch einmal angenommen', 409);
+    check(count($h->calls) === $n + 1 && $a->briefHinweise('/kasse') === [], 'Doppelversand');
+    // Update von Stand 41: Spalten kommen dazu, vorhandene Rechnungen warten nicht
+    $a->db->pdo->exec('ALTER TABLE invoice_inbox DROP COLUMN brief_wartet; ALTER TABLE invoice_inbox DROP COLUMN brief_info; PRAGMA user_version=41');
+    $a->db->migrate();
+    check($a->briefe()->zahl() === 0 && (int)$a->db->one('SELECT COUNT(*) AS n FROM invoice_inbox')['n'] > 0, 'Umstellung der Datenbank');
+    // Testmodus: auch dort je Bestätigung nur ein Auftrag
+    [$a, $h] = $neu('test', false);
+    $a->letterPrint($text); $id = $a->briefe()->liste()[0]['id'];
+    $a->briefSenden($id);
+    rejects(fn() => $a->briefSenden($id), 'Testbrief doppelt', 409);
+    check(count($h->calls) === 1, 'Testbrief doppelt verschickt');
+    // Verwerfen: geht nicht hinaus, die Rechnung bleibt offen und lässt sich später gewöhnlich „Per Post“ schicken
+    [$a, $h] = $neu();
+    $a->letterPrint($text); $id = $a->briefe()->liste()[0]['id'];
+    check(str_contains($a->briefVerwerfen($id)['message'], 'nicht verschickt') && $a->briefe()->zahl() === 0 && $h->calls === [] && count($a->openInbox()) === 1, 'Verwerfen');
+    rejects(fn() => $a->briefSenden($id), 'Verworfener Brief verschickt', 409);
+    check($a->vorgangPost($id)['status'] === 'sent' && count($h->calls) === 1, '„Per Post“ nach dem Verwerfen');
+    // „Per Post“ in der Kasse erledigt den wartenden Brief gleich mit, ohne zweite Bestätigung
+    [$a, $h] = $neu();
+    $a->letterPrint($text); $id = $a->briefe()->liste()[0]['id'];
+    $a->vorgangPost($id);
+    check($a->briefe()->zahl() === 0 && count($h->calls) === 1, '„Per Post“ lässt den Brief weiter warten');
+    // Antwort blieb aus: unklar, nie von selbst oder per Klick ein zweites Mal
+    [$a, $h] = $neu();
+    $a->letterPrint($text); $id = $a->briefe()->liste()[0]['id'];
+    $h->status = 0;
+    rejects(fn() => $a->briefSenden($id), 'Unklarer Versand', 502);
+    $h->status = 200;
+    rejects(fn() => $a->briefSenden($id), 'Unklarer Brief noch einmal verschickt', 409);
+    check(count($h->calls) === 1 && $a->briefe()->zahl() === 0, 'Unklarer Brief wartet noch');
+    // Monatsgrenze gilt auch bei der Bestätigung; der Brief wartet weiter
+    [$a, $h, $v8] = $neu();
+    $a->letterPrint($text); $id = $a->briefe()->liste()[0]['id'];
+    $v8['letterxpress']['grenze'] = ['briefe' => 1, 'warnung' => 80, 'mail' => ''];
+    $a->db->query("INSERT INTO invoice_inbox(id,invoice_number,invoice_date,amount_cents,patient_name,patient_birthdate,received_at,lxp_status,lxp_mode,lxp_sent_at) VALUES(?,?,?,?,?,?,?,?,?,?)", [str_repeat('9', 32), 'RE2026-0100', '2026-05-04', 100, 'Max Mustermann', '1970-01-01', time(), 'sent', 'live', time()]);
+    $g = new App(new Config($v8), $h);
+    check(str_contains(rejects(fn() => $g->briefSenden($id), 'Monatsgrenze übergangen', 409)->getMessage(), 'Monatsgrenze') && $g->briefe()->wartet($id) && $h->calls === [], 'Monatsgrenze');
+    // Inzwischen bezahlt: steht dabei und geht nicht hinaus
+    $a->db->query("UPDATE invoice_inbox SET mail_status='sent' WHERE id=?", [$id]);
+    check($a->briefe()->liste()[0]['grund'] === 'schon per E-Mail verschickt', 'Hinweis „schon per E-Mail verschickt“');
+    echo "OK: Drucker vBriefversand: Lesen, Texterkennung, Versand, Bestätigung, Schutz vor Doppelversand, Vorgänge.\n";
 } finally {
     foreach ($dirs as $dir) { if (is_dir($dir)) { foreach (glob($dir . '/*') as $f) @unlink($f); @rmdir($dir); } }
 }

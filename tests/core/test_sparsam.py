@@ -28,7 +28,7 @@ KASSE = ('open_inbox', 'processed', 'day_stats')
 ABFRAGEN = {
     'auswertung': (1, ['/sicherung/stand', '/patienten', '/patienten/suche?g=geriatrie']),
     'dokumente': (1, ['/stand', '/ausgang/stand']),
-    'fragebogen': (3, []),      # nur zum gewählten Patienten
+    'fragebogen': (4, []),      # nur zum gewählten Patienten und solange ein Koppel-Code angezeigt wird
     'kalender': (2, ['/stand', '/telefonliste/stand']),
     'kasse': (4, ['/eingang-stand', *(('/api.php', {'action': a}) for a in KASSE)]),
     'qm': (1, ['/besprechung/stand?b=2']),

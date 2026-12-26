@@ -815,3 +815,26 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
 })();
+
+/* Einstellungen → Tablets: Solange ein Koppel-Code zu sehen ist, Restzeit zeigen und nachsehen, ob ein Tablet ihn schon eingelöst hat. */
+(function () {
+  function los() {
+    var alle = document.querySelectorAll('[data-fb-koppeln]');
+    if (!alle.length || !window.fetch) return;
+    var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
+    var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {content: ''}).content;
+    alle.forEach(function (k) {
+      var id = k.getAttribute('data-fb-koppeln'), bis = Number(k.getAttribute('data-bis')) * 1000, rest = k.querySelector('[data-fb-rest]');
+      var neu = function () { window.location.replace(window.location.pathname + '?tablet=' + encodeURIComponent(id) + '#tablets'); window.location.reload(); };
+      var uhr = setInterval(function () {
+        if (document.hidden || k.offsetParent === null) return;
+        var m = Math.ceil((bis - Date.now()) / 60000);
+        if (m <= 0) { clearInterval(uhr); neu(); return; }
+        rest.textContent = 'Gilt noch ' + m + (m === 1 ? ' Minute' : ' Minuten');
+        fetch(basis + '/tablet-stand', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'}, body: JSON.stringify({id: id})})
+          .then(function (a) { return a.ok ? a.json() : null; }).then(function (j) { if (j && j.gekoppelt) { clearInterval(uhr); neu(); } }).catch(function () { /* beim nächsten Mal */ });
+      }, 6000);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
+})();

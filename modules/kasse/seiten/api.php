@@ -23,6 +23,7 @@ ks_json_antworten(static function (): array {
     $einesVon = static fn(array $rechte): bool => (bool)array_filter($rechte, static fn(string $r): bool => Suite::can($r));
     $erlaubt = Suite::can('kassieren')
         || (in_array($aktion, ['vorgaenge', 'vorgaenge_buchen', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
+        || (in_array($aktion, ['brief_senden', 'brief_verwerfen'], true) && Suite::can('letter'))
         || (in_array($aktion, ['storno', 'storno_print'], true) && Suite::can('storno'));
     if (!$erlaubt && $aktion === 'storno') throw new Problem('Zum Stornieren fehlt das Recht: Offene Überweisungen storniert, wer kassieren darf, bezahlte Rechnungen nur, wer das Recht „Rechnungen stornieren“ hat. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
     if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Einrichtung → Benutzer und Gruppen).', 403);
@@ -101,6 +102,15 @@ ks_json_antworten(static function (): array {
         'vorgaenge_post' => static function () use ($app, $text, $recht): array {
             $recht('letter', 'Zum Versand per Post fehlt das Recht „Rechnungen per Post (Letterxpress) senden“. Bitte den Admin fragen.');
             return $app->vorgangPost($text('invoice_id'), (int)($eingabe['wartete'] ?? 0));
+        },
+        // Briefe aus dem Drucker „vBriefversand“: erst nach diesem Klick geht der Brief hinaus (je Aufruf einer).
+        'brief_senden' => static function () use ($app, $text, $recht): array {
+            $recht('letter', 'Zum Verschicken von Briefen fehlt das Recht „Rechnungen per Post oder E-Mail versenden“. Bitte den Admin fragen.');
+            return $app->briefSenden($text('invoice_id'));
+        },
+        'brief_verwerfen' => static function () use ($app, $text, $recht): array {
+            $recht('letter', 'Zum Verwerfen von Briefen fehlt das Recht „Rechnungen per Post oder E-Mail versenden“. Bitte den Admin fragen.');
+            return $app->briefVerwerfen($text('invoice_id'));
         },
         'vorgaenge_done' => static function () use ($eingabe, $vorgaenge, $recht): array {
             $recht('paid', 'Zum Abhaken fehlt das Recht „T2med-Rechnungen in den Vorgängen abhaken“.');
