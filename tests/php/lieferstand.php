@@ -13,6 +13,8 @@ $c = ['an' => true, 'marke' => '0a0a0a0a', 'gestellt' => $jetzt - 60];
 $b = ['stand' => 'gilt', 'fehler' => '', 'programm' => '', 'ordner' => '/a', 'werkzeug' => '/b', 'zeiten' => ['20:00'], 'seit' => $jetzt - 9000];
 $art = static fn(string $l, array $c, ?array $pc, array|false|null $b, int $plus = 0): string => $ls($jetzt + $plus)->lage($l, $c, $pc, $b)['art'] ?? '';
 
+$zeig = static fn(string $l, array $c, ?array $pc, array|false|null $b): string => $ls($jetzt)->block($l, $ls($jetzt)->lage($l, $c, $pc, $b) ?? []);
+
 // ---- ohne Antwort
 check($art('hinweise', ['an' => false] + $c, $pc, $b) === '' && $art('hinweise', $c, null, $b) === '', 'ausgeschaltet oder Rechner fehlt: kein Block');
 check($art('hinweise', $c, $pc, $b) === 'wartet' && $art('hinweise', $c, $pc, null) === 'wartet' && $art('hinweise', $c, $pc, false) === 'wartet', 'wartet, auch bei älterem Agent');
@@ -41,22 +43,27 @@ $da = ['zeit' => $jetzt - 10, 'marke' => '0a0a0a0a', 'stand' => '2026-12-25T19:0
 $datei(['hinweise' => ['zuletzt' => $da, 'fehler' => null, 'lauf' => null]]); $l = $ls($jetzt)->lage('hinweise', $c, $pc, $b);
 check($l['art'] === 'gelesen' && str_contains($l['text'], '1.234 Patienten') && str_contains($l['text'], 'Datensicherung vom 25.12.2026') && !$l['laeuft'] && $l['schritt'] === '', 'gelesen mit Zahl: ' . $l['text']);
 check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt] + $c, $pc, $b) === 'wartet', 'neue Bitte: wartet wieder, der alte Stand zählt nicht als Antwort');
-check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'gelesen', 'Antwort nach der Bitte zählt auch ohne ihre Marke');
+check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'wartet', 'Antwort auf die vorige Bitte: kommt sie später an, zählt sie trotzdem nicht');
+$datei(['hinweise' => ['zuletzt' => ['marke' => ''] + $da, 'fehler' => null, 'lauf' => null]]); check($art('hinweise', ['marke' => 'ffffffff', 'gestellt' => $jetzt - 10] + $c, $pc, $b) === 'gelesen', 'Antwort ohne Marke: dann zählt die Uhrzeit');
 $fehler = static function (string $grund, int $zeit = 0) use ($datei, $jetzt): void { $datei(['hinweise' => ['zuletzt' => null, 'fehler' => ['zeit' => $jetzt + $zeit, 'marke' => '0a0a0a0a', 'grund' => $grund], 'lauf' => null]]); };
 $fehler('werkzeug');
 check($art('hinweise', $c, $pc, $b) === 'verboten' && $art('hinweise', $c, $pc, ['stand' => 'zuordnung'] + $b) === 'zustimmung' && $art('hinweise', $c, $pc, ['programm' => 'fehlt'] + $b) === 'programm' && $art('hinweise', $c, $pc, false) === 'werkzeug', 'älterer Agent: „werkzeug“ wird genauer');
 $l = $ls($jetzt)->lage('hinweise', $c, $pc, ['seit' => $jetzt + 5] + $b); check($l['art'] === 'erneut' && $l['sofort'], 'inzwischen zugestimmt: jetzt lesen');
 $fehler('verboten'); check($art('hinweise', $c, $pc, ['erlaubt' => ['summen']] + $b) === 'verboten' && str_contains($ls($jetzt)->lage('hinweise', $c, $pc, ['erlaubt' => ['summen']] + $b)['text'], '„Hinweise je Patient“'), 'neuer Agent: „verboten“');
 foreach (['keine', 'alt', 'beschaedigt', 'aufbau', 'werte', 'grenze', 'format', 'regeln', 'wenig', 'unbekanntes'] as $g) {
-    $fehler($g); $h = $ls($jetzt)->html('hinweise', $c, $pc, $b);
+    $fehler($g); $h = $zeig('hinweise', $c, $pc, $b);
     check(substr_count($h, 'Nächster Schritt') === 1 && substr_count($h, '<a ') <= 1 && str_contains($h, 'nicht geklappt') && str_contains($h, 'Letzter Versuch: heute, 09:00 Uhr') && !str_contains($h, 'modul:') && !str_contains($h, '{was}'), "Grund $g: $h");
 }
+// Ohne Admin-Rechte führt kein Weg in die Einrichtung
+$fehler('aufbau'); check(!str_contains($h = $ls($jetzt)->block('hinweise', $ls($jetzt)->lage('hinweise', $c, $pc, $b), false), '<a ') && str_contains($h, '(Admin)'), 'nur Text: ' . $h);
+// Der Agent ist an einer anderen Lieferung: diese bleibt in der Reihe, auch nach zehn Minuten
+$datei([]); $l = $ls($jetzt + 900)->lage('hinweise', $c, $pc, ['liest' => ['summen' => $jetzt + 500]] + $neu); check($l['art'] === 'wartet' && $l['gesperrt'] && str_contains($l['text'], '„Zahlen für die Auswertung“'), 'in der Reihe: ' . json_encode($l));
 // Ein scheiterndes nächtliches Lesen verdeckt den bisherigen Stand nicht
 $datei(['hinweise' => ['zuletzt' => ['zeit' => $jetzt - 90000] + $da, 'fehler' => ['zeit' => $jetzt - 100, 'marke' => '0a0a0a0a', 'grund' => 'beschaedigt'], 'lauf' => null]]);
 check(str_contains($ls($jetzt)->lage('hinweise', $c, $pc, $b)['text'], 'Bisheriger Stand: gestern, 08:00 Uhr, 1.234 Patienten'), 'bisheriger Stand');
 // Unbrauchbare Datei des Moduls: wie keine; nichts daraus steht ungeprüft auf der Seite
 file_put_contents(Bereiche::ordner('auswertung') . '/' . T2medLieferstand::DATEI, '{"format":1,"hinweise":{"zuletzt":{"zeit":"x"},"fehler":{"zeit":' . $jetzt . ',"grund":"<b>","marke":"0a0a0a0a"},"lauf":[]}}');
-check(!str_contains($h = $ls($jetzt)->html('hinweise', $c, $pc, $b), '<b>') && str_contains($h, 'Agent am T2med-Server aktualisieren'), 'geprüft');
+check(!str_contains($h = $zeig('hinweise', $c, $pc, $b), '<b>') && str_contains($h, 'Agent am T2med-Server aktualisieren'), 'geprüft');
 
 // ---- Patientenverzeichnis: Stand aus der Basis
 $env->db->store(VerzeichnisAbgleich::KEY . 'lauf', (string)json_encode(['phase' => 'offen', 'zeit' => $jetzt - 5, 'marke' => '0a0a0a0a', 'stand' => '2026-12-25T19:00:00Z', 'stopp' => ['erstes']]));

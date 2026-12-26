@@ -350,6 +350,10 @@ var sLieferungen = []string{"summen", "verzeichnis", "hinweise", "rechnungen"}
 
 var sGeschickt = map[string]string{"summen": "Summen", "verzeichnis": "Patientenverzeichnis", "hinweise": "Hinweise je Patient", "rechnungen": "Stand der Rechnungen"}
 
+// sReihenfolge: Wer „Alles jetzt lesen“ wählt, soll bald etwas sehen. Zuerst, was nur wenige Tabellen braucht; die beiden langen kommen danach.
+// Gemeinsam vorbereitet wird nichts: Inhaltsverzeichnis und Vollständigkeit prüfen dauert je Lieferung Hundertstelsekunden, und jede bleibt so ein eigener Prozess.
+var sReihenfolge = []string{"rechnungen", "verzeichnis", "summen", "hinweise"}
+
 // sWachen lesen nacheinander, nie zugleich.
 type sWachen map[string]*sWache
 
@@ -368,9 +372,14 @@ func (w sWachen) laufen(stop <-chan struct{}) {
 			return
 		case <-time.After(5 * time.Second):
 		}
-		for _, l := range sLieferungen {
-			w[l].schritt()
-		}
+		w.runde()
+	}
+}
+
+// runde: jede Lieferung einmal; was an einer scheitert, steht nur in ihrem eigenen Stand
+func (w sWachen) runde() {
+	for _, l := range sReihenfolge {
+		w[l].schritt()
 	}
 }
 

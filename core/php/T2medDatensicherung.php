@@ -144,7 +144,7 @@ final class T2medDatensicherung {
         return is_array($m) && (($this->sucht($c) && $jetzt - $c['gesucht'] < 90) || ($c['da'] && $jetzt - $c['zeit'] < 40 && ($m['kennung'] !== self::kennung($c) || $m['stand'] === '')));
     }
 
-    /** @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Seite mit „Jetzt lesen“, '' = Modul fehlt @param bool $schritte die Schritte zur Zustimmung stehen schon darüber */
+    /** @param \Closure(string):string $felder versteckte Felder (Marke, Aktion) @param string $lesen Weg zum Kasten „Lesen“, '' = nichts eingeschaltet @param bool $schritte die Schritte zur Zustimmung stehen schon darüber */
     public function html(array $pc, \Closure $felder, string $lesen, bool $schritte): string {
         $id = (string)$pc['id']; $name = V::h((string)$pc['name']); $c = $this->conf($id); $m = $this->gemeldet($id);
         $o = '<h3 id="datensicherung">Datensicherung auf ' . $name . '</h3>' . V::quellen('sicherung') . '<p>Hier steht, wo T2med seine Sicherungen ablegt und womit der Agent sie liest. Er liest nur, er ändert nichts.</p>';
@@ -208,7 +208,7 @@ final class T2medDatensicherung {
             'wartet' => '<p><span class="tag warn">wartet auf Zustimmung</span> Neuer Ordner oder neues Leseprogramm.' . ($m['ordner'] !== '' ? ' Bis dahin gilt weiter: <code>' . V::h($m['ordner']) . '</code>' : '') . '</p>' . $sicherungen
                 . ($schritte ? '<p>Es ist dieselbe Zustimmung wie bei der Zuordnung, die Schritte stehen darüber.</p>' : '<p><strong>Nächster Schritt am T2med-Server ' . $name . ':</strong></p>' . T2medZuordnung::schritte()),
             default => '<p><span class="tag ok">gilt' . ($m['seit'] > 0 ? ' seit ' . V::h(V::date($m['seit'])) : '') . '</span> Ordner <code>' . V::h($m['ordner']) . '</code></p>' . ($m['programm'] !== '' ? $err(self::PROGRAMM_FEHLT[$m['programm']]) : '') . $sicherungen
-                . ($m['programm'] === '' && ($m['zahl'] ?? 0) > 0 && self::frisch($m['neueste']) && $lesen !== '' ? '<p class="row-buttons"><a class="button primary" href="' . V::h($lesen) . '">Weiter zu „Jetzt lesen“</a></p>' : ''),
+                . ($m['programm'] === '' && ($m['zahl'] ?? 0) > 0 && self::frisch($m['neueste']) && $lesen !== '' ? '<p class="row-buttons"><a class="button primary" href="' . V::h($lesen) . '">Weiter zum Lesen</a></p>' : ''),
         };
     }
 }

@@ -53,11 +53,11 @@ class PatientenAnsicht extends Ansicht {
         $o = self::kopfzeile('/patienten') . '<section class="card" data-aw-wartet="' . self::kennung($basis) . '" data-abfrage="/patienten/stand" data-weiter="/patienten" data-basis="' . self::h(aw_basis()) . '">';
         if ($basis['hinweise'] === '') return $o . \PraxisherzModul::leer('team', 'Hinweise je Patient sind ausgeschaltet.' . ($admin ? '' : ' Einschalten kann sie ein Admin unter Einrichtung → T2med → Zahlen aus T2med.'), $admin ? ' <a class="button" href="' . $weg . '">Einschalten</a>' : '') . '</section>';
         $o .= '<h2>Noch keine Patienten</h2>' . \PraxisherzModul::quellen('sicherung');
-        if ($t('text') === '') return $o . '<p>Nach „Jetzt lesen“ oder der nächsten Sicherung von T2med stehen hier die Patienten, bei denen sich ein Blick in die Abrechnung lohnt.</p></section>';
-        $schritt = ($s['sofort'] ?? false) === true ? 'Auf der Karte „Hinweise je Patient“ „Jetzt lesen“ wählen' : rtrim($t('schritt'), '.'); $link = $t('link') !== '' ? $t('link') : $weg;
-        $o .= '<div role="status"><p' . ($t('klasse') === 'err' ? ' class="error"' : '') . '><span class="tag ' . self::h($t('klasse')) . '">' . self::h($t('tag')) . '</span> ' . self::h($t('text')) . '</p>'
+        if ($t('text') === '') return $o . '<p>Nach der nächsten Sicherung von T2med stehen hier die Patienten, bei denen sich ein Blick in die Abrechnung lohnt.</p></section>';
+        $schritt = ($s['sofort'] ?? false) === true ? 'Noch einmal lesen' : rtrim($t('schritt'), '.'); $link = $t('link') !== '' ? $t('link') : $weg;
+        $bis = '<div role="status"><p' . ($t('klasse') === 'err' ? ' class="error"' : '') . '><span class="tag ' . self::h($t('klasse')) . '">' . self::h($t('tag')) . '</span> ' . self::h($t('text')) . '</p>'
             . ($schritt === '' ? '' : '<p><strong>Nächster Schritt' . ($admin ? '' : ' (Admin)') . ':</strong> ' . ($admin ? '<a href="' . self::h($link) . '">' . self::h($schritt) . '</a>' : self::h($schritt)) . '.</p>') . '</div>';
-        return $o . (($s['laeuft'] ?? false) === true ? '<p class="muted">Diese Seite erneuert sich von selbst.</p>' : ($admin && $schritt === '' ? '<p><a class="button" href="' . $weg . '">Zur Karte „Hinweise je Patient“</a></p>' : '')) . '</section>';
+        return $o . SicherungAnsicht::kasten('patienten', $bis, true) . '<p class="muted">Diese Seite erneuert sich von selbst.</p></section>';
     }
 
     // ---- Liste

@@ -5,7 +5,7 @@ namespace Praxisherz\Core;
 use Praxisherz\Core\View as V;
 
 /**
- * Stand der vier Lieferungen aus der T2med-Sicherung (Einrichtung → T2med → Zahlen aus T2med): wartet, liest, zuletzt gelesen, nicht geklappt, nicht verbunden, Zustimmung fehlt.
+ * Stand der vier Lieferungen aus der T2med-Sicherung (Kasten „Lesen“, T2medLesen): wartet, liest, zuletzt gelesen, nicht geklappt, nicht verbunden, Zustimmung fehlt.
  * Drei Quellen, alle ohne Patientendaten: der Schalter (SicherungsWeg), was der Agent über sich meldet (T2medDatensicherung::bericht) und die letzte Antwort. Die steht beim Patientenverzeichnis hier in
  * der Basis, bei den drei Lieferungen des Moduls Auswertung in dessen Datei t2med-stand.json (Ordner der Verbindung „arbeitsplatz“, docs/MODUL-SCHNITTSTELLE.md, „Stand der Lieferungen“).
  * Geschrieben wird hier nie etwas.
@@ -23,6 +23,8 @@ final class T2medLieferstand {
     /** Rund um die Sicherungszeiten von T2med liest der Agent nicht (sSperreVor, sSperreNach; Test) */
     public const VOR = 20 * 60;
     public const NACH = 45 * 60;
+    /** So lange hält die Sicherung von T2med höchstens den Knopf gesperrt; danach hängt sie wohl, oder die Uhrzeiten stimmen nicht. */
+    public const LANGE = 3 * 3600;
     private const DAUER = 'Das dauert meist ein bis drei Minuten.';
     private const HIER = '/verwaltung/t2med?reiter=auswertung';
 
@@ -36,10 +38,10 @@ final class T2medLieferstand {
         'alt' => ['Die neueste Datensicherung von T2med ist älter als 7 Tage.', 'Prüfen, ob T2med nachts noch sichert.', ''],
         'beschaedigt' => ['Die Datensicherung von T2med ist unvollständig oder nicht lesbar.', 'Die nächste Sicherung abwarten. Praxisherz versucht es dann von selbst.', ''],
         'werkzeug' => ['Am T2med-Server ist noch nicht alles eingerichtet.', 'Angaben zur Datensicherung prüfen', self::HIER . '#datensicherung'],
-        'erneut' => ['Beim letzten Mal war am T2med-Server noch nicht alles eingerichtet. Inzwischen ist es das.', 'Jetzt lesen', '#lesen'],
+        'erneut' => ['Beim letzten Mal war am T2med-Server noch nicht alles eingerichtet. Inzwischen ist es das.', '', '#lesen'],
         'aufbau' => ['T2med hat den Aufbau geändert, meist durch ein Update.', 'Neue Fassung der Zuordnung laden', self::HIER . '#zuordnung'],
         'werte' => ['Zu viele Angaben in der Sicherung sind der Zuordnung unbekannt.', 'Neue Fassung der Zuordnung laden', self::HIER . '#zuordnung'],
-        'grenze' => ['Das Lesen hat zu lange gedauert oder zu viel Speicher gebraucht.', 'Am besten abends noch einmal „Jetzt lesen“ wählen.', ''],
+        'grenze' => ['Das Lesen hat zu lange gedauert oder zu viel Speicher gebraucht.', 'Am besten abends noch einmal lesen.', ''],
         'format' => ['Die Lieferung war unvollständig oder nicht lesbar. Meist ist der Agent am T2med-Server älter als Praxisherz.', 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu'],
         'agent' => ['Der Agent am T2med-Server ist zu alt, um Patienten auszulassen.', 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu'],
         'regeln' => ['Für Ihre Fachrichtung oder Ihr Bundesland gibt es noch keine Regeln.', 'Fachrichtung und Bundesland in der Auswertung prüfen', 'modul:/einstellungen#paket'],
@@ -117,17 +119,19 @@ final class T2medLieferstand {
 
     /**
      * @param array{an:bool, marke:string, gestellt:int, zeit?:int} $c SicherungsWeg::conf() @param ?array $pc der gewählte Rechner (Arbeitsplaetze::liste())
-     * @return ?array{art:string, tag:string, klasse:string, text:string, schritt:string, link:string, laeuft:bool, sofort:bool} null = ausgeschaltet oder der Rechner fehlt; sofort = „Jetzt lesen“ ist der nächste Schritt
+     * @return ?array{art:string, tag:string, klasse:string, text:string, schritt:string, link:string, laeuft:bool, sofort:bool, gesperrt:bool} null = ausgeschaltet oder der Rechner fehlt; sofort = noch einmal lesen ist der nächste Schritt; gesperrt = ein zweiter Klick wäre dieselbe Bitte noch einmal
      */
     public function lage(string $art, array $c, ?array $pc, array|false|null $b): ?array {
         if (!$c['an'] || $pc === null) return null;
         $j = $this->zeit(); $a = $this->antwort($art); [$z, $f, $l] = [$a['zuletzt'], $a['fehler'], $a['lauf']]; $online = (bool)$pc['online'];
-        $gilt = static fn(?array $x): bool => $x !== null && ($x['marke'] !== '' && $x['marke'] === $c['marke'] || $x['zeit'] >= $c['gestellt']);
+        // Eine Antwort mit anderer Marke gehört zur vorigen Bitte: Der Agent liest gleich noch einmal (andere Auswahl, aus und wieder an, während er las)
+        $gilt = static fn(?array $x): bool => $x !== null && ($x['marke'] !== '' ? $x['marke'] === $c['marke'] : $x['zeit'] >= $c['gestellt']);
         if ($f !== null && $z !== null && $z['zeit'] > $f['zeit']) $f = null;
         $fertig = $gilt($f) || $gilt($z);
-        $aus = function (string $lage, string $tag, string $klasse, string $text, string $schritt = '', string $link = '', bool $laeuft = false) use ($art): array {
+        $aus = function (string $lage, string $tag, string $klasse, string $text, string $schritt = '', string $link = '', bool $laeuft = false) use ($art, $c, $j): array {
             $sofort = $link === '#lesen';
-            return ['art' => $lage, 'tag' => $tag, 'klasse' => $klasse, 'text' => str_replace('{was}', self::NAMEN[$art], $text), 'schritt' => $schritt, 'link' => $sofort ? '' : str_replace('modul:', $this->modul, $link), 'laeuft' => $laeuft, 'sofort' => $sofort];
+            return ['art' => $lage, 'tag' => $tag, 'klasse' => $klasse, 'text' => str_replace('{was}', self::NAMEN[$art], $text), 'schritt' => $schritt, 'link' => $sofort ? '' : str_replace('modul:', $this->modul, $link), 'laeuft' => $laeuft, 'sofort' => $sofort,
+                'gesperrt' => in_array($lage, ['liest', 'wartet'], true) || ($lage === 'haelt' && $j - $c['gestellt'] < self::LANGE) || ($lage === 'getrennt' && $j - $c['gestellt'] < self::STUMM)];
         };
         $bisher = $z === null ? '' : ' Bisheriger Stand: ' . $this->wann($z['zeit']) . ($z['zahl'] > 0 ? ', ' . self::zahl($art, $z['zahl']) : '') . '.';
         // Liest gerade: der Agent sagt es selbst (ab 2.33.0), sonst ein begonnener Lauf ohne Antwort
@@ -138,11 +142,14 @@ final class T2medLieferstand {
         if (!$fertig) {
             if (!$online) return $aus('getrennt', 'nicht verbunden', 'warn', 'Der T2med-Server ist nicht verbunden. Gelesen wird von selbst, sobald er wieder da ist.' . $bisher, 'Prüfen, ob der Rechner läuft und der Praxisherz-Agent dort installiert ist.', '', true);
             if (($h = self::hindernis($art, $b)) !== '') return $aus($h, $h === 'zustimmung' ? 'Zustimmung fehlt' : 'nicht geklappt', $h === 'zustimmung' ? 'warn' : 'err', self::GRUND[$h][0] . $bisher, self::GRUND[$h][1], self::GRUND[$h][2], true);
-            if (is_array($b) && ($bis = self::haelt($b['zeiten'], $j)) > 0) return $aus('haelt', 'wartet', 'warn', 'T2med sichert um diese Zeit selbst. So lange liest der Agent nicht, spätestens ab ' . date('H:i', $bis) . ' Uhr geht es von selbst weiter.' . $bisher, '', '', true);
-            if (is_array($b) && ($b['haelt'] ?? false)) return $aus('haelt', 'wartet', 'warn', 'T2med sichert gerade. Der Agent wartet, bis das fertig ist, und liest dann von selbst.' . $bisher, '', '', true);
+            $lange = $j - $c['gestellt'] >= self::LANGE;
+            if (is_array($b) && ($bis = self::haelt($b['zeiten'], $j)) > 0) return $aus('haelt', 'wartet', 'warn', 'T2med sichert um diese Zeit selbst. So lange liest der Agent nicht, spätestens ab ' . date('H:i', $bis) . ' Uhr geht es von selbst weiter.' . $bisher, $lange ? 'Uhrzeiten der Datensicherung prüfen' : '', $lange ? self::HIER . '#datensicherung' : '', true);
+            if (is_array($b) && ($b['haelt'] ?? false)) return $aus('haelt', 'wartet', 'warn', 'T2med sichert gerade. Der Agent wartet, bis das fertig ist, und liest dann von selbst.' . $bisher, $lange ? 'Das dauert ungewöhnlich lange. Prüfen, ob die Datensicherung von T2med hängt.' : '', '', true);
+            // Der Agent liest nacheinander: Solange er an einer anderen Lieferung ist, bleibt diese in der Reihe
+            if (is_array($b) && ($and = array_intersect(self::LIEFERUNG, array_keys($b['liest'] ?? []))) !== []) return $aus('wartet', 'wartet', 'warn', 'Kommt danach dran. Gerade liest der T2med-Server „' . self::NAMEN[array_key_first($and)] . '“.' . $bisher, '', '', true);
             if ($j - $c['gestellt'] < self::STUMM) return $aus('wartet', 'wartet auf den Server', 'warn', 'Der T2med-Server holt sich den Auftrag gleich. ' . self::DAUER . $bisher, '', '', true);
             // Ein aktueller Agent braucht keine Aktualisierung; dann war es die Leitung oder die Sicherung von T2med
-            if (isset($b['erlaubt'])) return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Jetzt lesen', '#lesen', true);
+            if (isset($b['erlaubt'])) return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, '', '#lesen', true);
             return $aus('stumm', 'keine Antwort', 'err', 'Seit ' . $this->wann($c['gestellt']) . ' kam vom T2med-Server keine Antwort, obwohl er verbunden ist.' . $bisher, 'Agent am T2med-Server aktualisieren', self::HIER . '#agent-neu', true);
         }
         if ($f !== null) {
@@ -151,15 +158,14 @@ final class T2medLieferstand {
         }
         $vom = $z['stand'] === '' ? '' : ', Datensicherung vom ' . date('d.m.Y', (int)strtotime($z['stand']));
         $text = 'Zuletzt gelesen: ' . $this->wann($z['zeit']) . ($z['zahl'] > 0 ? ', ' . self::zahl($art, $z['zahl']) : '') . $vom . '.' . ($online ? '' : ' Der T2med-Server ist gerade nicht verbunden.');
-        return $z['offen'] ? $aus('pruefen', 'gelesen, bitte prüfen', 'warn', $text, 'Unten ansehen, was sich ändern würde, und übernehmen.', '') : $aus('gelesen', 'gelesen', 'ok', $text);
+        return $z['offen'] ? $aus('pruefen', 'gelesen, bitte prüfen', 'warn', $text, 'Ansehen, was sich ändern würde, und übernehmen', self::HIER . '#verzeichnis') : $aus('gelesen', 'gelesen', 'ok', $text);
     }
 
     // ---- Anzeige
-    /** Block auf der Karte; core.js (data-t2-stand) erneuert ihn von selbst. */
-    public function html(string $art, array $c, ?array $pc, array|false|null $b): string {
-        if (($l = $this->lage($art, $c, $pc, $b)) === null) return '';
-        $schritt = $l['schritt'] === '' && !$l['sofort'] ? '' : '<p class="t2-schritt"><strong>Nächster Schritt:</strong> ' . ($l['sofort'] ? 'unten „Jetzt lesen“ wählen.' : ($l['link'] === '' ? V::h($l['schritt']) : '<a href="' . V::h($l['link']) . '">' . V::h($l['schritt']) . '</a>')) . '</p>';
+    /** Standblock zu lage(); core.js erneuert ihn von selbst. Ohne $admin bleiben die Wege in die Einrichtung Text. */
+    public function block(string $art, array $l, bool $admin = true): string {
+        $schritt = $l['sofort'] ? 'Bitte noch einmal lesen.' : ($l['schritt'] === '' ? '' : ($l['link'] === '' ? V::h($l['schritt']) : ($admin ? '<a href="' . V::h($l['link']) . '">' . V::h($l['schritt']) . '</a>' : V::h($l['schritt']) . ' (Admin)')));
         return '<div class="t2-stand t2-' . $l['klasse'] . '" role="status" aria-live="polite" data-t2-stand="' . $art . '" data-lage="' . $l['art'] . '" data-laeuft="' . ($l['laeuft'] ? 1 : 0) . '"><p>' . ($l['laeuft'] && in_array($l['art'], ['liest', 'wartet'], true) ? '<span class="t2-dreht">' . V::icon('aktualisieren') . '</span>' : '')
-            . '<span class="tag ' . $l['klasse'] . '">' . V::h($l['tag']) . '</span> ' . V::h($l['text']) . '</p>' . $schritt . '</div>';
+            . '<span class="tag ' . $l['klasse'] . '">' . V::h($l['tag']) . '</span> ' . V::h($l['text']) . '</p>' . ($schritt === '' ? '' : '<p class="t2-schritt"><strong>Nächster Schritt:</strong> ' . $schritt . '</p>') . '</div>';
     }
 }

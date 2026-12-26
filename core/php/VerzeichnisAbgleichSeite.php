@@ -46,8 +46,7 @@ final class VerzeichnisAbgleichSeite {
                 . ($z['lebt'] > 0 ? '<p><span class="tag warn">Prüfen</span> ' . self::zahl($z['lebt']) . ($z['lebt'] === 1 ? ' Patient steht' : ' Patienten stehen') . ' hier als verstorben, in T2med steht kein Sterbedatum mehr. <a href="' . PatientenSeite::PFAD . '?filter=gestorben">Ansehen</a></p>' : '');
         } elseif ($l !== null) $o .= '<p>Die letzte Lieferung (' . V::h(V::date($l['zeit'])) . ') haben Sie nicht übernommen.</p>';
         if ($v !== null) $o .= $this->pruefen($s, $v);
-        $o .= '<p class="row-buttons">' . $this->knopf('lesen', 'Jetzt lesen')
-            . ($s['bestaetigt'] ? $this->knopf($s['nachts'] ? 'nacht-aus' : 'nacht-an', $s['nachts'] ? 'Nicht mehr von selbst' : 'Jede Nacht von selbst') : '') . $this->knopf('aus', 'Ausschalten') . '</p>';
+        $o .= '<p class="row-buttons">' . ($s['bestaetigt'] ? $this->knopf($s['nachts'] ? 'nacht-aus' : 'nacht-an', $s['nachts'] ? 'Nicht mehr von selbst' : 'Jede Nacht von selbst') : '') . $this->knopf('aus', 'Ausschalten') . '</p>';
         return $o . '<p class="muted small">' . ($s['nachts'] ? 'Abgeglichen wird jede Nacht von selbst nach den <a href="' . PatientenSeite::PFAD . '?ansicht=einstellungen#regeln">Regeln fürs Einlesen</a>. Ändert sich auffällig viel, fragt Praxisherz vorher hier.'
             : 'Übernommen wird nur, was Sie hier bestätigen. Es gelten die <a href="' . PatientenSeite::PFAD . '?ansicht=einstellungen#regeln">Regeln fürs Einlesen</a>.') . ' Ausschalten löscht sofort alles, was noch nicht übernommen ist. Das Verzeichnis bleibt, nur Kennzeichen aus Pins enden.</p>' . $this->auswahl(true) . $this->pins();
     }

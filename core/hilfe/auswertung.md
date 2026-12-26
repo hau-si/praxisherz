@@ -3,7 +3,7 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
+suche: fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
 programm: /auswertung/
 symbol: statistik
 seiten: /auswertung/uebersicht#uebersicht /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
@@ -72,7 +72,9 @@ Melden Sie sich am T2med-Server als Administrator an.
 Lesen Sie, was dort steht, und stimmen Sie zu. Zuordnung, Ordner und Leseprogramm bestätigen Sie zusammen. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
-Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Jetzt lesen]]. Das dauert meist ein bis drei Minuten. Die Seite zeigt den Stand von selbst.
+Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Alles jetzt lesen]]. Das dauert meist ein bis drei Minuten. Je Bereich zeigt eine Zeile, ob er wartet, gerade gelesen wird oder fertig ist.
+
+Solange gelesen wird, ist der Knopf gesperrt. Ein zweiter Klick schadet nicht: Es wird nie doppelt gelesen, auch nicht von zwei Rechnern aus. Mit [[nur diesen Bereich]] lesen Sie einen einzelnen.
 
 > Danach: Der Agent liest jede Nacht von selbst. Rund um die Sicherungszeit von T2med wartet er.
 
@@ -90,7 +92,7 @@ Geben Sie die Statistik für das letzte ganze Quartal noch einmal als Datei aus 
 - **Falsche Datei:** Es gibt zwei Dateien mit der Endung .json. Die Zuordnungsdatei kommt vom Hersteller und gehört unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#zuordnung). Die Datei mit den Summen (praxisherz-summen-…) speichert der T2med-Server und gehört unter [[Einlesen]].
 - **Keine Datensicherung gefunden:** Unter [Datensicherung](/verwaltung/t2med?reiter=auswertung#datensicherung) steht, ob der Ordner fehlt, leer ist oder nur alte Sicherungen enthält. Nach einem Umzug von T2med lassen Sie dort neu suchen und speichern.
 - **„Wartet auf Zustimmung“:** Einen neuen Ordner oder ein neues Leseprogramm muss ein Administrator am T2med-Server bestätigen. So kann niemand aus der Ferne ändern, was der Agent dort liest und startet. Neue Uhrzeiten gelten sofort.
-- **„keine Antwort“:** Der T2med-Server hat sich zehn Minuten nicht gemeldet. Klicken Sie noch einmal auf [[Jetzt lesen]] und sehen Sie nach, ob der Rechner läuft.
+- **„keine Antwort“:** Der T2med-Server hat sich zehn Minuten nicht gemeldet. Der Knopf ist wieder frei. Lesen Sie noch einmal und sehen Sie nach, ob der Rechner läuft.
 - **„nicht erlaubt“:** Die Zuordnungsdatei am T2med-Server erlaubt diesen Teil noch nicht, zum Beispiel „Hinweise je Patient“. Laden Sie die neueste Fassung und stimmen Sie am Server zu.
 - **Server ohne Internet:** Der Hersteller von Praxisherz kann Ihnen die Zuordnungsdatei auch schicken. Laden Sie sie dann selbst hoch. Der Weg ganz ohne Praxisherz steht auf derselben Seite ganz unten unter „Zuordnung“.
 - **Agent auf dem T2med-Server ist älter:** Dort aktualisiert er sich absichtlich nicht selbst. Wie es geht, steht unter [Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#agent-neu).

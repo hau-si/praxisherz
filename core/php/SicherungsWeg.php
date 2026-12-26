@@ -11,7 +11,7 @@ namespace Praxisherz\Core;
  */
 final class SicherungsWeg {
     public const MODUL = 'auswertung';
-    /** Zweimal „Jetzt lesen“ kurz nacheinander ist ein Doppelklick. */
+    /** Zweimal kurz nacheinander ist ein Doppelklick, auch wenn der Agent schon geantwortet hat. */
     private const PAUSE = 20;
 
     /** Gleich wie Ansicht::HAFTUNG im Modul (Test) */
@@ -61,23 +61,31 @@ final class SicherungsWeg {
             'marke' => (string)($c['marke'] ?? ''), 'lesen' => (int)($c['lesen'] ?? 0), 'gestellt' => (int)($c['gestellt'] ?? max((int)($c['lesen'] ?? 0), (int)($c['zeit'] ?? 0)))];
     }
 
-    private function speichern(array $neu): void { $this->db->store($this->art . '.sicherung', (string)json_encode($neu + $this->conf(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); }
+    /** Lesen und Schreiben unter einer Sperre: Sonst schaltete eine geänderte Auswahl wieder ein, was jemand im selben Augenblick ausgeschaltet hat. */
+    private function speichern(array $neu): void { $this->db->transaction(fn() => $this->db->store($this->art . '.sicherung', (string)json_encode($neu + $this->conf(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))); }
     private static function marke(): string { return bin2hex(random_bytes(4)); }
 
     /** @param ?array $platz Arbeitsplaetze::holen() */
     public function einschalten(?array $platz, bool $gelesen, string $wer): void {
         if ($platz === null) throw new Problem('Bitte den T2med-Server auswählen.');
         if (!$gelesen) throw new Problem('Bitte zuerst den Haken unter dem Hinweis setzen.');
-        $this->speichern(['an' => true, 'pc' => (string)$platz['id'], 'wer' => $wer, 'zeit' => time(), 'warnung' => substr(hash('sha256', implode("\n", $this->warnung())), 0, 16), 'marke' => self::marke(), 'lesen' => 0, 'gestellt' => time()]);
+        $warnung = substr(hash('sha256', implode("\n", $this->warnung())), 0, 16);
+        $this->db->transaction(function () use ($platz, $wer, $warnung): void {
+            // Doppelklick oder eine alte Seite: Es ist schon an, der Agent soll nicht noch einmal lesen
+            $c = $this->conf(); if ($c['an'] && $c['pc'] === (string)$platz['id'] && $c['warnung'] === $warnung) return;
+            $this->speichern(['an' => true, 'pc' => (string)$platz['id'], 'wer' => $wer, 'zeit' => time(), 'warnung' => $warnung, 'marke' => self::marke(), 'lesen' => 0, 'gestellt' => time()]);
+        });
     }
 
     public function ausschalten(): void { $this->speichern(['an' => false, 'marke' => '', 'lesen' => 0]); }
 
-    /** „Jetzt lesen“: Eine neue Marke genügt, der Agent holt sie bei seiner nächsten Abfrage. */
-    public function lesen(?int $jetzt = null): void {
+    /** Eine neue Marke genügt, der Agent holt sie bei seiner nächsten Abfrage. Ob gerade schon gelesen wird, prüft T2medLesen::bitte(). false = eben erst gewünscht */
+    public function lesen(?int $jetzt = null): bool {
         $c = $this->conf(); $jetzt ??= time();
         if (!$c['an']) throw new Problem('Das Lesen aus der Sicherung ist ausgeschaltet.', 409);
-        if ($jetzt - $c['lesen'] >= self::PAUSE) $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt, 'gestellt' => $jetzt]);
+        if ($jetzt - $c['lesen'] < self::PAUSE) return false;
+        $this->speichern(['marke' => self::marke(), 'lesen' => $jetzt, 'gestellt' => $jetzt]);
+        return true;
     }
 
     /** Andere Auswahl: Der Agent liest dieselbe Sicherung noch einmal. */

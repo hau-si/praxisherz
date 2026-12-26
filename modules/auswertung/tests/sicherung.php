@@ -179,8 +179,8 @@ check(anfrage('/agent/auswertung', $von)['code'] === 403 && anfrage('/agent/ausw
 check(anfrage('/agent/auswertung', [], null, (string)json_encode($bereit('d')))['code'] !== 200, 'mit Anmeldung ist es keiner');
 foreach (['ansehen', 'einlesen', 'admin'] as $r) check(anfrage('/sicherung', [], null, null, $r, $an)['code'] === 200, "Seite mit $r");
 check(anfrage('/sicherung', [], null, null, '')['code'] === 403 && anfrage('/sicherung/stand', [], null, null, 'ansehen')['code'] === 200, 'Rechte');
-$h = anfrage('/sicherung', [], null, null, 'ansehen', $an)['html']; check(!str_contains($h, 'Jetzt lesen</button>') && !str_contains($h, 'Zahlen aus der Sicherung löschen') && str_contains($h, 'Vergleich mit den Dateien'), 'nur ansehen: keine Knöpfe');
-$h = anfrage('/sicherung', [], null, null, 'einlesen', $an)['html']; check(str_contains($h, 'action="/arbeitsplatz/auswertung-lesen"') && str_contains($h, 'data-loeschen="Zahlen löschen?"'), 'Knöpfe mit Recht');
+$h = anfrage('/sicherung', [], null, null, 'ansehen', $an)['html']; check(!str_contains($h, 'lesen</button>') && !str_contains($h, 'Zahlen aus der Sicherung löschen') && str_contains($h, 'Vergleich mit den Dateien'), 'nur ansehen: keine Knöpfe');
+$h = anfrage('/sicherung', [], null, null, 'einlesen', $an)['html']; check(str_contains($h, 'data-t2-holen="/arbeitsplatz/auswertung-stand?seite=sicherung') && str_contains($h, 'data-loeschen="Zahlen löschen?"'), 'Knöpfe mit Recht');
 check(substr_count($h, 'button primary') + substr_count($h, 'class="primary') === 2, 'ein Hauptknopf auf der Seite, dazu der gewählte Punkt oben: ' . (substr_count($h, 'button primary') . '/' . substr_count($h, 'class="primary')));
 $h = anfrage('/sicherung', [], null, null, 'admin', ['alt' => true, 'version' => '2.0.0', 'neu' => '2.1.0'] + $an)['html']; check(str_contains($h, 'Agent auf dem T2med-Server ist älter') && str_contains($h, '#agent-neu'), 'älterer Agent');
 $h = anfrage('/?q=2026-3', [], null, null, 'ansehen', $an)['html']; check(str_contains($h, 'der Sicherung vom') && str_contains($h, '/auswertung/sicherung#vergleich'), 'Stand der Zahlen auf der Startseite');
