@@ -1,0 +1,158 @@
+/* Homepage – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
+main.modul { max-width: 1400px; }   /* docs/MODUL-GESTALTUNG.md */
+.hp h2 { font-size: 16px; }
+.hp [data-einst] section.card > h2 { font-size: 18px; }
+.hp-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+.hp-kopf h1 { margin: 6px 0 0; }
+.hp-werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-mit-symbol { gap: 7px; }
+.hp-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hp-klein { font-size: 13px; }
+.tag.ok { background: #e5f3ed; color: #16503f; }
+.tag.err { background: #f9e4df; color: #993d2b; }
+.tag.hp-vert { background: #e6eefb; color: #1f4f82; }
+.tag.hp-impf { background: #e5f3ed; color: #16503f; }
+.tag.hp-zeit { background: #fff0ca; color: #886100; }
+.hp-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.hp-status form.inline { margin: 0; }
+.hp-status button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.hp-fehlertext { color: var(--error); font-size: 14px; }
+
+/* Zwei Spalten: links Mitteilungen, rechts die mitlaufende Vorschau (Entwurf B2) */
+.hp-zwei { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.hp-zwei.hp-gleich { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.hp-vorschau-karte { position: sticky; top: 16px; }
+@media (max-width: 1000px) { .hp-zwei, .hp-zwei.hp-gleich { grid-template-columns: minmax(0, 1fr); } .hp-vorschau-karte { position: static; } }
+
+/* Neue Mitteilung (aufklappbare Karte) */
+details.hp-neu > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.hp-neu > summary::-webkit-details-marker { display: none; }
+details.hp-neu > summary::before { content: "+"; color: var(--teal); font-weight: 700; font-size: 18px; }
+details.hp-neu[open] > summary::before { content: "–"; }
+details.hp-neu > summary h2 { margin: 0; }
+details.hp-neu:not([open]) { display: none; }
+.hp-kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hp-kartenkopf h2 { margin: 0; }
+details.hp-neu[open] > summary { margin-bottom: 10px; }
+
+/* Zeilen mit Schalter */
+.hp-zeile > summary { flex-wrap: wrap; }
+.hp-zeilentitel { flex: 1 1 12rem; }
+.hp-zeitraum, .hp-art { white-space: nowrap; font-size: 13px; color: var(--muted); }
+/* Voraussetzung fehlt noch: kein Fehler, deshalb ohne Farbe */
+.hp-voraus { padding: 10px 12px; border-radius: 10px; background: #eef4f1; color: #315f53; }
+.hp-zeile .box { margin-top: 0; }
+.hp-zeile summary > button.schalter { flex: none; }
+
+/* Formular */
+.hp-form fieldset.hp-wahl { border: 0; margin: 12px 0 0; padding: 0; }
+.hp-form legend { padding: 0; margin: 0 0 6px; font-weight: 600; font-size: 14px; }
+.hp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+label.hp-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border: 1px solid #eef4f1; border-radius: 999px; background: #eef4f1; color: #315f53;
+  font-size: 13px; font-weight: 600; cursor: pointer; }
+label.hp-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.hp-chip:has(input:checked) { background: #12695d; border-color: #12695d; color: #ffffff; }
+label.hp-chip:has(input:checked)::before { content: "✓"; }
+label.hp-chip:has(input:focus-visible) { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+label.hp-praxis { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; padding: 9px 11px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; font-weight: 400; cursor: pointer; }
+label.hp-praxis:has(input:checked) { border-color: var(--teal); background: #f3faf7; }
+label.hp-praxis input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--teal); }
+label.hp-praxis b { display: block; font-size: 14px; }
+label.hp-praxis small { display: block; }
+.hp-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.hp-tage { display: flex; flex-direction: column; gap: 6px; }
+.hp-tag { display: grid; grid-template-columns: 11rem 1fr; gap: 8px; }
+button.hp-klein-knopf { min-height: 32px; padding: 4px 12px; font-size: 13px; margin-top: 8px; }
+.hp-form [data-art][hidden] { display: none; }
+
+/* Vorschau: nachgebaute Homepage */
+.hp-seite { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #ffffff; font-family: Georgia, "Times New Roman", serif; min-height: 260px; }
+.hp-v-leiste { display: flex; justify-content: center; align-items: center; gap: 7px; padding: 8px 14px; color: #ffffff; background: var(--hp-c); font: 13px/1.4 Inter, sans-serif; text-align: center; }
+.hp-v-leiste + .hp-v-leiste { border-top: 1px solid #ffffff59; }
+.hp-v-menue { padding: 9px 14px; border-bottom: 1px solid #f1f5f4; color: #4f635e; font: 13px Inter, sans-serif; }
+.hp-v-inhalt { padding: 14px; color: #203c43; font-size: 13px; }
+.hp-v-gruss { display: block; margin-bottom: 8px; font-size: 16px; color: #1d2b27; }
+.hp-v-blind { margin: 8px 0; color: #5c6e69; }
+.hp-v-kasten, .hp-v-kurzcode, .hp-v-fenster { font: 13px/1.45 Inter, sans-serif; color: #1d2b27; }
+.hp-v-kasten, .hp-v-kurzcode { margin: 8px 0; padding: 10px 12px; border-left: 4px solid var(--hp-c); background: var(--hp-bg); }
+.hp-seite strong { display: block; }
+.hp-seite ul { margin: 4px 0 0; padding-left: 18px; }
+.hp-seite p { margin: 4px 0 0; }
+.hp-v-kurzstelle { margin-top: 10px; padding: 6px 8px 2px; border: 1px dashed #b9c7c3; border-radius: 8px; }
+.hp-v-marke { font: 600 11px Inter, sans-serif; color: var(--muted); letter-spacing: .5px; text-transform: uppercase; }
+.hp-v-schleier { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: #00000059; }
+.hp-v-fensterbox { position: relative; width: 100%; max-width: 330px; padding: 14px 16px 12px; border-top: 5px solid var(--hp-c); border-radius: 8px; background: #ffffff; box-shadow: 0 8px 26px #0004; }
+.hp-v-zu { position: absolute; top: 2px; right: 9px; color: #5c6e69; font: 20px Inter, sans-serif; }
+.hp-v-mehr { color: var(--muted); font: 12px Inter, sans-serif; }
+.hp-v-bearbeitet { outline: 2px dashed #d99a00; outline-offset: 2px; }
+.hp-datum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 13px; color: var(--muted); }
+.hp-datum label { margin: 0; font-weight: 500; }
+.hp-datum input { width: auto; max-width: 150px; min-height: 34px; padding: 4px 8px; }
+.hp-datum button { margin: 0; min-height: 34px; padding: 4px 10px; font-size: 13px; }
+.js .hp-ohne-js { display: none; }
+
+/* Vertretungspraxen */
+.hp-listenkopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.hp-listenkopf h2 { margin-bottom: 2px; }
+.hp-raster { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.hp-praxisform h3 { margin-top: 0; }
+.hp-tabelle td { vertical-align: middle; }
+.hp-aktionen { white-space: nowrap; text-align: right; }
+.hp-aktionen .button, .hp-aktionen button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.hp-aktionen form.inline { margin: 0 0 0 6px; }
+.hp-orte { padding-left: 20px; }
+.hp-orte li { margin: 4px 0; }
+@media (max-width: 700px) { .hp-reihe, .hp-raster { grid-template-columns: 1fr; } .hp-tag { grid-template-columns: 1fr; } }
+
+/* Farben je Mitteilung (gleiche Werte im Plugin) */
+.hp-f-blau { --hp-c: #1f4f82; --hp-bg: #f1f5f4; }
+.hp-f-gruen { --hp-c: #1f6f5c; --hp-bg: #eef4f1; }
+.hp-f-petrol { --hp-c: #12695d; --hp-bg: #eef4f1; }
+.hp-f-ocker { --hp-c: #886100; --hp-bg: #fff8e6; }
+.hp-f-rot { --hp-c: #993d2b; --hp-bg: #fbeeea; }
+.hp-f-violett { --hp-c: #1e40af; --hp-bg: #e6eefb; }
+.hp-f-grau { --hp-c: #203c43; --hp-bg: #f1f5f4; }
+.hp-v-symbol { flex: none; width: 15px; height: 15px; vertical-align: -2px; margin-right: 5px; }
+.hp-v-leiste .hp-v-symbol { margin-right: 0; }
+.hp-v-kasten strong, .hp-v-kurzcode strong, .hp-v-fenster strong { color: var(--hp-c); }
+.hp-punkt { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; color: #ffffff; background: var(--hp-c); }
+.hp-punkt svg { width: 15px; height: 15px; }
+.hp-farbfleck { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--hp-c); }
+.hp-farbfleck.hp-f-standard { background: conic-gradient(#1f4f82 0 25%, #1f6f5c 0 50%, #886100 0 75%, #203c43 0); }
+label.hp-symbolwahl { padding: 5px 9px; }
+label.hp-symbolwahl:has(input:checked)::before { content: none; }
+label.hp-symbolwahl svg { width: 18px; height: 18px; }
+
+/* Öffnungszeiten */
+.hp-woche th { width: 30%; font-weight: 600; color: inherit; border-bottom: 1px solid #eef4f1; }
+.hp-code { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 10px; background: #f1f5f4; }
+.hp-code code { background: none; font-size: 14px; }
+.hp-code button, .hp-code a.button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.hp-code code { overflow-wrap: anywhere; } .hp-code-knoepfe { display: flex; gap: 6px; flex: none; }
+.hp-direkt { margin-bottom: 14px; } .hp-direkt h3 { margin: 0 0 4px; } .hp-direkt .hp-code { flex-wrap: wrap; } .hp-direkt code { flex: 1 1 240px; }
+.hp-notdienst { margin-top: 16px; }
+.hp-dienstform [data-wann][hidden] { display: none; }
+.hp-vorschau-karte .ph-oeffnung { max-width: none; }
+.hp-nowrap { white-space: nowrap; }
+/* Google-Beiträge: kleines „G“ an Mitteilungen im Google-Profil, Liste unter Einrichtung */
+.tag.hp-g { margin-left: 6px; font-weight: 700; }
+.hp-gliste { padding-left: 20px; }
+.hp-gliste li { margin: 6px 0; }
+
+/* Texte auf der Homepage (Einstellungen) */
+details.hp-texte > summary { flex-wrap: wrap; }
+.hp-texte .hp-wo { flex: 1 1 10rem; }
+details.hp-texte > form { padding: 0; }
+.hp-textteil { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
+.hp-textteil legend { padding: 0; margin: 0 0 2px; font-weight: 700; font-size: 14px; color: #315f53; }
+.hp-textraster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.hp-text-lang { grid-column: 1 / -1; }
+.hp-text textarea { min-height: 44px; height: 68px; }
+@supports (field-sizing: content) { .hp-text textarea { field-sizing: content; height: auto; } }
+.hp-text label { margin-top: 10px; }
+.hp-text-haken { align-self: end; }
+button.hp-standard { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 32px; margin-top: 6px; padding: 4px 12px; font-size: 13px; }
+button.hp-standard[hidden], .hp-achtung[hidden] { display: none; }
+button.hp-standard svg { width: 15px; height: 15px; }
+.hp-achtung { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 14px; }
+@media (max-width: 760px) { .hp-textraster { grid-template-columns: minmax(0, 1fr); } }

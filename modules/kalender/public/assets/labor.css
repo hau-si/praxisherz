@@ -1,0 +1,29 @@
+/* Blutabnahme: Schritte am Termin, „Werte ändern“, Laborliste */
+.kal-lab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0; } .kal-lab .tag { margin: 0; }
+.kal-lab :is(form, .button, button) { margin: 0; } .kal-lab :is(form.inline button.small, a.button.small) { box-sizing: border-box; min-height: 34px; padding: 6px 12px; font-size: 14px; line-height: 1.2; }
+
+.card.kal-lw { max-width: 980px; } .kal-lw .zeitkopf { display: block; } .kal-lw .zeitkopf h2, .kal-lw .zeitkopf p { margin: 0; } .kal-lw .zeitkopf { margin: 0 0 14px; }
+.kal-lw-oben { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px 24px; margin: 0 0 18px; } .kal-lw-oben label { margin: 0; } .kal-lw-name { display: block; margin: 0 0 6px; font-weight: 600; }
+.kal-lw-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .kal-lw-zwei > section { min-width: 0; padding: 14px 16px; border: 1px solid #dce5e2; border-top: 4px solid #12695d; border-radius: 12px; } .kal-lw-zwei > section.labor { border-top-color: #c2570c; }
+.kal-lw h3 { margin: 0 0 10px; font-size: 16px; } .kal-lw h4 { margin: 16px 0 6px; font-size: 14px; }
+.kal-lw label.kal-lp { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; padding: 6px 0; border-top: 1px solid #dce5e2; font-weight: 400; } .kal-lps > .kal-lp:first-child { border-top: 0; }
+.kal-lp input { flex: none; width: 18px; height: 18px; margin: 0; } .kal-lp span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .kal-lp span small { display: block; } .kal-lp small { color: #5c6e69; font-size: 13px; text-align: right; } .kal-lp span small { text-align: left; }
+.kal-lw-mehr summary { padding: 8px 0; color: #12695d; font-weight: 600; cursor: pointer; }
+.kal-lw-einzel { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; } .kal-lw-einzel input, .kal-lw-frei input { width: 100%; margin: 0; }
+.kal-lw-frei { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 8px; margin: 0 0 8px; } .kal-lw-form > .check { margin: 16px 0 0; }
+.kal-lw-fuss { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; } .kal-lw-fuss :is(button, .button) { margin: 0; }
+
+.kal-ll .zeitkopf { flex-wrap: wrap; } .kal-ll-tage { display: flex; flex-wrap: wrap; gap: 6px; } .kal-ll-tage .button { margin: 0; } .kal-ll-zahl { margin: 0 0 8px; }
+.kal-ll-tab > div { display: grid; grid-template-columns: 34px 52px minmax(130px, 1.1fr) minmax(140px, 1.2fr) minmax(120px, 1.2fr) minmax(150px, 1.6fr) 126px 36px; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid #dce5e2; }
+.kal-ll-tab > .kopf { padding: 6px 0; border-top: 0; color: #5c6e69; font-size: 13px; font-weight: 600; } .kal-ll-tab .zeile > div { min-width: 0; overflow-wrap: anywhere; } .kal-ll-tab small { display: block; font-size: 13px; }
+.kal-ll-tab .uhr { font-weight: 700; } .kal-ll-tab .wer a { color: inherit; text-decoration: none; } .kal-ll-tab .wer a:hover { text-decoration: underline; } .kal-ll-tab .zusatz .tag { display: inline-block; margin: 2px 2px 2px 0; } .kal-ll-tab .unter .tag { white-space: nowrap; } .kal-ll-tab .fehlt { color: #b42318; }
+.kal-ll-tab .grund { hyphens: auto; } .kal-ll-tab .tun.lang { grid-column: 3 / -1; } .kal-ll-tab .tun:empty { display: none; } .kal-ll-tab .tun .kal-lab { margin: 0; } .kal-ll-tab .fertig > div:not(.haken, .tun) { opacity: .6; }
+.kal-ll-tab .haken form { margin: 0; } .kal-ll-tab button.kal-ll-haken { display: grid; place-items: center; width: 28px; min-height: 28px; height: 28px; margin: 0; padding: 0; border: 2px solid #8a9b96; border-radius: 6px; background: #ffffff; color: #ffffff; }
+.kal-ll-tab button.kal-ll-haken[aria-checked="true"] { border-color: #12695d; background: #12695d; } .kal-ll-haken svg { width: 18px; height: 18px; }
+@media (max-width: 1000px) {
+  .kal-ll-tab > .kopf { display: none; } .kal-ll-tab > .zeile { grid-template-columns: 34px 52px minmax(0, 1fr); align-items: start; } .kal-ll-tab .zeile > div:is(.grund, .kasse, .zusatz, .unter, .tun) { grid-column: 3; }
+  .kal-ll-tab .zeile > div:is(.grund, .kasse, .zusatz, .unter)::before { content: attr(data-name) ": "; color: #5c6e69; font-size: 13px; }
+}
+@media (max-width: 760px) {
+  .kal-lw-oben, .kal-lw-zwei { grid-template-columns: minmax(0, 1fr); } .kal-lab :is(form.inline button.small, a.button.small) { min-height: 40px; } .kal-ll-tab button.kal-ll-haken { width: 34px; height: 34px; min-height: 34px; }
+}

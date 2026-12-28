@@ -1,0 +1,22 @@
+# Praxisherz: Entbehrliches löschen, Speicherplatz messen, ausführliches Protokoll schalten (root; core/lib/praxisherz/aufraeumen.py).
+[Unit]
+Description=Praxisherz Wartung anwenden
+ConditionPathExists=/opt/praxisherz/core/current/bin/praxisherz-wartung
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-wartung anwenden
+TimeoutStartSec=1800
+UMask=0022
+# Kein CPUWeight: „Aufräumen“ kann tagsüber eine Datenbank kurz sperren; würde es dann gebremst, warteten Kasse und Telefon länger.
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+# Kein PrivateTmp: Liegengebliebenes in /tmp gehört dazu. /home wird nur gemessen.
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectClock=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native

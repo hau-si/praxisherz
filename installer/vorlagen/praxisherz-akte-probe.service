@@ -1,0 +1,25 @@
+# Praxisherz: die Akte eines Testpatienten einmal aus T2med lesen (core/lib/praxisherz/akte_probe.py). Zugang und Schlüssel bleiben bei root;
+# das Ergebnis liegt nur im Arbeitsspeicher (/run) und wird nach dem Anzeigen, spätestens nach 10 Minuten gelöscht
+# (praxisherz-t2med-geraet.timer). Eigener Dienst, damit eine langsame Antwort von T2med keine anderen Aufträge aufhält.
+[Unit]
+Description=Praxisherz Akte probelesen
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen akte-probe
+TimeoutStartSec=600
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen -/run/praxisherz/probelesen

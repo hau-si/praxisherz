@@ -1,0 +1,946 @@
+#!/usr/bin/env python3
+"""Anrufstatistik des Moduls telefon: hört auf die Ereignisse der eigenen Telefonanlage (AMI, nur 127.0.0.1) und schreibt
+<daten>/statistik/statistik.sqlite. In der Statistik stehen nur Zeitpunkte, gewählte Anliegen im Sprachmenü und Wartezeiten der
+Warteschlange – keine Rufnummern, Namen oder Kanäle.
+Getrennt davon die Anruferliste des Tages (Klasse Anruferliste): je Anruf von außen eine mit dem öffentlichen Schlüssel der Anliegen
+verschlüsselte Datei in <daten>/anrufliste/ (Zeit, Nummer, Ergebnis, Telefon). Lesen kann sie nur die Web-Seite (src/Anrufer.php).
+
+Quellen:
+  UserEvent KienzlefonCallEntered/KienzlefonCallRoute (Statistik-Haken von Kienzlefon, wenn das Sprachmenü an ist)
+  UserEvent PraxisherzRueckruf (Taste „Rückruf“ in der Warteschlange)
+  QueueCallerJoin, AgentConnect, QueueCallerAbandon (Warteschlange; KF_STATS_CALL_ID über channelvars verknüpft)
+Dazu merkt der Dienst, welche Telefone sich von der Warteschlange abgemeldet haben (<daten>/warteschlange-ab.json, nur Nebenstellen),
+und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgruppe sie angemeldet hat.
+Klingelt ein Telefon, das einem Arbeitsplatz zugeordnet ist, und passt die Nummer zu einem bis drei Patienten, bekommt der Praxisherz-Agent
+dieses PCs über die Basis „Akte öffnen“ angeboten (Verbindung „arbeitsplatz“, siehe Anrufhinweise).
+Ist ein Rechner neben einem Tischtelefon angemeldet, stellt der Dienst die Warteschlange dorthin um (Platzwechsel).
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange und reporting = Zustand der Telefone abfragen).
+Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import socket
+import sqlite3
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
+TZ = ZoneInfo('Europe/Berlin')
+CALL_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
+ROUTE = re.compile(r'[a-z_]{1,30}')
+AUFBEWAHREN = 2 * 366 * 86400
+# Abmelden von der Warteschlange durch Taste oder Browser trägt diesen Grund (gleich WS_GRUND in lib/anlage.py und Anrufe::WS_GRUND).
+WS_GRUND = 'Praxisherz'
+WS_TELEFON = re.compile(r'PJSIP/(\d{2,8})')
+WS_PRUEFEN = 300
+PROTOKOLL_PRUEFEN = 5
+# Statistik: Der Schlüssel ist eine lange Kennung. WITHOUT ROWID legt die Zeilen nach ihm ab, sonst stünde er in Tabelle und Verzeichnis.
+TABELLEN = {
+    'anrufe': '(id TEXT PRIMARY KEY, zeit INTEGER NOT NULL, tag TEXT NOT NULL, stunde INTEGER NOT NULL, wochentag INTEGER NOT NULL) WITHOUT ROWID',
+    'routen': '(id TEXT NOT NULL, route TEXT NOT NULL, PRIMARY KEY (id, route)) WITHOUT ROWID',
+    'warten': '(id TEXT PRIMARY KEY, zeit INTEGER NOT NULL, tag TEXT NOT NULL, ergebnis TEXT NOT NULL, sekunden INTEGER NOT NULL) WITHOUT ROWID',
+}
+MIT_TAG = ('anrufe', 'warten')
+
+
+def ab_datei() -> Path:
+    return DATA / 'warteschlange-ab.json'
+
+
+def ab_lesen() -> set:
+    try:
+        roh = json.loads(ab_datei().read_text(encoding='utf-8'))
+        return {str(n) for n in roh if re.fullmatch(r'\d{2,8}', str(n))} if isinstance(roh, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def ab_schreiben(ab: set) -> None:
+    neu = ab_datei().with_suffix('.neu')
+    neu.write_text(json.dumps(sorted(ab)) + '\n', encoding='utf-8')
+    os.chmod(neu, 0o600)
+    os.replace(neu, ab_datei())
+
+
+def schlange(e: dict, ab: set) -> tuple[bool, str]:
+    """Ein Ereignis der Warteschlange auswerten. Rückgabe: (Liste geändert?, Nebenstelle, die wieder abzumelden ist oder '').
+    Abmelden/Anmelden mit dem Grund WS_GRUND kommt von der Person (Taste, Browser) und ändert die Liste. Jedes andere Anmelden
+    eines gemerkten Telefons (Neustart, Wechsel der Rufgruppe, neu in der Warteschlange) wird zurückgenommen."""
+    art = e.get('event', '').lower()
+    if art not in ('queuememberpause', 'queuememberadded', 'queuemember'):
+        return False, ''
+    m = WS_TELEFON.fullmatch(e.get('stateinterface') or e.get('interface') or e.get('location') or '')
+    if not m:
+        return False, ''
+    nr, pausiert = m.group(1), e.get('paused') == '1'
+    if art == 'queuememberpause' and e.get('pausedreason') == WS_GRUND:
+        if pausiert != (nr in ab):
+            ab.symmetric_difference_update({nr})
+            return True, ''
+        return False, ''
+    return False, nr if not pausiert and nr in ab else ''
+
+
+# ---- Rechner neben einem Tischtelefon -------------------------------------------------------------------------------------
+PC_GRUND = 'PraxisherzPC'     # Pause des Tischtelefons, solange der Rechner daneben das Telefon ist (nicht von Hand: zählt nicht als abgemeldet)
+WECHSEL_WARTEN = 5            # Sekunden: kurz weg (neu verbunden) ändert nichts
+WECHSEL_FRAGEN = 20           # so oft die Mitglieder abfragen, solange ein Rechner angemeldet ist (Rufgruppen wechseln)
+GERAET_DA = ('NOT_INUSE', 'INUSE', 'BUSY', 'RINGING', 'RINGINUSE', 'ONHOLD')
+MITGLIED = re.compile(r'(?:PJSIP/(\d{2,8})|Local/(\d{2,8})@[a-z0-9-]{1,40})')
+
+
+def tisch_zuordnung() -> dict[str, str]:
+    """Nebenstelle des Rechners → Nummer des Tischtelefons daneben (anlage.json, Feld tisch; src/PcTelefon.php)."""
+    try:
+        alle = json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []
+        return {str(n['nummer']): str(n['tisch']) for n in alle if n.get('pc') and n.get('tisch')}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def von_selbst_ab() -> set:
+    """Telefone, die Praxisherz beim Abmelden der Person von der Warteschlange genommen hat (nicht von Hand, src/Anrufe.php)."""
+    try:
+        return set(json.loads((DATA / 'ws-von-selbst.json').read_text(encoding='utf-8')))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+class Platzwechsel:
+    """Neben dem Tischtelefon steht ein Rechner, der auch Telefon sein kann: In der Warteschlange klingelt nur das gewählte Gerät. Solange der Rechner
+    angemeldet und selbst Mitglied einer Warteschlange ist, pausiert dort das Tischtelefon – nie, wenn dann gar nichts klingeln würde.
+    Danach gilt für das Tischtelefon, was die Person am Rechner zuletzt gewählt hatte (an der Warteschlange an- oder abgemeldet)."""
+
+    def __init__(self, zuordnung: dict[str, str] | None = None) -> None:
+        self.tisch = zuordnung or {}
+        self.da: dict[str, float] = {}         # Rechner → zuletzt gesehen (inf = gerade angemeldet)
+        self.bekannt = False                   # Zustand aller Telefone einmal vollständig gemeldet
+        self.mitglieder: dict[tuple[str, str], dict] = {}
+        self.war: set[str] = set()             # Tischtelefone, deren Rechner gerade gilt
+
+    def zuordnen(self, neu: dict[str, str]) -> None:
+        self.tisch = neu
+
+    def ereignis(self, e: dict, jetzt: float) -> None:
+        art = e.get('event', '').lower()
+        if art == 'devicestatelistcomplete':
+            self.bekannt = True
+        elif art == 'devicestatechange':
+            m = WS_TELEFON.fullmatch(e.get('device', ''))
+            if m and e.get('state', '').upper() in GERAET_DA:
+                self.da[m.group(1)] = float('inf')
+            elif m and self.da.get(m.group(1)) == float('inf'):
+                self.da[m.group(1)] = jetzt
+        elif art.startswith('queuemember'):
+            m = MITGLIED.fullmatch(e.get('stateinterface') or '') or MITGLIED.fullmatch(e.get('interface') or e.get('location') or '')
+            if not m or not e.get('queue'):
+                return
+            platz = (e['queue'], m.group(1) or m.group(2))
+            if art == 'queuememberremoved':
+                self.mitglieder.pop(platz, None)
+            else:
+                pausiert = e.get('paused') == '1'
+                self.mitglieder[platz] = {'ort': e.get('interface') or e.get('location') or '', 'pausiert': pausiert, 'grund': e.get('pausedreason', '') if pausiert else ''}
+
+    def aktiv(self, jetzt: float) -> dict[str, str]:
+        """Tischtelefon → Rechner, der dort gerade das Telefon ist."""
+        return {t: pc for pc, t in self.tisch.items() if jetzt - self.da.get(pc, 0) < WECHSEL_WARTEN}
+
+    def auftraege(self, ab: set, selbst: set, jetzt: float) -> list[tuple[str, str, bool, str]]:
+        """Was in der Warteschlange umzustellen ist: (Warteschlange, Schnittstelle, pausieren?, Grund)."""
+        if not self.bekannt:
+            return []
+        aktiv, aus = self.aktiv(jetzt), []
+        # Zurück am Tischtelefon: Es übernimmt, was am Rechner zuletzt galt
+        uebernimmt = {}
+        for t in self.war - aktiv.keys():
+            pcs = [pc for pc, x in self.tisch.items() if x == t and pc in self.da]
+            letzter = max(pcs, key=lambda pc: self.da[pc], default='')
+            if letzter:
+                uebernimmt[t] = letzter in ab and letzter not in selbst
+        self.war = set(aktiv)
+        for (queue, nr), m in self.mitglieder.items():
+            if nr in aktiv and (queue, aktiv[nr]) in self.mitglieder:
+                if not m['pausiert']:
+                    aus.append((queue, m, True, PC_GRUND))
+            elif nr in uebernimmt and nr not in aktiv:
+                hand = uebernimmt[nr]
+                if m['pausiert'] != hand or (hand and m['grund'] != WS_GRUND):
+                    aus.append((queue, m, hand, WS_GRUND))
+            elif m['pausiert'] and m['grund'] == PC_GRUND:
+                aus.append((queue, m, nr in ab, WS_GRUND if nr in ab else PC_GRUND))
+        for _, m, pause, grund in aus:
+            m['pausiert'], m['grund'] = pause, grund if pause else ''
+        return [(queue, m['ort'], pause, grund) for queue, m, pause, grund in aus]
+
+
+def ws_schnittstelle(e: dict, nr: str) -> str:
+    """Schnittstelle des Mitglieds aus dem Ereignis (mit Sprachmenü Local/<n>@kienzlefon-queue-member), sonst PJSIP/<n>: nur damit greift die Pause."""
+    ort = e.get('interface') or e.get('location') or ''
+    return ort if re.fullmatch(rf'(PJSIP/{nr}|Local/{nr}@[a-z0-9-]{{1,40}})', ort) else f'PJSIP/{nr}'
+
+
+def db(path: Path | None = None) -> sqlite3.Connection:
+    path = path or DATA / 'statistik' / 'statistik.sqlite'
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=5)
+    con.executescript(';'.join([f'CREATE TABLE IF NOT EXISTS {t} {s}' for t, s in TABELLEN.items()] + [f'CREATE INDEX IF NOT EXISTS {t}_tag ON {t}(tag)' for t in MIT_TAG]))
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    platz_zurueckgeben(con)
+    return con
+
+
+def platz_zurueckgeben(con: sqlite3.Connection) -> None:
+    """Leeren Platz in der Datei zurückgeben, wenn er mindestens ein Viertel ausmacht; liest gerade jemand, beim nächsten Mal."""
+    try:
+        seiten, frei = (con.execute(f'PRAGMA {x}').fetchone()[0] for x in ('page_count', 'freelist_count'))
+        if frei >= 128 and frei * 4 >= seiten:
+            con.execute('VACUUM')
+    except sqlite3.Error:
+        pass
+
+
+def anruf(con: sqlite3.Connection, aid: str, zeit: int) -> None:
+    t = datetime.fromtimestamp(zeit, TZ)
+    con.execute('INSERT OR IGNORE INTO anrufe (id, zeit, tag, stunde, wochentag) VALUES (?, ?, ?, ?, ?)', (aid, zeit, t.strftime('%Y-%m-%d'), t.hour, t.isoweekday()))
+
+
+def warte_kennung(e: dict) -> str:
+    """Kennung eines Wartenden in der Statistik: die von Kienzlefon, sonst die der Verbindung ('' = keine)."""
+    cid = e.get('chanvariable(kf_stats_call_id)', '')
+    linked = re.sub(r'[^0-9.]', '', e.get('linkedid', '') or e.get('uniqueid', ''))[:40]
+    return (cid if CALL_ID.fullmatch(cid) else 'q:' + linked) if linked else ''
+
+
+def warten_schreiben(con: sqlite3.Connection, aid: str, ergebnis: str, sekunden: str, jetzt: int) -> None:
+    con.execute('INSERT OR REPLACE INTO warten (id, zeit, tag, ergebnis, sekunden) VALUES (?, ?, ?, ?, ?)',
+                (aid, jetzt, datetime.fromtimestamp(jetzt, TZ).strftime('%Y-%m-%d'), ergebnis, min(int(sekunden), 86400) if sekunden.isdigit() else 0))
+
+
+def verarbeiten(con: sqlite3.Connection, e: dict, jetzt: int | None = None) -> None:
+    """Ein AMI-Ereignis (Schlüssel klein geschrieben) in die Statistik übernehmen."""
+    jetzt = jetzt or int(time.time())
+    art = e.get('event', '').lower()
+    if art == 'userevent' and e.get('userevent') == 'PraxisherzRueckruf':
+        aid = warte_kennung(e)               # Taste „Rückruf“ in der Warteschlange (lib/kzf_rueckruf.py): weder angenommen noch aufgelegt
+        if aid and e.get('schritt') == 'taste':
+            warten_schreiben(con, aid, 'rueckruf', e.get('sekunden', ''), jetzt)
+        return
+    if art == 'userevent':
+        cid = e.get('callid', '')
+        if not CALL_ID.fullmatch(cid):
+            return
+        name = e.get('userevent', '')
+        if name == 'KienzlefonCallEntered':
+            zeit = int(e['enteredat']) if e.get('enteredat', '').isdigit() else jetzt
+            anruf(con, cid, zeit if abs(zeit - jetzt) < 86400 else jetzt)
+        elif name == 'KienzlefonCallRoute' and ROUTE.fullmatch(e.get('route', '')):
+            anruf(con, cid, jetzt)
+            con.execute('INSERT OR IGNORE INTO routen (id, route) VALUES (?, ?)', (cid, e['route']))
+        return
+    if art not in ('queuecallerjoin', 'agentconnect', 'queuecallerabandon') or e.get('queue') not in ('praxis', 'kienzlefon-sonder'):
+        return
+    aid = warte_kennung(e)
+    if not aid:
+        return
+    if art == 'queuecallerjoin':
+        anruf(con, aid, jetzt)           # ohne Sprachmenü zählt der Eintritt in die Warteschlange als Anruf
+        if not aid.startswith('q:'):
+            con.execute('INSERT OR IGNORE INTO routen (id, route) VALUES (?, ?)', (aid, 'queue'))
+        return
+    warten_schreiben(con, aid, 'angenommen' if art == 'agentconnect' else 'aufgelegt', e.get('holdtime', ''), jetzt)
+
+
+def aufraeumen(con: sqlite3.Connection, jetzt: int | None = None) -> None:
+    grenze = (jetzt or int(time.time())) - AUFBEWAHREN
+    con.execute('DELETE FROM routen WHERE id IN (SELECT id FROM anrufe WHERE zeit < ?)', (grenze,))
+    con.execute('DELETE FROM anrufe WHERE zeit < ?', (grenze,))
+    con.execute('DELETE FROM warten WHERE zeit < ?', (grenze,))
+
+# ---- Anruf am Arbeitsplatz: Akte anbieten ---------------------------------------------------------------------------------
+# Klingelt ein Telefon, das unter „Anrufe“ einem Arbeitsplatz zugeordnet ist (plaetze.json, Schlüssel „@<Arbeitsplatz>“), und passt die
+# Nummer des Anrufers zu einem bis drei Patienten im Telefonbuch, legt der Dienst für diesen Arbeitsplatz eine Datei in den Ordner der
+# Verbindung „arbeitsplatz“ der Basis. Der Praxisherz-Agent des PCs zeigt dann „Akte öffnen“ (Format in docs/MODUL-SCHNITTSTELLE.md).
+# Auch ohne passenden Patienten (unbekannte oder unterdrückte Nummer): dann ohne Akte, zum Annehmen und Ablehnen.
+# Die Datei verschwindet, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
+ANRUF_MAX = 50            # so viele Patienten einer Nummer höchstens (Fenster „Anruf“: drei gleich, die übrigen in der Liste mit Suchfeld)
+ANRUF_FRIST = 15 * 60
+ANRUF_ZIEL = re.compile(r'PJSIP/(\d{2,8})-')
+PLATZ = re.compile(r'[A-Za-z0-9_.-]{1,64}')
+PATIENTENNUMMER = re.compile(r'[1-9][0-9]{0,11}')
+_anrufername = None
+
+
+def anrufername():
+    """lib/anrufername.agi als Modul (Nummernschlüssel wie dort und in src/Verzeichnis.php)."""
+    global _anrufername
+    if _anrufername is None:
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        pfad = str(Path(__file__).resolve().parent / 'anrufername.agi')
+        spec = spec_from_loader('anrufername', SourceFileLoader('anrufername', pfad))
+        _anrufername = module_from_spec(spec)
+        spec.loader.exec_module(_anrufername)
+    return _anrufername
+
+
+def anruf_ordner() -> Path | None:
+    """Ordner der Verbindung „arbeitsplatz“ (von der Basis verteilt); None, solange die Basis ihn nicht anbietet."""
+    roh = os.environ.get('PRAXISHERZ_ARBEITSPLATZ_ORDNER')
+    if roh is None:
+        try:
+            roh = json.loads(Path('/etc/praxisherz/verbindungen/module/telefon.json').read_text(encoding='utf-8'))['arbeitsplatz']['ordner']
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+    p = Path(str(roh))
+    return p if p.is_absolute() and p.is_dir() and not p.is_symlink() else None
+
+
+def basis_telefone() -> dict | None:
+    """Telefon je PC laut Basis (Einrichtung → Arbeitsplätze, Datei pc-telefon.json im Ordner der Verbindung „arbeitsplatz“); None ohne Datei."""
+    ordner = anruf_ordner()
+    datei = ordner / 'pc-telefon.json' if ordner else None
+    if datei is None or not datei.is_file() or datei.is_symlink():
+        return None
+    try:
+        d = json.loads(datei.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or d.get('format') != 1 or not isinstance(d.get('telefone'), dict):
+        return None
+    aus = {k: str(v) for k, v in d['telefone'].items() if isinstance(k, str) and PLATZ.fullmatch(k) and isinstance(v, str)}
+    # „Dieser Rechner ist das Telefon“: die Nebenstelle dazu hat das Modul selbst angelegt (anlage.json, Feld pc; src/PcTelefon.php)
+    # oder am Rechner selbst eingeschaltet (pc-selbst.json, src/AgentTelefon.php), solange dort kein Tischtelefon steht (sonst: plaetze_fuer)
+    rechner = set(d['pc_telefone']) if isinstance(d.get('pc_telefone'), dict) else set()
+    try:
+        rechner |= {pc for pc in json.loads((DATA / 'pc-selbst.json').read_text(encoding='utf-8'))['rechner'] if not aus.get(pc)}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if rechner:
+        try:
+            for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []:
+                if n.get('pc') and n['pc'] in rechner:
+                    aus[n['pc']] = str(n['nummer'])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return aus
+
+
+def schlange_plaetze() -> set[str]:
+    """PCs, an denen das Fenster „Anruf“ schon kommt, wenn jemand in der Warteschlange wartet (Einrichtung → Arbeitsplätze → PCs; Vorgabe: keiner)."""
+    ordner = anruf_ordner()
+    if not ordner:
+        return set()
+    try:
+        plaetze = json.loads((ordner / 'pc-telefon.json').read_text(encoding='utf-8'))['warteschlange']
+        return {pc for pc in plaetze if isinstance(pc, str) and PLATZ.fullmatch(pc)}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def plaetze_fuer(nebenstelle: str) -> list[str]:
+    """Arbeitsplätze (PCs), denen dieses Telefon zugeordnet ist: aus der Basis, sonst wie früher aus plaetze.json („@<PC>“)."""
+    basis = basis_telefone()
+    if basis is not None:
+        aus = {pc for pc, nr in basis.items() if nr == nebenstelle}
+        try:      # der Rechner neben einem Tischtelefon gehört zum selben Platz
+            aus |= {n['pc'] for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []
+                    if n.get('tisch') and str(n.get('nummer')) == nebenstelle and PLATZ.fullmatch(str(n.get('pc') or ''))}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        return sorted(aus)
+    try:
+        p = json.loads((DATA / 'plaetze.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(p, dict):
+        return []
+    return sorted(k[1:] for k, v in p.items() if isinstance(k, str) and k.startswith('@') and str(v) == nebenstelle and PLATZ.fullmatch(k[1:]))
+
+
+def tischtelefon(nebenstelle: str) -> dict | None:
+    """Telefon dieses Platzes für die Knöpfe im Fenster „Anruf“ ({'pc': …, 'annehmen': …}); None = unbekannt. Ist der Rechner selbst das Telefon, nimmt sein
+    Telefonfenster den Auftrag immer an (assets/fenster.js, sipEvent)."""
+    try:
+        for n in json.loads((DATA / 'anlage.json').read_text(encoding='utf-8')).get('nebenstellen') or []:
+            if str(n.get('nummer')) == nebenstelle:
+                return {'pc': bool(n.get('pc')), 'annehmen': bool(n.get('pc')) or n.get('annehmen') in ('dialog', 'endpunkt', 'webmenue')}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def anruf_id(kanal: str) -> str:
+    """Kennung des Kanals für src/Tischtelefon.php (gleich Tischtelefon::kennung)."""
+    return hashlib.sha256(f'tisch|{kanal}'.encode()).hexdigest()[:16]
+
+
+def zuletzt_gewaehlt(schluessel: str | None) -> int:
+    """Patient (rid), der bei dieser Nummer zuletzt gewählt wurde (src/Anrufer.php wahlMerken); 0 = keiner."""
+    try:
+        key = (DATA / 'anrufer.key').read_text(encoding='ascii').strip()
+        w = json.loads((DATA / 'nummer-wahl.json').read_text(encoding='utf-8'))
+        return int(w[hmac.new(key.encode(), f'wahl|{schluessel}'.encode(), hashlib.sha256).hexdigest()[:32]][0])
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return 0
+
+
+def fenster_an() -> bool:
+    """Schalter „Akte des Anrufers am PC anbieten“ (Einstellungen → Verzeichnis)."""
+    return anrufername().einstellungen(DATA).get('anrufakte', True) is not False
+
+
+def patient(zeile: tuple) -> dict:
+    """Zeile (nummer, nachname, vorname, geburt, rid) des Verzeichnisses für den Anrufhinweis."""
+    nr, nach, vor, geb, rid = zeile
+    nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
+    if not PATIENTENNUMMER.fullmatch(nr):
+        nr = ''                      # die Akte in T2med lässt sich damit nicht öffnen, die Seite in Praxisherz schon
+    name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
+    # rid bleibt auf dem Server: Die Basis gibt dem PC nur Namen und GDT-Satz, „In Praxisherz öffnen“ löst Anrufer::klingelt auf
+    return {'rid': int(rid), 'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''}
+
+
+def patienten_grund(nummer: str) -> tuple[list[dict], str]:
+    """Patienten mit dieser Nummer und '' – sonst leer und der Grund (für die Anzeige, ohne Nummern). Zuerst der bei dieser Nummer zuletzt gewählte, dann nach Namen."""
+    if not fenster_an():
+        return [], 'aus'
+    agi = anrufername()
+    try:
+        rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True, mit_rid=True)
+    except sqlite3.Error:
+        return [], 'verzeichnis'
+    if not rows:
+        return [], 'unbekannt'
+    if len(rows) > ANRUF_MAX:
+        return [], 'viele'
+    zuletzt = zuletzt_gewaehlt(agi.schluessel(nummer, agi.ortsvorwahl())) if len(rows) > 1 else 0
+    rows.sort(key=lambda r: (int(r[4]) != zuletzt, str(r[1] or '').casefold(), str(r[2] or '').casefold()))
+    return [patient(r) for r in rows], ''
+
+
+def auskunft_fuer(nummer: str) -> tuple[list[dict], str]:
+    """Die Nummer gehört niemandem selbst, aber einer Auskunftsperson (Verzeichnis, „Wer darf Auskunft bekommen?“): Patienten, für die sie anrufen darf,
+    und ihr Name ('' = verschiedene Namen). Teilen sich mehrere Auskunftspersonen eines Patienten die Nummer, nennt der Name alle und es gilt der engste
+    Umfang (wie Verzeichnis::auskunftZurNummer der Basis). Nur Erlaubnisse, die heute gelten; ein Verzeichnis ohne diese Tabelle zählt wie keine."""
+    agi = anrufername()
+    db = agi.verzeichnis()
+    try:
+        k = agi.schluessel(nummer, agi.ortsvorwahl(db))
+        if k is None or not db.is_file():
+            return [], ''
+        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
+        try:
+            rows = con.execute("SELECT p.nummer, p.nachname, p.vorname, p.geburt, p.rid, a.name, a.umfang FROM auskunft a JOIN patienten p ON p.rid = a.rid"
+                               " WHERE a.schluessel = ? AND a.widerrufen = '' AND a.ab <= ? AND (a.bis = '' OR a.bis >= ?) ORDER BY p.nachname, p.vorname, a.aid LIMIT ?",
+                               (k, *[time.strftime('%Y-%m-%d')] * 2, ANRUF_MAX + 1)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return [], ''
+    je = {}
+    for r in rows:
+        je.setdefault(int(r[4]), []).append(r)
+    if len(je) > ANRUF_MAX:
+        return [], ''
+    namen = {re.sub(r'[\x00-\x1f\x7f]', '', ' oder '.join(str(r[5] or '') for r in z))[:60].strip() for z in je.values()}
+    return [{**patient(z[0][:5]), **({'umfang': 'termine'} if any(r[6] == 'termine' for r in z) else {})} for z in je.values()], namen.pop() if len(namen) == 1 else ''
+
+
+def patienten_fuer(nummer: str) -> list[dict]:
+    """Patienten mit dieser Nummer, sonst leer (mehr als ANRUF_MAX, unbekannt, ausgeschaltet)."""
+    return patienten_grund(nummer)[0]
+
+
+# Anzeige „Warum kam kein Fenster?“ (Wunsch des Nutzers 21.12.2026): die letzten Anrufe an Telefonen mit Ergebnis, nie Nummern oder Namen.
+STAND_MAX = 15
+STAND_GRUENDE = ('angeboten', 'kein_platz', 'kein_ordner', 'unterdrueckt', 'unbekannt', 'viele', 'ohne_nummer', 'aus', 'verzeichnis')
+
+
+def stand_merken(telefon: str, plaetze: list[str], grund: str, jetzt: int) -> None:
+    datei = DATA / 'anruf-stand.json'
+    try:
+        alt = json.loads(datei.read_text(encoding='utf-8'))
+        alt = alt if isinstance(alt, list) else []
+    except (OSError, ValueError):
+        alt = []
+    neu = ([{'zeit': jetzt, 'telefon': telefon, 'plaetze': len(plaetze), 'grund': grund}] + alt)[:STAND_MAX]
+    tmp = DATA / f'.anruf-stand.{secrets.token_hex(4)}.tmp'
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(neu) + '\n')
+        os.replace(tmp, datei)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+
+
+def anrufer_suchen(nummer: str) -> tuple[str, list[dict], str, str | None]:
+    """Wer ruft an? (Nummer oder '' bei unterdrückter, Patienten, Grund ohne Patienten, Name der Auskunftsperson oder None)."""
+    if not re.fullmatch(r'\+?[0-9]{3,20}', nummer):
+        return '', [], 'unterdrueckt' if fenster_an() else 'aus', None
+    patienten, grund = patienten_grund(nummer)
+    if grund == 'unbekannt':
+        patienten, name = auskunft_fuer(nummer)
+        return nummer, patienten, grund, name if patienten else None
+    return nummer, patienten, grund, None
+
+
+class Anrufhinweise:
+    """Dateien je klingelndem Telefon: angelegt bei DialBegin, entfernt bei DialEnd (nicht angenommen) oder Hangup. An einem Tischtelefon steht dabei, ob
+    es klingelt oder gesprochen wird (Knöpfe Annehmen, Ablehnen, Auflegen); dort erscheint das Fenster auch bei unbekannter und unterdrückter Nummer.
+
+    An PCs mit „ab Warteschlange“ kommt das Fenster schon beim Eintreffen in der Warteschlange, auch wenn das eigene Telefon besetzt oder abgemeldet ist
+    (warten_zeigen). Klingelt es dann hier, ersetzt der eigene Anruf die Anzeige; läuft hier gerade einer, steht der Wartende als Zeile darunter."""
+
+    def __init__(self, ordner: Path | None):
+        self.ordner = ordner
+        self.offen: dict[str, tuple[str, list[str], str]] = {}    # Kennung des angerufenen Kanals → (Kennung der Meldung, Arbeitsplätze, Verbindung)
+        self.wartend: dict[str, dict] = {}                   # Verbindung (linkedid) → wartender Anrufer
+        self.war: dict[str, dict] = {}                       # hat die Warteschlange verlassen, Verbindung besteht noch (Rückkehr zeigt kein neues Fenster)
+        self.gezeigt: dict[str, str] = {}                    # Arbeitsplatz → Kennung des dort als wartend gezeigten Anrufs
+        if ordner:
+            for alt in ordner.glob('*.json'):                  # nach einem Neustart des Dienstes: nichts Veraltetes stehen lassen
+                try:                                           # nur Anrufhinweise; telefone.json, pc-telefon.json (Basis) und GDT-Ergebnisse bleiben
+                    if json.loads(alt.read_text(encoding='utf-8')).get('art') == 'anruf':
+                        alt.unlink(missing_ok=True)
+                except (OSError, ValueError, AttributeError):
+                    pass
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        art = e.get('event', '').lower()
+        if art == 'queuecallerjoin' and e.get('queue') in ('praxis', 'kienzlefon-sonder') and e.get('linkedid'):
+            self.wartet(e, jetzt or int(time.time()))
+        elif art == 'queuecallerleave' or (art == 'hangup' and e.get('uniqueid') == e.get('linkedid')):
+            lid = e.get('linkedid', '')
+            self.war.pop(lid, None)
+            if w := self.wartend.pop(lid, None):
+                if art == 'queuecallerleave':
+                    self.war[lid] = w
+                    if len(self.war) > 100:
+                        self.war.pop(next(iter(self.war)))
+                self.warten_zeigen()
+        if art == 'dialbegin':
+            self.klingelt(e, jetzt or int(time.time()))
+        elif art == 'dialend' and e.get('dialstatus', '').upper() != 'ANSWER':
+            self.weg(e.get('destuniqueid', ''))
+        elif art == 'dialend' and e.get('destuniqueid', '') in self.offen:
+            kennung, plaetze, _ = self.offen[e['destuniqueid']]
+            for platz in plaetze:                      # abgehoben: aus Annehmen und Ablehnen wird Auflegen
+                d = self.lesen(platz)
+                if d.get('ruf') == kennung and d.get('telefon'):
+                    d['telefon']['lage'] = 'gespraech'
+                    self.schreiben(platz, kennung, json.dumps(d))
+        elif art == 'hangup':
+            self.weg(e.get('uniqueid', ''))
+
+    def klingelt(self, e: dict, jetzt: int) -> None:
+        m = ANRUF_ZIEL.match(e.get('destchannel', ''))
+        ziel = e.get('destuniqueid', '')
+        nummer = e.get('calleridnum', '')
+        if not m or not ziel or not e.get('channel'):
+            return                     # ohne rufenden Kanal hat dieses Telefon selbst gewählt (Klick auf „Anrufen“, Probe): kein Anruf von außen
+        telefon = m.group(1)
+        plaetze = plaetze_fuer(telefon)
+        if nummer == telefon or (re.fullmatch(r'[0-9]{2,8}', nummer) and len(nummer) <= 4):
+            return                     # interner Anruf zwischen Telefonen: nicht anzeigen
+        if not plaetze:
+            return stand_merken(telefon, plaetze, 'kein_platz', jetzt)
+        self.ordner = self.ordner or anruf_ordner()      # die Basis hat ihn erst nach dem Start dieses Dienstes angelegt
+        if not self.ordner:
+            return stand_merken(telefon, plaetze, 'kein_ordner', jetzt)
+        tisch = tischtelefon(telefon)
+        nummer, patienten, grund, auskunft = anrufer_suchen(nummer)
+        # Ausgeschaltet: nur noch am Tischtelefon mit „Annehmen am PC“ (dort eigens eingeschaltet); ein Rechner als Telefon hat sein Telefonfenster
+        if not patienten and not (tisch and (grund != 'aus' or (tisch['annehmen'] and not tisch['pc']))):
+            return stand_merken(telefon, plaetze, grund, jetzt)
+        stand_merken(telefon, plaetze, 'verzeichnis' if grund == 'verzeichnis' else 'angeboten', jetzt)      # Störung bleibt sichtbar, auch wenn das Fenster kommt
+        kennung = secrets.token_hex(8)
+        daten = self.meldung(kennung, jetzt, nummer, patienten, auskunft,
+                             **({'anruf': anruf_id(ziel), 'telefon': {'lage': 'klingelt', 'annehmen': tisch['annehmen']}} if tisch else {}))
+        if w := self.wartend.get(e.get('linkedid', '')):
+            w['hier'] |= set(plaetze)            # hier hat es geklingelt: danach nicht noch einmal als „wartet“
+        for platz in plaetze:
+            self.gezeigt.pop(platz, None)
+            self.schreiben(platz, kennung, daten)
+        self.offen[ziel] = (kennung, plaetze, e.get('linkedid', ''))
+        self.warten_zeigen(jetzt)
+
+    @staticmethod
+    def meldung(kennung: str, jetzt: int, nummer: str, patienten: list[dict], auskunft: str | None, **mehr) -> str:
+        return json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'ruf': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten,
+                           'oeffnen': True,      # dieses Modul kennt „In Praxisherz öffnen“
+                           **({'auskunft': auskunft} if auskunft is not None else {}), **mehr})      # Auskunftsperson: „Anna Beispiel ruft an für …“
+
+    # ---- Warteschlange ----
+    def wartet(self, e: dict, jetzt: int) -> None:
+        if not schlange_plaetze() or not fenster_an():
+            return
+        self.ordner = self.ordner or anruf_ordner()
+        w = self.war.pop(e['linkedid'], None) or self.wartend.pop(e['linkedid'], None)
+        if not w:
+            nummer, patienten, _, auskunft = anrufer_suchen(e.get('calleridnum', ''))
+            w = {'kennung': secrets.token_hex(8), 'zeit': jetzt, 'nummer': nummer, 'patienten': patienten, 'auskunft': auskunft, 'hier': set()}
+        while len(self.wartend) >= 100:            # verlorene Ereignisse: nie wachsen lassen
+            self.wartend.pop(next(iter(self.wartend)))
+        self.wartend[e['linkedid']] = w
+        self.warten_zeigen(jetzt)
+
+    def warten_zeigen(self, jetzt: int | None = None) -> None:
+        """Anzeige aller eingeschalteten PCs nachführen: der zuletzt gekommene Wartende. Hat sein Anruf hier schon geklingelt, kommt für ihn kein eigenes
+        Fenster mehr; neben einem anderen Anruf steht er trotzdem als Zeile."""
+        if not self.ordner:
+            return
+        an = schlange_plaetze()
+        for platz in an | self.gezeigt.keys():
+            w = next((x for x in reversed(self.wartend.values()) if platz in an and platz not in x['hier']), None)
+            eigene = {k: lid for k, plaetze, lid in self.offen.values() if platz in plaetze}
+            if eigene:
+                w = next((x for lid, x in reversed(self.wartend.items()) if platz in an and lid not in eigene.values()), None)
+                d = self.lesen(platz)
+                zeile = self.wer(w) if w else ''
+                if d.get('ruf') in eigene and d.get('telefon') and d.get('zeile', '') != zeile:
+                    # Neue Kennung nur für die Anzeige: Ein schon geschlossenes Fenster kommt für den neuen Anrufer wieder. Klicks mit der bisherigen gelten weiter.
+                    # Auch die Frist beginnt neu: In einem langen Gespräch wäre die Meldung sonst abgelaufen und der Wartende nicht zu sehen.
+                    ab = jetzt or int(time.time())
+                    d |= {'zeile': zeile} | ({'kennung': secrets.token_hex(8), 'vorher': d['kennung'], 'zeit': ab, 'bis': ab + ANRUF_FRIST} if zeile else {})
+                    self.schreiben(platz, d['ruf'], json.dumps(d))
+            elif w and self.gezeigt.get(platz) != w['kennung']:
+                self.gezeigt[platz] = w['kennung']
+                self.schreiben(platz, w['kennung'], self.meldung(w['kennung'], w['zeit'], w['nummer'], w['patienten'], w['auskunft'], zeile='Wartet in der Warteschlange'))
+            elif not w and platz in self.gezeigt:
+                self.entfernen(platz, self.gezeigt.pop(platz))
+
+    @staticmethod
+    def wer(w: dict) -> str:
+        if w['auskunft']:
+            return 'Wartet: ' + w['auskunft']
+        if w['auskunft'] is None and len(w['patienten']) == 1:
+            return 'Wartet: ' + w['patienten'][0]['name']
+        return 'Wartet: ' + (w['nummer'] or 'Nummer unterdrückt')
+
+    def lesen(self, platz: str) -> dict:
+        try:
+            d = json.loads((self.ordner / f'{platz}.json').read_text(encoding='utf-8'))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def schreiben(self, platz: str, kennung: str, daten: str) -> None:
+        tmp = self.ordner / f'.{platz}.{kennung}.tmp'
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+        os.fchmod(fd, 0o640)       # die Basis (ph-core) liest über die Gruppe; der Dienst läuft mit UMask 0077, sonst bliebe die Datei unlesbar
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(daten)
+        os.replace(tmp, self.ordner / f'{platz}.json')
+
+    def entfernen(self, platz: str, ruf: str) -> None:
+        if self.lesen(platz).get('ruf') == ruf:         # inzwischen ein anderer Anruf: stehen lassen
+            (self.ordner / f'{platz}.json').unlink(missing_ok=True)
+
+    def weg(self, kanal: str) -> None:
+        if not self.ordner or kanal not in self.offen:
+            return
+        kennung, plaetze, _ = self.offen.pop(kanal)
+        for platz in plaetze:
+            self.entfernen(platz, kennung)
+        self.warten_zeigen()
+
+
+# ---- Anruferliste des Tages (Wunsch des Nutzers 21.12.2026) ---------------------------------------------------------------
+# Verfolgt Anrufe von außen über die Verbindungskennung (linkedid) und legt je Anruf eine verschlüsselte Datei ab: gleich beim Annehmen
+# („angenommen“) oder nach dem Auflegen („aufgelegt“, „besetzt“). „rueckruf“ (Taste in der Warteschlange) legt lib/rueckruf.agi mit derselben Verschlüsselung ab.
+# Ob jemand auf Band gesprochen hat, erkennt src/Anrufer.php an den Vorgängen
+# von Kienzlefon. Ein Gespräch, das die Praxis selbst nach draußen geführt hat, meldet der Dienst als „erreicht“ – es kommt nicht in die
+# Liste, erledigt aber einen offenen Rückruf. Interne Anrufe und Faxe zählen nie.
+LEITUNG = re.compile(r'PJSIP/kfx-leitung-[A-Za-z0-9_-]+-[0-9a-f]+$')
+FAX_KONTEXT = re.compile(r'(fax|ph-fax|kfx-fax)')
+ERREICHT_AB = 15            # Sekunden: kürzere Verbindungen nach draußen sind meist Mailbox-Anfang oder falsch gewählt
+NUMMER_AUSSEN = re.compile(r'\+?[0-9]{3,20}')
+HOECHSTENS = 2000           # liegen gebliebene Dateien (niemand liest sie aus): neue verwerfen
+
+
+def anrufliste_ordner() -> Path:
+    return DATA / 'anrufliste'
+
+
+def verschluesselt(daten: dict, schluessel: bytes) -> str:
+    """Format 2 der Anliegen (AES-256-GCM, Schlüssel mit RSA-OAEP eingepackt), eigener Zusatz: Nur src/Vorgaenge.php kann es öffnen."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    pub = serialization.load_pem_public_key(schluessel)
+    key, iv = AESGCM.generate_key(bit_length=256), secrets.token_bytes(12)
+    ct = AESGCM(key).encrypt(iv, json.dumps(daten).encode(), b'praxisherz-vorgang-v2')
+    ek = pub.encrypt(key, padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA1(), label=None))
+    return json.dumps({'v': 2, 'cipher': 'AES-256-GCM', **{k: base64.b64encode(v).decode() for k, v in (('ek', ek), ('iv', iv), ('ct', ct[:-16]), ('tag', ct[-16:]))}})
+
+
+class Anruferliste:
+    """Je Anruf von außen höchstens eine Datei je Ergebnis; Nummern stehen nur verschlüsselt auf der Platte."""
+
+    def __init__(self) -> None:
+        self.rein: dict[str, dict] = {}       # linkedid → laufender Anruf von außen
+        self.raus: dict[str, dict] = {}       # Kennung des gerufenen Leitungskanals → Anruf der Praxis nach draußen
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        jetzt = jetzt or int(time.time())
+        art = e.get('event', '').lower()
+        uid, lid = e.get('uniqueid', ''), e.get('linkedid', '')
+        if art == 'newchannel':
+            # Anruf von außen: der erste Kanal der Verbindung kommt auf einer Leitung an (Kanäle nach draußen gehören zur Verbindung des Telefons)
+            if uid and uid == lid and LEITUNG.match(e.get('channel', '')) and e.get('context', '').endswith('-in'):
+                nr = e.get('calleridnum', '')
+                self.rein[lid] = {'id': secrets.token_hex(8), 'zeit': jetzt, 'nummer': nr if NUMMER_AUSSEN.fullmatch(nr) else '', 'telefon': '', 'fax': False, 'rueckruf': False}
+                if len(self.rein) > 500:       # nie wachsen lassen (verlorene Ereignisse)
+                    self.rein.pop(next(iter(self.rein)))
+            return
+        anruf_ = self.rein.get(lid)
+        if art == 'userevent' and e.get('userevent') == 'PraxisherzFax' and anruf_:
+            anruf_['fax'] = True
+        elif art == 'userevent' and e.get('userevent') == 'PraxisherzRueckruf' and anruf_:
+            anruf_['rueckruf'] = e.get('schritt') == 'taste'      # der Eintrag liegt schon (lib/rueckruf.agi); hier nur kein zweites „aufgelegt“
+        elif art == 'agentconnect' and anruf_:
+            m = re.match(r'(?:PJSIP|Local)/(\d{2,8})(?:@|-|$)', e.get('interface') or e.get('membername') or e.get('destchannel') or '')
+            self.angenommen(anruf_, m.group(1) if m else '', jetzt)
+        elif art == 'dialbegin' and not anruf_:
+            if LEITUNG.match(e.get('destchannel', '')) and e.get('destuniqueid') and not FAX_KONTEXT.match(e.get('context', '')):
+                nr = re.sub(r'^PJSIP/', '', e.get('dialstring', '')).split('@', 1)[0].split('/', 1)[0]
+                if NUMMER_AUSSEN.fullmatch(nr):
+                    self.raus[e['destuniqueid']] = {'nummer': nr, 'seit': 0}
+        elif art == 'dialend' and e.get('dialstatus', '').upper() == 'ANSWER':
+            ziel = e.get('destuniqueid', '')
+            if ziel in self.raus:
+                self.raus[ziel]['seit'] = jetzt
+            elif anruf_ and (m := ANRUF_ZIEL.match(e.get('destchannel', ''))):
+                self.angenommen(anruf_, m.group(1), jetzt)
+        elif art == 'hangup':
+            if r := self.raus.pop(uid, None):
+                if r['seit'] and jetzt - r['seit'] >= ERREICHT_AB:
+                    self.ablegen({'id': secrets.token_hex(8), 'art': 'erreicht', 'zeit': r['seit'], 'ende': jetzt, 'nummer': r['nummer'], 'telefon': ''})
+            elif anruf_ := self.rein.pop(uid, None):
+                if not (anruf_['fax'] or anruf_['telefon'] or anruf_['rueckruf'] or FAX_KONTEXT.match(e.get('context', ''))):
+                    besetzt = e.get('cause') == '17'       # Hangup(17): alle Leitungen bzw. die Warteschlange voll, oder Direktdurchwahl besetzt
+                    self.ablegen({k: anruf_[k] for k in ('id', 'zeit', 'nummer')} | {'art': 'besetzt' if besetzt else 'aufgelegt', 'ende': jetzt, 'telefon': ''})
+
+    def angenommen(self, a: dict, telefon: str, jetzt: int) -> None:
+        if a['telefon']:
+            return
+        a['telefon'] = telefon or '?'
+        self.ablegen({'id': a['id'], 'art': 'angenommen', 'zeit': a['zeit'], 'ende': jetzt, 'nummer': a['nummer'], 'telefon': telefon})
+
+    @staticmethod
+    def ablegen(d: dict) -> None:
+        """Ohne Schlüssel (nie eingerichtet) oder ohne python3-cryptography wird nichts abgelegt – nie im Klartext."""
+        try:
+            schluessel = (DATA / 'kienzlefon' / 'telepraxis-public.pem').read_bytes()
+            inhalt = verschluesselt({'format': 1} | d, schluessel)
+        except (OSError, ValueError, ImportError):
+            return
+        ordner = anrufliste_ordner()
+        ordner.mkdir(mode=0o700, exist_ok=True)
+        if len(os.listdir(ordner)) >= HOECHSTENS:
+            return
+        ziel = ordner / f"{d['id']}.json.enc"
+        tmp = ordner / f".{d['id']}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            f.write(inhalt)
+        os.replace(tmp, ziel)
+
+
+RUF = re.compile(r'phruf-([0-9a-f]{16})')
+
+
+class Rueckrufe:
+    """Rückrufe aus einem Anliegen („Zurückrufen“): Die Seite vergibt dem Anruf eine Kennung (ChannelId „phruf-<16 Hex>“, src/Gerade.php) und legt
+    anrufversuche/<Hex>.json an; der Dienst schreibt daneben <Hex>.stand.json {stand, zeit}: klingelt | spricht | vergeblich | kurz | erreicht | nicht
+    (das eigene Telefon wurde nie abgehoben). Ohne Nummern und Namen. Die anderen sehen damit „Anna ruft an“, danach fragt die Seite „Nicht erreicht?“."""
+
+    def __init__(self) -> None:
+        self.laeuft: dict[str, dict] = {}
+        # Dienst neu gestartet: das Ende laufender Rückrufe ist nicht mehr zu erfahren
+        for f in self.ordner().glob('*.stand.json') if self.ordner().is_dir() else []:
+            try:
+                if json.loads(f.read_text(encoding='utf-8')).get('stand') in ('klingelt', 'spricht'):
+                    self.melden(f.name[:16], 'nicht', int(time.time()))
+            except (OSError, ValueError, AttributeError):
+                continue
+
+    @staticmethod
+    def ordner() -> Path:
+        return DATA / 'anrufversuche'
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        m = RUF.fullmatch(e.get('linkedid', ''))
+        if not m:
+            return
+        jetzt = jetzt or int(time.time())
+        art, ruf = e.get('event', '').lower(), m.group(1)
+        a = self.laeuft.get(ruf)
+        if a is None:
+            if art == 'hangup' or len(self.laeuft) > 200:
+                return
+            a = self.laeuft[ruf] = {'gewaehlt': False, 'seit': 0}
+            self.melden(ruf, 'klingelt', jetzt)
+        if art == 'dialbegin' and e.get('uniqueid') == e['linkedid']:
+            a['gewaehlt'] = True               # das eigene Telefon ist abgehoben, die Nummer wird gewählt
+        elif art == 'dialend' and e.get('dialstatus', '').upper() == 'ANSWER' and a['gewaehlt'] and not a['seit']:
+            a['seit'] = jetzt
+            self.melden(ruf, 'spricht', jetzt)
+        elif art == 'hangup' and e.get('uniqueid') == e['linkedid']:
+            del self.laeuft[ruf]
+            if a['seit']:
+                self.melden(ruf, 'erreicht' if jetzt - a['seit'] >= ERREICHT_AB else 'kurz', jetzt)
+            else:
+                self.melden(ruf, 'vergeblich' if a['gewaehlt'] else 'nicht', jetzt)
+
+    def melden(self, ruf: str, stand: str, jetzt: int) -> None:
+        if not (self.ordner() / f'{ruf}.json').is_file():
+            return
+        tmp = self.ordner() / f'.{ruf}.neu'
+        tmp.write_text(json.dumps({'stand': stand, 'zeit': jetzt}), encoding='utf-8')
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.ordner() / f'{ruf}.stand.json')
+
+
+def lesen(sock: socket.socket):
+    """AMI-Nachrichten als Wörterbücher (Schlüssel klein); None, wenn eine Weile nichts kam (Zeitlimit der Verbindung)."""
+    puffer = b''
+    while True:
+        while b'\r\n\r\n' not in puffer:
+            try:
+                teil = sock.recv(65536)
+            except TimeoutError:
+                yield None
+                continue
+            if not teil:
+                return
+            puffer += teil
+            if len(puffer) > 4_000_000:
+                raise ConnectionError('AMI: Nachricht zu groß')
+        roh, puffer = puffer.split(b'\r\n\r\n', 1)
+        msg = {}
+        for zeile in roh.decode('utf-8', 'replace').split('\r\n'):
+            k, sep, v = zeile.partition(':')
+            if sep:
+                msg[k.strip().lower()] = v.strip()
+        yield msg
+
+
+def anmeldungen_begrenzen() -> None:
+    """Protokoll der Anmeldungen liegt im Arbeitsspeicher: Dieser Dienst hält seine Obergrenze ein (lib/anlage.py, anmeldung_begrenzen)."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import anlage
+    try:
+        anlage.anmeldung_begrenzen()
+    except OSError as e:
+        print(f'telefon-ereignisse: Protokoll der Anmeldungen: {type(e).__name__}', file=sys.stderr, flush=True)
+
+
+def anlage_stand() -> tuple:
+    try:
+        s = (DATA / 'anlage.json').stat()
+        return s.st_mtime_ns, s.st_size
+    except OSError:
+        return ()
+
+
+def lauf() -> None:
+    zugang = json.loads((DATA / 'ami-ereignisse.json').read_text(encoding='utf-8'))
+    sock = socket.create_connection(('127.0.0.1', int(zugang.get('port', 5038))), timeout=30)
+    sock.recv(200)                                  # Begrüßung
+    sock.settimeout(1)
+    sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent,call\r\n\r\n").encode())
+    con = db()
+    hinweise = Anrufhinweise(anruf_ordner())
+    liste = Anruferliste()
+    rueckrufe = Rueckrufe()
+    zuletzt = geprueft = gefragt = begrenzt = 0
+    ab = ab_lesen()
+    angemeldet = False
+    wechsel, stand = Platzwechsel(), None
+    for msg in lesen(sock):
+        if msg is None:
+            msg = {}
+        elif not angemeldet:
+            if msg.get('response', '').lower() == 'error':
+                raise ConnectionError('AMI: Anmeldung abgelehnt')
+            angemeldet = msg.get('response', '').lower() == 'success'
+        if 'event' in msg:
+            try:
+                hinweise.ereignis(msg)
+            except (OSError, sqlite3.Error, ValueError) as e:      # nie die Statistik oder die Warteschlange stören
+                print(f'telefon-ereignisse: Anruf am Arbeitsplatz: {type(e).__name__}', file=sys.stderr, flush=True)
+            try:
+                liste.ereignis(msg)
+            except (OSError, ValueError, KeyError) as e:           # ebenso die Anruferliste
+                print(f'telefon-ereignisse: Anruferliste: {type(e).__name__}', file=sys.stderr, flush=True)
+            try:
+                rueckrufe.ereignis(msg)
+            except (OSError, ValueError, KeyError) as e:           # nur eine Anzeige am Anliegen
+                print(f'telefon-ereignisse: Rückruf: {type(e).__name__}', file=sys.stderr, flush=True)
+            verarbeiten(con, msg)
+            con.commit()
+            wechsel.ereignis(msg, time.time())
+            geaendert, wieder = schlange(msg, ab)
+            if geaendert:
+                ab_schreiben(ab)
+            if wieder:
+                sock.sendall(f'Action: QueuePause\r\nInterface: {ws_schnittstelle(msg, wieder)}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
+        if angemeldet and (neu := anlage_stand()) != stand:      # Einstellungen gespeichert oder erste Runde: Zuordnung neu, Zustand der Telefone abfragen
+            stand, gefragt = neu, 0
+            wechsel.zuordnen(tisch_zuordnung())
+            if wechsel.tisch:
+                sock.sendall(b'Action: DeviceStateList\r\n\r\n')
+        if wechsel.tisch or wechsel.war:
+            jetzt = time.time()
+            if bool(wechsel.aktiv(jetzt)) != bool(wechsel.war):  # gerade umgeschaltet: erst nachsehen, wer in der Warteschlange ist
+                gefragt = min(gefragt, jetzt - WECHSEL_FRAGEN)
+            if gefragt == 0 or (wechsel.aktiv(jetzt) and jetzt - gefragt >= WECHSEL_FRAGEN):
+                sock.sendall(b'Action: QueueStatus\r\n\r\n')
+                gefragt = jetzt
+            for queue, ort, pause, grund in wechsel.auftraege(ab, von_selbst_ab(), jetzt):
+                sock.sendall(f'Action: QueuePause\r\nQueue: {queue}\r\nInterface: {ort}\r\nPaused: {str(pause).lower()}\r\nReason: {grund}\r\n\r\n'.encode())
+        # Beim Start und alle paar Minuten: Stand der Warteschlange abfragen (nach einem Neustart der Anlage sind alle angemeldet).
+        if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
+            sock.sendall(b'Action: QueueStatus\r\n\r\n')
+            geprueft = time.time()
+        if time.time() - begrenzt > PROTOKOLL_PRUEFEN:
+            anmeldungen_begrenzen()
+            begrenzt = time.time()
+        if time.time() - zuletzt > 3600:
+            aufraeumen(con)
+            con.commit()
+            platz_zurueckgeben(con)
+            zuletzt = time.time()
+    raise ConnectionError('AMI: Verbindung beendet')
+
+
+def main() -> int:
+    pause = 5
+    while True:
+        try:
+            lauf()
+        except (OSError, ConnectionError, ValueError, KeyError) as e:
+            print(f'telefon-ereignisse: {type(e).__name__}: {str(e)[:120]} – neuer Versuch in {pause} s', file=sys.stderr, flush=True)
+        time.sleep(pause)
+        pause = min(pause * 2, 120)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

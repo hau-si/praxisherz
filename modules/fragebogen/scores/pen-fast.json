@@ -1,0 +1,78 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "PEN-FAST",
+            "kurz": "Risiko einer echten Penicillinallergie",
+            "hinweis": "Für Erwachsene mit angegebener Penicillinallergie.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Trubiano JA et al., JAMA Intern Med 2020;180:745–752",
+            "verfasser": "",
+            "kategorien": [
+                "Infektiologie"
+            ],
+            "felder": [
+                {
+                    "id": "fuenf",
+                    "typ": "janein",
+                    "frage": "Reaktion liegt höchstens 5 Jahre zurück",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schwer",
+                    "typ": "janein",
+                    "frage": "Anaphylaxie, Angioödem oder schwere Hautreaktion",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "behandlung",
+                    "typ": "janein",
+                    "frage": "Reaktion musste behandelt werden",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "PEN-FAST",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "sehr niedriges Risiko (unter 1 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "niedriges Risiko (etwa 5 %) – Provokation unter Aufsicht erwägen",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "mittleres Risiko (etwa 20 %) – allergologische Abklärung",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "hohes Risiko (etwa 50 %) – allergologische Abklärung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+# Praxisherz, Basis: Meldungen der Module ans Patientenverzeichnis (Praxis → Patienten). Muster im letzten Teil des Pfads,
+# sonst bemerkt systemd neue Dateien nicht.
+[Unit]
+Description=Praxisherz Patientenverzeichnis (Meldungen der Module)
+
+[Path]
+PathExistsGlob=/var/spool/praxisherz/patienten/*.json
+Unit=praxisherz-patienten.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Baut den Arbeitsplatz-Starter (core/client/starter, Go) für Windows, macOS und Linux nach core/client-dist
+# und schreibt SHA256SUMS. release-bauen legt diese Dateien in das Basis-Archiv; das Paket der Seite „Arbeitsplätze“ enthält sie.
+#   scripts/starter-bauen
+set -euo pipefail
+#   STARTER_ZIEL=<Ordner> scripts/starter-bauen   (anderer Zielordner, z. B. von installer/install.sh beim Installieren aus einem Git-Klon)
+cd -- "$(dirname -- "$0")/../core/client/starter"
+out=${STARTER_ZIEL:-../../client-dist}
+rm -rf -- "$out"; mkdir -p "$out"
+# -buildvcs=false: Der Stand von git steht sonst mit im Programm, und ein Nachbau (scripts/release-pruefcode) sähe anders aus.
+build() { # Betriebssystem Architektur Dateiname [GOARM]
+  local flags='-s -w'
+  # Windows: ohne Konsolenfenster (sonst blitzt beim Aufruf aus T2med ein schwarzes Fenster auf); Fehler stehen in starter.log.
+  [ "$1" = windows ] && flags='-s -w -H=windowsgui'
+  GOOS=$1 GOARCH=$2 GOARM=${4:-} CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "$flags" -o "$out/$3" .
+}
+build windows amd64 praxisherz-starter-windows-amd64.exe
+build windows arm64 praxisherz-starter-windows-arm64.exe
+build darwin amd64 praxisherz-starter-darwin-amd64
+build darwin arm64 praxisherz-starter-darwin-arm64
+build linux amd64 praxisherz-starter-linux-amd64
+build linux arm64 praxisherz-starter-linux-arm64
+build linux arm praxisherz-starter-linux-arm 7
+# Version für den Hinweis „Agent auf dem T2med-Server ist älter“ (dort aktualisiert er sich nicht von selbst)
+sed -n 's/^const version = "\([0-9.]*\)"$/\1/p' agent.go > "$out/VERSION"
+(cd "$out" && sha256sum praxisherz-starter-* > SHA256SUMS)
+echo "Starter gebaut: $(find "$out" -maxdepth 1 -type f | wc -l) Dateien in $out"

@@ -1,0 +1,15 @@
+# Praxisherz: bestätigte Firewall-Regeln beim Start laden, bevor das Netz hochkommt.
+[Unit]
+Description=Praxisherz Firewall laden
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-firewall laden
+
+[Install]
+WantedBy=multi-user.target

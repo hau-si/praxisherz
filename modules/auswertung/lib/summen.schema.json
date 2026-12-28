@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Summen aus der Datensicherung (Stufe A)",
+  "description": "Nur Summen, nie Angaben zu einzelnen Patienten. Fehlt ein freiwilliges Feld, ist die Zahl nicht bekannt; sie ist dann nie 0.",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "art", "stufe", "stand", "zuordnung", "vorgaben", "quartale"],
+  "$defs": {
+    "n": {"type": "integer", "minimum": 0, "maximum": 10000000},
+    "pruef": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "bereich": {"enum": ["ebm", "hzv", "goae", "bg"]},
+    "vertrag": {"type": "string", "maxLength": 40, "pattern": "^([A-Z0-9]+(_[A-Z0-9]+)+)?$"},
+    "ziffer": {
+      "description": "Mit Zahl, höchstens 12 Zeichen, keine 6 Zahlen und keine 5 Buchstaben hintereinander. Alles andere steht zusammen unter EIGENE.",
+      "type": "string", "maxLength": 12,
+      "anyOf": [{"const": "EIGENE"}, {"pattern": "^[A-Za-z0-9._/*-]*[0-9][A-Za-z0-9._/*-]*$", "not": {"pattern": "[0-9]{6}|[A-Za-z]{5}|[0-9][.][0-9]+[.][0-9]|[0-9]-[0-9]{2}-[0-9]|^[A-Za-z][0-9]{2}[.]"}}]
+    },
+    "kuerzel": {"type": "string", "pattern": "^(-|[A-Za-zÄÖÜäöüß0-9]{1,5})$"},
+    "schein": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {"eigen": {"$ref": "#/$defs/n"}, "ueberweisung": {"$ref": "#/$defs/n"}, "vertretung": {"$ref": "#/$defs/n"}, "notfall": {"$ref": "#/$defs/n"}, "beleg": {"$ref": "#/$defs/n"}, "unklar": {"$ref": "#/$defs/n"}}
+    },
+    "zeile": {
+      "type": "object", "additionalProperties": false, "required": ["b", "v", "z", "a", "n", "s", "o", "p", "arzt"],
+      "properties": {
+        "b": {"$ref": "#/$defs/bereich"},
+        "v": {"$ref": "#/$defs/vertrag", "description": "Vertrag mit Fassung, nur HZV"},
+        "z": {"$ref": "#/$defs/ziffer"},
+        "a": {"type": "string", "maxLength": 40, "pattern": "^[A-Za-zÄÖÜäöüß0-9 .,()/+&_-]*$", "not": {"pattern": "[0-9]{6}"}, "description": "Abrechnungsart, nur Privat"},
+        "n": {"$ref": "#/$defs/n", "description": "Anzahl"},
+        "s": {"type": "integer", "minimum": -10000000000000000, "maximum": 10000000000000000, "description": "Betrag in Milliardstel Euro, nur für Leistungen mit bekanntem Betrag"},
+        "o": {"$ref": "#/$defs/n", "description": "davon Leistungen, deren Betrag sich nicht berechnen ließ; größer 0 heißt: s ist unvollständig"},
+        "p": {"type": "integer", "minimum": 0, "maximum": 1000000000, "description": "Punktsumme, nur EBM"},
+        "arzt": {"type": "object", "maxProperties": 50, "propertyNames": {"$ref": "#/$defs/kuerzel"}, "additionalProperties": {"$ref": "#/$defs/n"}, "description": "Kürzel → Anzahl, zusammen n; - = ohne Kürzel"}
+      }
+    },
+    "faelle": {
+      "type": "object", "additionalProperties": false, "required": ["b", "v", "faelle", "patienten", "raus"],
+      "properties": {
+        "b": {"$ref": "#/$defs/bereich"},
+        "v": {"$ref": "#/$defs/vertrag", "description": "Vertrag ohne Fassung, nur HZV"},
+        "faelle": {"$ref": "#/$defs/n"},
+        "patienten": {"$ref": "#/$defs/n"},
+        "raus": {"$ref": "#/$defs/n", "description": "davon als nicht abzurechnen gekennzeichnet"},
+        "hzv": {"$ref": "#/$defs/n", "description": "davon Fälle von Patienten, die im Quartal in die HZV eingeschrieben sind; nur EBM"},
+        "schein": {"$ref": "#/$defs/schein"}
+      }
+    },
+    "dmp": {
+      "type": "object", "additionalProperties": false, "required": ["p", "erst", "folge", "unklar", "abstand", "beide_davor"],
+      "properties": {
+        "p": {"enum": ["dm1", "dm2", "khk", "asthma", "copd", "herz", "osteo", "brust", "andere"]},
+        "erst": {"$ref": "#/$defs/n", "description": "Erstdokumentationen"},
+        "folge": {"$ref": "#/$defs/n", "description": "Folgedokumentationen"},
+        "unklar": {"$ref": "#/$defs/n", "description": "ohne Angabe, ob erst oder folge; in keiner anderen Zahl enthalten"},
+        "abstand": {
+          "description": "Folgedokumentationen nach Quartalen seit der vorigen Dokumentation, zusammen folge; keine = in der Sicherung steht keine frühere",
+          "type": "object", "additionalProperties": false, "required": ["1", "2", "3", "4", "mehr", "keine"],
+          "properties": {"1": {"$ref": "#/$defs/n"}, "2": {"$ref": "#/$defs/n"}, "3": {"$ref": "#/$defs/n"}, "4": {"$ref": "#/$defs/n"}, "mehr": {"$ref": "#/$defs/n"}, "keine": {"$ref": "#/$defs/n"}}
+        },
+        "beide_davor": {"$ref": "#/$defs/n", "description": "Folgedokumentationen mit einer Dokumentation in jedem der zwei Quartale davor"},
+        "abstand_versandt": {
+          "description": "wie abstand, aber eine vorige zählt nur, wenn sie rechtzeitig verschickt war oder ihre Frist am Stand noch läuft; fehlt, wenn die Zuordnung den Export nicht kennt",
+          "type": "object", "additionalProperties": false, "required": ["1", "2", "3", "4", "mehr", "keine"],
+          "properties": {"1": {"$ref": "#/$defs/n"}, "2": {"$ref": "#/$defs/n"}, "3": {"$ref": "#/$defs/n"}, "4": {"$ref": "#/$defs/n"}, "mehr": {"$ref": "#/$defs/n"}, "keine": {"$ref": "#/$defs/n"}}
+        },
+        "nicht_versandt": {"$ref": "#/$defs/n", "description": "am Stand der Sicherung noch nicht verschickt; fehlt, wenn die Zuordnung den Export nicht kennt"},
+        "nicht_versandt_erst": {"$ref": "#/$defs/n", "description": "davon Erstdokumentationen"},
+        "versand_unklar": {"$ref": "#/$defs/n", "description": "mit unmöglichem Tag des Exports"},
+        "fristen": {
+          "description": "je Frist der Vorgaben: bis dahin verschickt. Auch Fristen, die am Stand noch laufen",
+          "type": "array", "maxItems": 8,
+          "items": {"type": "object", "additionalProperties": false, "required": ["id", "erst", "folge"], "properties": {"id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"}, "erst": {"$ref": "#/$defs/n"}, "folge": {"$ref": "#/$defs/n"}}}
+        }
+      }
+    },
+    "quartal": {
+      "type": "object", "additionalProperties": false, "required": ["q", "zeilen", "faelle", "kasse", "gruppen", "offen"],
+      "properties": {
+        "q": {"type": "string", "pattern": "^20[0-9]{2}-[1-4]$"},
+        "zeilen": {"type": "array", "maxItems": 5000, "items": {"$ref": "#/$defs/zeile"}},
+        "faelle": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/faelle"}},
+        "kasse": {
+          "description": "Kassenpatienten mit Leistung im Quartal, jeder einmal",
+          "type": "object", "additionalProperties": false, "required": ["nur_kv", "nur_hzv", "beide"],
+          "properties": {"nur_kv": {"$ref": "#/$defs/n"}, "nur_hzv": {"$ref": "#/$defs/n"}, "beide": {"$ref": "#/$defs/n"}}
+        },
+        "hzv": {
+          "description": "Eingeschriebene je Vertrag ohne Fassung, verglichen mit dem Quartal davor",
+          "type": "array", "maxItems": 40,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["v", "aktiv", "neu", "weg"],
+            "properties": {"v": {"$ref": "#/$defs/vertrag"}, "aktiv": {"$ref": "#/$defs/n"}, "neu": {"$ref": "#/$defs/n"}, "weg": {"$ref": "#/$defs/n"}}
+          }
+        },
+        "gruppen": {
+          "description": "Antwort auf die Zifferngruppen der Vorgaben",
+          "type": "array", "maxItems": 800,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "v", "patienten"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"},
+              "v": {"$ref": "#/$defs/vertrag"},
+              "patienten": {"$ref": "#/$defs/n", "description": "Patienten mit mindestens einer dieser Ziffern"},
+              "n_hzv": {"$ref": "#/$defs/n", "description": "Anzahl dieser Leistungen bei Eingeschriebenen; nur Gruppen im EBM"}
+            }
+          }
+        },
+        "zeit": {
+          "description": "Tage je Arzt mit mehr Prüfzeit als die Grenze der Vorgaben; nur, wenn die Praxis das eingeschaltet hat",
+          "type": "array", "maxItems": 50,
+          "items": {"type": "object", "additionalProperties": false, "required": ["arzt", "tage"], "properties": {"arzt": {"$ref": "#/$defs/kuerzel"}, "tage": {"type": "integer", "minimum": 0, "maximum": 92}}}
+        },
+        "dmp": {
+          "description": "Dokumentationen in Behandlungsprogrammen, Patient, Programm und Quartal höchstens einmal. Leere Liste = keine; fehlt das Feld, ist nichts bekannt",
+          "type": "array", "maxItems": 9, "items": {"$ref": "#/$defs/dmp"}
+        },
+        "offen": {"$ref": "#/$defs/n", "description": "Leistungen, die sich keinem Bereich zuordnen ließen und deshalb in keiner Zeile stehen"}
+      }
+    }
+  },
+  "properties": {
+    "format": {"const": 1},
+    "art": {"const": "praxisherz-auswertung-summen"},
+    "stufe": {"const": "a"},
+    "stand": {"type": "string", "pattern": "^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$", "description": "Zeit der Sicherung in UTC"},
+    "zuordnung": {"$ref": "#/$defs/pruef", "description": "Prüfwert der Zuordnungsdatei; ändert er sich, gilt der Vergleich nicht mehr"},
+    "vorgaben": {"type": "string", "pattern": "^([0-9a-f]{16})?$", "description": "Prüfwert der benutzten Vorgaben, leer = ohne"},
+    "quartale": {"type": "array", "minItems": 1, "maxItems": 9, "items": {"$ref": "#/$defs/quartal"}}
+  }
+}

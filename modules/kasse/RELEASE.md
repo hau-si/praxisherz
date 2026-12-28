@@ -1,0 +1,9 @@
+# Modul „Kasse“ (sumup) – Release-Notizen
+
+## 2.3.4-beta.176
+
+- Datenbankschema neu geschrieben und erklärt; am Aufbau ändert sich nichts.
+- Anleitung für T2med gekürzt, veraltete Bilder entfernt.
+- Umstellungen aus früheren Vorabversionen sind entfernt.
+- **Neuer Startstand:** Das öffentliche Repository beginnt mit dieser Fassung neu. Frühere Release-Notizen sind nicht enthalten.
+- Nur mit Tests geprüft, nicht auf der VM.

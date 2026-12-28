@@ -1,0 +1,36 @@
+# Praxisherz, Modul fragebogen: Einladungen in den Briefkasten legen, ausgefüllte Fragebögen (verschlüsselt) abholen.
+[Unit]
+Description=Praxisherz Modul fragebogen (Briefkasten abgleichen)
+
+[Service]
+Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-fragebogen
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/fragebogen
+# Grenzen für den Arbeitsspeicher (wie im Webdienst; auf der Kommandozeile hat PHP sonst keine)
+MemoryMax=640M
+ExecStart=/usr/bin/php -d memory_limit=256M /opt/praxisherz/fragebogen/current/lib/haken.php abgleich
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Eigenes /tmp im Arbeitsspeicher: Mit PrivateTmp legte jeder Lauf Ordner auf der Platte an und löschte sie wieder.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/fragebogen -/var/spool/praxisherz/nachrichten/fragebogen -/var/spool/praxisherz/austausch/fragebogen_homepage -/var/spool/praxisherz/austausch/fragebogen_qm -/var/spool/praxisherz/austausch/fragebogen_kasse -/var/spool/praxisherz/austausch/fragebogen_personal -/var/spool/praxisherz/austausch/fragebogen_signatur -/var/spool/praxisherz/austausch/fragebogen_telefon -/var/spool/praxisherz/austausch/fragebogen_kalender -/var/spool/praxisherz/austausch/auswertung_fragebogen -/var/spool/praxisherz/arbeitsplatz/fragebogen -/var/spool/praxisherz/patienten

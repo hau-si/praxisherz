@@ -1,0 +1,30 @@
+#!/usr/bin/python3 -IB
+"""Lizenzserver, Freischaltung und Zusatzinhalte (nur root, gestartet von systemd).
+
+  praxisherz-lizenz anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-lizenz.path)
+  praxisherz-lizenz pruefen     Lizenz prüfen, falls fällig (praxisherz-lizenz.timer, täglich; geprüft wird monatlich; dazu,
+                                ob es eine neue Zuordnungsdatei oder neue Zusatzinhalte gibt, wenn schon geladen oder freigeschaltet ist,
+                                und den Stand der Freischaltung)
+  praxisherz-lizenz jetzt       Lizenz sofort prüfen
+  praxisherz-lizenz bestand     Regeln der KV und der Hausarztverträge für Hausbesuche aus einer früheren Basis aufheben (install.sh)
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import freischaltung, lizenz, regelpakete, zuordnung  # noqa: E402
+
+
+def taeglich() -> None:
+    lizenz.pruefen()
+    darf = freischaltung.abgleichen().get('darf') is True
+    zuordnung.abgleichen(immer=darf)
+    regelpakete.abgleichen(immer=darf)
+
+
+if __name__ == '__main__':
+    actions = {'anwenden': lizenz.handle, 'pruefen': taeglich, 'jetzt': lambda: lizenz.pruefen(erzwingen=True), 'bestand': regelpakete.bestand_basis}
+    if len(sys.argv) != 2 or sys.argv[1] not in actions:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+    actions[sys.argv[1]]()

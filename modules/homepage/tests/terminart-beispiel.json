@@ -1,0 +1,87 @@
+{
+ "hinweis": "Festes Format zwischen Kalender, Plugin und Browser (Plugin ab 0.19.0): weitere Terminarten, Frage vor der Buchung und Terminlink. Beide Seiten prüfen gegen diese Datei; nur erfundene Angaben.",
+ "arten": [
+  {
+   "nr": 2,
+   "alle": true,
+   "name": "Blutabnahme",
+   "anruf": false,
+   "hinweis": "Bitte nüchtern kommen.",
+   "frage": {
+    "text": "Haben wir die Blutabnahme mit Ihnen besprochen?",
+    "richtig": "ja",
+    "hinweis": "Bitte rufen Sie uns an, dann finden wir den richtigen Termin."
+   },
+   "angebot": [
+    {
+     "platz": "1799659200.10",
+     "beginn": 1799659200,
+     "ende": 1799659800,
+     "bis": 1799572800,
+     "zellen": [
+      "1.0.5998864",
+      "1.0.5998865"
+     ]
+    }
+   ]
+  },
+  {
+   "nr": 3,
+   "alle": false,
+   "name": "",
+   "anruf": true,
+   "hinweis": "",
+   "frage": null,
+   "angebot": [
+    {
+     "platz": "1799660400.15",
+     "beginn": 1799660400,
+     "ende": 1799661300,
+     "bis": 1799574000,
+     "zellen": [
+      "1.0.5998868"
+     ]
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "h": "40dd1b8a1db146430c8f51055d8f613b36bcb490fbe3aafe3ba9f97b41a7199a",
+   "nr": 3,
+   "ab": 1799622000,
+   "bis": 1800831600
+  }
+ ],
+ "frage": {
+  "text": "Waren Sie schon einmal bei uns?",
+  "richtig": "ja",
+  "hinweis": ""
+ },
+ "link": {
+  "code": "AbCdEfGhIjKlMnOpQrSt-_",
+  "wert": "2c5b01523fc887a0e6f703b4d2ea2534d1e1e0f147e66c2e2b7282350c7c1bbe"
+ },
+ "paket_oeffentlich": {
+  "art": "buchung",
+  "buchung": "00112233445566778899aabbccddeeff",
+  "platz": "1799659200.10",
+  "vorname": "Max",
+  "nachname": "Mustermann",
+  "geburtsdatum": "1970-04-01",
+  "handy": "+491701234567",
+  "fuer": "selbst",
+  "anlaesse": [],
+  "text": "Bitte am linken Arm",
+  "beratung": false,
+  "rezept": false,
+  "au": null,
+  "einwilligung": true
+ },
+ "paket_link": {
+  "art": "buchung",
+  "buchung": "ffeeddccbbaa99887766554433221100",
+  "platz": "1799660400.15",
+  "link": "AbCdEfGhIjKlMnOpQrSt-_"
+ }
+}

@@ -1,0 +1,10 @@
+# Praxisherz: neue Servernamen aus Einrichten → Server übernehmen (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Servername (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/servername.json
+Unit=praxisherz-servername-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

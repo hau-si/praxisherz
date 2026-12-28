@@ -1,0 +1,8 @@
+# Release-Notizen Sono (Modul `sono`)
+
+## 0.1.0-beta.70
+
+- Bilder, die aus einer Übernahme in eine neue Untersuchung kopiert wurden, bleiben beim Auslagern auf dem Server, weil sie nie im Netzwerkordner lagen.
+- Umstellungen aus früheren Vorabversionen sind entfernt.
+- **Neuer Startstand:** Das öffentliche Repository beginnt mit dieser Fassung neu. Frühere Release-Notizen sind nicht enthalten.
+- Nur mit Tests geprüft, nicht auf der VM.

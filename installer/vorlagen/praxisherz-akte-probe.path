@@ -1,0 +1,10 @@
+# Praxisherz: „Akte probelesen“ (Einrichtung → T2med, nur Admin). Der Auftrag liegt nur im Arbeitsspeicher (/run).
+[Unit]
+Description=Praxisherz Akte probelesen
+
+[Path]
+PathExistsGlob=/run/praxisherz/probelesen/auftrag-*.json
+Unit=praxisherz-akte-probe.service
+
+[Install]
+WantedBy=multi-user.target

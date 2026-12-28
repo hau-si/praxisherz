@@ -1,0 +1,61 @@
+name: Signaturen
+# Signaturen, die der Herausgeber nach signaturen/ im Zweig „beta“ hochlädt (docs/SIGNIEREN.md), an die Releases hängen.
+# Nur für Signaturen aus dem Programm für Windows; auf GitHub signiert signieren.yml. Dieser Lauf kennt keinen Schlüssel. Geprüft wird mit Leserechten; schreiben darf allein der letzte
+# Job, er führt keinen Code aus dem Repository aus. Eine falsche Signatur wird nie angehängt, denn sie würde die Version überall sperren.
+on:
+  push:
+    branches: [beta]
+    paths: ['signaturen/**', '!signaturen/README.md']   # auch versehentlich hochgeladene Ordner und fremde Dateien: Der Lauf meldet sie
+  workflow_dispatch:      # von Hand wiederholen, wenn GitHub gestört war: Dieselbe Signatur noch einmal hochzuladen ändert nichts
+permissions:
+  contents: read
+concurrency:
+  group: signaturen
+  cancel-in-progress: false
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      neu: ${{ steps.suche.outputs.neu }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Signaturen prüfen
+        id: suche
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fehler=0
+          python3 -B scripts/signaturen-pruefen ausgabe || fehler=1
+          if [ -s ausgabe/liste.txt ]; then echo 'neu=ja' >> "$GITHUB_OUTPUT"; else echo 'neu=nein' >> "$GITHUB_OUTPUT"; fi
+          echo "$fehler" > ausgabe/fehler.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signaturen
+          path: ausgabe/
+          retention-days: 3
+      - name: Ergebnis
+        run: test "$(cat ausgabe/fehler.txt)" = 0
+  anhaengen:
+    needs: pruefen
+    if: ${{ !cancelled() && needs.pruefen.outputs.neu == 'ja' }}      # auch, wenn eine von mehreren Dateien falsch war
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # nur hier: Dateien an das Release hängen
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signaturen
+          path: ausgabe
+      - name: Anhängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -E '^[a-z][a-z0-9-]*-v[0-9A-Za-z.-]+ [a-z][0-9A-Za-z.-]+\.manifest\.json\.sig$' ausgabe/liste.txt > sauber.txt
+          while read -r tag datei; do
+            gh release upload "$tag" "ausgabe/$datei" --clobber --repo "$GITHUB_REPOSITORY" || echo "$datei" >> gescheitert.txt
+          done < sauber.txt
+          if [ -s gescheitert.txt ]; then echo '::error::Nicht angehängt, bitte „Re-run failed jobs“:'; cat gescheitert.txt; exit 1; fi

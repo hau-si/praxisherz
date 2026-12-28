@@ -1,0 +1,9 @@
+[Unit]
+Description=Praxisherz freien Speicherplatz stündlich prüfen
+
+[Timer]
+OnBootSec=10min
+OnCalendar=*-*-* *:23:00
+
+[Install]
+WantedBy=timers.target

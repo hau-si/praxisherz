@@ -1,0 +1,116 @@
+name: Beta-Release
+# Beta-Kanal: Jeder Stand auf dem Zweig „beta“, dessen Version eine Vorabversion ist (z. B. 0.20.0-beta.3), wird nach grünen
+# Tests automatisch als Vorabversion (Prerelease) veröffentlicht. Server im Beta-Kanal (Einrichtung → Updates → Kanal) erkennen
+# sie dadurch selbst. Stabile Versionen entstehen weiterhin nur durch einen Tag auf „main“ (release.yml).
+#
+# Dieser Lauf ist zugleich die Prüfung für den Zweig „beta“: Der Job „pruefung“ hängt von nichts ab und läuft bei jedem Push
+# vollständig, auch ohne neue Version. Veröffentlicht wird nur, wenn er ganz grün ist und es etwas Neues gibt.
+# Es gibt bewusst keine „concurrency“ für den ganzen Lauf: GitHub bricht wartende Läufe ab, sobald ein neuerer kommt, ein Stand
+# bliebe dann ungeprüft. Nur das Veröffentlichen läuft nacheinander.
+#
+# Rechte: Alles läuft nur mit Leserechten – suchen, prüfen (dieselbe Prüfung wie pruefung.yml, mit shellcheck und ruff) und
+# bauen. Schreiben darf allein der letzte Job „veroeffentlichen“; er führt keinen Code aus dem Repository aus, sondern lädt
+# nur die fertig gebauten Dateien hoch.
+on:
+  workflow_dispatch:                  # von Hand, wenn ein Push keinen Lauf ausgelöst hat; gilt nur für den Zweig „beta“
+  push:
+    branches: [beta]
+    paths-ignore: ['signaturen/**']   # nur Signaturen hochgeladen: signaturen.yml
+permissions:
+  contents: read
+jobs:
+  suchen:
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-latest
+    outputs:
+      neu: ${{ steps.suche.outputs.neu }}
+      teile: ${{ steps.suche.outputs.teile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Neue Vorabversionen suchen
+        id: suche
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : > teile.txt
+          check() {  # Teil, Version, Release-Notizen
+            case "$2" in *-*) ;; *) echo "$1 $2: keine Vorabversion, übersprungen."; return ;; esac
+            if gh release view "$1-v$2" >/dev/null 2>&1; then echo "$1 $2: schon veröffentlicht."; return; fi
+            echo "$1 $2 $3" >> teile.txt
+          }
+          check core "$(cat core/VERSION)" docs/RELEASE.md
+          for m in modules/*/; do
+            id=$(basename "$m"); [ "$id" = beispiel ] && continue
+            [ -f "$m/module.toml" ] || continue
+            check "$id" "$(sed -nE 's/^version = "([^"]+)"$/\1/p' "$m/module.toml" | head -1)" "$m/RELEASE.md"
+          done
+          cat teile.txt
+          # Nur Zeilen der Form „teil version datei“ weitergeben.
+          grep -E '^[a-z][a-z0-9-]* [0-9A-Za-z.-]+ [A-Za-z0-9/_.-]+$' teile.txt > sauber.txt || true
+          if [ -s sauber.txt ]; then echo 'neu=ja' >> "$GITHUB_OUTPUT"; else echo 'neu=nein' >> "$GITHUB_OUTPUT"; fi
+          { echo 'teile<<TEILE_ENDE'; cat sauber.txt; echo 'TEILE_ENDE'; } >> "$GITHUB_OUTPUT"
+  pruefung:
+    if: github.ref == 'refs/heads/beta'
+    uses: ./.github/workflows/pruefung.yml
+    permissions:
+      contents: read
+  # Baut schon, während die Prüfung läuft (nur Leserechte, veröffentlicht nichts); auf beides wartet erst der letzte Job.
+  bauen:
+    needs: suchen
+    if: needs.suchen.outputs.neu == 'ja'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Starterprogramme bauen
+        env:
+          GOTOOLCHAIN: go1.26.12   # fest, damit sich das Release nachbauen und vergleichen lässt (scripts/release-pruefcode)
+        run: scripts/starter-bauen
+      - name: Bauen
+        env:
+          TEILE: ${{ needs.suchen.outputs.teile }}
+        run: |
+          mkdir -p ausgabe
+          printf '%s\n' "$TEILE" > ausgabe/teile.txt
+          while read -r part version notes; do
+            [ -n "$part" ] || continue
+            python3 -B scripts/release-bauen "$part" --kanal beta
+            awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' "$notes" > "ausgabe/notizen-$part.md"
+            printf '\nVorabversion aus dem Zweig beta (Beta-Kanal). Signaturen kommen gesondert dazu.\n' >> "ausgabe/notizen-$part.md"
+            cp dist/"$part"-"$version".tar.gz dist/"$part"-"$version".manifest.json ausgabe/
+          done < ausgabe/teile.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-release
+          path: ausgabe/
+          if-no-files-found: error
+          retention-days: 3
+  veroeffentlichen:
+    needs: [suchen, pruefung, bauen]      # nur, wenn alle drei grün sind
+    if: needs.suchen.outputs.neu == 'ja'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: beta-veroeffentlichen
+      cancel-in-progress: false
+    permissions:
+      contents: write   # nur hier: Release und Tag anlegen
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: beta-release
+          path: ausgabe
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while read -r part version notes; do
+            [ -n "$part" ] || continue
+            # Zwei Pushes kurz nacheinander mit derselben Version: Der erste hat sie schon veröffentlicht.
+            if gh release view "$part-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$part $version: schon veröffentlicht."; continue; fi
+            title="$part $version"; [ "$part" = core ] && title="Basis $version"
+            gh release create "$part-v$version" ausgabe/"$part"-"$version".tar.gz ausgabe/"$part"-"$version".manifest.json --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file "ausgabe/notizen-$part.md"
+          done < ausgabe/teile.txt

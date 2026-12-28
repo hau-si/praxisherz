@@ -1,0 +1,8 @@
+Praxisherz: Der erste Start dauert einige Minuten.
+Fortschritt: journalctl -fu praxisherz-erststart
+
+Danach im Browser eines Praxis-PCs öffnen, die Zertifikatswarnung
+bestätigen und den ersten Admin anlegen (ohne Code):
+
+    https://\4
+

@@ -1,0 +1,13 @@
+# Praxisherz: Firewall-Anfrage prüfen, Regeln laden, auf Bestätigung warten (sonst Rücksprung).
+[Unit]
+Description=Praxisherz Firewall anwenden
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-firewall anwenden
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/etc/praxisherz /var/lib/praxisherz/firewall /var/lib/praxisherz/core/anfragen

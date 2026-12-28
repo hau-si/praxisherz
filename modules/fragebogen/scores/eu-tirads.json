@@ -1,0 +1,126 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "EU-TIRADS",
+            "kurz": "Ultraschall-Einstufung von Schilddrüsenknoten (ETA)",
+            "hinweis": "Schon ein Hochrisikomerkmal ergibt EU-TIRADS 5. Bei verdächtigen Lymphknoten immer punktieren.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Russ G et al., Eur Thyroid J 2017;6:225–237",
+            "verfasser": "",
+            "kategorien": [
+                "Endokrinologie"
+            ],
+            "felder": [
+                {
+                    "id": "aufbau",
+                    "typ": "auswahl",
+                    "frage": "Aufbau und Echogenität",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "reine Zyste oder vollständig spongiform",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "echogleich oder echoreich",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "leicht echoarm",
+                            "punkte": 4
+                        }
+                    ]
+                },
+                {
+                    "id": "hochrisiko",
+                    "typ": "mehrfach",
+                    "frage": "Hochrisikomerkmale",
+                    "hilfe": "",
+                    "freiwillig": true,
+                    "optionen": [
+                        {
+                            "text": "nicht ovale Form (höher als breit)",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "unregelmäßiger Rand",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Mikrokalzifikationen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "deutlich echoarm (solide)",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "durchmesser",
+                    "typ": "zahl",
+                    "frage": "Größter Durchmesser",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mm",
+                    "min": 1,
+                    "max": 150
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "kategorie",
+                    "titel": "EU-TIRADS",
+                    "formel": "wenn(hochrisiko > 0; 5; aufbau)",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 2,
+                            "text": "benigne (Malignomrisiko etwa 0 %), keine Punktion",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "niedriges Risiko (2–4 %), Punktion über 20 mm",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "mittleres Risiko (6–17 %), Punktion über 15 mm",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "hohes Risiko (26–87 %), Punktion über 10 mm",
+                            "art": "err"
+                        }
+                    ]
+                },
+                {
+                    "id": "fna",
+                    "titel": "Punktion",
+                    "formel": "wenn((kategorie = 5 und durchmesser > 10) oder (kategorie = 4 und durchmesser > 15) oder (kategorie = 3 und durchmesser > 20); 1; 0)",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "nach Größe keine Feinnadelpunktion (EU-TIRADS 5 unter 10 mm: Punktion oder Verlaufskontrolle)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "Feinnadelpunktion empfohlen",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "EU-TIRADS {{kategorie}} vom {{datum}}: {{kategorie.stufe}}; {{fna.stufe}}\n{{angaben}}"
+        }
+    ]
+}

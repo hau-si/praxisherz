@@ -1,0 +1,181 @@
+# Fragebogen: Patienten füllen Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) zu Hause aus.
+# Der Link führt zum Briefkasten auf einer Subdomain der Praxis (Ordner briefkasten/); die Antworten werden im Browser verschlüsselt
+# und nur von diesem Server gelesen. Ablage als PDF in T2med.
+
+[module]
+id = "fragebogen"
+name = "Fragebogen"
+version = "0.1.0-beta.128"
+core_api = "23"
+description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd", "python3", "python3-cryptography"]
+user = "ph-fragebogen"
+data = "/var/lib/praxisherz/fragebogen"
+services = ["praxisherz-fragebogen-abgleich.service", "praxisherz-fragebogen-abgleich.timer"]
+
+[web]
+path = "/fragebogen"
+upstream = "unix:/run/praxisherz/fragebogen/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
+
+[[rights]]
+id = "einladen"
+label = "Fragebogen: Patienten einladen und Einladungen zurückziehen"
+mfa = true
+
+[[rights]]
+id = "lesen"
+label = "Fragebogen: Antworten ansehen und als PDF in T2med ablegen"
+mfa = true
+
+[[rights]]
+id = "loeschen"
+label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
+
+# Nur Ärztinnen und Ärzte (deshalb für die MFA nicht vorgewählt): Bis dahin steht der Bogen für alle ganz oben.
+[[rights]]
+id = "warnzeichen"
+label = "Fragebogen: Warnzeichen als „Gesehen“ vermerken (Ärztin oder Arzt)"
+
+[[rights]]
+id = "vorlagen"
+label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
+
+# Scores und Geri-Assessment füllt das Praxisteam aus (Entscheidung des Nutzers 24.12.2026: auch die MFA; vorher nur Ärztinnen und Ärzte).
+[[rights]]
+id = "scores"
+label = "Fragebogen: Scores und Geri-Assessment ausfüllen und in T2med ablegen"
+mfa = true
+
+[[rights]]
+id = "bewertung"
+label = "Fragebogen: Auswertung der Praxisbewertung ansehen, Aushang drucken"
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/fragebogen
+[[starters]]
+aktion = "fragebogen"
+label = "Fragebogen"
+
+# Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Seite „Scores“.
+[[starters]]
+aktion = "fragebogen-scores"
+label = "Scores"
+
+# Dritter Knopf in T2med: öffnet mit dem Patienten gleich das Geri-Assessment (alles vom letzten Mal vorbelegt, ein Klick bestätigt es).
+[[starters]]
+aktion = "fragebogen-geri"
+label = "Geri-Assessment"
+
+# QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Tab weitergeben, Kurzfragebögen am Anliegen (alles verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "QR-Code des Fragebogens am Pad zeigen; Gültigkeit und Widerruf der Datenschutz-Unterschrift (nur Prüfwerte)"
+
+# Link zur anonymen Praxisbewertung für den Knopf auf der Internetseite (bewertung.json; nur Adresse und Schlüsselabdruck).
+[[exchange]]
+module = "homepage"
+purpose = "Link zur anonymen Praxisbewertung an die Homepage geben (Knopf „Praxis bewerten“)"
+
+# Zahlen der anonymen Praxisbewertung für den Reiter „Patientenbefragung“ im QM (befragung.json; nur Summen, keine Anmerkungen).
+[[exchange]]
+module = "qm"
+purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragung als Nachweis)"
+
+# Versandwahl des Patienten für Privatrechnungen (versand/<kennung>.json: Name, Geburtsdatum, Brief oder E-Mail, Kontakt); die Kasse löscht die Datei.
+[[exchange]]
+module = "kasse"
+purpose = "Versandwahl für Rechnungen und unterschriebene Verträge an die Kasse geben, Leistungsliste lesen"
+
+# Anmeldung zur Lehrpraxis: Personal meldet freie Wochen (freie-wochen.json, nur Montage), der Fragebogen gibt die Anmeldung zurück (anmeldung/<kennung>.json).
+[[exchange]]
+module = "personal"
+purpose = "Lehrpraxis: freie Wochen und Anmeldungen; „Können Sie einspringen?“ verschicken und die Antwort zurückgeben"
+
+# Fragebogen zum Termin: Der Kalender legt Aufträge ab, zurück kommen Stand und Antworten (alles verschlüsselt).
+[[exchange]]
+module = "kalender"
+purpose = "Fragebogen zum Termin verschicken, Antworten am Termin zeigen (alles verschlüsselt)"
+
+# Nur mit dem Modul Auswertung: Auswahl der Bögen für DMP (boegen.json, Kurzbogen::auswertungMelden), Antworten zu Vorarzt und Vorsorge in fester Form (Vorsorge::melden)
+[[exchange]]
+module = "auswertung"
+purpose = "Angaben zu Vorarzt und Vorsorge je Patientennummer an die Auswertung geben (ohne Namen und freien Text)"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Ausgefüllte Fragebögen auch ohne geöffnete Akte ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Text der Einladung per SMS oder E-Mail und Signatur aus Praxis → Texte und Signatur"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "Link und Sicherheitscode per SMS oder E-Mail an den Patienten schicken (über den Nachrichten-Ausgang der Basis)"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Versandwunsch und unterschriebene Einwilligung ins Verzeichnis; angeforderte Einwilligungsbögen schicken"
+required = false
+
+[[connections]]
+id = "zeiten"
+purpose = "Vertretungsanfragen der Basis: Antwortseite für die andere Praxis anlegen, Anschreiben per E-Mail schicken"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Versand und Antworten der Vertretungsanfragen an die Basis melden (Antwort geht in den Urlaub)"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Fragebögen und Scores von einem KI-Anbieter der Basis entwerfen lassen (nur die Beschreibung, nie Patientendaten)"
+required = false
+
+[[connections]]
+id = "uebersetzung"
+purpose = "Fragebögen mit DeepL in andere Sprachen übersetzen (nur Texte der Vorlage, nie Antworten)"
+required = false
+
+[[connections]]
+id = "uebersetzung_lokal"
+purpose = "Antworten in anderer Sprache auf dem Praxisserver ins Deutsche übersetzen (Texte verlassen den Server nicht)"
+required = false
+
+[backup]
+paths = ["/var/lib/praxisherz/fragebogen"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

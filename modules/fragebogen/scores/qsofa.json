@@ -1,0 +1,68 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "qSOFA",
+            "kurz": "Hinweis auf Sepsis mit ungünstigem Verlauf",
+            "hinweis": "Ein unauffälliger qSOFA schließt eine Sepsis nicht aus.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Seymour CW et al., JAMA 2016;315:762–774",
+            "verfasser": "",
+            "kategorien": [
+                "Infektiologie"
+            ],
+            "felder": [
+                {
+                    "id": "atmung",
+                    "typ": "janein",
+                    "frage": "Atemfrequenz ab 22/min",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "blutdruck",
+                    "typ": "janein",
+                    "frage": "Blutdruck systolisch bis 100 mmHg",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "bewusstsein",
+                    "typ": "janein",
+                    "frage": "Verändertes Bewusstsein",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "qSOFA",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "kein erhöhtes Risiko nach qSOFA",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "erhöhtes Risiko – auf Sepsis und Organversagen abklären, Einweisung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

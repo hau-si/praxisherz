@@ -1,0 +1,15 @@
+{
+  "hinweis": "Erfundener Testfall, nie für echte Daten. Gleiche Eingaben ergeben genau dieses Paket.",
+  "platz": "0123456789abcdef",
+  "lauf": "00112233445566778899aabbccddeeff",
+  "geheim": "S3sM8zSWafErR6SDBkw3GqecRI8cOzuOS1lTUFn0pCk",
+  "schluessel": "1RbLhFrwe11JA7V0dNH0wV4C01us0aps4Nv9gGOZc2A",
+  "einmal_geheim": "NZau9BiAbcUo2Mc1_M8JhhSIET5Z1TitH0Cr5Vsvm1Y",
+  "gepackt": "H4sIAAAAAAAC_31Sy26DMBD8F59BMubNrZFQGrVpDq0qtVWEjGITlPCIwWlFxK1_1h_rmkALbRQf8LLrmdlZ-4R4ITJao8DQEBWwo1LQj7TaMtHoVFbvTNQyT_RKZhnLkYaqWnIGx2gX03wDMcHE0Q2iE_PJ8ANsBRi_QrmRhdjkgIYjrs9N6ruU26bNNtSB8rEQCY2BNEDYx5wR38Umw8TzbKgeJLRD9yD1dkKHQcRStCzdKxTkY8izOFNkEKmaIjMxNiGm5xScJGCugs0meFgaKlAA3xLSlusp8w24P6FwBrMgGlouUeC3rXYW2TbHXuRmdRfNXqLb1-fo0bAHSVhTRa9THMvgqQbxfsiTgrKpBbsnm6--Ps-EbsdnEsMZG7AuMbtXiMPFPHwIe_bFnN337Y66JRe7bdu1hjhl-_5G_k1-qKlZl7ROWV6zfvQC3hEwXpvliMDwJwTq9w_B1NaAcyYw5xcFje9oVTHlJZci2gGQgD8Vq14CAy4rZulGibcaSoQsy-6BAbLgvOuiXbffIuie-iwDAAA",
+  "schluessel_aes": "-LyGlFPk7ld9wUDoIaIKMIuc-vTK9tQeepFNIOgq8ZM",
+  "paket": {
+    "epk": "81jam9erfPYUtPsb4dz7YcibayMbU5w39m81xpm93jY",
+    "iv": "-PDix9vDw42dCUpH",
+    "ct": "zl7ljt4APBzpgCPGZP0Q9yfztztD8lLL0Rtv6w4cYobIiztB2PpElhqLWoSuMeDz_e3TQZwkHPH0P7PGm0VIPIwI8zWNLGf6yzCICxafcKZVWKDfNLqB0UH39WsbeLXDPmAdtJ5vAaskk0xP34ZoEp8_avJXXAMofrnbt_sT7DcouplbUVXzq2dRDXCs5xakt8lVoZ4NHWeHBMHQ_KquHwOH30r3OaHP_tNp3P2gbwEClOZHQuon3Z0ZpsHs3wWmeQsmK4zSqdtgyyGdlC7zQROkahRiOrohis_E-W3e-8v30SN1ww8ssMx7rp01uB8emEkpdnYwkvqXs5cEAdurqbjCkA-Oruhga93C4ZA-Re0U6BjYqstkrTqraN6SUaE5RR0eDUyAqi98tAfqV_PGFzDy95-wikzTpKuy1imQjFZbZn_Zix4AjxbY0-0vubRqzaVPXWpBtlqJMgxNABfbFnp3She28Z5B7n3rgFDHiWSG_Ta6Ry_oBajgcK-8uRDalQyfpvWRcqd7M-0VCpbup7sLTtc-zIRhWapg2hAQ7Jd6YG-xREaaYE-O"
+  }
+}

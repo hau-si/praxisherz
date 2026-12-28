@@ -1,0 +1,120 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "HAS-BLED",
+            "kurz": "Blutungsrisiko unter Antikoagulation",
+            "hinweis": "Alter über 65 Jahre (1 Punkt) rechnet der Score aus den Patientendaten.\nAb 3 Punkten erhöhtes Blutungsrisiko: Risikofaktoren behandeln und engmaschiger kontrollieren – kein Grund allein, auf die Antikoagulation zu verzichten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Pisters R et al., Chest 2010;138:1093–1100",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie",
+                "Gerinnung"
+            ],
+            "felder": [
+                {
+                    "id": "hypertonie",
+                    "typ": "janein",
+                    "frage": "Unkontrollierter Bluthochdruck",
+                    "hilfe": "systolisch über 160 mmHg",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "niere",
+                    "typ": "janein",
+                    "frage": "Nierenfunktion gestört",
+                    "hilfe": "Dialyse, Transplantation oder Kreatinin ab 2,26 mg/dl",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "leber",
+                    "typ": "janein",
+                    "frage": "Leberfunktion gestört",
+                    "hilfe": "Zirrhose oder Bilirubin über 2-fach bzw. Transaminasen über 3-fach erhöht",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schlaganfall",
+                    "typ": "janein",
+                    "frage": "Schlaganfall in der Vorgeschichte",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "schlaganfall",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "blutung",
+                    "typ": "janein",
+                    "frage": "Blutung in der Vorgeschichte oder Blutungsneigung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "inr",
+                    "typ": "janein",
+                    "frage": "Labile INR-Werte",
+                    "hilfe": "unter Vitamin-K-Antagonist weniger als 60 % der Zeit im Zielbereich",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "medikamente",
+                    "typ": "janein",
+                    "frage": "Plättchenhemmer oder NSAR",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "alkohol",
+                    "typ": "janein",
+                    "frage": "Alkohol",
+                    "hilfe": "ab 8 Getränken je Woche",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "HAS-BLED",
+                    "formel": "summe + wenn(alter > 65; 1; 0)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedrig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "mittel",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "hoch",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})\n{{angaben}}; Alter {{alter}}"
+        }
+    ]
+}

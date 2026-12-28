@@ -1,0 +1,24 @@
+{
+  "description": "Ergänzung der Schemas des Moduls Auswertung um das Feld dmp2 (docs/MODUL-SCHNITTSTELLE.md). vorgaben und kopf gehören in „properties“ von hinweise-vorgaben.schema.json bzw. hinweise.schema.json, patient in dessen „$defs/patient/properties“, dmp2 in dessen „$defs“.",
+  "vorgaben": {"const": true, "description": "freiwillig: Stand der letzten DMP-Dokumentationen je Patient; nur, wenn der Agent „dmp2“ in „kann“ nennt"},
+  "kopf": {
+    "type": "array", "maxItems": 6, "items": {"enum": ["abstand", "arzt", "fehler", "pruefung", "quittung", "versand"]},
+    "description": "nur auf Nachfrage: was diese Sicherung zu den Dokumentationen sagen kann; fehlt, wenn dmp2 nicht lesbar war"
+  },
+  "patient": {"type": "array", "minItems": 1, "maxItems": 18, "items": {"$ref": "#/$defs/dmp2"}, "description": "höchstens zwei Dokumentationen je Programm, die neueste zuerst"},
+  "dmp2": {
+    "type": "object", "additionalProperties": false, "required": ["p", "q"],
+    "properties": {
+      "p": {"enum": ["dm1", "dm2", "khk", "asthma", "copd", "herz", "osteo", "brust", "andere"]},
+      "q": {"$ref": "#/$defs/q", "description": "Dokumentationsquartal"},
+      "erst": {"enum": [true, false], "description": "Erstdokumentation; fehlt: nicht bekannt"},
+      "tag": {"$ref": "#/$defs/tag", "description": "Tag der Dokumentation"},
+      "stand": {"enum": ["angefangen", "fertig", "offen", "verschickt", "quittiert"], "description": "fehlt: nicht bekannt"},
+      "stand_tag": {"$ref": "#/$defs/tag"},
+      "quittung": {"enum": ["ok", "nein", "unklar"], "description": "nur bei quittiert"},
+      "fehler": {"type": "string", "pattern": "^(unklar|20[0-9]{2}-[01][0-9]-[0-3][0-9])$", "description": "Fehler beim Versand: Tag oder „unklar“"},
+      "abstand": {"enum": [1, 2], "description": "1 = jedes Quartal, 2 = jedes 2. Quartal"},
+      "arzt": {"type": "string", "maxLength": 5, "pattern": "^[A-Za-zÄÖÜäöüß0-9]+$", "description": "Kürzel"}
+    }
+  }
+}

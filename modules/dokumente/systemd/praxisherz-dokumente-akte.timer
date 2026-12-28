@@ -1,0 +1,11 @@
+# Takt: Vorgelegte Dokumente sollen gleich in der Akte stehen. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul dokumente (akte, jede Minute)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

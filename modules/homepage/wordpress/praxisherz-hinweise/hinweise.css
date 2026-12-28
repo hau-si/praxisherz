@@ -1,0 +1,74 @@
+/* Praxisherz-Hinweise: ruhige Farben je Art; Schrift kommt vom Theme. */
+.ph-hinweis[hidden] { display: none !important; }
+.ph-block-leiste { position: relative; z-index: 9999; }
+.ph-leiste { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 10px 16px; text-align: center; font-size: 15px; line-height: 1.45; color: #fff; background: var(--ph-c, #1f4f82); }
+.ph-leiste + .ph-leiste { border-top: 1px solid rgba(255, 255, 255, .35); }
+.ph-symbol { flex: none; width: 20px; height: 20px; vertical-align: -4px; }
+
+/* Farben (gleiche Werte im Modul Homepage) */
+.ph-farbe-blau { --ph-c: #1f4f82; --ph-bg: #f2f6fb; }
+.ph-farbe-gruen { --ph-c: #2e7d32; --ph-bg: #eff7ef; }
+.ph-farbe-petrol { --ph-c: #12695d; --ph-bg: #eef7f3; }
+.ph-farbe-ocker { --ph-c: #8a5a00; --ph-bg: #fff8e6; }
+.ph-farbe-rot { --ph-c: #a32d2d; --ph-bg: #fdf0ef; }
+.ph-farbe-violett { --ph-c: #5b3c99; --ph-bg: #f4f0fb; }
+.ph-farbe-grau { --ph-c: #2f4a52; --ph-bg: #f2f5f5; }
+
+.ph-kasten, .ph-kurzcode, .ph-fenster-box { color: #1e2b30; font-size: 16px; line-height: 1.5; }
+.ph-kasten, .ph-kurzcode { margin: 0 0 16px; padding: 12px 16px; border-left: 4px solid var(--ph-c, #1f4f82); border-radius: 4px; background: var(--ph-bg, #f2f6fb); }
+.ph-nachreichen-kasten { box-sizing: border-box; width: 100%; max-width: 1200px; margin: 16px auto; padding: 0 16px; }
+.ph-titel { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 700; color: var(--ph-c, inherit); }
+.ph-liste { margin: 6px 0 0; font-weight: 600; }
+.ph-punkte { margin: 4px 0 4px 20px; padding: 0; }
+.ph-punkte li { margin: 2px 0; }
+.ph-text { margin: 6px 0 0; }
+
+.ph-fenster { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .45); }
+.ph-fenster-box { position: relative; width: 100%; max-width: 520px; max-height: 90vh; overflow: auto; padding: 24px 26px 20px; border-top: 6px solid var(--ph-c, #1f4f82); border-radius: 10px;
+  background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+.ph-fenster .ph-titel { padding-right: 28px; font-size: 19px; }
+.ph-zu { position: absolute; top: 6px; right: 10px; padding: 0 6px; border: 0; background: none; color: #555; font-size: 28px; line-height: 1; cursor: pointer; }
+.ph-zu:focus-visible { outline: 3px solid #a3d0c2; }
+
+/* Öffnungszeiten-Karte [praxisherz_oeffnungszeiten] */
+.ph-oeffnung { box-sizing: border-box; max-width: 560px; padding: 16px 18px; border: 1px solid #dce5e2; border-radius: 10px; background: #fff; color: #1e2b30; font-size: 16px; line-height: 1.5; }
+.ph-oe-titel { margin: 0 0 10px; font-size: 19px; }
+.ph-oe-status { margin: 0 0 10px; }
+.ph-oe-zeile { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.ph-oe-punkt { flex: none; width: 11px; height: 11px; border-radius: 50%; background: #a32d2d; }
+.ph-oe-offen .ph-oe-punkt { background: #2e7d32; }
+.ph-oe-pause .ph-oe-punkt { background: #b07a00; }
+.ph-oe-zusatz, .ph-oe-grund { margin-left: 19px; color: #55706a; font-size: 15px; }
+.ph-oe-dienst { margin: 0 0 12px; padding: 10px 12px; border-left: 4px solid #a32d2d; border-radius: 4px; background: #fdf0ef; font-size: 15px; }
+.ph-oe-kopf { display: block; margin-top: 4px; }
+.ph-oe-kopf:first-child { margin-top: 0; }
+.ph-oe-name, .ph-oe-anschrift { display: block; }
+.ph-oe-anschrift { color: #55706a; font-size: 14px; }
+.ph-oe-woche { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ph-oe-woche th, .ph-oe-woche td { padding: 6px 8px; border: 0; border-bottom: 1px solid #edf0ee; text-align: left; vertical-align: top; }
+.ph-oe-woche th { width: 40%; font-weight: 600; }
+.ph-oe-woche tr.ph-oe-heute { background: #eef4f1; font-weight: 700; }
+.ph-oe-notdienst { margin: 10px 0 0; color: #55706a; font-size: 14px; }
+/* Praxis bewerten (Knopf als Link, ab 0.6.0) */
+.ph-bw-knopf { display: inline-flex; align-items: center; gap: 8px; background: #2f6f62; color: #fff !important; border-radius: 9px; padding: 11px 20px; font-weight: 600; text-decoration: none !important; line-height: 1.2; box-sizing: border-box; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+.ph-bw-knopf:hover, .ph-bw-knopf:focus { background: #25594f; }
+.ph-bw-stern::before { content: "\2605"; }
+/* Knöpfe unten (ab 0.22.0 im Behälter .ph-unten): am PC Bewerten links, Anfrage rechts; die Breiten zusammen unter 100 %, damit sie sich nie überdecken */
+.ph-unten { display: contents; }
+.ph-bw-schwebend { position: fixed; left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 9998; max-width: calc(100vw - 36px); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+@media (min-width: 601px) { .ph-af-knopf:not([hidden]) + .ph-bw-schwebend { max-width: calc(40vw - 36px); } }
+/* Am Handy schwebt nur ein Knopf. Der Behälter steht am Seitenende: dort „Praxis bewerten“, darunter bleibt genau die Höhe des schwebenden Knopfs frei */
+@media (max-width: 600px) {
+  .ph-unten { display: block; clear: both; box-sizing: border-box; width: 100%; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ph-unten::after { content: attr(data-platz); display: block; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 48px; padding: 12px 16px 12px 46px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; visibility: hidden; }
+  .ph-unten:has(.ph-af-knopf[hidden])::after { display: none; }
+  .ph-bw-schwebend { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 24px); min-height: 48px; padding: 12px 16px; line-height: 1.3; }
+  .ph-af-knopf + .ph-bw-schwebend { position: static; display: flex; justify-content: center; max-width: 100%; margin: 0 0 12px; border: 1.5px solid #2f6f62; background: #fff; color: #2f6f62 !important; box-shadow: none; }
+  /* Beim Tippen in ein Feld der Seite weicht der Knopf der Bildschirmtastatur; das eigene Fenster zählt nicht mit */
+  body:has(:is(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea):focus:not(.ph-af-fenster *)) .ph-af-knopf { visibility: hidden; }
+}
+
+.ph-ur-titel { margin: 0 0 10px; font-size: 19px; }
+.ph-ur-liste { margin: 0; padding-left: 20px; }
+.ph-ur-liste li { margin: 0 0 8px; }
+.ph-ur-vertretung { font-size: 14px; }

@@ -1,0 +1,11 @@
+# Takt: Wer den Posteingang öffnet, wartet auf Betreff und Zusammenfassung. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul dokumente (ki, jede Minute)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

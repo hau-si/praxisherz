@@ -1,0 +1,12 @@
+# Takt: Schließt jemand die Kasse während einer Kartenzahlung, muss ihr Ergebnis trotzdem gleich feststehen.
+# Ohne Bedingung: ohne laufende Zahlung endet der Lauf sofort.
+[Unit]
+Description=Praxisherz Modul kasse (Abgleich der Kartenzahlungen jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

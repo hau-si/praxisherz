@@ -1,0 +1,679 @@
+[
+ {
+  "name": "Lücke: [Text Ihrer Verrechnungsstelle hier eintragen]",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "[Text Ihrer Verrechnungsstelle hier eintragen]"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: ",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": ""
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke:  ",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": " "
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: ...",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "..."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: [Text Ihrer Verrechnungsstelle]",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "[Text Ihrer Verrechnungsstelle]"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: Text der Verrechnungsstelle hier eintragen",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Text der Verrechnungsstelle hier eintragen"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: Text Ihrer PVS",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Text Ihrer PVS"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: Bitte hier den Text unserer Verrechnungsstelle ein",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Bitte hier den Text unserer Verrechnungsstelle einfügen."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: Der Einwilligungstext der PVS folgt noch.",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Der Einwilligungstext der PVS folgt noch."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: siehe Aushang",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "siehe Aushang"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Lücke: [Text Ihrer Verrechnungsstelle hier eintragen] Die",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "[Text Ihrer Verrechnungsstelle hier eintragen] Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "eingetragen",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Zeile in Klammern vergessen",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift.\n\n[Unterschrift siehe unten]"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Hinweis gelöscht",
+  "bausteine": [
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Hinweis gelöscht, anderer davor",
+  "bausteine": [
+   {
+    "id": "karte",
+    "typ": "info",
+    "frage": "Fast geschafft",
+    "text": "Bitte bringen Sie Ihre Versichertenkarte mit."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "leer und Überschrift geändert",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung",
+    "text": ""
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "nur Überschrift, Text im nächsten Hinweis",
+  "bausteine": [
+   {
+    "id": "kopf",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": ""
+   },
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "",
+    "text": "Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Datenschutz davor ersetzt den Text nicht",
+  "bausteine": [
+   {
+    "id": "ds",
+    "typ": "info",
+    "frage": "Datenschutz",
+    "text": "Hier steht ein langer erfundener Hinweis zum Datenschutz und zur Schweigepflicht der Praxis."
+   },
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": ""
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "Text weiter oben im Bogen",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift."
+   },
+   {
+    "id": "x",
+    "typ": "janein",
+    "frage": "Beihilfe?"
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Frage steht für sich",
+  "bausteine": [
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige ein, dass die PVS Beispiel (erfunden) meine Rechnungen schreibt."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Text ohne das Wort Verrechnungsstelle",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung",
+    "text": "Die Muster Abrechnung (erfunden) rechnet die Leistungen der Praxis ab und bekommt dafür Name und Anschrift. Ich willige ein."
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht."
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ },
+ {
+  "name": "Auswahlfrage",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+    "text": "Text folgt"
+   },
+   {
+    "id": "pvs",
+    "typ": "auswahl",
+    "frage": "Abrechnung über die PVS",
+    "optionen": [
+     {
+      "text": "Ja"
+     },
+     {
+      "text": "Nein"
+     }
+    ],
+    "einwilligung_abrechnung": [
+     "ja",
+     "nein"
+    ]
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": [
+   "pvs",
+   "pvsinfo",
+   "pvssign"
+  ]
+ },
+ {
+  "name": "anderer kurzer Hinweis",
+  "bausteine": [
+   {
+    "id": "pvsinfo",
+    "typ": "info",
+    "frage": "Anschrift",
+    "text": ""
+   },
+   {
+    "id": "pvs",
+    "typ": "janein",
+    "frage": "Beihilfe?"
+   },
+   {
+    "id": "pvssign",
+    "typ": "unterschrift",
+    "frage": "Ihre Unterschrift dazu",
+    "wenn": {
+     "id": "pvs",
+     "wert": "ja"
+    }
+   }
+  ],
+  "weg": []
+ }
+]

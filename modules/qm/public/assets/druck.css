@@ -1,0 +1,41 @@
+/* Druckansicht eines QM-Dokuments (eigenständige Seite ohne Rahmen). */
+body.qm-druck { font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif; color: #1d2b2f; background: #fff; max-width: 820px; margin: 24px auto; padding: 0 20px; font-size: 14px; line-height: 1.55; }
+.nicht-drucken button { font: inherit; font-weight: 650; padding: 9px 16px; border: 0; border-radius: 9px; background: #12695d; color: #fff; cursor: pointer; }
+table.kopf { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 12.5px; }
+table.kopf td { border: 1px solid #9fb2ac; padding: 6px 8px; vertical-align: top; }
+table.kopf td.praxis { width: 45%; font-weight: 650; }
+table.kopf small { font-weight: 400; color: #55706a; }
+h1 { font-size: 22px; margin: 0 0 12px; }
+.qm-text h2 { font-size: 17px; margin: 18px 0 6px; }
+.qm-text h3 { font-size: 15px; margin: 14px 0 5px; }
+.qm-text h4 { font-size: 14px; margin: 12px 0 4px; }
+.qm-text img { max-width: 100%; height: auto; }
+.qm-text table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+.qm-text td, .qm-text th { border: 1px solid #9fb2ac; padding: 5px 7px; text-align: left; vertical-align: top; }
+.qm-text th { background: #eef3f1; }
+.qm-text ul.checkliste { list-style: none; padding-left: 4px; }
+.qm-text ul.checkliste > li::before { content: "☐  "; }
+.qm-text ul.checkliste > li.erledigt::before { content: "☑  "; }
+p.fuss { margin-top: 28px; padding-top: 8px; border-top: 1px solid #9fb2ac; font-size: 11.5px; color: #55706a; }
+body.qm-bf-druck h2 { font-size: 16px; margin: 20px 0 6px; }
+body.qm-bf-druck table.liste, body.qm-bf-druck .qm-bf-tabelle table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 12px; }
+body.qm-bf-druck table.liste th, body.qm-bf-druck table.liste td, body.qm-bf-druck .qm-bf-tabelle th, body.qm-bf-druck .qm-bf-tabelle td { border: 1px solid #9fb2ac; padding: 5px 7px; text-align: left; vertical-align: top; }
+body.qm-bf-druck th { background: #eef4f1; }
+body.qm-bf-druck td.zahl, body.qm-bf-druck th.zahl { text-align: right; }
+body.qm-bf-druck p.unterschrift { margin-top: 44px; }
+@media print { .nicht-drucken { display: none; } body.qm-druck { margin: 0; max-width: none; padding: 0; } tr, img { page-break-inside: avoid; } h2, h3 { page-break-after: avoid; } }
+@page { size: A4; margin: 18mm 16mm; }
+/* Monatsnachweis Kühlschrank */
+.ks-druck .ks-praxis { margin: -8px 0 12px; font-weight: 650; }
+.ks-druck table.kopf td { width: 50%; } .ks-druck .nicht-drucken a { margin-left: 12px; }
+.ks-druck table.liste td:first-child { width: 45%; } .ks-druck table.ks-tw td:first-child { width: auto; } .ks-druck table.ks-tw td, .ks-druck table.ks-tw th { padding: 2px 7px; }
+.ks-druck b.ab { color: #993d2b; } .ks-druck table.liste td.zahl, .ks-druck table.liste th.zahl { text-align: right; }
+@media screen and (max-width: 420px) { body.ks-druck { padding-left: 10px; padding-right: 10px; } .ks-druck table.liste { font-size: 12px; } .ks-druck table.ks-tw td, .ks-druck table.ks-tw th { padding: 2px 4px; overflow-wrap: anywhere; hyphens: auto; } }
+.ks-druck p.ks-dh { margin: 6px 0; font-size: 12px; color: #55706a; }
+/* Fehler und Beschwerden: Nachweis und Punkte der Teambesprechung */
+body.fe-druck { max-width: 900px; } .fe-druck table.liste small { color: #55706a; } .fe-druck td { overflow-wrap: break-word; } .fe-druck td.fe-kasten::before { content: ""; display: inline-block; width: 13px; height: 13px; border: 1px solid #1d2b2f; border-radius: 2px; } .fe-druck td.fe-platz { width: 32%; height: 64px; }
+.fe-zeit { margin-left: 16px; font-size: 13px; color: #55706a; } .fe-zeit a { margin-left: 8px; color: #12695d; } .fe-zeit b { margin-left: 8px; }
+@media screen and (max-width: 760px) { .fe-breit { overflow-x: auto; position: relative; } .fe-breit table.liste { min-width: 720px; } .fe-zeit { display: block; margin: 10px 0 0; } }
+/* Teambesprechung: Protokoll bzw. Themen mit Platz zum Schreiben */
+.bs-druck .muted, .bs-druck small { color: #55706a; } .bs-druck ol.bs-themen { list-style: none; margin: 0; padding: 0; counter-reset: thema; } .bs-druck li.bs-thema { counter-increment: thema; display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid #9fb2ac; page-break-inside: avoid; } .bs-druck .bs-nr::before { content: counter(thema) "."; font-weight: 700; } .bs-druck .bs-inhalt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bs-druck h3 { margin: 0; font-size: 15px; } .bs-druck p { margin: 4px 0; } .bs-druck .bs-unter { font-size: 12px; } .bs-druck .bs-platz { height: 60px; } .bs-druck .bs-nachtrag { margin: 12px 0; padding: 8px 10px; border: 1px solid #9fb2ac; } .bs-druck p.unterschrift { margin-top: 44px; }

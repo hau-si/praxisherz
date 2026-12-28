@@ -1,0 +1,40 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Blutabnahme",
+ "kurz": "Grund, Hinweis zum Nüchternsein und freiwillige Zusatzwerte aus der Kasse",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie diese Fragen vor Ihrer Blutabnahme. Es dauert etwa zwei Minuten.",
+  "bausteine": [
+   {
+    "id": "nuechtern",
+    "typ": "info",
+    "frage": "Bitte nüchtern kommen",
+    "text": "Bitte essen Sie 12 Stunden vor der Blutabnahme nichts mehr. Wasser ist erlaubt.\n\nSpritzen Sie Insulin oder nehmen Sie Tabletten gegen hohen Blutzucker? Dann rufen Sie uns bitte vorher an."
+   },
+   {
+    "id": "werte",
+    "typ": "mehrfach",
+    "frage": "Grund, Versicherung und Zusatzwerte",
+    "kurz": "Zusatzwerte",
+    "pflicht": false,
+    "akte": false,
+    "quelle": "labor",
+    "optionen": [
+     {
+      "text": "Fragen und Pakete kommen aus Kasse → IGeL → Zusatzwerte zur Blutabnahme",
+      "punkte": 0
+     }
+    ]
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "BLUT",
+  "symbol": "tropfen",
+  "akte": false,
+  "sprachen": {}
+ }
+}

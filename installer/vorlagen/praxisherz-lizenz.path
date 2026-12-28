@@ -1,0 +1,10 @@
+# Praxisherz: Lizenz-Anfrage des Webinterfaces abarbeiten (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Lizenz-Anfragen
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/lizenz.json
+Unit=praxisherz-lizenz-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

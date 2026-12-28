@@ -1,0 +1,7 @@
+# Release-Notizen Aufgaben (Modul `tasks`)
+
+## 0.1.0-beta.62
+
+- Die Muster für Pflegeheim und Hausbesuch verweisen auf den Ziffern-Vorschlag am Hausbesuch. Schon angelegte Abläufe bleiben unverändert.
+- **Neuer Startstand:** Das öffentliche Repository beginnt mit dieser Fassung neu. Frühere Release-Notizen sind nicht enthalten.
+- Nur mit Tests geprüft, nicht auf der VM.

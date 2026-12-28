@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+namespace Praxisherz\Core;
+
+/**
+ * Verzeichnis der installierten Module. Quelle ist modules.json, die geprüfte Ausgabe von
+ * `praxisherz-modul-pruefen --alle --json` (docs/MODULE-TOML.md); module.toml liest PHP nie selbst.
+ */
+final class Modules {
+    /** @var array<string, array> id → geprüfte Beschreibung */
+    private array $modules = [];
+
+    public function __construct(string $file) {
+        $raw = @file_get_contents($file);
+        if (!is_string($raw)) return;                       // noch keine Module installiert
+        $data = json_decode($raw, true);
+        if (!is_array($data) || !is_array($data['modules'] ?? null)) throw new \RuntimeException('Modulverzeichnis ist beschädigt.');
+        foreach ($data['modules'] as $m) {
+            $id = (string)($m['module']['id'] ?? '');
+            if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $id)) throw new \RuntimeException('Modulverzeichnis ist beschädigt.');
+            $this->modules[$id] = $m;
+        }
+        ksort($this->modules);
+    }
+
+    public static function fromArray(array $modules): self {
+        $self = new self('/nonexistent');
+        foreach ($modules as $m) $self->modules[$m['module']['id']] = $m;
+        ksort($self->modules);
+        return $self;
+    }
+
+    /** @return array<string, array> */
+    public function all(): array { return $this->modules; }
+
+    public function has(string $id): bool { return isset($this->modules[$id]); }
+
+    public function name(string $id): string { return (string)($this->modules[$id]['module']['name'] ?? $id); }
+
+    /** @return list<string> Rechte-IDs des Moduls */
+    public function rightIds(string $id): array { return array_column($this->modules[$id]['rights'] ?? [], 'id'); }
+
+    /** @return list<array{id:string,label:string}> */
+    public function rights(string $id): array { return $this->modules[$id]['rights'] ?? []; }
+
+    /** Neue Rechte, die bisher Teil eines anderen waren (module.toml: „wie“). @return array<string, string> Recht => bisheriges Recht */
+    public function rightsWie(string $id): array { return array_filter(array_column($this->rights($id), 'wie', 'id'), static fn($w) => is_string($w) && $w !== ''); }
+
+    /**
+     * @return list<array{modul:string,pfad:string,aktion:string,label:string}> Einstiege aus T2med ([[starters]] in module.toml:
+     * praxisherz://?aktion=<aktion>&…), nach Aktion sortiert.
+     */
+    public function starters(): array {
+        $out = [];
+        foreach ($this->modules as $id => $m) foreach ($m['starters'] ?? [] as $s) {
+            $aktion = (string)($s['aktion'] ?? '');
+            if ($aktion === '') continue;
+            $out[] = ['modul' => $id, 'pfad' => (string)($m['web']['path'] ?? ''), 'aktion' => $aktion, 'label' => (string)$s['label']];
+        }
+        usort($out, fn($a, $b) => $a['aktion'] <=> $b['aktion']);
+        return $out;
+    }
+
+    /** @return array<string,string> Modul-ID → Webpfad für Module mit Startkontexten (core.js leitet „#launch=…&m=<id>“ dorthin weiter) */
+    public function starterMap(): array {
+        $map = [];
+        foreach ($this->starters() as $s) $map[$s['modul']] = $s['pfad'];
+        return $map;
+    }
+
+    /** Adresse der Einstellungsseite des Moduls (Webpfad + web.einstellungen), sonst null. */
+    public function settingsUrl(string $id): ?string {
+        $w = $this->modules[$id]['web'] ?? null;
+        return is_array($w) && is_string($w['einstellungen'] ?? null) ? $w['path'] . $w['einstellungen'] : null;
+    }
+
+    /** Bekommt das Modul die Personenliste (`[web] personen = true`, core_api 2)? */
+    public function wantsPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, [true, 'alle', 'kontakt'], true); }
+    /** `personen = "alle"`: auch aktive Konten ohne Zugang zum Modul (ohne Rechte in der Liste). */
+    public function wantsAllPersons(string $id): bool { return in_array($this->modules[$id]['web']['personen'] ?? false, ['alle', 'kontakt'], true); }
+    /** `personen = "kontakt"`: wie "alle", dazu bestätigte E-Mail-Adresse und Handynummer jedes Kontos (nur Personal: Kontaktdaten der Akte kommen aus dem Konto). */
+    public function wantsContacts(string $id): bool { return ($this->modules[$id]['web']['personen'] ?? false) === 'kontakt'; }
+
+    /** Meldet das Modul der Startseite, was ansteht (`[web] hinweise = true`, core_api 2: `GET <pfad>/hinweise`)? */
+    public function wantsHints(string $id): bool { return ($this->modules[$id]['web']['hinweise'] ?? false) === true; }
+
+    /** Antwortet das Modul der Patientenkarte (`[web] patient = true`, core_api 18: `POST <pfad>/patient-karte`)? */
+    public function wantsPatient(string $id): bool { return ($this->modules[$id]['web']['patient'] ?? false) === true; }
+
+    /** Zeigt das Modul am PC ein eigenes Fenster des Agents (POST /agent/<modul>/fenster)? */
+    public function wantsWindow(string $id): bool { return ($this->modules[$id]['web']['agent_fenster'] ?? false) === true; }
+
+    public function webPath(string $id): ?string { return $this->modules[$id]['web']['path'] ?? null; }
+
+    /** Modul, zu dessen Webpfad die angefragte Adresse gehört (genau der Pfad oder darunter), sonst null. */
+    public function forUri(string $uri): ?string {
+        $path = (string)parse_url($uri, PHP_URL_PATH);
+        if ($path === '' || str_contains($path, "\0")) return null;
+        foreach ($this->modules as $id => $m) {
+            $base = $m['web']['path'] ?? null;
+            if ($base !== null && ($path === $base || str_starts_with($path, $base . '/'))) return $id;
+        }
+        return null;
+    }
+}

@@ -1,0 +1,9 @@
+# Praxisherz Forum: gilt nur für diesen Ordner. Die Regeln von WordPress im Ordner darüber gelten hier nicht.
+Options -Indexes
+DirectoryIndex index.php
+<IfModule mod_rewrite.c>
+RewriteEngine Off
+</IfModule>
+<IfModule mod_authz_core.c>
+Require all granted
+</IfModule>

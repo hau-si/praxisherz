@@ -1,0 +1,129 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "ASCVD-Score (Pooled Cohort Equations)",
+            "kurz": "10-Jahres-Risiko für Herzinfarkt oder Schlaganfall (USA)",
+            "hinweis": "Gerechnet wird mit den Gleichungen für weiße bzw. sonstige Personen; die eigenen Gleichungen für Afroamerikaner fehlen hier. Für 40–79 Jahre ohne bekannte Gefäßerkrankung, LDL unter 190 mg/dl.\nIn US-Kohorten entwickelt; in Europa empfiehlt die ESC SCORE2.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Goff DC et al., Circulation 2014;129(Suppl 2):S49–S73",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "cholesterin",
+                    "typ": "zahl",
+                    "frage": "Gesamtcholesterin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "cholesterin",
+                    "einheit": "mg/dl",
+                    "min": 50,
+                    "max": 800
+                },
+                {
+                    "id": "hdl",
+                    "typ": "zahl",
+                    "frage": "HDL-Cholesterin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "hdl",
+                    "einheit": "mg/dl",
+                    "min": 5,
+                    "max": 200
+                },
+                {
+                    "id": "blutdruck_sys",
+                    "typ": "zahl",
+                    "frage": "Blutdruck systolisch",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "blutdruck_sys",
+                    "einheit": "mmHg",
+                    "min": 40,
+                    "max": 300
+                },
+                {
+                    "id": "behandelt",
+                    "typ": "janein",
+                    "frage": "Blutdruck wird medikamentös behandelt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "raucher",
+                    "typ": "janein",
+                    "frage": "Raucher",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "raucher",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "diabetes",
+                    "typ": "janein",
+                    "frage": "Diabetes mellitus",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "diabetes",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "frau",
+                    "titel": "Zwischenwert (Frauen)",
+                    "formel": "-29,799*ln(alter) + 4,884*ln(alter)^2 + 13,54*ln(cholesterin) - 3,114*ln(alter)*ln(cholesterin) - 13,578*ln(hdl) + 3,149*ln(alter)*ln(hdl) + wenn(behandelt; 2,019; 1,957)*ln(blutdruck_sys) + 7,574*raucher - 1,665*ln(alter)*raucher + 0,661*diabetes + 29,18",
+                    "einheit": "",
+                    "stellen": 3,
+                    "stufen": []
+                },
+                {
+                    "id": "mann",
+                    "titel": "Zwischenwert (Männer)",
+                    "formel": "12,344*ln(alter) + 11,853*ln(cholesterin) - 2,664*ln(alter)*ln(cholesterin) - 7,99*ln(hdl) + 1,769*ln(alter)*ln(hdl) + wenn(behandelt; 1,797; 1,764)*ln(blutdruck_sys) + 7,837*raucher - 1,795*ln(alter)*raucher + 0,658*diabetes - 61,18",
+                    "einheit": "",
+                    "stellen": 3,
+                    "stufen": []
+                },
+                {
+                    "id": "risiko",
+                    "titel": "10-Jahres-Risiko",
+                    "formel": "100 * wenn(weiblich; 1 - 0,9665 ^ exp(frau); 1 - 0,9144 ^ exp(mann))",
+                    "einheit": "%",
+                    "stellen": 1,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedriges Risiko (unter 5 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "grenzwertiges Risiko (5 bis unter 7,5 %)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 7.5,
+                            "text": "mittleres Risiko (7,5 bis unter 20 %)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "hohes Risiko (ab 20 %)",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "ASCVD-Score vom {{datum}}: {{risiko}} – {{risiko.stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

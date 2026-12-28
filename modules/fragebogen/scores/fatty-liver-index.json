@@ -1,0 +1,107 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Fatty Liver Index",
+            "kurz": "Wahrscheinlichkeit einer Fettleber (0–100)",
+            "hinweis": "Triglyzeride in mg/dl, GGT in U/l; BMI rechnet der Score aus Größe und Gewicht.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Bedogni G et al., BMC Gastroenterol 2006;6:33",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "triglyzeride",
+                    "typ": "zahl",
+                    "frage": "Triglyzeride",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/dl",
+                    "min": 10,
+                    "max": 5000
+                },
+                {
+                    "id": "ggt",
+                    "typ": "zahl",
+                    "frage": "GGT",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "U/l",
+                    "min": 1,
+                    "max": 5000
+                },
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "groesse",
+                    "typ": "zahl",
+                    "frage": "Körpergröße",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "groesse",
+                    "einheit": "cm",
+                    "min": 30,
+                    "max": 250
+                },
+                {
+                    "id": "taille",
+                    "typ": "zahl",
+                    "frage": "Taillenumfang",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "bauchumfang",
+                    "einheit": "cm",
+                    "min": 20,
+                    "max": 250
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "l",
+                    "titel": "Zwischenwert",
+                    "formel": "0,953 * ln(triglyzeride) + 0,139 * gewicht / (groesse / 100) ^ 2 + 0,718 * ln(ggt) + 0,053 * taille - 15,745",
+                    "einheit": "",
+                    "stellen": 3,
+                    "stufen": []
+                },
+                {
+                    "id": "fli",
+                    "titel": "Fatty Liver Index",
+                    "formel": "100 * exp(l) / (1 + exp(l))",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Fettleber unwahrscheinlich",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 30,
+                            "text": "unklarer Bereich",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 60,
+                            "text": "Fettleber wahrscheinlich",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "Fatty Liver Index vom {{datum}}: {{fli}} – {{fli.stufe}}\n{{angaben}}"
+        }
+    ]
+}

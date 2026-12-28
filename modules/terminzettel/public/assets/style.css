@@ -1,0 +1,97 @@
+/* Terminzettel im Rahmen von Praxisherz: Seitenleiste, Hintergrund, Karten und Knöpfe kommen von core.css; hier nur die Teile der Einstellungsseite. */
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
+.seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.seitenkopf h1 { margin: 6px 0 0; }
+.tz code { word-break: break-all; background: var(--soft); padding: 1px 5px; border-radius: 6px; font-size: 13px; }
+.tz ol li { margin: 6px 0; }
+.tz-gitter { display: grid; grid-template-columns: minmax(320px, 860px) minmax(220px, 400px); gap: 16px; align-items: start; }
+.tz-links { min-width: 0; }
+.tz-rechts { position: sticky; top: 16px; background: #ffffff; border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.tz-rechts h2 { margin: 0 0 8px; }
+.vorschau { background: #eef4f1; border-radius: 10px; padding: 10px; margin-bottom: 10px; text-align: center; }
+.vorschau img { max-width: 100%; background: #ffffff; }
+.tz-rechts button { width: 100%; }
+@media (max-width: 900px) { .tz-gitter { grid-template-columns: 1fr; } .tz-rechts { position: static; } main.modul { padding: 20px 16px 40px; } }
+
+.stack { display: grid; gap: 0; }
+/* Bausteine des Zettels als eine weiße Karte mit Zeilen */
+.tz details.fold { border: 0; border-radius: 0; background: #ffffff; margin: 0; padding: 0 24px; }
+.tz details.fold + details.fold { border-top: 1px solid #eef4f1; }
+#layout > details.fold:first-of-type { border-radius: 16px 16px 0 0; }
+#layout > details.fold:nth-last-of-type(1) { border-radius: 0 0 16px 16px; }
+#layout { border: 1px solid var(--line); border-radius: 16px; background: #ffffff; }
+.tz details.fold > summary { padding: 11px 0; }
+.tz details.fold > summary h2 { font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
+.tz details.fold[open] > summary { margin-bottom: 4px; }
+.tz details.fold .ico { color: var(--teal); display: inline-flex; }
+.tz-intro { margin: 0 0 12px; max-width: 60em; }
+.tz-speichern { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 14px; padding: 14px 24px; background: #ffffff; border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; }
+@media (max-width: 760px) { .tz-rechts { padding: 16px; } .tz details.fold { padding: 0 16px; } .tz-speichern { padding: 12px 16px; } }
+.tz-body { padding: 4px 0 12px; }
+.tz details.fold pre { overflow: auto; font-size: 12px; }
+
+.tz label { display: block; margin: 8px 0 2px; font-size: 13px; font-weight: 500; }
+.tz label.check { display: flex; gap: .5rem; align-items: center; margin: 0; font-size: 14px; }
+.tz input:not([type=checkbox]):not([type=radio]), .tz textarea { display: block; width: 100%; padding: 6px 9px; margin-top: 2px; font: inherit; color: inherit; background: #ffffff; border: 1px solid #cad8d2; border-radius: 10px; }
+.tz input:not([type=checkbox]):not([type=radio])[readonly], .tz textarea[readonly] { background: #eef4f1; color: #5c6e69; }
+.tz input:focus, .tz textarea:focus { outline: 2px solid #a3d0c2; border-color: var(--teal); }
+.teil { padding: 8px 0; border-top: 1px solid var(--line); }
+.teil:first-of-type { border-top: 0; padding-top: 0; }
+.fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; }
+.fmt .sm { font-size: 12px; color: var(--muted); }
+.fmt .check { margin: 0; }
+.seg { display: inline-flex; border: 1px solid #cad8d2; border-radius: 8px; overflow: hidden; background: #ffffff; }
+.seg label, .tog { position: relative; display: block; margin: 0; font-weight: 500; }
+.seg input[type=radio], .tog input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.seg span, .tog span { display: block; padding: 1px 7px; min-height: 24px; line-height: 22px; font-size: 12px; cursor: pointer; user-select: none; }
+.seg label + label span { border-left: 1px solid var(--line); }
+.tog span { border: 1px solid #cad8d2; border-radius: 8px; background: #ffffff; min-width: 28px; text-align: center; }
+.seg input:checked + span, .tog input:checked + span { background: var(--teal); color: #ffffff; }
+.seg input:focus-visible + span, .tog input:focus-visible + span { outline: 2px solid #a3d0c2; outline-offset: 1px; }
+.logo { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-top: 6px; }
+.logo-bild { display: grid; place-items: center; width: 88px; min-height: 52px; padding: 6px; border: 1px dashed #cad8d2; border-radius: 10px; background: #ffffff; }
+.logo-bild img { max-width: 100%; max-height: 64px; }
+.logo input[type=file] { margin: 0 0 6px; padding: 6px; font-size: 13px; }
+.aktionen { display: flex; gap: 8px; }
+button.klein { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.klein-text { font-size: 12px; margin: 6px 0 0; max-width: 34em; }
+.hilfe { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: var(--soft); color: var(--teal); font-size: 12px; font-weight: 700; cursor: help; vertical-align: middle; }
+.hilfe:hover::after, .hilfe:focus::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 150%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: min(280px, calc(100vw - 24px)); padding: 9px 11px; border-radius: 10px; background: #203c43; color: #ffffff; font-size: 13px; font-weight: 400; line-height: 1.4; z-index: 5; text-align: left; }
+
+/* Einrichtung in Schritten; Bausteine mit Schalter (Entwurf B, 19.12.2026) */
+details.tz-einr { margin: 0 0 14px; }
+details.tz-einr > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+details.tz-einr > summary::-webkit-details-marker { display: none; }
+details.tz-einr > summary h2 { margin: 0; }
+details.tz-einr[open] > summary { margin-bottom: 10px; }
+.tz-schritte { list-style: none; margin: 0 0 10px; padding: 0; }
+.tz ol.tz-schritte li { margin: 0; }
+.tz-einr details.fold { padding: 0; }
+.tz-schritt { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef4f1; font-size: 15px; }
+.tz-schritt > span:nth-child(2) { flex: 1; min-width: 0; }
+.tz-schritt form, .tz-schritt form > button, .tz-speichern > button { margin: 0; }
+.tz-nr { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; }
+.tz-schritt.ok .tz-nr { background: #e5f3ed; color: #16503f; }
+.tz-nr svg { width: 14px; height: 14px; }
+.tz details.fold > summary { display: flex; align-items: center; gap: 10px; }
+.tz label.tz-schalter { margin: 0; flex: none; display: inline-flex; cursor: pointer; }
+.tz-schalter input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tz-schalter span { position: relative; display: block; width: 36px; height: 20px; border-radius: 999px; background: #cad8d2; }
+.tz-schalter span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; }
+.tz-schalter input:checked + span { background: #12695d; }
+.tz-schalter input:checked + span::after { left: 18px; }
+.tz-schalter input:focus-visible + span { outline: 2px solid #a3d0c2; outline-offset: 2px; }
+.tz details.fold:has(> summary .tz-schalter input:not(:checked)) > summary h2 { color: var(--muted); }
+.seg span { padding: 2px 10px; }
+
+/* Handy: Text der Schritte in voller Breite, Knopf darunter */
+@media (max-width: 760px) {
+  .tz-schritt { flex-wrap: wrap; }
+  .tz-schritt > span:nth-child(2) { flex: 1 1 calc(100% - 50px); }
+}
+
+/* Woher der Zettel kommt (T2med oder Kalender) und Wahl der Vorschau */
+.tz-quelle { font-size: 12px; font-weight: 500; color: #5c6e69; }
+.tz-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 10px; }
+.tz-wahl .sm { margin-left: -4px; font-size: 13px; color: #5c6e69; }
+.tz-wahl .seg span { min-height: 32px; line-height: 28px; font-size: 13px; }

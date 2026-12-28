@@ -1,0 +1,13 @@
+# Takt: Eine SMS mit Code oder ein Terminlink soll ankommen, solange die Person wartet.
+# Ohne Bedingung: Der Lauf räumt auch auf, warnt bei Monatsgrenzen und fragt ein eigenes SMS-Gerät ab. Ohne Arbeit endet er sofort. Nie auf zwei Einheiten
+# verteilen: systemd verhindert nur innerhalb einer Einheit zwei gleichzeitige Läufe, sonst ginge eine SMS doppelt hinaus.
+[Unit]
+Description=Praxisherz Nachrichten-Ausgang alle 20 Sekunden
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=20s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

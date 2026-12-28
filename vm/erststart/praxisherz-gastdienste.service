@@ -1,0 +1,14 @@
+# Praxisherz (fertige VM): QEMU-Gastagent bzw. Hyper-V-Dienste nachinstallieren (siehe gastdienste.sh), nach der Installation von Praxisherz,
+# ohne den Start oder die Anmeldung aufzuhalten.
+[Unit]
+Description=Praxisherz: Gastdienste der Virtualisierung installieren
+Wants=network-online.target
+After=network-online.target praxisherz-erststart.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/praxisherz-gastdienste
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target

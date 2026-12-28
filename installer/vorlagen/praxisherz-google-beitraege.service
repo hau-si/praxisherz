@@ -1,0 +1,29 @@
+# Praxisherz: Beiträge der Module im Google-Unternehmensprofil anlegen, ändern und löschen (root, Zugang bleibt in der Basis).
+# Zustand auffrischen und Gescheitertes nachholen: praxisherz-google-beitraege-auffrischen.
+[Unit]
+Description=Praxisherz Google-Beiträge übertragen
+After=network-online.target
+# Nur starten, wenn ein Modul einen Auftrag hingelegt hat. Das Muster in der Mitte des Pfads sieht diese Bedingung (anders als eine .path-Einheit).
+ConditionPathExistsGlob=/var/spool/praxisherz/google/*/auftrag.json
+
+[Service]
+Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen google-beitraege
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Eigenes /tmp im Arbeitsspeicher: Mit PrivateTmp legte jeder Lauf Ordner auf der Platte an und löschte sie wieder.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen /var/spool/praxisherz/google

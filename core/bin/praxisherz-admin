@@ -1,0 +1,100 @@
+#!/usr/bin/php
+<?php
+declare(strict_types=1);
+// Verwaltung an der Server-Konsole (nur root). Hier – und nur hier – werden Admin-Konten zurückgesetzt.
+//
+//   sudo praxisherz-admin einrichtungslink          Link zum Anlegen des ersten Admins (solange es keinen gibt)
+//   sudo praxisherz-admin zuruecksetzen NAME        Passwort, Authenticator-App, Codes und Passkeys löschen, neuer Link
+//   sudo praxisherz-admin entsperren                Anmeldesperren nach Fehlversuchen aufheben
+//   sudo praxisherz-admin benutzer                  Konten auflisten
+//   sudo praxisherz-admin uhrzeit ["JJJJ-MM-TT HH:MM"]  Uhr mit dem Zeitserver abgleichen bzw. von Hand stellen (Code der App passt nicht)
+//   sudo praxisherz-admin protokoll [an 1h | an 1d | aus]  ausführliches Protokoll für kurze Zeit ein- oder ausschalten
+//   sudo praxisherz-admin speicherplatz [aufraeumen]    zeigen, was Platz braucht; Entbehrliches löschen
+require dirname(__DIR__) . '/php/bootstrap.php';
+
+use Praxisherz\Core\{AuditLog, Config, Database, Modules, Problem, Secrets, Throttle, Users};
+
+const USAGE = "Aufruf: sudo praxisherz-admin einrichtungslink | zuruecksetzen NAME | entsperren | benutzer | uhrzeit [\"JJJJ-MM-TT HH:MM\"] | protokoll [an 1h | an 1d | aus] | speicherplatz [aufraeumen]\n";
+
+function fail(string $message, int $code = 1): never { fwrite(STDERR, $message . "\n"); exit($code); }
+
+if (PHP_SAPI !== 'cli') fail('Nur an der Konsole.');
+$args = array_slice($argv, 1);
+// Protokoll und Speicherplatz: als root über das Programm der Wartung (Einrichtung → Server → Zustand)
+$wartung = match (implode(' ', $args)) {
+    'protokoll' => ['protokoll', 'stand'], 'protokoll aus' => ['protokoll', 'aus'], 'protokoll an 1h' => ['protokoll', 'an', '1h'], 'protokoll an 1d' => ['protokoll', 'an', '1d'],
+    'speicherplatz' => ['ansehen'], 'speicherplatz aufraeumen' => ['aufraeumen'], default => null,
+};
+if ($wartung) {
+    if (getenv('PRAXISHERZ_ADMIN_TEST') !== '1' && posix_geteuid() !== 0) fail('Bitte mit sudo ausführen.');
+    $p = proc_open([getenv('PRAXISHERZ_WARTUNG_PROGRAMM') ?: dirname(__DIR__) . '/bin/praxisherz-wartung', ...$wartung], [1 => STDOUT, 2 => STDERR], $pipes);
+    exit(is_resource($p) && proc_close($p) === 0 ? 0 : 1);
+}
+if (!$args || !in_array($args[0], ['einrichtungslink', 'zuruecksetzen', 'entsperren', 'benutzer', 'uhrzeit'], true) || ($args[0] === 'zuruecksetzen' && count($args) !== 2)
+    || (!in_array($args[0], ['zuruecksetzen', 'uhrzeit'], true) && count($args) !== 1) || count($args) > 2) {
+    fwrite(STDERR, USAGE);
+    exit(2);
+}
+$test = getenv('PRAXISHERZ_ADMIN_TEST') === '1';
+if (!$test && posix_geteuid() !== 0) fail('Bitte mit sudo ausführen.');
+
+// Uhrzeit: als root über den Dienst für Servernamen und Uhr (Notweg, wenn der Code der App wegen falscher Uhr nicht passt).
+if ($args[0] === 'uhrzeit') {
+    if (isset($args[1]) && !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/D', $args[1])) fail('Bitte so angeben: sudo praxisherz-admin uhrzeit "2026-12-17 14:30"');
+    $befehl = array_merge([getenv('PRAXISHERZ_SERVERNAME_PROGRAMM') ?: dirname(__DIR__) . '/bin/praxisherz-servername', 'uhrzeit'], isset($args[1]) ? [$args[1]] : []);
+    $p = proc_open($befehl, [1 => STDOUT, 2 => STDERR], $pipes);
+    if (!is_resource($p)) fail('Uhrzeit konnte nicht gestellt werden.');
+    $rc = proc_close($p);
+    if ($rc === 0) echo 'Server-Zeit jetzt: ' . date('d.m.Y H:i:s') . "\n";
+    exit($rc === 0 ? 0 : 1);
+}
+
+try {
+    $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
+    // Als Eigentümer des Datenordners arbeiten (ph-core), damit Datenbankdateien nicht root gehören.
+    if (!$test) {
+        $owner = @stat($config->dataDir);
+        if (!$owner) fail('Datenordner ' . $config->dataDir . ' fehlt. Bitte den Installer ausführen.');
+        if (!posix_setgid($owner['gid']) || !posix_setuid($owner['uid'])) fail('Benutzerwechsel fehlgeschlagen.');
+    }
+    $db = new Database($config->dataDir);
+    $db->migrate();
+    $users = new Users($db, Secrets::fromFile($config->secretKey), new Modules($config->modules));
+    $audit = new AuditLog($config->dataDir);
+    $base = 'https://' . $config->hostnames[0] . '/einrichten?t=';
+
+    switch ($args[0]) {
+        case 'einrichtungslink':
+            if ($users->activeAdmins() > 0) fail('Es gibt schon einen Admin. Zugang verloren? sudo praxisherz-admin zuruecksetzen NAME');
+            echo "Ersten Admin einrichten – Link im Browser eines Arbeitsplatzes öffnen (3 Tage gültig, einmal verwendbar):\n\n  "
+                . $base . $users->setupToken(null) . "\n\n";
+            $audit->write('konsole', 'einrichtungslink-erzeugt', 'erster admin');
+            break;
+        case 'zuruecksetzen':
+            $user = $users->byLogin($args[1]);
+            if (!$user) fail('Unbekannter Benutzer. Liste: sudo praxisherz-admin benutzer');
+            $users->resetCredentials((int)$user['id']);
+            Throttle::clearAll($db);
+            $audit->write('konsole', 'zurueckgesetzt', $user['login']);
+            echo "Passwort, Authenticator-App, Wiederherstellungscodes und Passkeys von {$user['login']} gelöscht, alle Geräte abgemeldet.\n"
+                . "Neuen Zugang einrichten (3 Tage gültig, einmal verwendbar):\n\n  " . $base . $users->setupToken((int)$user['id']) . "\n\n";
+            break;
+        case 'entsperren':
+            Throttle::clearAll($db);
+            $db->query("DELETE FROM settings WHERE key IN ('login_global_lock','login_global_failures')");
+            $audit->write('konsole', 'entsperrt');
+            echo "Anmeldesperren aufgehoben.\n";
+            break;
+        case 'benutzer':
+            foreach ($users->all() as $u) {
+                $roles = $u['admin'] ? ['Basis-Admin'] : [];
+                foreach ($u['access'] as $m => $a) $roles[] = $m . ($a['admin'] ? ' (Admin)' : '');
+                printf("%-24s %-10s %s\n", $u['login'], $u['active'] ? ($u['otp'] ? 'App' : ($u['password'] ? 'Passwort' : 'offen')) : 'gesperrt', implode(', ', $roles) ?: '–');
+            }
+            break;
+    }
+} catch (Problem $e) {
+    fail($e->getMessage());
+} catch (Throwable $e) {
+    fail('Fehler: ' . get_class($e) . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+}

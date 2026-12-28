@@ -1,0 +1,4 @@
+#!/bin/sh
+# Drucker „Hausbesuch“: Medikationsplan oder Impfliste aus T2med; geht versiegelt an die Basis (Praxis → Hausbesuche), nie in den Posteingang.
+# Gestartet vom virtuellen Drucker der Basis als ph-dokumente.
+exec /usr/bin/php "$(dirname "$0")/../lib/druckauftrag.php" Hausbesuch "$@"

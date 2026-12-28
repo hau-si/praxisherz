@@ -1,0 +1,105 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Wells-Score Lungenembolie",
+            "kurz": "klinische Wahrscheinlichkeit einer Lungenembolie",
+            "hinweis": "Zweistufig: über 4 Punkte Lungenembolie wahrscheinlich, sonst unwahrscheinlich (D-Dimere).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Wells PS et al., Thromb Haemost 2000;83:416–420",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie",
+                "Notfall"
+            ],
+            "felder": [
+                {
+                    "id": "tvt",
+                    "typ": "janein",
+                    "frage": "Klinische Zeichen einer TVT",
+                    "hilfe": "Beinschwellung und Schmerz bei Druck auf die tiefen Venen",
+                    "freiwillig": false,
+                    "punkte": 3,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "wahrscheinlicher",
+                    "typ": "janein",
+                    "frage": "Lungenembolie wahrscheinlicher als eine andere Diagnose",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 3,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "puls",
+                    "typ": "janein",
+                    "frage": "Herzfrequenz über 100/min",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1.5,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "immobil",
+                    "typ": "janein",
+                    "frage": "Ruhigstellung oder Operation in den letzten 4 Wochen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1.5,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "frueher",
+                    "typ": "janein",
+                    "frage": "Frühere TVT oder Lungenembolie",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1.5,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "haemoptyse",
+                    "typ": "janein",
+                    "frage": "Bluthusten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "krebs",
+                    "typ": "janein",
+                    "frage": "Krebserkrankung",
+                    "hilfe": "aktiv oder in den letzten 6 Monaten behandelt",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Wells-Score",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 1,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Lungenembolie unwahrscheinlich",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 4.5,
+                            "text": "Lungenembolie wahrscheinlich",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

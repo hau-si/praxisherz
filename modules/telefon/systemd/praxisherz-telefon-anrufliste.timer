@@ -1,0 +1,11 @@
+# Takt: Wer aufgelegt hat, soll in der Rückrufliste stehen, auch wenn niemand die Seite offen hat. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul telefon (Anruferliste, jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

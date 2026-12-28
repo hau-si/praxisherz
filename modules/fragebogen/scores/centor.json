@@ -1,0 +1,82 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Centor-Score",
+            "kurz": "Wahrscheinlichkeit einer Streptokokken-Pharyngitis (ab 15 Jahren)",
+            "hinweis": "Für Patienten ab 15 Jahren mit akuten Halsschmerzen ohne Warnzeichen.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Centor RM et al., Med Decis Making 1981;1:239–246; DEGAM-Leitlinie Halsschmerzen 2020",
+            "verfasser": "",
+            "kategorien": [
+                "Infektiologie"
+            ],
+            "felder": [
+                {
+                    "id": "fieber",
+                    "typ": "janein",
+                    "frage": "Fieber über 38 °C (auch in der Vorgeschichte)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "husten",
+                    "typ": "janein",
+                    "frage": "Kein Husten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "lymphknoten",
+                    "typ": "janein",
+                    "frage": "Geschwollene, schmerzhafte vordere Halslymphknoten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "tonsillen",
+                    "typ": "janein",
+                    "frage": "Tonsillen geschwollen oder belegt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Centor-Score",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "kein Antibiotikum, symptomatische Behandlung",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "verzögerte Verordnung erwägen (gemeinsame Entscheidung)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "Antibiotikum als Option, sofort oder verzögert",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

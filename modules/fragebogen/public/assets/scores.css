@@ -1,0 +1,345 @@
+/* Modul Fragebogen – Scores (Entwurf C mit Verlauf): links die Liste der Scores, rechts Patient, Score, gemeinsame Angaben, Mappe und Verlauf. */
+.sc-zw { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+/* Listenspalte wie in den anderen Modulen: bleibt beim Blättern stehen, die Liste scrollt für sich */
+.sc-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); box-sizing: border-box; }
+.sc-spalte .vg-kopf { min-height: 34px; }
+.sc-spalte > * { flex: none; }
+.sc-spalte > .vg-liste { flex: 0 1 auto; }
+@media (min-width: 901px) { .sc-spalte > .vg-chips { max-height: 108px; overflow-y: auto; } }   /* viele Fachgebiete: die halbe vierte Reihe zeigt, dass es weitergeht; die Liste behält den Platz */
+.sc-spalte .vg-zeile { display: flex; align-items: center; gap: 8px; }
+.sc-spalte .vg-zeile-kopf { flex: 1; min-width: 0; }
+.sc-spalte .vg-zeile-kopf strong { font-size: 14px; overflow-wrap: anywhere; }
+.sc-spalte .vg-marken { margin-top: 4px; }
+.sc-spalte .ib.an { color: #886100; background: #fff8e6; border-color: #ecd28a; }
+.sc-gewaehr { margin: 0; }
+.sc-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.sc-rechts > .card { margin: 0; }
+.sc-rechts h2 { font-size: 18px; margin: 0 0 8px; }
+.sc-angabe { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #dce5e2; }
+.sc-angabe:first-child { border-top: 0; }
+.sc-angabe-name { flex: 1; min-width: 0; font-size: 14px; }
+.sc-angabe-wert { text-align: right; line-height: 1.25; }
+.sc-angabe-wert b { display: block; font-size: 14px; }
+.sc-angabe-wert small { color: #5c6e69; font-size: 12px; }
+.sc-angabe.alt .sc-angabe-wert b { color: #5c6e69; font-weight: 500; }
+.sc-angabe.offen { flex-wrap: wrap; }
+.sc-angabe.offen input { width: 90px; margin: 0; }
+.sc-angabe .ib { width: 28px; height: 28px; }
+.sc-einheit { color: #5c6e69; font-size: 13px; }
+.sc-heute { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid #dce5e2; font-size: 14px; }
+.sc-heute:first-child { border-top: 0; }
+.sc-heute > span:first-child { flex: 1; min-width: 120px; font-weight: 600; }
+.sc-score .fb-detail-kopf h2 { font-size: 20px; margin: 0; }
+.sc-score .fb-detail-kopf p { margin: 0 0 6px; }
+.sc-feld { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid #dce5e2; }
+.sc-felder > .sc-feld:first-child { border-top: 0; }
+.sc-feld.hoch { align-items: flex-start; }
+.sc-kommentar { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid #dce5e2; }
+.sc-kommentar input { flex: 1; min-width: 0; margin: 0; }
+.sc-feld-text { flex: 1; min-width: 0; }
+.sc-frage { font-weight: 600; }
+.sc-feld-text small { display: block; color: #5c6e69; font-size: 13px; }
+.sc-feld-text small.sc-herkunft { color: #16503f; }
+.sc-eingabe { display: flex; align-items: center; gap: 6px; flex: none; max-width: 60%; }
+.sc-eingabe input[type="text"] { width: 110px; margin: 0; text-align: right; }
+.sc-eingabe input.falsch { border-color: #c0392b; }
+.sc-janein { display: inline-flex; border: 1px solid #cad8d2; border-radius: 10px; overflow: hidden; }
+.sc-janein button { min-height: 0; padding: 7px 18px; border: 0; border-radius: 0; background: #ffffff; color: #203c43; font-weight: 600; cursor: pointer; }
+.sc-janein button + button { border-left: 1px solid #cad8d2; }
+.sc-janein button.an { background: #12695d; color: #ffffff; }
+.sc-optionen { display: flex; flex-direction: column; gap: 2px; }
+.sc-option { display: flex; align-items: center; gap: 8px; font-weight: 500; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.sc-option:hover { background: #f3faf7; }
+.sc-option input { width: auto; margin: 0; flex: none; }
+.sc-option small { color: #5c6e69; font-size: 12px; margin-left: auto; padding-left: 10px; }
+.sc-feld.fest .sc-frage { flex: 1; }
+.sc-auto { background: #e5f3ed; color: #16503f; border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; }
+.sc-auto.fehlt { background: #fff0ca; color: #6b4d00; }
+.sc-ergebnisse { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin-top: 12px; }
+.sc-ergebnis { display: flex; align-items: center; gap: 12px; background: #f1f5f4; border-radius: 12px; padding: 8px 14px; }
+.sc-ergebnis b { font-size: 20px; line-height: 1.1; white-space: nowrap; }
+.sc-ergebnis.haupt { background: #f3faf7; border: 1px solid #bfe0d2; padding: 10px 18px; }
+.sc-ergebnis.haupt b { font-size: 32px; color: #16503f; }
+.sc-ergebnis.warn { background: #fff8e6; border-color: #ecd28a; }
+.sc-ergebnis.warn b { color: #886100; }
+.sc-ergebnis.err { background: #fff3ed; border-color: #f3c9c3; }
+.sc-ergebnis.err b { color: #993d2b; }
+.sc-ergebnis-titel { display: block; font-size: 13px; color: #4f635e; margin-bottom: 2px; }
+.sc-ergebnisse p.sc-offen, .sc-ergebnisse p.error { flex-basis: 100%; margin: 0; }
+p.sc-ausgabe { white-space: pre-wrap; background: #f1f5f4; border-radius: 8px; padding: 8px 12px; margin: 0; font-size: 14px; flex-basis: 100%; overflow-wrap: anywhere; }
+table.sc-verlauf-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.sc-verlauf-tabelle th { text-align: left; color: #5c6e69; font-weight: 600; font-size: 13px; padding: 4px 6px; }
+table.sc-verlauf-tabelle td { border-top: 1px solid #dce5e2; padding: 6px; vertical-align: middle; }
+table.sc-verlauf-tabelle td.sc-wert { font-weight: 700; white-space: nowrap; }
+table.sc-verlauf-tabelle td.sc-akt { text-align: right; width: 44px; }
+table.sc-verlauf-tabelle .tag + .tag { margin-left: 4px; }
+tr.sc-verlauf-text td { background: #fbfcfb; }
+tr.sc-verlauf-text td > * { margin: 0 0 6px; }
+tr.sc-verlauf-text small { display: block; }
+tr[hidden].sc-verlauf-text { display: none; }
+button.sc-link { background: none; border: 0; padding: 0; min-height: 0; color: #12695d; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; }
+.ib.sicher { background: #c0392b; border-color: #c0392b; color: #ffffff; }
+/* Editor */
+.sc-editor-zw { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.sc-editor-zw > .card { margin: 0; }
+.sc-probe { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.sc-probe h3, .sc-editor h3 { font-size: 15px; margin: 14px 0 6px; }
+.sc-probe .sc-eingabe { max-width: 55%; }
+.sc-probe-patient label, #sc-editor-form label { display: block; font-weight: 600; font-size: 13px; }
+#sc-editor-form .fb-bs-frage { order: 1; flex: 1 1 100%; }
+#sc-editor-form .fb-bs-kopf::before { order: 0; display: none; }
+#sc-editor-form .fb-bs-kopf > select { order: 2; flex: 1 1 140px; min-width: 0; } #sc-editor-form .sc-reihe { order: 4; margin-left: auto; }
+.fb-bs-kopf input.sc-kennung { order: 3; width: 150px; flex: 1 1 110px; min-width: 0; margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.fb-bs-kopf .sc-reihe { display: inline-flex; gap: 4px; }
+input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.sc-marken { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; }
+.sc-marken .vg-chip { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 500; }
+#sc-editor-form .fb-check { display: flex; font-size: 14px; font-weight: 500; }
+.sc-editor details.how ul { margin: 6px 0; padding-left: 18px; }
+.sc-editor details.how li { margin: 3px 0; }
+@media (max-width: 1100px) {
+  .sc-editor-zw { grid-template-columns: minmax(0, 1fr); }
+  .sc-probe { position: static; max-height: none; }
+}
+/* Tablet hochkant: eine Spalte */
+@media (max-width: 900px) {
+  .sc-zw { grid-template-columns: minmax(0, 1fr); }
+  .sc-rechts { display: contents; }
+  .sc-spalte { position: static; max-height: none; }
+}
+@media (max-width: 760px) {
+  .sc-spalte .vg-kopf { min-height: 40px; }
+  .sc-feld, .sc-kommentar { flex-wrap: wrap; gap: 6px; }
+  .sc-kommentar input { flex-basis: 100%; }
+  .sc-eingabe, .sc-probe .sc-eingabe { max-width: 100%; }
+  .sc-ergebnis.haupt b { font-size: 28px; }
+  table.sc-verlauf-tabelle th:nth-child(4), table.sc-verlauf-tabelle td:nth-child(4) { display: none; }
+}
+
+.vg-chip.sc-chip-sym { display: inline-flex; align-items: center; gap: 5px; }
+.vg-chip.sc-chip-sym svg { width: 14px; height: 14px; }
+/* „Für Formeln rechnen als“: Streifen unten am Patientenkopf (pk-anhang der Basis) */
+.sc-patient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.sc-patient[hidden] { display: none; }
+/* Platz frei, bis scores.js den Streifen füllt */
+.pk-platz > .sc-patient.sc-wartet[hidden] { display: block; box-sizing: border-box; min-height: 48px; visibility: hidden; }
+@media (max-width: 1236px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 53px; } }
+@media (max-width: 906px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 71px; } }
+@media (max-width: 760px) { .pk-platz > .sc-patient.sc-wartet[hidden] { min-height: 91px; } }
+.sc-patient label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
+.sc-patient label select { width: auto; min-height: 0; height: 34px; padding: 2px 8px; margin: 0; font-size: 14px; }
+.sc-patient p { margin: 0; flex: 1 1 240px; }
+
+/* Geri-Assessment auf einer Seite (geri.js; Entwurf vom Nutzer freigegeben, 24.12.2026). Farbe nur an der gewählten Antwort und nach der Spalte:
+   geht = grün, mit Hilfe = gelb, geht nicht = rot. Heute Geändertes hat zusätzlich einen dunklen Rahmen (.neu). */
+.sc-spalte > .sc-fest { flex: none; }
+#sc-liegen[hidden] { display: none; }
+#sc-liegen h3 { margin: 4px 0 6px; font-size: 14px; }
+.sc-spalte > .vg-leer { white-space: normal; }
+.sc-spalte > .vg-leer .button { margin-top: 8px; }
+.geri-auf #sc-angaben, .geri-auf #sc-mappe, .geri-auf #sc-verlauf, .geri-auf .sc-spalte { display: none; }
+.sc-zw.geri-auf { grid-template-columns: minmax(0, 1fr); }
+.geri-auf .sc-rechts { gap: 8px; }
+/* Schmaler Kopf: Titel und Rückweg in einer Zeile mit der Knopfleiste – so passt alles ohne Rollen auf den Bildschirm */
+main:has(.geri-auf) .pk-platz { margin-bottom: 8px; }
+button.sc-alle { display: none; width: auto; margin: 0; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+button.sc-alle:hover { text-decoration: underline; }
+main:has(.geri-auf) button.sc-alle { display: inline-block; }
+@media (min-width: 761px) {
+  main.modul:has(.geri-auf) { padding: 10px 24px 12px; }
+  main:has(.geri-auf) .seitenkopf.seitenkopf { align-items: center; min-height: 38px; margin-bottom: 8px; }
+  main:has(.geri-auf) .seitenkopf > div:first-child { display: flex; align-items: baseline; gap: 14px; }
+  main:has(.geri-auf) .seitenkopf .eyebrow { display: none; }
+  main:has(.geri-auf) .seitenkopf.seitenkopf h1 { margin: 0; font-size: 20px; letter-spacing: -.3px; }
+}
+.ge[hidden], .ge [hidden] { display: none !important; }
+.ge-handy { display: none !important; }
+.ge .card { margin: 0; }
+.ge button:focus-visible { outline: 2px solid #1f4f82; outline-offset: 2px; }
+.ge-liegt { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 4px 6px 4px 14px; border: 1px solid #ecd28a; border-radius: 12px; background: #fff0ca; color: #6b4d00; font-size: 14px; font-weight: 600; }
+.ge-liegt button { flex: none; margin: 0; min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.ge > p.error, .ge > p.notice { margin: 0 0 8px; }
+/* Der eine Knopf: am PC oben, am Handy fest unten */
+.ge-haupt { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 14px; margin-bottom: 8px; padding: 8px 10px; border: 1px solid #bfe0d2; border-radius: 14px; background: #f3faf7; }
+.ge-haupt button { flex: none; margin: 0; min-height: 42px; padding: 8px 18px; font-size: 16px; }
+.ge-haupt p { margin: 0; font-size: 14px; line-height: 1.35; }
+.ge-raster { position: relative; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.ge-rechts { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ge-block, .ge-vergleich { padding: 10px 16px; border-radius: 14px; }
+.ge .ge-rechts > .card { padding-left: 13px; padding-right: 13px; }
+.ge-kopf { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.sc-rechts .ge-kopf h2, .sc-rechts .ge-vergleich h2 { margin: 0; font-size: 16px; }
+.ge-kopf h2 .ge-pc { font-weight: inherit; }
+.ge-fragen { flex: none; width: 22px; height: 22px; }
+.ge-kopf .ib { width: 30px; height: 30px; margin: 0 0 0 auto; }
+/* Alltag: drei feste Spalten, je Zeile eine Antwort */
+.ge-spalten, .ge-zeile { display: grid; grid-template-columns: 112px minmax(0, 1fr) 48px; column-gap: 6px; align-items: center; }
+.ge-b-alltag .ge-wahl { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 10fr) minmax(0, 7fr); gap: 6px; }
+.ge-spalten { font-size: 12px; }
+.ge-spalte { padding: 0 0 2px; border-bottom: 3px solid; font-size: 13px; font-weight: 700; text-align: center; }
+.ge-spalte.geht { border-color: #2e9a6b; color: #16503f; }
+.ge-spalte.mithilfe { border-color: #d99a00; color: #6b4d00; }
+.ge-spalte.nicht { border-color: #c0392b; color: #7f1d1d; }
+.ge-spalten .ge-punkte { color: #5c6e69; font-weight: 400; }
+.sc-rechts .ge-b-alltag h3.ge-gruppe { margin: 5px 0 2px; padding-top: 4px; border-top: 1px solid #dce5e2; color: #5c6e69; font-size: 12px; line-height: 1.3; }
+.sc-rechts .ge-b-alltag .ge-spalten + h3.ge-gruppe { margin: 0 0 2px; padding: 0; border: 0; }
+.ge-zeile { padding: 1.5px 0; }
+.ge-name { display: flex; align-items: center; color: #203c43; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.ge-zelle { display: flex; gap: 4px; min-width: 0; }
+button.ge-opt { flex: 1 1 0; width: auto; min-width: 0; min-height: 25px; margin: 0; padding: 2px; border: 0; border-radius: 8px; background: #f1f5f4; color: #5c6e69; font-size: 13px; font-weight: 500; line-height: 1.2; cursor: pointer; }
+button.ge-opt:hover { background: #e3ebe8; color: #203c43; filter: none; }
+button.ge-opt.an { font-weight: 700; }
+button.geht.an { background: #bfe0d2; color: #16503f; }
+button.mithilfe.an { background: #ecd28a; color: #6b4d00; }
+button.nicht.an { background: #f3c9c3; color: #7f1d1d; }
+.ge .neu { box-shadow: 0 0 0 2px #1d2b27; }
+.ge-punkte { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
+.ge-punkte span { color: #5c6e69; font-size: 13px; font-weight: 400; }
+.ge-wert { display: none; }
+.ge-summe { margin-left: auto; color: #5c6e69; font-size: 14px; white-space: nowrap; }
+.ge-summe b { color: #203c43; font-size: 18px; }
+.ge-legende { display: flex; align-items: center; gap: 8px; margin: 5px 0 0 3px; color: #5c6e69; font-size: 13px; line-height: 1.2; visibility: hidden; }
+.ge-legende.da { visibility: visible; }
+.ge-legende::before { content: ""; width: 10px; height: 10px; border-radius: 4px; box-shadow: 0 0 0 2px #1d2b27; }
+/* Mobilität und Gedächtnis: je Messung eine Zeile */
+.ge-messen { display: flex; align-items: center; gap: 5px; padding: 4px 0; }
+.ge-messen .ge-name { flex: none; min-width: 84px; max-width: 104px; }
+.ge-messen[data-ge-feld=tug] .ge-name { min-width: 0; }
+.ge-messen .ge-wahl { flex: 1; display: flex; gap: 5px; min-width: 0; }
+.ge-messen button.ge-opt { flex: 1 1 auto; min-height: 32px; padding: 4px 6px; white-space: nowrap; border: 1px solid #cad8d2; background: #ffffff; color: #203c43; }
+.ge-messen button.ge-opt:hover { background: #f3faf7; }
+.ge-messen button.ge-opt.an { border-color: #12695d; background: #e5f3ed; color: #16503f; }
+.ge-messen button.ge-nm { flex: none; margin-left: auto; padding: 4px; }
+.ge-messen button.ge-nm.an { border-color: #ecd28a; background: #fff0ca; color: #6b4d00; }
+.ge-messen:has(.ge-stufen) { flex-wrap: wrap; }
+.ge-stufen { display: grid; flex: 1 0 100%; order: 3; grid-template-columns: 1fr 1fr; gap: 4px; }
+.ge-von-uhr { grid-template-columns: repeat(3, 1fr); }
+.ge-messen .ge-stufen button.ge-opt { display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-height: 27px; padding: 2px 7px; font-size: 12px; text-align: left; }
+.ge-stufen button b { flex: none; } .ge-stufen button span { min-width: 0; line-height: 1.2; white-space: normal; }
+.ge-messen .ge-stufen .geht.an { border-color: #2e9a6b; background: #bfe0d2; color: #16503f; }
+.ge-messen .ge-stufen .mithilfe.an { border-color: #d99a00; background: #ecd28a; color: #6b4d00; }
+.ge-messen .ge-stufen .nicht.an { border-color: #c0392b; background: #f3c9c3; color: #7f1d1d; }
+.ge-anlass { flex: none; margin-left: auto; white-space: nowrap; }
+.ge-messen button.ge-stopp { flex: none; min-height: 32px; margin: 0; padding: 4px 8px; gap: 5px; justify-content: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ge-messen.laeuft .ge-alt, .ge-messen.laeuft .ge-sek { display: none; }
+.ge .ge-sek { position: relative; display: inline-flex; flex: none; align-items: center; width: auto; margin: 0; font-size: 14px; }
+.ge .ge-sek input[type=text] { flex: none; width: 62px; min-height: 32px; margin: 0; padding: 3px 18px 3px 2px; font-size: 16px; font-weight: 700; text-align: right; }
+.ge .ge-sek span { position: absolute; right: 7px; pointer-events: none; }
+.ge .ge-sek input.falsch { border-color: #c0392b; }
+button.ge-alt { flex: 0 1 auto; width: auto; min-width: 0; text-align: left; min-height: 0; margin: 0; padding: 2px 0; border: 0; background: none; color: #5c6e69; font-size: 13px; font-weight: 400; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+button.ge-alt > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+button.ge-alt:disabled { opacity: 1; background: none; color: #5c6e69; text-decoration: none; cursor: default; }
+.ge-grund { padding: 2px 0 4px; }
+.ge-grund .vg-chips { align-items: center; margin: 0; }
+.ge .ge-grund input[type=text] { flex: 1 1 110px; width: auto; min-width: 0; min-height: 30px; margin: 0; padding: 3px 8px; font-size: 13px; }
+.ge-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ge-tabelle th { padding: 0 6px 1px 0; border: 0; color: #5c6e69; font-size: 13px; font-weight: 400; text-align: left; }
+.ge-tabelle td { width: 33%; padding: 2px 6px 2px 0; border: 0; white-space: nowrap; }
+.ge-tabelle .tag, .ge-summe .tag { padding-top: 1px; padding-bottom: 1px; }
+details.ge-ziffer { padding: 8px 16px; border-radius: 14px; }
+.ge-ziffer summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: #5c6e69; font-size: 14px; list-style: none; cursor: pointer; }
+.ge-ziffer summary::-webkit-details-marker { display: none; }
+.ge-ziffer summary b { color: #203c43; }
+.ge-regeln { color: #12695d; font-weight: 600; }
+.ge-regeln::after { content: " ›"; }
+.ge-ziffer > p { margin: 8px 0; font-size: 14px; }
+.ge-ziffer > ul { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ge-haken { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.ge-haken .fb-check { margin: 0; font-size: 14px; font-weight: 500; }
+button.ge-nur { align-self: flex-end; width: auto; margin: 0; font-size: 13px; font-weight: 500; }
+button.ge-nur:disabled { opacity: 1; background: none; color: #5c6e69; text-decoration: none; }
+/* Anleitung hinter dem „?“: am PC neben der Karte, zu der sie gehört, damit Stoppuhr und Antworten frei bleiben */
+.ge-hilfe { position: absolute; top: 0; z-index: 4; box-sizing: border-box; overflow-y: auto; padding: 14px 16px; border: 1px solid #cad8d2; border-radius: 14px; background: #ffffff; box-shadow: 0 8px 22px #203c4326; color: #203c43; font-size: 14px; }
+.ge-hilfe:focus { outline: none; }
+.ge-h-alltag { left: calc(58.3% + 2px); right: 0; }
+.ge-h-tug, .ge-h-uhr { right: calc(41.7% + 6px); width: 440px; max-width: calc(58.3% - 6px); }
+.sc-rechts .ge-hilfe .ge-kopf h3 { margin: 0; font-size: 16px; }
+.ge-hilfe h4 { margin: 9px 0 3px; color: #5c6e69; font-size: 13px; }
+.ge-hilfe p { margin: 0 0 6px; } .ge-hilfe ul { margin: 0; padding-left: 20px; } .ge-hilfe li { margin: 2px 0; }
+.ge-hilfe p.ge-sagen { padding: 7px 10px; border-left: 3px solid #2e9a6b; border-radius: 6px; background: #f3faf7; }
+.ge-hilfe table { width: 100%; margin: 0 0 6px; border-collapse: collapse; }
+.ge-hilfe th, .ge-hilfe td { padding: 4px 6px; border: 0; border-top: 1px solid #dce5e2; font-size: 14px; text-align: left; vertical-align: top; }
+.ge-hilfe th { width: 1%; font-weight: 700; white-space: nowrap; }
+.ge-punktzeile { display: flex; justify-content: space-between; gap: 10px; }
+.ge-muster { display: flex; align-items: center; gap: 12px; margin: 4px 0; }
+.ge-muster svg { flex: none; width: 92px; height: 92px; fill: none; stroke: #203c43; stroke-width: 2; stroke-linecap: round; }
+.ge-muster text { fill: #203c43; stroke: none; font-size: 12px; text-anchor: middle; dominant-baseline: central; }
+.ge-hilfe button.primary { margin: 6px 0 8px; }
+@media (min-width: 1201px) { main:has(.geri-auf) .seitenkopf .start-tools a.button { min-height: 34px; padding: 4px 11px; font-size: 13px; } }
+/* Niedriger Bildschirm (Notebook): enger, damit auch mit der Zeile „noch nicht in der Akte“ alles ohne Rollen dasteht */
+@media (min-width: 1261px) and (max-height: 859px) {
+  .ge-rechts { gap: 6px; } .ge .ge-rechts > .card { padding-top: 6px; padding-bottom: 6px; }
+  .ge-messen { padding: 2px 0; } .ge-tabelle td { padding-top: 0; padding-bottom: 0; line-height: 1.4; }
+}
+/* Hoher Bildschirm: gleiche Ordnung, etwas mehr Luft */
+@media (min-width: 761px) and (min-height: 860px) {
+  .ge-zeile { padding: 2px 0; } .ge-zeile button.ge-opt { min-height: 28px; }
+  .ge-messen { padding: 5px 0; } .ge-tabelle td { padding: 4px 6px 4px 0; }
+  .ge-block, .ge-vergleich { padding: 12px 16px; }
+  .sc-rechts .ge-b-alltag h3.ge-gruppe { margin-top: 7px; padding-top: 6px; }
+}
+@media (max-width: 1260px) {
+  .ge-raster { grid-template-columns: minmax(0, 1fr); }
+  .ge-h-alltag, .ge-h-tug, .ge-h-uhr { position: static; width: auto; max-width: none; max-height: none; margin: 6px 0; box-shadow: none; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .ge-haupt { flex-wrap: wrap; } .ge-haupt p { flex: 1 1 200px; }
+  .ge-spalten, .ge-zeile { grid-template-columns: 106px minmax(0, 1fr) 44px; column-gap: 5px; } .ge-b-alltag .ge-wahl { grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 10fr); gap: 4px; } }
+@media (max-width: 760px) {
+  main:has(.geri-auf) .seitenkopf.seitenkopf { display: block; min-height: 0; margin-bottom: 8px; }
+  main:has(.geri-auf) .seitenkopf > div { display: flex; align-items: center; justify-content: space-between; min-height: 40px; }
+  main:has(.geri-auf) .seitenkopf .eyebrow, main:has(.geri-auf) .seitenkopf.seitenkopf > .start-tools { display: none !important; }
+  main:has(.geri-auf) .seitenkopf h1 { margin: 0; font-size: 20px; }
+  main:has(.geri-auf) button.sc-alle { min-height: 40px; }
+  .ge { padding-bottom: 104px; }        /* Platz für den festen Knopf */
+  .ge .ge-handy:not([hidden]) { display: inline !important; }
+  .ge .ge-pc { display: none !important; }
+  .ge-haupt { position: fixed; top: auto; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 5; flex-direction: column; align-items: stretch; gap: 5px; margin: 0; padding: 8px 12px 7px; border-width: 1px 0 0; border-color: #dce5e2; border-radius: 0; background: #ffffff; }
+  .ge-haupt button { min-height: 48px; justify-content: center; }
+  .ge-haupt p { max-height: 36px; overflow-y: auto; color: #4f635e; font-size: 13px; text-align: center; }
+  .ge-block, .ge .ge-rechts > .card { padding: 8px 12px; }
+  .ge-legende:not(.da) { display: none; }
+  .ge-kopf { min-height: 40px; }
+  .ge-fragen { position: relative; }
+  .ge-fragen::after { content: ""; position: absolute; inset: -10px; }       /* Tippfläche 42 px */
+  .ge-kopf .ib { width: 40px; height: 40px; }
+  .ge-spalten { display: none; }
+  .sc-rechts .ge-b-alltag h3.ge-gruppe, .sc-rechts .ge-b-alltag .ge-spalten + h3.ge-gruppe { margin: 6px 0 2px; padding: 0; border: 0; }
+  .ge-zeile { grid-template-columns: minmax(0, 1fr) 142px; row-gap: 4px; padding: 2px 0; }
+  .ge-zeile .ge-punkte { display: none; }
+  .ge-b-alltag .ge-wahl { display: none; grid-column: 1 / -1; }
+  .ge-zeile.auf { padding: 2px 0 8px; }
+  .ge-zeile.auf .ge-wahl { display: flex; gap: 4px; }
+  .ge-zeile.auf .ge-zelle { flex: 1 1 0; }
+  .ge-zeile.auf .ge-zelle:has(button + button) { flex-grow: 2; }
+  .ge-zeile button.ge-opt { min-height: 42px; }
+  button.ge-wert { display: block; width: 100%; min-height: 40px; margin: 0; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: #6b4d00; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .ge-zeile.auf button.ge-wert { background: none; box-shadow: none; color: #5c6e69; font-weight: 400; text-align: right; }
+  /* Gehzeit, Stürze, Uhrentest als eine Liste ohne eigene Überschriften */
+  .ge-b-mobil > .ge-kopf, .ge-b-uhr > .ge-kopf { display: none; }
+  .ge .ge-rechts > .ge-b-mobil { margin-bottom: -10px; padding: 6px 12px 0; border-bottom: 0; border-radius: 14px 14px 0 0; }
+  .ge .ge-rechts > .ge-b-uhr { padding: 0 12px 6px; border-top: 0; border-radius: 0 0 14px 14px; }
+  .ge-vergleich { display: none; }
+  .ge-messen { flex-wrap: wrap; gap: 2px 5px; padding: 5px 0; }
+  .ge-messen::after { content: ""; order: 1; flex: 1 0 100%; height: 0; }         /* Name und früherer Wert oben, darunter die Antworten */
+  .ge-messen .ge-name { flex: 1 1 auto; max-width: none; min-height: 34px; }
+  .ge-messen button.ge-alt { order: 1; }
+  .ge-messen button.ge-alt:not(:disabled) { min-height: 40px; }
+  .ge-messen .ge-wahl, .ge-messen button.ge-stopp, .ge-messen .ge-sek, .ge-messen button.ge-nm { order: 2; }
+  .ge-messen button.ge-opt, .ge-messen button.ge-stopp { min-height: 42px; }
+  .ge-messen button.ge-stopp { flex: 1 1 116px; }
+  .ge .ge-sek input[type=text] { width: 78px; min-height: 42px; }
+  .ge-messen .ge-wahl { flex: 1 1 100%; }
+  .ge-anlass.ge-handy { margin: 0 0 8px; }
+  .ge-stufen { grid-template-columns: 1fr; }
+  .ge-messen .ge-stufen button.ge-opt { min-height: 42px; font-size: 13px; white-space: normal; } .ge-stufen button b { min-width: 70px; } .ge-von-uhr button b { min-width: 30px; }
+  main .ge .vg-chips .vg-chip:not([hidden]) { min-height: 40px; }
+  main .ge .ge-grund .vg-chips.vg-chips { flex-wrap: wrap; overflow: visible; }       /* alle Gründe und das Feld ohne Wischen sichtbar */
+  .ge .ge-grund input[type=text] { min-height: 40px; }
+  .ge-ziffer summary { min-height: 40px; }
+  .ge-haken .fb-check { min-height: 40px; }
+  button.ge-nur { min-height: 40px; }
+  .ge-hilfe { padding: 10px 12px; }
+  main .ge-hilfe table { display: table; }
+  .ge-hilfe button.primary { width: 100%; min-height: 46px; justify-content: center; }
+}

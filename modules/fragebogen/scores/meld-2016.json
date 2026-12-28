@@ -1,0 +1,114 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "MELD 2016 (MELD-Na)",
+            "kurz": "Schweregrad der Lebererkrankung, 3-Monats-Sterblichkeit",
+            "hinweis": "Werte unter 1 zählen als 1, Kreatinin höchstens 4 mg/dl (bei Dialyse 4), Natrium zwischen 125 und 137 mmol/l; Natrium geht erst ab einem MELD über 11 ein. Höchstens 40.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Kim WR et al., N Engl J Med 2008;359:1018–1026; OPTN-Regel 2016",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "kreatinin",
+                    "typ": "zahl",
+                    "frage": "Kreatinin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "kreatinin",
+                    "einheit": "mg/dl",
+                    "min": 0.1,
+                    "max": 30
+                },
+                {
+                    "id": "bilirubin",
+                    "typ": "zahl",
+                    "frage": "Bilirubin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mg/dl",
+                    "min": 0.1,
+                    "max": 80
+                },
+                {
+                    "id": "inr",
+                    "typ": "zahl",
+                    "frage": "INR",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0.5,
+                    "max": 20
+                },
+                {
+                    "id": "natrium",
+                    "typ": "zahl",
+                    "frage": "Natrium",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "mmol/l",
+                    "min": 90,
+                    "max": 180
+                },
+                {
+                    "id": "dialyse",
+                    "typ": "janein",
+                    "frage": "Mindestens zwei Dialysen in der letzten Woche",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "meldi",
+                    "titel": "MELD ohne Natrium",
+                    "formel": "min(10 * runden(0,957 * ln(wenn(dialyse; 4; min(max(kreatinin; 1); 4))) + 0,378 * ln(max(bilirubin; 1)) + 1,12 * ln(max(inr; 1)) + 0,643; 1); 40)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": []
+                },
+                {
+                    "id": "meld",
+                    "titel": "MELD-Na",
+                    "formel": "min(wenn(meldi > 11; meldi + 1,32 * (137 - min(max(natrium; 125); 137)) - 0,033 * meldi * (137 - min(max(natrium; 125); 137)); meldi); 40)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "3-Monats-Sterblichkeit etwa 2 %",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "3-Monats-Sterblichkeit etwa 6 %",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "3-Monats-Sterblichkeit etwa 20 %",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 30,
+                            "text": "3-Monats-Sterblichkeit etwa 50 %",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 40,
+                            "text": "3-Monats-Sterblichkeit über 70 %",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "MELD-Na vom {{datum}}: {{meld}} – {{meld.stufe}} (ohne Natrium {{meldi}})\n{{angaben}}"
+        }
+    ]
+}

@@ -1,0 +1,35 @@
+# Praxisherz: KI-Aufträge der Module an die eingerichteten Anbieter schicken (als ph-ki; nur dieser Dienst kennt Adressen und Schlüssel).
+[Unit]
+Description=Praxisherz KI-Aufträge
+After=network-online.target
+
+[Service]
+Type=simple
+User=ph-ki
+Group=ph-ki
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-ki dienst
+Restart=always
+RestartSec=5
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/spool/praxisherz/ki /var/lib/praxisherz/ki
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+# Takt: Anliegen aus E-Mails und KIM sollen bald in der Liste stehen; Postfächer melden sich nicht von selbst. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul dokumente (post, jede Minute)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

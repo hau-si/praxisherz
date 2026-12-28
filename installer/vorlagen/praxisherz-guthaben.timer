@@ -1,0 +1,10 @@
+[Unit]
+Description=Praxisherz Guthaben einmal am Tag prüfen
+
+[Timer]
+OnCalendar=*-*-* 07:10:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

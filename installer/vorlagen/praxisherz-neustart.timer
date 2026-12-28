@@ -1,0 +1,11 @@
+# Praxisherz: Neustart nach Sicherheitsupdates von Ubuntu ankündigen und ausführen (core/lib/praxisherz/neustart.py)
+[Unit]
+Description=Praxisherz Neustart nach Sicherheitsupdates
+
+# Takt: minütlich, weil die angekündigte Uhrzeit auf die Minute stimmen soll und ein Telefonat nur kurz dauert; ohne anstehenden Neustart startet nichts.
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

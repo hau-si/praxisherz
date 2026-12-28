@@ -1,0 +1,10 @@
+[Unit]
+Description=Praxisherz stündlich nach Updates sehen
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

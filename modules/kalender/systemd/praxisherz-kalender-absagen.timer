@@ -1,0 +1,11 @@
+# Takt: Fällt der Arzt aus, sollen die Betroffenen gleich Bescheid bekommen, und die Liste zeigt, wer noch anzurufen ist. Nur mit der Marke am Dienst (Condition…).
+[Unit]
+Description=Praxisherz Modul kalender (Absagen verschicken, jede Minute)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

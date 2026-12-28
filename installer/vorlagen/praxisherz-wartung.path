@@ -1,0 +1,10 @@
+# Praxisherz: Aufräumen und ausführliches Protokoll aus dem Menü (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Wartung (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/wartung.json
+Unit=praxisherz-wartung-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

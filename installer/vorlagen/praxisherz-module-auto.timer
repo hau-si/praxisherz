@@ -1,0 +1,10 @@
+# Praxisherz: Module nachts aktualisieren (zwischen etwa 2 und 4 Uhr, außerhalb der Sprechzeiten).
+[Unit]
+Description=Praxisherz Module nachts aktualisieren
+
+[Timer]
+OnCalendar=*-*-* 02:10:00
+RandomizedDelaySec=110min
+
+[Install]
+WantedBy=timers.target

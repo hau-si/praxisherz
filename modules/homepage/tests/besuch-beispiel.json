@@ -1,0 +1,263 @@
+{
+ "hinweis": "Erst- und Zweitbesuch im Quartal, Versicherung: Kalender (Besuch::hindernis) und Browser (besuchHindernis in anfrage.js) rechnen gleich. Beide Tests lesen diese Datei; nur erfundene Angaben.",
+ "faelle": [
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-25",
+   "war": true,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": "abstand"
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-26",
+   "war": true,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-20",
+   "war": true,
+   "vers": "privat",
+   "heute": "2027-01-12",
+   "hindernis": "versicherung"
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-20",
+   "war": true,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-20",
+   "war": false,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": "besuch"
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-04-01",
+   "war": true,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": "besuch"
+  },
+  {
+   "art": {
+    "besuch": "zweit",
+    "zweit_ab": 14,
+    "zweit_wen": "gesetzlich",
+    "versicherung": "gesetzlich"
+   },
+   "tag": "2027-01-20",
+   "war": null,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": -1
+   },
+   "tag": "2027-03-31",
+   "war": true,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": "abstand"
+  },
+  {
+   "art": {
+    "zweit_ab": -1
+   },
+   "tag": "2027-04-01",
+   "war": true,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": -1
+   },
+   "tag": "2027-01-13",
+   "war": false,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": -1
+   },
+   "tag": "2027-12-31",
+   "war": true,
+   "vers": "",
+   "heute": "2027-11-30",
+   "hindernis": "abstand"
+  },
+  {
+   "art": {
+    "zweit_ab": -1
+   },
+   "tag": "2028-01-01",
+   "war": true,
+   "vers": "",
+   "heute": "2027-11-30",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": 90
+   },
+   "tag": "2027-04-01",
+   "war": true,
+   "vers": "privat",
+   "heute": "2027-03-20",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": 90
+   },
+   "tag": "2027-03-31",
+   "war": true,
+   "vers": "privat",
+   "heute": "2027-03-20",
+   "hindernis": "abstand"
+  },
+  {
+   "art": {
+    "besuch": "erst"
+   },
+   "tag": "2027-03-31",
+   "war": true,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": "besuch"
+  },
+  {
+   "art": {
+    "besuch": "erst"
+   },
+   "tag": "2027-04-01",
+   "war": true,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "besuch": "erst"
+   },
+   "tag": "2027-01-13",
+   "war": false,
+   "vers": "",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "versicherung": "privat",
+    "zweit_ab": 7,
+    "zweit_wen": "privat"
+   },
+   "tag": "2027-01-13",
+   "war": null,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": "versicherung"
+  },
+  {
+   "art": {
+    "versicherung": "privat",
+    "zweit_ab": 7,
+    "zweit_wen": "privat"
+   },
+   "tag": "2027-01-18",
+   "war": true,
+   "vers": "privat",
+   "heute": "2027-01-12",
+   "hindernis": "abstand"
+  },
+  {
+   "art": {
+    "versicherung": "privat",
+    "zweit_ab": 7,
+    "zweit_wen": "privat"
+   },
+   "tag": "2027-01-19",
+   "war": true,
+   "vers": "privat",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "versicherung": "privat",
+    "zweit_ab": 7,
+    "zweit_wen": "privat"
+   },
+   "tag": "2027-01-13",
+   "war": null,
+   "vers": "privat",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {
+    "zweit_ab": 1,
+    "zweit_wen": "privat"
+   },
+   "tag": "2027-01-12",
+   "war": true,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  },
+  {
+   "art": {},
+   "tag": "2027-01-12",
+   "war": true,
+   "vers": "gesetzlich",
+   "heute": "2027-01-12",
+   "hindernis": ""
+  }
+ ]
+}

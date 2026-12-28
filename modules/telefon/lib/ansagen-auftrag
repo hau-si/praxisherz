@@ -1,0 +1,278 @@
+#!/usr/bin/python3 -B
+"""Aufträge rund um die Ansagen des Sprachmenüs (Dienst praxisherz-telefon-ansagen, als ph-telefon, gestartet über die Auftragsdatei).
+
+Piper ist **optional nachgeladen**, damit das Modul klein bleibt: Erst „Piper einrichten“ legt eine eigene Python-Umgebung im
+Datenordner an (Pakete mit festen Versionen und Prüfsummen aus lib/piper/requirements-cp314.lock) und lädt die Stimme
+de_DE-thorsten-high von einer festen Fassung (v1.0.0) der Piper-Stimmen. „Piper entfernen“ löscht beides wieder.
+
+Whisper (Aufnahme von Anliegen, optional): „whisper-einrichten“ legt <daten>/whisper/venv aus lib/whisper/requirements-cp314.lock an
+und lädt die Modelle aus kienzlefon.toml ([whisper]) mit kienzlefon-modell-laden nach <daten>/kienzlefon/modelle; danach startet
+praxisherz-telefon-whisper.path den Dienst (Datei <daten>/whisper/bereit.json). „whisper-entfernen“ löscht beides.
+
+Kokoro (wahlweise, groß) lädt „kokoro-einrichten“ über lib/kokoro-einrichten mit dem Installer von Kienzlefon; Google braucht keine Pakete.
+
+Auftrag <daten>/kienzlefon/auftrag.json: {"aktion": "piper-einrichten" | "piper-entfernen" | "kokoro-einrichten" | "kokoro-entfernen" | "erzeugen"
+                                          | "whisper-einrichten" | "whisper-entfernen", "alle": bool}
+Stand   <daten>/kienzlefon/auftrag-status.json: {"aktion", "stand": "laeuft" | "fertig" | "fehler", "meldung", "zeit"}
+"""
+import hashlib
+import re
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
+KZF = DATA / 'kienzlefon'
+AUFTRAG = KZF / 'auftrag.json'
+STATUS = KZF / 'auftrag-status.json'
+PIPER = DATA / 'piper'
+VENV = PIPER / 'venv'
+BEREIT = PIPER / 'bereit.json'
+STIMMEN = KZF / 'piper-voices'
+HERE = Path(__file__).resolve().parent
+LOCK = HERE / 'piper' / 'requirements-cp314.lock'
+STIMME = 'de_DE-thorsten-high'
+STIMME_URL = os.environ.get('PRAXISHERZ_PIPER_STIMME_URL', 'https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/de/de_DE/thorsten/high/')
+MAX_STIMME = 300 * 1024 * 1024
+WHISPER = DATA / 'whisper'
+WHISPER_VENV = WHISPER / 'venv'
+WHISPER_BEREIT = WHISPER / 'bereit.json'
+WHISPER_LOCK = HERE / 'whisper' / 'requirements-cp314.lock'
+MODELLE = KZF / 'modelle'
+
+
+def melden(aktion: str, stand: str, meldung: str) -> None:
+    tmp = STATUS.with_name('.auftrag-status.neu')
+    tmp.write_text(json.dumps({'aktion': aktion, 'stand': stand, 'meldung': meldung[:500], 'zeit': int(time.time())}, ensure_ascii=False) + '\n', encoding='utf-8')
+    os.replace(tmp, STATUS)
+
+
+def laufen(cmd: list[str], timeout: int, env: dict | None = None) -> str:
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[-400:] or f'Rückgabe {r.returncode}')
+    return r.stdout
+
+
+def laden(url: str, ziel: Path) -> str:
+    """Datei über HTTPS laden (Zertifikat geprüft), höchstens MAX_STIMME Bytes; liefert die SHA-256."""
+    part = ziel.with_name(ziel.name + '.part')
+    h = hashlib.sha256()
+    n = 0
+    with urllib.request.urlopen(url, timeout=60) as r, part.open('wb') as f:  # noqa: S310 – feste https-Adresse
+        while chunk := r.read(1 << 20):
+            n += len(chunk)
+            if n > MAX_STIMME:
+                raise RuntimeError('Stimme größer als erwartet; abgebrochen.')
+            h.update(chunk)
+            f.write(chunk)
+    os.replace(part, ziel)
+    return h.hexdigest()
+
+
+# ---- Firmware der Telefone über einen Link (Wunsch des Nutzers 19.12.2026) ------------------------------------------------------------------
+FIRMWARE = DATA / 'firmware'
+FW_MAX = 300 * 1024 * 1024
+FW_LINK = re.compile(r'^https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin$')
+FW_NAME = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-([0-9]{1,3}(?:\.[0-9]{1,4}){2,4})-SIP', re.I)
+FW_SEITE = os.environ.get('PRAXISHERZ_FW_SEITE', 'https://service.snom.com/display/wiki/Firmware+Update+Center')
+FW_VORLAGE = 'https://downloads.snom.com/fw/{v}/bin/snom{m}-{v}-SIP-r.bin'
+FW_VERSION = re.compile(r'\b(10\.1\.[0-9]{1,4}\.[0-9]{1,3})\b')
+
+
+def _version(v: str) -> tuple:
+    return tuple(int(x) for x in v.split('.'))
+
+
+def firmware_laden(url: str, modell: str = '') -> str:
+    """Firmware von snom.com laden und als <MODELL>.bin bereitstellen (wie hochgeladen); Modell und Version aus dem Dateinamen."""
+    if not FW_LINK.match(url or ''):
+        raise ValueError('Nur https-Links von snom.com auf eine .bin-Datei.')
+    m = FW_NAME.search(url.rsplit('/', 1)[-1])
+    if not m:
+        raise ValueError('Im Link steht kein Snom-Modell mit Version (z. B. snomD735-10.1.215.13-SIP-r.bin).')
+    aus_link = m.group(1).upper()
+    modell = (modell or aus_link).strip().upper()
+    if not re.fullmatch(r'[A-Z][A-Z0-9]{1,9}', modell) or modell != aus_link:
+        raise ValueError(f'Der Link gehört zu {aus_link}, nicht zu {modell}.')
+    FIRMWARE.mkdir(mode=0o750, parents=True, exist_ok=True)
+    ziel = FIRMWARE / f'{modell}.bin'
+    part = FIRMWARE / f'.{modell}.bin.part'
+    h = hashlib.sha256()
+    n = 0
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, part.open('wb') as f:  # noqa: S310 – nur https auf snom.com (FW_LINK)
+            while chunk := r.read(1 << 20):
+                n += len(chunk)
+                if n > FW_MAX:
+                    raise RuntimeError('Datei größer als 300 MB; abgebrochen.')
+                h.update(chunk)
+                f.write(chunk)
+        if n < 1024 * 1024:
+            raise RuntimeError('Datei zu klein für eine Firmware.')
+        os.chmod(part, 0o640)
+        os.replace(part, ziel)
+    finally:
+        part.unlink(missing_ok=True)
+    info = {'sha256': h.hexdigest(), 'name': url.rsplit('/', 1)[-1][:120], 'version': m.group(2), 'url': url}
+    tmp = FIRMWARE / f'.{modell}.json.neu'
+    tmp.write_text(json.dumps(info) + '\n', encoding='utf-8')
+    os.replace(tmp, FIRMWARE / f'{modell}.json')
+    # Einstellungsdateien der Telefone neu schreiben, damit sie die Firmware-Adresse bekommen (sonst erst beim nächsten Speichern)
+    try:
+        subprocess.run(['/usr/bin/php', str(HERE / 'haken.php'), 'anwenden'], capture_output=True, text=True, timeout=300, env={**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return f'Firmware {m.group(2)} für {modell} geladen ({n / 1048576:.1f} MB). Mit „Jetzt installieren“ holen die Telefone sie sofort.'
+
+
+def _vorhanden(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=30) as r:  # noqa: S310 – feste Adresse von Snom
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def firmware_pruefen() -> str:
+    """Neueste Version auf der Firmware-Seite von Snom suchen; je Modell (bereitgestellt oder an einem Telefon gesehen) prüfen, ob die Datei
+    unter der üblichen Adresse liegt. Nur ein Hinweis (firmware/neu.json), installiert wird nie von selbst."""
+    modelle = {p.stem for p in FIRMWARE.glob('*.bin')} if FIRMWARE.is_dir() else set()
+    for f in (DATA / 'prov-stand').glob('*.json') if (DATA / 'prov-stand').is_dir() else []:
+        try:
+            m = str(json.loads(f.read_text(encoding='utf-8')).get('modell') or '')
+        except (OSError, ValueError):
+            continue
+        if re.fullmatch(r'[A-Z][A-Z0-9]{1,9}', m):
+            modelle.add(m)
+    ergebnis = {'zeit': int(time.time()), 'modelle': {}, 'fehler': ''}
+    try:
+        with urllib.request.urlopen(FW_SEITE, timeout=60) as r:  # noqa: S310 – feste https-Adresse von Snom
+            seite = r.read(5 * 1024 * 1024).decode('utf-8', 'replace')
+        versionen = sorted(set(FW_VERSION.findall(seite)), key=_version, reverse=True)
+    except OSError as e:
+        versionen = []
+        ergebnis['fehler'] = f'Firmware-Seite von Snom nicht erreichbar: {str(e)[:120]}'
+    if not versionen and not ergebnis['fehler']:
+        ergebnis['fehler'] = 'Auf der Firmware-Seite von Snom keine Version gefunden (Seite geändert?). Link bitte von Hand eintragen.'
+    for modell in sorted(modelle):
+        for v in versionen[:6]:   # die neuesten zuerst; nicht jede Version gibt es für jedes Modell
+            url = FW_VORLAGE.format(v=v, m=modell)
+            if _vorhanden(url):
+                ergebnis['modelle'][modell] = {'version': v, 'url': url}
+                break
+    FIRMWARE.mkdir(mode=0o750, parents=True, exist_ok=True)
+    tmp = FIRMWARE / '.neu.json.neu'
+    tmp.write_text(json.dumps(ergebnis) + '\n', encoding='utf-8')
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, FIRMWARE / 'neu.json')
+    if ergebnis['fehler']:
+        return ergebnis['fehler']
+    return ', '.join(f'{m}: {x["version"]}' for m, x in ergebnis['modelle'].items()) or 'Keine passende Firmware gefunden.'
+
+
+def piper_einrichten() -> str:
+    if sys.version_info[:2] != (3, 14):
+        raise RuntimeError(f'Die Paketliste ist für Python 3.14 (Ubuntu 26.04); hier läuft {sys.version_info[0]}.{sys.version_info[1]}.')
+    BEREIT.unlink(missing_ok=True)             # erst nach vollständiger Einrichtung wieder „bereit“
+    shutil.rmtree(VENV, ignore_errors=True)
+    PIPER.mkdir(mode=0o700, exist_ok=True)
+    laufen([sys.executable, '-m', 'venv', '--system-site-packages', str(VENV)], 300)
+    laufen([str(VENV / 'bin' / 'python'), '-m', 'pip', 'install', '--no-input', '--disable-pip-version-check', '--require-hashes', '--no-deps',
+            '--only-binary=:all:', '-r', str(LOCK)], 1800)
+    STIMMEN.mkdir(mode=0o700, parents=True, exist_ok=True)
+    sums = {name: laden(STIMME_URL + name, STIMMEN / name) for name in (f'{STIMME}.onnx', f'{STIMME}.onnx.json')}
+    laufen([str(VENV / 'bin' / 'python'), '-c', 'import piper'], 120)
+    BEREIT.write_text(json.dumps({'stimme': STIMME, 'pakete': LOCK.read_text(encoding='utf-8').count('--hash='), 'sha256': sums, 'zeit': int(time.time())}) + '\n')
+    return f'Piper eingerichtet (Stimme {STIMME}).'
+
+
+def piper_entfernen() -> str:
+    shutil.rmtree(PIPER, ignore_errors=True)
+    for f in STIMMEN.glob(f'{STIMME}.onnx*') if STIMMEN.is_dir() else []:
+        f.unlink(missing_ok=True)
+    return 'Piper entfernt. Erzeugte Ansagen bleiben erhalten.'
+
+
+def whisper_einrichten() -> str:
+    if sys.version_info[:2] != (3, 14):
+        raise RuntimeError(f'Die Paketliste ist für Python 3.14 (Ubuntu 26.04); hier läuft {sys.version_info[0]}.{sys.version_info[1]}.')
+    WHISPER_BEREIT.unlink(missing_ok=True)
+    shutil.rmtree(WHISPER_VENV, ignore_errors=True)
+    WHISPER.mkdir(mode=0o700, exist_ok=True)
+    laufen([sys.executable, '-m', 'venv', '--system-site-packages', str(WHISPER_VENV)], 300)
+    laufen([str(WHISPER_VENV / 'bin' / 'python'), '-m', 'pip', 'install', '--no-input', '--disable-pip-version-check', '--require-hashes', '--no-deps',
+            '--only-binary=:all:', '-r', str(WHISPER_LOCK)], 1800)
+    MODELLE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Modelle von Hugging Face; Zwischenspeicher und Sperren im Datenordner, ohne Telemetrie.
+    env = {**os.environ, 'PRAXISHERZ_DATEN': str(DATA), 'HF_HOME': str(WHISPER / 'hf'), 'HF_HUB_DISABLE_TELEMETRY': '1'}
+    out = laufen([str(HERE / 'kzf-bin' / 'kienzlefon-modell-laden'), '--config', str(KZF / 'kienzlefon.toml')], 3 * 3600, env)
+    modelle = [z.split(':', 1)[1].strip() for z in out.splitlines() if z.startswith('Whisper-Modell bereit:')]
+    WHISPER_BEREIT.write_text(json.dumps({'modelle': modelle, 'pakete': WHISPER_LOCK.read_text(encoding='utf-8').count('--hash='), 'zeit': int(time.time())}) + '\n')
+    return 'Whisper eingerichtet (' + ', '.join(modelle) + '). Anrufer können jetzt Anliegen aufsprechen.'
+
+
+def whisper_entfernen() -> str:
+    WHISPER_BEREIT.unlink(missing_ok=True)
+    shutil.rmtree(WHISPER, ignore_errors=True)
+    shutil.rmtree(MODELLE, ignore_errors=True)
+    return 'Whisper entfernt. Anrufer werden wieder direkt mit der Praxis verbunden.'
+
+
+def kokoro_einrichten() -> str:
+    laufen([sys.executable, '-B', str(HERE / 'kokoro-einrichten')], 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
+    return 'Kokoro-Thorsten eingerichtet (Modell geprüft, Testansage erzeugt).'
+
+
+def kokoro_entfernen() -> str:
+    for d in (DATA / 'kokoro', KZF / 'kokoro', KZF / 'kokoro-thorsten'):
+        shutil.rmtree(d, ignore_errors=True)
+    return 'Kokoro entfernt. Erzeugte Ansagen bleiben erhalten.'
+
+
+def erzeugen(alle: bool) -> str:
+    cmd = [str(HERE / 'kzf-bin' / 'kienzlefon-ansagen'), '--config', str(KZF / 'kienzlefon.toml')] + (['--all'] if alle else [])
+    out = laufen(cmd, 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
+    zeilen = [z for z in out.splitlines() if z.strip()]
+    # Einfacher Ablauf (lib/kzf_einfach.py): eigene Ansagen gleich mit erzeugen.
+    if alle:
+        # Alle: auch die Ansagen aus den Öffnungszeiten (Urlaub, Vertretung, Feiertage) und den einfachen Ablauf neu sprechen
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(DATA), 'PRAXISHERZ_ALLE_NEU': '1'}
+        einfach = laufen([str(HERE / 'zeiten-abgleich')], 3600, env).strip().splitlines()
+    else:
+        einfach = laufen([str(HERE / 'einfach-erzeugen')], 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)}).strip().splitlines()
+    return '. '.join(x for x in ((zeilen[-1] if zeilen else 'Ansagen erzeugt'), (einfach[-1] if einfach else '')) if x)
+
+
+def main() -> int:
+    try:
+        auftrag = json.loads(AUFTRAG.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 0
+    finally:
+        AUFTRAG.unlink(missing_ok=True)
+    aktion = str(auftrag.get('aktion') or '')
+    arbeit = {'piper-einrichten': piper_einrichten, 'piper-entfernen': piper_entfernen, 'kokoro-einrichten': kokoro_einrichten,
+              'kokoro-entfernen': kokoro_entfernen, 'whisper-einrichten': whisper_einrichten, 'whisper-entfernen': whisper_entfernen,
+              'erzeugen': lambda: erzeugen(auftrag.get('alle') is True),
+              'firmware-laden': lambda: firmware_laden(str(auftrag.get('url') or ''), str(auftrag.get('modell') or '')),
+              'firmware-pruefen': firmware_pruefen}.get(aktion)
+    if arbeit is None:
+        melden(aktion[:30], 'fehler', 'Unbekannter Auftrag.')
+        return 1
+    melden(aktion, 'laeuft', 'Läuft …')
+    try:
+        melden(aktion, 'fertig', arbeit())
+        return 0
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as e:
+        melden(aktion, 'fehler', str(e)[:300])
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

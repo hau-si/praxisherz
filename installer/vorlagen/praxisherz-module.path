@@ -1,0 +1,10 @@
+# Praxisherz: Aufträge der Seite „Module“ übernehmen (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Module (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/module.json
+Unit=praxisherz-module-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

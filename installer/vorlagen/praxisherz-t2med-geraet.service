@@ -1,0 +1,28 @@
+# Praxisherz: Anmeldung bei T2med ohne Aufruf aus der Akte (Device Flow) – laufende Anmeldung abfragen, Zugangstoken erneuern
+# und an die Module verteilen. Ohne Einrichtung unter Einrichtung → T2med tut der Lauf nichts (kein Netzverkehr).
+# Löscht außerdem liegen gebliebene Ergebnisse von „Akte probelesen“ (/run/praxisherz/probelesen, spätestens nach 10 Minuten).
+[Unit]
+Description=Praxisherz T2med-Anmeldung (Device Flow)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen t2med-geraet
+TimeoutStartSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Eigenes /tmp im Arbeitsspeicher: Mit PrivateTmp legte jeder Lauf Ordner auf der Platte an und löschte sie wieder.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen -/run/praxisherz/probelesen

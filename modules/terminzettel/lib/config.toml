@@ -1,0 +1,57 @@
+# Terminzettel – Grundeinstellungen des Druckdienstes
+#
+# Was die Praxis selbst einstellt (Texte, Schriftgrößen, Logo, QR-Codes), kommt von der Einstellungsseite des Moduls
+# (layout.json) und überschreibt die Werte hier. Den Bondrucker wählt die Praxis unter Einrichtung → Drucker (basis.json).
+# Diese Datei braucht man im Betrieb nicht zu ändern.
+
+[input]
+ocr_if_needed = true            # Bild-PDF ohne Textebene: mit Tesseract (Deutsch) auf dem Server lesen
+text_encoding = "utf-8"         # nur für Aufträge, die schon als reiner Text kommen
+
+[output]
+format = "escpos"               # escpos = Bondrucker mit Logo und QR, text = schlichter Text
+text_encoding = "utf-8"         # Zeichensatz bei format = "text"
+
+[escpos]
+initialize = true               # Drucker vor jedem Bon zurücksetzen (ESC @)
+encoding = "cp858"              # Codepage mit Umlauten, ß und Euro …
+codepage = 19                   # … und ihre Nummer beim Epson-Drucker (ESC t 19)
+unencodable = "?"               # steht für Zeichen, die es in der Codepage nicht gibt
+font = "A"                      # A = 12 × 24 Punkte, B = schmaler
+feed_lines = 4                  # Leerzeilen nach dem Inhalt, damit nichts im Abriss landet
+cut = "partial"                 # partial, full oder none
+
+[layout]
+columns = 35                    # Zeichen je Zeile bei einfacher Breite (58-mm-Papier); doppelt breit gibt 17
+double_width = true             # Standardschrift doppelt breit …
+double_height = true            # … und doppelt hoch: gut lesbar ohne Brille
+heading = "IHRE TERMINE"
+heading_double_height = true    # Überschrift doppelt hoch
+show_patient = true
+footer_separator = true         # Linie über dem Fußtext
+separator_char = "-"
+
+[header]                        # Praxisname und Anschrift oben
+enabled = true
+text = ""
+align = "center"
+bold = true
+
+[footer]                        # Hinweis unten
+enabled = true
+text = "Können Sie einen Termin nicht wahrnehmen, sagen Sie bitte unbedingt Bescheid."
+align = "center"
+bold = false
+
+[calendar_qr]                   # je Termin ein QR-Code, der den Termin ins Handy übernimmt (ohne Internet)
+enabled = true
+summary = "Termin Arztpraxis"   # Titel im Kalender vor der Terminart, z. B. „Praxis Beispiel: Kontrolle“; nie Patientendaten
+timezone = "Europe/Berlin"      # Zeitzone der Termine aus T2med
+default_duration_minutes = 15   # T2med nennt nur den Beginn
+include_location = false        # Ort im Kalendereintrag zeigen …
+location = ""                   # … und zwar diesen
+max_width_dots = 256            # höchste Breite des Codes in Druckpunkten
+min_module_dots = 3             # kleinere Kästchen lesen Handys schlecht
+quiet_zone_modules = 4          # weißer Rand um den Code
+error_correction = "M"
+omit_from = 5                   # ab so vielen Terminen ohne Kalender-QR, je Termin eine Zeile; 0 = nie weglassen

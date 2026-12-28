@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "art": "praxisherz-auswertung-summen",
+  "stufe": "a",
+  "stand": "2026-12-23T19:04:00Z",
+  "zuordnung": "ff714796cecdbd8b",
+  "vorgaben": "090fe29703e02885",
+  "quartale": [
+    {
+      "q": "2026-3",
+      "zeilen": [
+        {"b": "ebm", "v": "", "z": "03003", "a": "", "n": 40, "s": 480000000000, "o": 0, "p": 4720, "arzt": {"EB": 25, "MM": 15}},
+        {"b": "ebm", "v": "", "z": "03230", "a": "", "n": 30, "s": 492000000000, "o": 0, "p": 3840, "arzt": {"EB": 20, "-": 10}},
+        {"b": "ebm", "v": "", "z": "03220", "a": "", "n": 18, "s": 298000000000, "o": 0, "p": 2340, "arzt": {"EB": 10, "MM": 8}},
+        {"b": "ebm", "v": "", "z": "89111", "a": "", "n": 9, "s": 80100000000, "o": 0, "p": 0, "arzt": {"MM": 9}},
+        {"b": "ebm", "v": "", "z": "88194", "a": "", "n": 5, "s": 0, "o": 0, "p": 0, "arzt": {"EB": 5}},
+        {"b": "hzv", "v": "AOK_BY_HZV_S15", "z": "0000", "a": "", "n": 62, "s": 0, "o": 0, "p": 0, "arzt": {"EB": 40, "MM": 22}},
+        {"b": "hzv", "v": "AOK_BY_HZV_S15", "z": "0003", "a": "", "n": 14, "s": 280000000000, "o": 0, "p": 0, "arzt": {"EB": 14}},
+        {"b": "hzv", "v": "BKK_BY_HZV_S2", "z": "0000", "a": "", "n": 11, "s": 0, "o": 0, "p": 0, "arzt": {"MM": 11}},
+        {"b": "hzv", "v": "BKK_BY_HZV_S2", "z": "02311_L", "a": "", "n": 2, "s": 40000000000, "o": 0, "p": 0, "arzt": {"MM": 2}},
+        {"b": "goae", "v": "", "z": "1", "a": "GOÄ", "n": 12, "s": 128640000000, "o": 0, "p": 0, "arzt": {"EB": 12}},
+        {"b": "goae", "v": "", "z": "420", "a": "GOÄ", "n": 9, "s": 96480000000, "o": 0, "p": 0, "arzt": {"EB": 9}},
+        {"b": "goae", "v": "", "z": "EIGENE", "a": "IGeL", "n": 3, "s": 90000000000, "o": 0, "p": 0, "arzt": {"EB": 3}},
+        {"b": "bg", "v": "", "z": "1", "a": "", "n": 4, "s": 38680000000, "o": 0, "p": 0, "arzt": {"MM": 4}}
+      ],
+      "faelle": [
+        {"b": "ebm", "v": "", "faelle": 52, "patienten": 51, "raus": 1, "hzv": 6, "schein": {"eigen": 46, "ueberweisung": 2, "vertretung": 3, "unklar": 1}},
+        {"b": "hzv", "v": "AOK_BY_HZV", "faelle": 33, "patienten": 33, "raus": 0},
+        {"b": "hzv", "v": "BKK_BY_HZV", "faelle": 8, "patienten": 8, "raus": 0},
+        {"b": "goae", "v": "", "faelle": 14, "patienten": 13, "raus": 0},
+        {"b": "bg", "v": "", "faelle": 3, "patienten": 3, "raus": 0}
+      ],
+      "kasse": {"nur_kv": 45, "nur_hzv": 35, "beide": 6},
+      "hzv": [{"v": "AOK_BY_HZV", "aktiv": 58, "neu": 3, "weg": 1}, {"v": "BKK_BY_HZV", "aktiv": 12, "neu": 0, "weg": 0}],
+      "gruppen": [
+        {"id": "chronisch_kv", "v": "", "patienten": 18},
+        {"id": "impfung", "v": "", "patienten": 8, "n_hzv": 2},
+        {"id": "kontakt", "v": "AOK_BY_HZV", "patienten": 33},
+        {"id": "kontakt_1", "v": "AOK_BY_HZV", "patienten": 2},
+        {"id": "kontakt_2", "v": "AOK_BY_HZV", "patienten": 17},
+        {"id": "kontakt_3", "v": "AOK_BY_HZV", "patienten": 14},
+        {"id": "grund", "v": "AOK_BY_HZV", "patienten": 34},
+        {"id": "chronisch_hzv", "v": "AOK_BY_HZV", "patienten": 14},
+        {"id": "kontakt", "v": "BKK_BY_HZV", "patienten": 8},
+        {"id": "kontakt_1", "v": "BKK_BY_HZV", "patienten": 1},
+        {"id": "kontakt_2", "v": "BKK_BY_HZV", "patienten": 5},
+        {"id": "kontakt_3", "v": "BKK_BY_HZV", "patienten": 2},
+        {"id": "grund", "v": "BKK_BY_HZV", "patienten": 8},
+        {"id": "chronisch_hzv", "v": "BKK_BY_HZV", "patienten": 0}
+      ],
+      "zeit": [{"arzt": "EB", "tage": 1}, {"arzt": "MM", "tage": 0}],
+      "offen": 0
+    },
+    {
+      "q": "2026-4",
+      "zeilen": [
+        {"b": "ebm", "v": "", "z": "03003", "a": "", "n": 21, "s": 252000000000, "o": 0, "p": 2478, "arzt": {"EB": 12, "MM": 9}},
+        {"b": "hzv", "v": "AOK_BY_HZV_S15", "z": "0000", "a": "", "n": 28, "s": 0, "o": 0, "p": 0, "arzt": {"EB": 28}},
+        {"b": "goae", "v": "", "z": "5", "a": "GOÄ", "n": 7, "s": 32160000000, "o": 4, "p": 0, "arzt": {"EB": 7}},
+        {"b": "goae", "v": "", "z": "EIGENE", "a": "IGeL", "n": 2, "s": 0, "o": 2, "p": 0, "arzt": {"EB": 2}}
+      ],
+      "faelle": [
+        {"b": "ebm", "v": "", "faelle": 21, "patienten": 21, "raus": 0},
+        {"b": "hzv", "v": "AOK_BY_HZV", "faelle": 19, "patienten": 19, "raus": 0},
+        {"b": "goae", "v": "", "faelle": 6, "patienten": 6, "raus": 0}
+      ],
+      "kasse": {"nur_kv": 20, "nur_hzv": 18, "beide": 1},
+      "gruppen": [],
+      "offen": 1
+    }
+  ]
+}

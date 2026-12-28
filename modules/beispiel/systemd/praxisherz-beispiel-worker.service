@@ -1,0 +1,19 @@
+# Beispiel für einen Dienst, der nur bei Bedarf läuft und nichts ins Protokoll schreibt (docs/SPARSAM-SCHREIBEN.md).
+[Unit]
+Description=Praxisherz Beispielmodul (Hintergrunddienst)
+# Marke, die das Modul anlegt, solange es etwas zu tun gibt
+ConditionPathExists=/var/lib/praxisherz/beispiel/worker.an
+
+[Service]
+Type=oneshot
+User=ph-beispiel
+ExecStart=/usr/bin/true
+LogLevelMax=notice
+SyslogLevel=notice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# /tmp im Arbeitsspeicher statt PrivateTmp: Sonst legte jeder Lauf Ordner auf der Platte an.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+ReadWritePaths=/var/lib/praxisherz/beispiel -/run/praxisherz/beispiel

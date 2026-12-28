@@ -1,0 +1,82 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Lungenkrebsscreening – Einschlusskriterien",
+            "kurz": "Niedrigdosis-CT zur Früherkennung: sind die Voraussetzungen erfüllt?",
+            "hinweis": "Geprüft wird: Alter 50 bis 75 Jahre, mindestens 25 Jahre geraucht, mindestens 15 Packungsjahre, aktuell rauchend oder Rauchstopp vor weniger als 10 Jahren.\nAusschlussgründe und die Regelungen der Krankenkassen prüft der Score nicht.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Lungenkrebs-Früherkennungs-Verordnung (LuKrFrühErkV) 2024",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie"
+            ],
+            "felder": [
+                {
+                    "id": "rauchjahre",
+                    "typ": "zahl",
+                    "frage": "Geraucht seit bzw. über wie viele Jahre",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "Jahre",
+                    "min": 0,
+                    "max": 90
+                },
+                {
+                    "id": "packungsjahre",
+                    "typ": "zahl",
+                    "frage": "Packungsjahre",
+                    "hilfe": "Packungen je Tag × Jahre",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 300
+                },
+                {
+                    "id": "status",
+                    "typ": "auswahl",
+                    "frage": "Rauchstatus",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "raucht aktuell",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Rauchstopp vor weniger als 10 Jahren",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Rauchstopp vor 10 Jahren oder länger",
+                            "punkte": 0
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "einschluss",
+                    "titel": "Einschluss",
+                    "formel": "wenn(alter >= 50 und alter <= 75 und rauchjahre >= 25 und packungsjahre >= 15 und status = 1; 1; 0)",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Einschlusskriterien nicht erfüllt",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "Einschlusskriterien erfüllt",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "Lungenkrebsscreening vom {{datum}}: {{stufe}}\n{{angaben}}; Alter {{alter}}"
+        }
+    ]
+}

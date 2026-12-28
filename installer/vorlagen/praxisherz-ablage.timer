@@ -1,0 +1,12 @@
+# Takt: Dateien der Module sollen nach wenigen Minuten auf dem Netzwerkspeicher liegen, Gescheitertes wird dabei nachgeholt. Der Lauf alle
+# 15 Sekunden (praxisherz-ablage-lauschen) holt nur ab, er überträgt nichts.
+# Ohne Bedingung: ohne wartende Datei endet der Lauf sofort und schreibt nichts.
+[Unit]
+Description=Praxisherz Netzwerkspeicher alle 5 Minuten (neue und gescheiterte Übertragungen)
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target

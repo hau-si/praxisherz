@@ -1,0 +1,10 @@
+# Praxisherz, Modul telefon: Steuerungsdienst starten, sobald die Rufgruppen eingeschaltet sind.
+[Unit]
+Description=Praxisherz Modul telefon (Rufgruppen eingeschaltet)
+
+[Path]
+PathExists=/var/lib/praxisherz/telefon/kienzlefon/control-ami.json
+Unit=praxisherz-telefon-steuerung.service
+
+[Install]
+WantedBy=multi-user.target

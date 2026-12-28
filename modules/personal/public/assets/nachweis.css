@@ -1,0 +1,41 @@
+/* Arbeitszeitnachweis zum Drucken (eigene Seite ohne Rahmen). */
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #1d2b27; margin: 24px auto; max-width: 780px; padding: 0 16px; line-height: 1.4; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 6px 0; }
+.nw-leiste { margin: 0 0 16px; }
+.nw-leiste button { font-size: 14px; padding: 8px 14px; border: 1px solid #16503f; border-radius: 8px; background: #16503f; color: #ffffff; cursor: pointer; }
+.nw-praxis { color: #5c6e69; margin: 0; }
+.nw-tage { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.nw-tage th, .nw-tage td { border-bottom: 1px solid #cad8d2; padding: 3px 6px; text-align: left; vertical-align: top; }
+.nw-tage th { font-size: 12px; color: #5c6e69; }
+.nw-tage .z { text-align: right; white-space: nowrap; }
+.nw-tage .we td { background: #f1f5f4; }
+.nw-tage tfoot td { font-weight: 600; border-top: 1px solid #1d2b27; }
+.nw-klein { font-size: 12px; color: #5c6e69; }
+.nw-liste { margin: 0; padding-left: 18px; font-size: 12px; }
+.nw-unterschrift { display: flex; gap: 40px; margin: 48px 0 8px; }
+.nw-unterschrift p { flex: 1; border-top: 1px solid #1d2b27; padding-top: 4px; font-size: 12px; }
+@media print {
+  .nw-leiste { display: none; }
+  body { margin: 0; max-width: none; padding: 0; }
+  .nw-tage .we td { background: none; }
+}
+/* Am Bildschirm rollt eine breite Tabelle für sich; gedruckt wird sie ganz. */
+@media screen and (max-width: 760px) {
+  .nw-rollen { overflow-x: auto; }
+}
+/* Zeugnis und Fortbildungsübersicht (gleiche Druckseiten) */
+.zg .zg-text { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.55; margin-top: 20px; }
+.zg .zg-text p { margin: 0 0 12px; }
+.zg .zg-text ul { margin: 0 0 12px; padding-left: 22px; }
+.zg .zg-ort { margin-top: 28px; font-family: Georgia, "Times New Roman", serif; font-size: 14px; }
+.nw-matrix td.rot { color: #c0392b; }
+/* Verbandbuch: ein Eintrag als Formular */
+.vd h2 { margin: 18px 0 6px; } .vd-kasten { display: grid; grid-template-columns: 2fr 1fr 1fr; margin: 16px 0; border: 1px solid #5c6e69; border-width: 1px 0 0 1px; }
+.vd-kasten > * { border: 1px solid #5c6e69; border-width: 0 1px 1px 0; padding: 6px 10px; margin: 0; } dl.vd-kasten > h2 { margin: 0; grid-column: 1 / -1; font-size: 14px; background: #f1f5f4; } .vd-kasten .ganz { grid-column: 1 / -1; }
+.vd-kasten dt { font-size: 12px; color: #5c6e69; } .vd-kasten dd { margin: 2px 0 4px; font-size: 14px; overflow-wrap: anywhere; } .vd-kasten .halb + .halb { grid-column: 2 / -1; }
+.vd-wahl { vertical-align: top; display: inline-flex; align-items: center; gap: 6px; margin-right: 18px; } .vd-wahl i { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 14px; height: 14px; border: 1px solid #1d2b27; font-size: 12px; font-style: normal; font-weight: 700; }
+.vd-schritte { list-style: none; margin: 0 0 12px; padding: 0; } .vd-schritte li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid #cad8d2; } .vd-schritte small { font-size: 12px; color: #5c6e69; text-align: right; }
+.vd-nachtrag { break-inside: avoid; } .vd-nachtrag p { margin: 2px 0 6px; overflow-wrap: anywhere; }
+@media screen and (max-width: 760px) { .vd-kasten { grid-template-columns: 1fr 1fr; } .vd-kasten .halb, .vd-kasten .halb + .halb { grid-column: 1 / -1; } .vd-wahl { margin: 2px 14px 2px 0; } }

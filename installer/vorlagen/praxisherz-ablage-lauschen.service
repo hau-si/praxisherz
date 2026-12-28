@@ -1,0 +1,33 @@
+# Praxisherz: Lauschordner auf dem Netzwerkspeicher prüfen (als ph-ablage, ohne Mount), gestartet vom Timer alle 15 Sekunden.
+[Unit]
+Description=Praxisherz Netzwerkspeicher (Lauschordner)
+After=network-online.target
+# Nur starten, wenn etwas anliegt (eines genügt): Lauschordner eingerichtet, Datei oder Liste vom Netzwerkspeicher gewünscht, Klick auf „Jetzt versuchen“.
+# Dieselben drei Prüfungen wie am Anfang von ablage.lauschen_nur; kommt dort eine dazu, hier ergänzen (Test).
+ConditionPathExistsGlob=|/var/spool/praxisherz/ablage/*/lauschen.anfrage
+ConditionPathExistsGlob=|/var/spool/praxisherz/ablage/*/holen/*.json
+ConditionPathExistsGlob=|/var/lib/praxisherz/ablage/befehl-*.json
+
+[Service]
+Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-ablage
+Group=ph-ablage
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-ablage lauschen
+TimeoutStartSec=120
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Eigenes /tmp im Arbeitsspeicher: Mit PrivateTmp legte jeder Lauf Ordner auf der Platte an und löschte sie wieder.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/spool/praxisherz/ablage /var/lib/praxisherz/ablage

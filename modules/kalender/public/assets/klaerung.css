@@ -1,0 +1,20 @@
+/* „Termine klären“ */
+.card.kal-kl { overflow: visible; margin: 0 0 14px; padding: 16px 20px; }
+.kal-kl-kopf { display: flex; align-items: flex-start; gap: 12px 20px; margin: 0 0 12px; } .kal-kl-kopf > div:first-child { flex: 1; min-width: 0; padding-left: 12px; border-left: 4px solid #c2570c; }
+.kal-kl h2 { margin: 0; font-size: 18px; } .kal-kl-kopf p { margin: 2px 0 0; color: #5c6e69; font-size: 14px; }
+.kal-kl form, .kal-kl :is(button, .button) { margin: 0; } .kal-kl :is(button, .button) { white-space: nowrap; } .kal-kl .loeschen-frage { flex-wrap: wrap; }
+.kal-kl ul { list-style: none; margin: 0; padding: 0; } .kal-kl li { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 16px; padding: 8px 0; border-top: 1px solid #dce5e2; }
+.kal-kl a.kal-uhr { color: inherit; text-decoration: none; } .kal-kl a.kal-uhr:hover { text-decoration: underline; }
+.kal-kl-wer { overflow-wrap: anywhere; } .kal-kl-wer small { display: block; color: #5c6e69; font-size: 13px; } .kal-kl-neu { color: #5c6e69; font-size: 14px; text-align: right; } .kal-kl-neu strong { color: #12695d; font-size: 15px; white-space: nowrap; }
+.kal-kl form.inline button.secondary.kal-kl-rot { color: #b42318; }
+.kal-kl li .kal-knoepfe :is(form.inline button.small, a.button.small), .kal-kl-fuss form.inline button.small { box-sizing: border-box; min-height: 38px; padding: 8px 12px; font-size: 14px; line-height: 20px; }
+.kal-kl-fuss { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0 0; border-top: 1px solid #dce5e2; color: #5c6e69; font-size: 13px; }
+.kal-kl .plus-menue-liste button.kal-eintrag { display: block; width: 100%; min-height: 0; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: #203c43; font-size: 14px; font-weight: 600; text-align: left; }
+.kal-kl .plus-menue-liste button.kal-eintrag:hover { background: #eef4f1; filter: none; } .kal-kl .plus-menue-liste button.kal-eintrag.rot { color: #b42318; } .kal-kl .plus-menue-liste .loeschen-frage { padding: 6px 10px; white-space: normal; }
+.kal-kl-mehr { list-style: none; margin: 4px 0 0; padding: 0; } .kal-kl-mehr li { padding: 2px 0; } .kal-kl-mehr small { color: #5c6e69; font-size: 13px; }
+@media (max-width: 900px) { .kal-kl li { grid-template-columns: 54px minmax(0, 1fr) auto; } .kal-kl li > .kal-knoepfe { grid-column: 2 / -1; justify-content: flex-start; flex-wrap: wrap; } }
+@media (max-width: 760px) {
+  .card.kal-kl { padding: 14px; } .kal-kl-kopf { flex-wrap: wrap; } .kal-kl-kopf > div:first-child { flex: 1 1 100%; } .kal-kl-kopf > .kal-knoepfe { flex: 1; justify-content: flex-start; } .kal-kl-kopf > .kal-knoepfe > form { flex: 1; } .kal-kl-kopf > .kal-knoepfe > form > button { width: 100%; }
+  .kal-kl li { grid-template-columns: 54px minmax(0, 1fr); } .kal-kl-neu { grid-column: 2; text-align: left; } .kal-kl li > .kal-knoepfe { grid-column: 1 / -1; } .kal-kl li > .kal-knoepfe > * { flex: 1 1 auto; text-align: center; } .kal-kl li > .kal-knoepfe button { width: 100%; }
+  .kal-kl-fuss form, .kal-kl-fuss button { width: 100%; white-space: normal; }
+}

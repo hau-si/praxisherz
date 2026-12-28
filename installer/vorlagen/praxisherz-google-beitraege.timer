@@ -1,0 +1,13 @@
+# Takt: Eine geänderte Mitteilung soll bald bei Google stehen.
+# Zeitgeber statt .path: Eine Pfad-Einheit bemerkt neue Dateien in den Unterordnern je Modul nicht. Ohne Auftrag startet der Dienst gar nicht erst
+# (ConditionPathExistsGlob am Dienst, dort gilt das Muster auch in der Mitte des Pfads).
+[Unit]
+Description=Praxisherz Google-Beiträge jede Minute übertragen
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

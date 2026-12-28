@@ -1,0 +1,18 @@
+#!/usr/bin/php
+<?php
+declare(strict_types=1);
+// Meldungen der Module ins Patientenverzeichnis übernehmen (Praxis → Patienten): vom Dienst praxisherz-patienten als ph-core gestartet,
+// sobald ein Modul eine Datei in /var/spool/praxisherz/patienten abgelegt hat (praxisherz-patienten.path). Das Modul ergibt sich aus dem
+// Besitzer der Datei; nur Module mit der Verbindung „patienten“. Ins Protokoll nur Anzahlen, nie Inhalte.
+require dirname(__DIR__) . '/php/bootstrap.php';
+
+use Praxisherz\Core\{Config, Modules, Verzeichnis};
+
+$config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
+$erlaubt = [];
+foreach ((new Modules($config->modules))->all() as $id => $m) {
+    foreach ($m['connections'] ?? [] as $c) if (($c['id'] ?? '') === 'patienten') $erlaubt[] = (string)$id;
+}
+Verzeichnis::stand();          // öffnet die Datei und stellt eine eben übernommene auf die neue Fassung um
+$erg = Verzeichnis::meldungen($erlaubt);
+if ($erg) echo 'Patientenverzeichnis: ' . implode(', ', array_map(fn($k, $n) => "$n $k", array_keys($erg), $erg)) . "\n";

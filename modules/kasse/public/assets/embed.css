@@ -1,0 +1,124 @@
+/* Kassenansicht eingebettet in die Startseite (Klassen embed + frei bzw. rechnung am body): kompakt, zwei Spalten, ohne Kopf und Fuß. */
+.gear { display: none; }
+body.embed { background: transparent; margin: 0; }
+.embed main { max-width: none; margin: 0; padding: 4px 2px; }
+.embed .top, .embed footer, .embed #welcome { display: none; }
+.embed .card { box-shadow: none; border: 0; background: transparent; padding: 0; margin: 0; }
+.embed .patient { padding: 0 0 8px; margin: 0; }
+.embed .patient .eyebrow { display: none; }
+.embed.frei .patient h1, .embed.frei #patient-birth { display: none; }
+/* Der Patient steht oben in der Patientenkarte der Startseite (auch „Von Hand“); hier nur, wenn es sie nicht gibt */
+.embed.patient-oben .patient { display: none; }
+.embed .free-patient { display: grid; grid-template-columns: minmax(0, 1fr) 170px; grid-template-rows: auto auto; grid-auto-flow: column; gap: 2px 10px; max-width: none; margin: 0 0 8px; }
+.embed .free-patient label { font-size: 12px; margin: 0; }
+.embed .free-patient input { margin: 0; padding: 7px 10px; }
+.embed #selection { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+/* Offene T2med-Rechnung beim Aufruf aus T2med: eigene Zeile über Leistungen | Zahlung (sonst rutschte die Leistungsliste in die
+   schmale rechte Spalte und die Zahlung darunter, Klicks trafen die falschen Knöpfe). */
+.embed #selection > #invoices-section, .embed #selection > .reader-busy { grid-column: 1 / -1; margin: 0; }
+.embed .col-left, .embed .col-right { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 16px; min-width: 0; }
+.embed .col-left { display: flex; flex-direction: column; }
+.embed .section-heading { margin: 0 0 6px; }
+.embed .section-heading h2 { font-size: 18px; margin: 0; }
+.embed #manage-toggle { display: none; }
+.embed .gear { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 8px; border: 1px solid #dce5e2; color: inherit; text-decoration: none; font-size: 18px; }
+.embed .gear[hidden] { display: none; }
+.embed .gear:hover { background: #eef4f1; }
+.embed .service-search { margin: 0 0 6px; padding: 8px 10px; }
+.embed #services, .embed #groups { overflow-y: auto; max-height: calc(100vh - 250px); scrollbar-width: thin; }
+.embed .service { padding: 4px 4px; min-height: 40px; gap: 10px; }
+.embed .service .label { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; font-size: 14px; }
+.embed .service .label small { display: inline; font-size: 12px; margin: 0; }
+.embed .col-right .date-label { margin: 0; font-size: 12px; }
+.embed .col-right input { margin-top: 2px; }
+.embed .total { margin: 8px 0; }
+.embed .basket { margin: 0 0 6px; }
+.embed .basket h3 { margin: 0 0 4px; font-size: 13px; }
+.service-search { width: 100%; box-sizing: border-box; }
+/* Rechnung aus dem Eingang: Angaben links, große Zahlungsknöpfe rechts */
+.embed.rechnung .col-left, .embed.rechnung .col-right { display: none; }
+.embed #selection > .reader-busy { margin: 0; }
+.embed.rechnung #selection > .reader-busy { margin: 0 0 16px; }
+.embed.rechnung #selection { display: block; }
+.embed.rechnung .patient { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
+.embed.rechnung .patient h1 { font-size: 24px; margin: 0; }
+.embed.rechnung #invoices-section { margin: 0; }
+.embed.rechnung #invoices-section > h2, .embed.rechnung #invoices-section > p { display: none; }
+/* Kopfzeile mit T2med-Herz und Umschalter Rechnung / IGeL */
+.patient-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t2med-link { display: inline-flex; gap: 4px; align-items: center; padding: 2px 10px; border-radius: 999px; background: #e5f3ed; color: #16503f; font-size: 13px; font-weight: 700; border: 1px solid #bfe0d2; }
+.t2med-link span { color: #c0392b; }
+.work-tabs { display: none; }
+.embed.rechnung .work-tabs { display: flex; gap: 6px; margin-top: 8px; }
+.work-tab { border: 1px solid #cad8d2; background: #fbfcfb; border-radius: 10px; padding: 7px 14px; font-weight: 600; color: #315f53; cursor: pointer; }
+.work-tab[aria-pressed="true"] { border: 2px solid var(--teal, #1f6f5c); background: #e5f3ed; color: #16503f; }
+.embed.rechnung[data-tab="igel"] #invoices-section { display: none; }
+.embed.rechnung[data-tab="igel"] .col-left, .embed.rechnung[data-tab="igel"] .col-right { display: block; }
+.embed.rechnung[data-tab="igel"] .col-left { display: flex; }
+.embed.rechnung[data-tab="igel"] #selection { display: grid; }
+/* Eingebettet gibt es nie einen waagerechten Scrollbalken: der Rahmen der Startseite ist so breit wie der Platz, Überstand würde nur einen Balken unter der Ansicht zeigen. */
+html:has(body.embed) { overflow-x: hidden; }
+body.embed { overflow-x: clip; }
+/* Meldung bleibt im Bild, auch wenn die Rechnung höher ist als der Rahmen (Handy, mehrere Rechnungen) */
+.embed .message:not([hidden]) { position: sticky; bottom: 8px; z-index: 5; margin: 12px 0 0; box-shadow: 0 4px 16px #203c4326; }
+.embed main, .embed #workspace, .embed #selection { min-width: 0; max-width: 100%; }
+
+.work-tab { display: inline-flex; align-items: center; gap: 7px; }
+.work-tab .tab-ico { flex: none; }
+.work-tab .tab-ico.heart { color: #c0392b; }
+.cat-head { margin: 10px 0 2px; padding: 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5c6e69; }
+.cat-head:first-child { margin-top: 0; }
+
+/* Schmale Ansicht (kleines Fenster): Spalten untereinander statt nebeneinander, damit nichts übersteht. */
+@media (max-width: 640px) {
+  .embed #selection { grid-template-columns: minmax(0, 1fr); }
+  .embed .free-patient { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; }
+  .embed #services, .embed #groups { max-height: 45vh; }
+}
+
+/* Name, Marke und die Knöpfe „T2m-Rechnung“ | „IGeL“ stehen oben auf der Startseite (Patientenkarte), hier nicht noch einmal. */
+.embed.t2med-patient .patient, .embed.rechnung .patient { display: none; }
+.embed .payment-card { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 22px 20px; }
+.embed .payment-card.fertig { background: #f3faf7; border-color: #a3d0c2; }
+.embed .basket { border-top: 0; margin-top: 0; }
+/* Zusatzwerte zur Blutabnahme (laborauftrag.js): Rechnung links, drei Schritte rechts; Katalog und T2med-Rechnung gehören nicht hierher. */
+body.labor .patient, body.labor .col-left, body.labor .col-right, body.labor #invoices-section { display: none; }
+body.labor #selection, .embed.labor #selection { display: block; }
+body.labor #selection[hidden] { display: none; }
+.labor-auftrag { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 16px; }
+.la-kopf { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 0 0 12px; }
+.la-kopf h2, .la-kopf p { margin: 0; }
+.la-kopf h2 { font-size: 20px; }
+.la-kopf .la-aendern { margin: 0 0 0 auto; }
+.la-spalten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 24px; align-items: start; }
+.la-teil h3 { margin: 0 0 8px; font-size: 16px; }
+.la-labor { margin-top: 20px; padding-top: 16px; border-top: 1px solid #dce5e2; }
+.la-labor .muted { margin: 0 0 8px; }
+.la-labor ul { margin: 0; padding: 0; list-style: none; }
+.la-labor li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #eef4f1; }
+.la-rollen { overflow-x: auto; position: relative; }
+.la-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
+.la-tabelle th, .la-tabelle td { padding: 6px 8px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #eef4f1; }
+.la-tabelle small { display: block; font-size: 12px; color: #5c6e69; }
+.la-tabelle .la-ziffer, .la-tabelle .la-faktor, .la-tabelle .la-betrag { white-space: nowrap; }
+.la-tabelle .la-betrag { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.la-tabelle tfoot td { font-size: 18px; font-weight: 700; border: 0; padding-top: 10px; }
+.la-hinweis { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff8e6; color: #6b4d00; }
+.payment-card .la-hinweis { text-align: left; }
+.la-hinweis.rot { background: #fff3ed; color: #993d2b; }
+.la-schritte { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.la-schritte > li { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; }
+.la-schritte > li.jetzt { border-color: #12695d; box-shadow: inset 0 0 0 1px #12695d; }
+.la-schritt-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.la-schritte .muted { margin: 8px 0 0; font-size: 14px; }
+.la-schritte .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.la-schritte a.button { margin-top: 8px; }
+.la-zahlen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.la-zahlen .primary { grid-column: 1 / -1; }
+.la-zahlen button, .la-schritte .actions button { margin: 0; justify-content: center; }
+@media (max-width: 760px) {
+  .la-spalten { grid-template-columns: minmax(0, 1fr); }
+  .la-schritte { order: -1; }      /* zuerst, was zu tun ist; am üblichen Bildschirm ist hier nur Platz für eine Spalte */
+  .la-kopf .la-aendern { margin-left: 0; }
+}
+#labor .mit-icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

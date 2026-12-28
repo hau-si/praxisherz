@@ -1,0 +1,16 @@
+#!/usr/bin/python3 -IB
+"""Datenbanken der Basis und der Module offen halten, damit jede Seite weniger auf die Platte schreibt (praxisherz-datenbanken.service).
+
+  praxisherz-datenbanken halten
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import datenbanken  # noqa: E402
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['halten']:
+        datenbanken.halten()
+    print(__doc__.strip(), file=sys.stderr)
+    sys.exit(2)

@@ -1,0 +1,1244 @@
+{
+    "format": "praxisherz-fragebogen",
+    "version": 1,
+    "titel": "Aufnahmebogen Privatpatienten",
+    "kurz": "Anschrift, Versicherung, Einwilligung Verrechnungsstelle (Text eintragen), Rechnungsversand, etwa 12 Minuten",
+    "daten": {
+        "versicherung": "privat",
+        "einleitung": "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.\n\nAls Privatpatientin oder Privatpatient erhalten Sie von uns eine Rechnung nach der Gebührenordnung für Ärzte (GOÄ). Dafür benötigen wir Ihre Anschrift und einige Angaben zu Ihrer Versicherung.",
+        "bausteine": [
+            {
+                "id": "grund",
+                "typ": "textlang",
+                "frage": "Weshalb kommen Sie zu uns?",
+                "hilfe": "Beschwerden, Wunsch nach Vorsorge, Überweisung …",
+                "pflicht": true,
+                "kurz": "Grund",
+                "akte": true
+            },
+            {
+                "id": "hausarzt",
+                "typ": "text",
+                "frage": "Wer ist Ihre Hausärztin oder Ihr Hausarzt?",
+                "hilfe": "Name und Ort",
+                "pflicht": false,
+                "kurz": "Alter HA",
+                "akte": true
+            },
+            {
+                "id": "strasse",
+                "typ": "text",
+                "frage": "Ihre Anschrift: Straße und Hausnummer",
+                "pflicht": true,
+                "kurz": "Adresse",
+                "akte": true,
+                "immer_privat": true
+            },
+            {
+                "id": "plz",
+                "typ": "text",
+                "frage": "Postleitzahl",
+                "pflicht": true,
+                "kurz": "PLZ",
+                "akte": true,
+                "immer_privat": true
+            },
+            {
+                "id": "ort",
+                "typ": "text",
+                "frage": "Wohnort",
+                "hilfe": "Bei Wohnsitz im Ausland bitte auch das Land angeben.",
+                "pflicht": true,
+                "kurz": "Ort",
+                "akte": true,
+                "immer_privat": true
+            },
+            {
+                "id": "b78s7d2c",
+                "typ": "email",
+                "frage": "Wie lautet Ihre E-Mail-Adresse?",
+                "hilfe": "Für Rückfragen, Ihre Rechnungen per E-Mail und – wenn Sie möchten – Terminerinnerungen.",
+                "pflicht": false,
+                "kurz": "E-Mail",
+                "akte": true
+            },
+            {
+                "id": "baszr34t",
+                "typ": "telefon",
+                "frage": "Wie lautet Ihre Telefonnummer (bevorzugt Handynummer)?",
+                "hilfe": "z. B. 0160123456789 – an eine Handynummer schicken wir auch das Passwort zur Rechnung per SMS.",
+                "pflicht": false,
+                "kurz": "Tel",
+                "akte": true
+            },
+            {
+                "id": "notfallname",
+                "typ": "text",
+                "frage": "Wen dürfen wir im Notfall benachrichtigen?",
+                "hilfe": "Name und Beziehung zu Ihnen, z. B. „Erika Mustermann, Ehefrau“",
+                "pflicht": false,
+                "kurz": "Notfallkontakt",
+                "akte": true
+            },
+            {
+                "id": "notfalltel",
+                "typ": "telefon",
+                "frage": "Telefonnummer dieser Person",
+                "pflicht": false,
+                "kurz": "Notfallkontakt Tel",
+                "akte": true
+            },
+            {
+                "id": "beruf",
+                "typ": "text",
+                "frage": "Welchen Beruf üben Sie aus?",
+                "hilfe": "Auch „Rentner“, „Schüler“, „Studium“ oder „zurzeit nicht berufstätig“",
+                "pflicht": false,
+                "kurz": "Beruf",
+                "akte": true
+            },
+            {
+                "id": "berufstd",
+                "typ": "zahl",
+                "frage": "Wie viele Stunden arbeiten Sie pro Woche?",
+                "pflicht": false,
+                "kurz": "Wochenarbeitszeit",
+                "akte": true,
+                "min": 0,
+                "max": 100,
+                "einheit": "Stunden/Woche",
+                "wenn": {
+                    "id": "beruf",
+                    "op": "gefuellt"
+                }
+            },
+            {
+                "id": "berufhaltung",
+                "typ": "mehrfach",
+                "frage": "Wie arbeiten Sie überwiegend?",
+                "pflicht": false,
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Überwiegend sitzend",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Überwiegend stehend",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Überwiegend geistig",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Überwiegend körperlich",
+                        "punkte": 0
+                    }
+                ],
+                "wenn": {
+                    "id": "beruf",
+                    "op": "gefuellt"
+                },
+                "kurz": "Arbeit"
+            },
+            {
+                "id": "schw",
+                "typ": "auswahl",
+                "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+                "pflicht": true,
+                "akte": true,
+                "nur": {
+                    "geschlecht": [
+                        "w"
+                    ],
+                    "alter_min": 14,
+                    "alter_max": 49
+                },
+                "optionen": [
+                    {
+                        "text": "Nein",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Ja",
+                        "punkte": 0,
+                        "arzt": true
+                    },
+                    {
+                        "text": "Unsicher",
+                        "punkte": 0,
+                        "arzt": true
+                    },
+                    {
+                        "text": "Trifft nicht zu",
+                        "punkte": 0
+                    }
+                ],
+                "kurz": "Schwanger",
+                "arzt": "hinweis"
+            },
+            {
+                "id": "erkr",
+                "typ": "mehrfach",
+                "frage": "Welche Erkrankungen sind bei Ihnen bekannt?",
+                "hilfe": "Mehrere Antworten möglich.",
+                "pflicht": false,
+                "kurz": "VE",
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Bluthochdruck",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Zuckerkrankheit (Diabetes)",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Herzerkrankung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Asthma oder COPD",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Schilddrüsenerkrankung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Krebserkrankung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Depression oder Angsterkrankung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Keine davon",
+                        "punkte": 0
+                    }
+                ]
+            },
+            {
+                "id": "erkrw",
+                "typ": "textlang",
+                "frage": "Weitere Erkrankungen",
+                "pflicht": false,
+                "kurz": "VE weitere",
+                "akte": true
+            },
+            {
+                "id": "op",
+                "typ": "janein",
+                "frage": "Wurden Sie schon einmal operiert?",
+                "pflicht": false,
+                "kurz": "OPs",
+                "akte": false
+            },
+            {
+                "id": "opw",
+                "typ": "textlang",
+                "frage": "Welche Operationen (mit Jahr)?",
+                "pflicht": false,
+                "kurz": "OPs",
+                "akte": true,
+                "wenn": {
+                    "id": "op",
+                    "wert": "ja"
+                }
+            },
+            {
+                "id": "med",
+                "typ": "janein",
+                "frage": "Nehmen Sie regelmäßig Medikamente ein?",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "Medis"
+            },
+            {
+                "id": "medw",
+                "typ": "textlang",
+                "frage": "Welche Medikamente nehmen Sie ein?",
+                "hilfe": "Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“",
+                "pflicht": false,
+                "kurz": "Medis",
+                "akte": true,
+                "wenn": {
+                    "id": "med",
+                    "wert": "ja"
+                },
+                "arzt": "blutverduenner"
+            },
+            {
+                "id": "all",
+                "typ": "janein",
+                "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "ALLERGIEN",
+                "arzt": "allergie"
+            },
+            {
+                "id": "allw",
+                "typ": "text",
+                "frage": "Welche Allergien oder Unverträglichkeiten?",
+                "hilfe": "Auch Medikamente, Pflaster, Latex",
+                "pflicht": false,
+                "kurz": "ALLERGIEN",
+                "akte": true,
+                "wenn": {
+                    "id": "all",
+                    "wert": "ja"
+                },
+                "arzt": "allergie"
+            },
+            {
+                "id": "rauch",
+                "typ": "auswahl",
+                "frage": "Rauchen Sie?",
+                "pflicht": false,
+                "kurz": "Raucher",
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Nein, nie",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Früher",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Ja",
+                        "punkte": 0
+                    }
+                ],
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "bi5f19rs",
+                "typ": "zahl",
+                "frage": "Wie viele Zigaretten rauchen Sie pro Tag?",
+                "pflicht": false,
+                "akte": true,
+                "min": 0,
+                "max": 200,
+                "einheit": "Zigaretten",
+                "wenn": {
+                    "id": "rauch",
+                    "wert": 2
+                },
+                "kurz": "Zigaretten/Tag",
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "rauchjahre",
+                "typ": "zahl",
+                "frage": "Seit wie vielen Jahren rauchen Sie?",
+                "kurz": "Raucher seit",
+                "einheit": "Jahren",
+                "min": 0,
+                "max": 100,
+                "pflicht": false,
+                "akte": true,
+                "wenn": {
+                    "id": "rauch",
+                    "wert": 2
+                },
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "py",
+                "typ": "ergebnis",
+                "frage": "Packungsjahre",
+                "kurz": "Packungsjahre",
+                "rechnung": "packyears",
+                "zig": "bi5f19rs",
+                "jahre": "rauchjahre",
+                "stufen": [],
+                "akte": true,
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "exzig",
+                "typ": "zahl",
+                "frage": "Wie viele Zigaretten pro Tag haben Sie geraucht?",
+                "kurz": "Früher Zigaretten/Tag",
+                "einheit": "Zigaretten",
+                "min": 0,
+                "max": 200,
+                "pflicht": false,
+                "akte": true,
+                "wenn": {
+                    "id": "rauch",
+                    "wert": 1
+                },
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "exjahre",
+                "typ": "zahl",
+                "frage": "Wie viele Jahre haben Sie geraucht?",
+                "kurz": "Geraucht",
+                "einheit": "Jahre",
+                "min": 0,
+                "max": 100,
+                "pflicht": false,
+                "akte": true,
+                "wenn": {
+                    "id": "rauch",
+                    "wert": 1
+                },
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "pyex",
+                "typ": "ergebnis",
+                "frage": "Packungsjahre (früher)",
+                "kurz": "Packungsjahre (früher)",
+                "rechnung": "packyears",
+                "zig": "exzig",
+                "jahre": "exjahre",
+                "stufen": [],
+                "akte": true,
+                "eintrag": {
+                    "art": "freitext",
+                    "titel": "nic"
+                }
+            },
+            {
+                "id": "groesse",
+                "typ": "zahl",
+                "frage": "Wie groß sind Sie?",
+                "pflicht": false,
+                "akte": true,
+                "min": 50,
+                "max": 250,
+                "einheit": "cm",
+                "t2med": "groesse"
+            },
+            {
+                "id": "gewicht",
+                "typ": "zahl",
+                "frage": "Wie viel wiegen Sie?",
+                "pflicht": false,
+                "akte": true,
+                "min": 4,
+                "max": 220,
+                "einheit": "kg",
+                "t2med": "gewicht"
+            },
+            {
+                "id": "bmi",
+                "typ": "ergebnis",
+                "frage": "BMI",
+                "kurz": "BMI",
+                "rechnung": "bmi",
+                "groesse": "groesse",
+                "gewicht": "gewicht",
+                "akte": true,
+                "stufen": [
+                    {
+                        "ab": 0,
+                        "text": "Untergewicht"
+                    },
+                    {
+                        "ab": 18.5,
+                        "text": "Normalgewicht"
+                    },
+                    {
+                        "ab": 25,
+                        "text": "Übergewicht"
+                    },
+                    {
+                        "ab": 30,
+                        "text": "Adipositas"
+                    }
+                ]
+            },
+            {
+                "id": "sonst",
+                "typ": "textlang",
+                "frage": "Möchten Sie uns noch etwas mitteilen?",
+                "pflicht": false,
+                "akte": true,
+                "kurz": "Mitteilung"
+            },
+            {
+                "id": "kasse",
+                "typ": "text",
+                "frage": "Bei welcher privaten Krankenversicherung sind Sie versichert?",
+                "hilfe": "Name der Versicherung, z. B. „Beispiel Krankenversicherung AG“",
+                "pflicht": false,
+                "akte": true,
+                "kurz": "PKV",
+                "immer_privat": true
+            },
+            {
+                "id": "versart",
+                "typ": "auswahl",
+                "frage": "Wie sind Sie versichert?",
+                "pflicht": false,
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Privat vollversichert",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Beihilfe und private Restkostenversicherung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Heilfürsorge / freie Heilfürsorge",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Gesetzlich versichert mit privater Zusatzversicherung",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Selbstzahler ohne Versicherung",
+                        "punkte": 0
+                    }
+                ],
+                "kurz": "Versichert",
+                "immer_privat": true
+            },
+            {
+                "id": "tarif",
+                "typ": "auswahl",
+                "frage": "Sind Sie im Basistarif, Standardtarif oder Notlagentarif versichert?",
+                "hilfe": "In diesen Tarifen gelten besondere Gebührensätze. Bitte sagen Sie es uns vor der Behandlung.",
+                "pflicht": true,
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Nein, normaler Tarif",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Basistarif",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Standardtarif",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Notlagentarif",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Weiß ich nicht",
+                        "punkte": 0
+                    }
+                ],
+                "kurz": "Tarif",
+                "immer_privat": true
+            },
+            {
+                "id": "versperson",
+                "typ": "janein",
+                "frage": "Sind Sie selbst die versicherte Person und der Rechnungsempfänger?",
+                "hilfe": "„Nein“ zum Beispiel bei Kindern oder wenn die Rechnung an eine andere Person gehen soll.",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "Selbst versichert",
+                "immer_privat": true
+            },
+            {
+                "id": "rechnungan",
+                "typ": "textlang",
+                "frage": "An wen soll die Rechnung gehen?",
+                "hilfe": "Name, Geburtsdatum und Anschrift der versicherten Person bzw. des Rechnungsempfängers",
+                "pflicht": true,
+                "akte": true,
+                "wenn": {
+                    "id": "versperson",
+                    "wert": "nein"
+                },
+                "kurz": "Rechnung an",
+                "immer_privat": true
+            },
+            {
+                "id": "rgversand",
+                "typ": "auswahl",
+                "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
+                "hilfe": "Die Rechnung wird elektronisch per verschlüsselter Zip-Datei verschickt und das darin enthaltene PDF kann dann einfach elektronisch an die Versicherung weitergeleitet werden",
+                "pflicht": true,
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Elektronisch per Email und separates Passwort per SMS zum entschlüsseln (empfohlen)",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ (schützt nicht vor Personen, die es kennen)",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Brief",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Brief mit Duplikat der Rechnung",
+                        "punkte": 0
+                    }
+                ],
+                "versand": [
+                    "emailsms",
+                    "emailgeb",
+                    "post",
+                    "postdup"
+                ],
+                "vorwahl": 0,
+                "kurz": "Rechnungsversand",
+                "immer_privat": true
+            },
+            {
+                "id": "dokversand",
+                "typ": "auswahl",
+                "frage": "Wie möchten Sie Dokumente wie Befunde, Arztbriefe und Atteste von uns bekommen?",
+                "hilfe": "Per E-Mail kommt das Dokument als verschlüsselte Datei; das Passwort bekommen Sie wie bei den Rechnungen.",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "Dokumentenversand",
+                "optionen": [
+                    {
+                        "text": "Per E-Mail (verschlüsselt)",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nur in der Praxis (abholen oder beim nächsten Termin)",
+                        "punkte": 0
+                    }
+                ],
+                "dokversand": [
+                    "mail",
+                    "nein"
+                ],
+                "vorwahl": 0
+            },
+            {
+                "id": "hinweisgoae",
+                "typ": "info",
+                "frage": "Hinweis zur Abrechnung",
+                "text": "Die Behandlung wird nach der Gebührenordnung für Ärzte (GOÄ) berechnet. Sie reichen die Rechnung selbst bei Ihrer Versicherung bzw. Beihilfestelle ein. Der Rechnungsbetrag ist unabhängig davon zu zahlen, in welcher Höhe Ihre Versicherung erstattet.",
+                "immer_privat": true
+            },
+            {
+                "id": "pvsinfo",
+                "typ": "info",
+                "frage": "Einwilligung in die Abrechnung über die Verrechnungsstelle",
+                "text": "[Text Ihrer Verrechnungsstelle hier eintragen]",
+                "immer_privat": true
+            },
+            {
+                "id": "pvs",
+                "typ": "janein",
+                "frage": "Ich willige in die Abrechnung über die Verrechnungsstelle ein, wie oben beschrieben, und entbinde die Praxis dafür von der Schweigepflicht.",
+                "pflicht": true,
+                "kurz": "Einwilligung Verrechnungsstelle",
+                "akte": true,
+                "immer_privat": true
+            },
+            {
+                "id": "pvssign",
+                "typ": "unterschrift",
+                "frage": "Ihre Unterschrift zur Abrechnung über die Verrechnungsstelle",
+                "pflicht": true,
+                "akte": false,
+                "wenn": {
+                    "id": "pvs",
+                    "wert": "ja"
+                },
+                "immer_privat": true
+            },
+            {
+                "id": "einwinfo",
+                "typ": "info",
+                "frage": "Einwilligung in den Versand per E-Mail",
+                "text": "Ich willige ein, dass mir die Praxis Rechnungen und – wenn ich es oben gewählt habe – medizinische Dokumente (z. B. Befunde, Arztbriefe, Atteste) per E-Mail schickt. Die Dateien sind verschlüsselt (ZIP-Datei oder PDF mit Passwort); das Passwort kommt getrennt per SMS oder ist mein Geburtsdatum (TTMMJJJJ), je nach meiner Wahl.\n\nMir ist bekannt, dass E-Mails über Server anderer Anbieter laufen und dass dabei erkennbar sein kann, dass ich Patientin oder Patient dieser Praxis bin. Den Inhalt der Dateien kann ohne Passwort niemand lesen.\n\nDiese Einwilligung ist freiwillig. Ich kann sie jederzeit ohne Angabe von Gründen für die Zukunft widerrufen, z. B. am Empfang, telefonisch oder per E-Mail. Dann bekomme ich Rechnungen per Brief und Dokumente in der Praxis."
+            },
+            {
+                "id": "einw",
+                "typ": "auswahl",
+                "frage": "Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken? (verschlüsselt)",
+                "pflicht": false,
+                "kurz": "Einwilligung E-Mail",
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Ja",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nein",
+                        "punkte": 0
+                    }
+                ],
+                "einwilligung": [
+                    "ja",
+                    "nein"
+                ]
+            },
+            {
+                "id": "einwsms",
+                "typ": "auswahl",
+                "frage": "Dürfen wir Ihnen Nachrichten per SMS schicken, z. B. wenn Ihr Rezept fertig ist?",
+                "pflicht": false,
+                "kurz": "Einwilligung SMS",
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Ja",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nein",
+                        "punkte": 0
+                    }
+                ],
+                "einwilligung_sms": [
+                    "ja",
+                    "nein"
+                ]
+            },
+            {
+                "id": "einwerin",
+                "typ": "auswahl",
+                "frage": "Dürfen wir Sie per SMS oder E-Mail an Termine und Vorsorge erinnern?",
+                "hilfe": "In einer Erinnerung kann stehen, worum es geht, z. B. „Ultraschallkontrolle“.",
+                "pflicht": false,
+                "kurz": "Einwilligung Erinnerungen",
+                "akte": true,
+                "optionen": [
+                    {
+                        "text": "Ja",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nein",
+                        "punkte": 0
+                    }
+                ],
+                "einwilligung_erinnerung": [
+                    "ja",
+                    "nein"
+                ]
+            },
+            {
+                "id": "unterschrift",
+                "typ": "unterschrift",
+                "frage": "Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift",
+                "pflicht": true,
+                "akte": false
+            }
+        ],
+        "wertung": {
+            "aktiv": false,
+            "stufen": []
+        },
+        "kuerzel": "FBP",
+        "akte": true,
+        "sprachen": {
+            "en": {
+                "titel": "Admission form for private patients",
+                "einleitung": "A warm welcome to our practice!\n\nTo help us prepare properly for your visit, we would like to ask you for some information about your health. You may skip any questions you do not wish to answer.\n\nAs a private patient, you will receive an invoice from us in accordance with the German Scale of Fees for Doctors (GOÄ). For this, we need your address and some details about your insurance.",
+                "bausteine": {
+                    "grund": {
+                        "frage": "Why are you coming to see us?",
+                        "hilfe": "Complaints, requests for preventive care, referrals …"
+                    },
+                    "hausarzt": {
+                        "frage": "Who is your GP?",
+                        "hilfe": "Name and town/city"
+                    },
+                    "strasse": {
+                        "frage": "Your address: Street and house number"
+                    },
+                    "plz": {
+                        "frage": "Postcode"
+                    },
+                    "ort": {
+                        "frage": "Place of residence",
+                        "hilfe": "If you are resident abroad, please also state the country."
+                    },
+                    "b78s7d2c": {
+                        "frage": "What is your email address?",
+                        "hilfe": "For queries, your invoices by email and – if you’d like – appointment reminders."
+                    },
+                    "baszr34t": {
+                        "frage": "What is your telephone number (preferably your mobile number)?",
+                        "hilfe": "e.g. 0160123456789 – we also text the password for your invoice to a mobile number."
+                    },
+                    "notfallname": {
+                        "frage": "Who should we contact in an emergency?",
+                        "hilfe": "Name and relationship to you, e.g. ‘Erika Mustermann, wife’"
+                    },
+                    "notfalltel": {
+                        "frage": "This person's telephone number"
+                    },
+                    "beruf": {
+                        "frage": "What is your occupation?",
+                        "hilfe": "Also ‘pensioner’, ‘school pupil’, ‘student’ or ‘currently not in employment’"
+                    },
+                    "berufstd": {
+                        "frage": "How many hours do you work each week?",
+                        "einheit": "Hours per week"
+                    },
+                    "berufhaltung": {
+                        "frage": "How do you mainly work?",
+                        "optionen": [
+                            "Mostly sitting",
+                            "Mostly standing",
+                            "Mostly mental work",
+                            "Mostly physical work"
+                        ]
+                    },
+                    "schw": {
+                        "frage": "Are you pregnant, or could you be pregnant?",
+                        "optionen": [
+                            "No",
+                            "Yes",
+                            "Uncertain",
+                            "Not applicable"
+                        ]
+                    },
+                    "erkr": {
+                        "frage": "What medical conditions do you have?",
+                        "hilfe": "Multiple answers are possible.",
+                        "optionen": [
+                            "High blood pressure",
+                            "Diabetes",
+                            "Heart disease",
+                            "Asthma or COPD",
+                            "Thyroid disorder",
+                            "Cancer",
+                            "Depression or anxiety disorder",
+                            "None of the above"
+                        ]
+                    },
+                    "erkrw": {
+                        "frage": "Other conditions"
+                    },
+                    "op": {
+                        "frage": "Have you ever had an operation?"
+                    },
+                    "opw": {
+                        "frage": "Which operations (with the year)?"
+                    },
+                    "med": {
+                        "frage": "Do you take any medication regularly?"
+                    },
+                    "medw": {
+                        "frage": "What medication are you taking?",
+                        "hilfe": "Name, strength and frequency, e.g. ‘Ramipril 5 mg, 1 in the morning’"
+                    },
+                    "all": {
+                        "frage": "Do you have any allergies or intolerances?"
+                    },
+                    "allw": {
+                        "frage": "What allergies or intolerances do you have?",
+                        "hilfe": "Medicines, plasters and latex, too"
+                    },
+                    "rauch": {
+                        "frage": "Do you smoke?",
+                        "optionen": [
+                            "No, never",
+                            "In the past",
+                            "Yes"
+                        ]
+                    },
+                    "bi5f19rs": {
+                        "frage": "How many cigarettes do you smoke per day?",
+                        "einheit": "cigarettes"
+                    },
+                    "rauchjahre": {
+                        "frage": "For how many years have you been smoking?",
+                        "einheit": "years"
+                    },
+                    "py": {
+                        "frage": "Pack-years"
+                    },
+                    "exzig": {
+                        "frage": "How many cigarettes per day did you smoke?",
+                        "einheit": "cigarettes"
+                    },
+                    "exjahre": {
+                        "frage": "For how many years did you smoke?",
+                        "einheit": "years"
+                    },
+                    "pyex": {
+                        "frage": "Pack-years (former)"
+                    },
+                    "groesse": {
+                        "frage": "How tall are you?",
+                        "einheit": "cm"
+                    },
+                    "gewicht": {
+                        "frage": "How much do you weigh?",
+                        "einheit": "kg"
+                    },
+                    "bmi": {
+                        "frage": "BMI"
+                    },
+                    "sonst": {
+                        "frage": "Is there anything else you’d like to tell us?"
+                    },
+                    "kasse": {
+                        "frage": "Which private health insurance provider do you have cover with?",
+                        "hilfe": "Name of the insurance company, e.g. ‘Example Health Insurance plc’"
+                    },
+                    "versart": {
+                        "frage": "What sort of insurance do you have?",
+                        "optionen": [
+                            "Fully privately insured",
+                            "State subsidy and private insurance to cover remaining costs",
+                            "Medical care / free medical care",
+                            "Covered by statutory health insurance with private supplementary insurance",
+                            "Self-paying patients without insurance"
+                        ]
+                    },
+                    "tarif": {
+                        "frage": "Are you covered under the basic tariff, standard tariff or emergency tariff?",
+                        "hilfe": "Special rates apply to these packages. Please let us know before your treatment.",
+                        "optionen": [
+                            "No, standard rate",
+                            "Basic tariff",
+                            "Standard rate",
+                            "Emergency tariff",
+                            "I don’t know"
+                        ]
+                    },
+                    "versperson": {
+                        "frage": "Are you both the insured person and the invoice recipient?",
+                        "hilfe": "‘No’, for example, in the case of children or if the bill is to be sent to someone else."
+                    },
+                    "rechnungan": {
+                        "frage": "Who should the invoice be addressed to?",
+                        "hilfe": "Name, date of birth and address of the insured person or the invoice recipient"
+                    },
+                    "rgversand": {
+                        "frage": "How would you like to receive your invoices?",
+                        "optionen": [
+                            "By e-mail, password in a separate text message (SMS)",
+                            "By e-mail, password is your date of birth (does not protect against people who know it)",
+                            "By letter",
+                            "By letter with a copy of the invoice"
+                        ]
+                    },
+                    "hinweisgoae": {
+                        "frage": "Note on billing",
+                        "text": "The treatment is charged in accordance with the German Scale of Fees for Doctors (GOÄ). You must submit the invoice to your insurance company or benefits office yourself. The invoice amount must be paid regardless of the amount reimbursed by your insurance company."
+                    },
+                    "pvsinfo": {
+                        "frage": "Consent to billing through the billing company"
+                    },
+                    "pvs": {
+                        "frage": "I consent to billing through the billing company as described above and release the practice from its duty of confidentiality for this purpose."
+                    },
+                    "pvssign": {
+                        "frage": "Your signature for billing through the billing company"
+                    },
+                    "unterschrift": {
+                        "frage": "Please confirm your details by signing below"
+                    },
+                    "dokversand": {
+                        "frage": "How would you like to receive documents such as findings, doctor's letters and certificates from us?",
+                        "hilfe": "By e-mail, the document comes as an encrypted file; you receive the password the same way as for invoices.",
+                        "optionen": [
+                            "By e-mail (encrypted)",
+                            "Only at the practice (collect or at your next appointment)"
+                        ]
+                    },
+                    "einwinfo": {
+                        "frage": "Consent to sending by e-mail",
+                        "text": "I consent to the practice sending me invoices and – if I have chosen this above – medical documents (e.g. findings, doctor's letters, certificates) by e-mail. The files are encrypted (ZIP file or PDF with password); the password comes separately by text message (SMS) or is my date of birth (DDMMYYYY), as I have chosen.\n\nI am aware that e-mails pass through servers of other providers and that it may be visible that I am a patient of this practice. Without the password, nobody can read the content of the files.\n\nThis consent is voluntary. I can withdraw it at any time for the future without giving reasons, e.g. at the reception, by phone or by e-mail. I will then receive invoices by letter and documents at the practice."
+                    },
+                    "einw": {
+                        "frage": "May we send you documents and invoices by email? (encrypted)",
+                        "optionen": [
+                            "Yes",
+                            "No"
+                        ]
+                    },
+                    "einwsms": {
+                        "frage": "May we send you text messages, e.g. when your prescription is ready?",
+                        "optionen": [
+                            "Yes",
+                            "No"
+                        ]
+                    },
+                    "einwerin": {
+                        "frage": "May we remind you of appointments and check-ups by text message or email?",
+                        "hilfe": "A reminder may mention what it is about, e.g. “ultrasound check-up”.",
+                        "optionen": [
+                            "Yes",
+                            "No"
+                        ]
+                    }
+                }
+            },
+            "uk": {
+                "titel": "Анкета для пацієнтів, які мають приватну страховку",
+                "einleitung": "Щиро вітаємо вас у нашій клініці!\n\nЩоб ми могли якнайкраще підготуватися до вашого візиту, просимо вас надати деяку інформацію про ваш стан здоров’я. Питання, на які ви не бажаєте відповідати, можна пропустити.\n\nЯк приватний пацієнт, Ви отримаєте від нас рахунок відповідно до Тарифу на медичні послуги (GOÄ). Для цього нам потрібна Ваша адреса та деякі дані про Вашу страховку.",
+                "bausteine": {
+                    "grund": {
+                        "frage": "Чому ви звертаєтеся до нас?",
+                        "hilfe": "Скарги, бажання пройти профілактичне обстеження, направлення до фахівця…"
+                    },
+                    "hausarzt": {
+                        "frage": "Хто є вашим сімейним лікарем?",
+                        "hilfe": "Ім'я та місце проживання"
+                    },
+                    "strasse": {
+                        "frage": "Ваша адреса: вулиця та номер будинку"
+                    },
+                    "plz": {
+                        "frage": "Поштовий індекс"
+                    },
+                    "ort": {
+                        "frage": "Місце проживання",
+                        "hilfe": "Якщо ви проживаєте за кордоном, будь ласка, вкажіть також країну."
+                    },
+                    "b78s7d2c": {
+                        "frage": "Яка у вас адреса електронної пошти?",
+                        "hilfe": "Для уточнень, рахунків електронною поштою та — якщо бажаєте — нагадувань про прийом."
+                    },
+                    "baszr34t": {
+                        "frage": "Який у вас номер телефону (бажано номер мобільного)?",
+                        "hilfe": "наприклад, 0160123456789 — на номер мобільного ми також надсилаємо пароль до рахунку в SMS."
+                    },
+                    "notfallname": {
+                        "frage": "Кому ми можемо повідомити у разі надзвичайної ситуації?",
+                        "hilfe": "Ім’я та стосунки з вами, наприклад: «Еріка Мустерманн, дружина»"
+                    },
+                    "notfalltel": {
+                        "frage": "Номер телефону цієї особи"
+                    },
+                    "beruf": {
+                        "frage": "Якою професією Ви займаєтеся?",
+                        "hilfe": "А також «пенсіонери», «учні», «студенти» або «наразі не працюють»"
+                    },
+                    "berufstd": {
+                        "frage": "Скільки годин на тиждень ви працюєте?",
+                        "einheit": "Годин на тиждень"
+                    },
+                    "berufhaltung": {
+                        "frage": "Як ви переважно працюєте?",
+                        "optionen": [
+                            "Переважно сидячи",
+                            "Переважно стоячи",
+                            "Переважно розумова праця",
+                            "Переважно фізична праця"
+                        ]
+                    },
+                    "schw": {
+                        "frage": "Ви вагітні або, можливо, вагітні?",
+                        "optionen": [
+                            "Ні",
+                            "Так",
+                            "Невизначено",
+                            "Не відповідає дійсності"
+                        ]
+                    },
+                    "erkr": {
+                        "frage": "Які захворювання у вас діагностовано?",
+                        "hilfe": "Можна вибрати кілька варіантів відповіді.",
+                        "optionen": [
+                            "Гіпертонія",
+                            "Цукровий діабет (діабет)",
+                            "Серцева хвороба",
+                            "Астма або ХОЗЛ",
+                            "Захворювання щитоподібної залози",
+                            "Рак",
+                            "Депресія чи тривожний розлад",
+                            "Жодне з них"
+                        ]
+                    },
+                    "erkrw": {
+                        "frage": "Інші захворювання"
+                    },
+                    "op": {
+                        "frage": "Вас коли-небудь оперували?"
+                    },
+                    "opw": {
+                        "frage": "Які операції (з зазначенням року)?"
+                    },
+                    "med": {
+                        "frage": "Ви регулярно приймаєте ліки?"
+                    },
+                    "medw": {
+                        "frage": "Які ліки ви приймаєте?",
+                        "hilfe": "Назва, дозування та частота прийому, наприклад: «Раміприл 5 мг, 1 таблетка вранці»"
+                    },
+                    "all": {
+                        "frage": "Чи є у вас алергія або непереносимість?"
+                    },
+                    "allw": {
+                        "frage": "Які алергії чи непереносимості?",
+                        "hilfe": "А також ліки, пластирі, латекс"
+                    },
+                    "rauch": {
+                        "frage": "Ви курите?",
+                        "optionen": [
+                            "Ні, ніколи",
+                            "Раніше",
+                            "Так"
+                        ]
+                    },
+                    "bi5f19rs": {
+                        "frage": "Скільки сигарет ви курите на день?",
+                        "einheit": "сигарет"
+                    },
+                    "rauchjahre": {
+                        "frage": "Скільки років ви курите?",
+                        "einheit": "років"
+                    },
+                    "py": {
+                        "frage": "Пачко-роки"
+                    },
+                    "exzig": {
+                        "frage": "Скільки сигарет на день ви курили?",
+                        "einheit": "сигарет"
+                    },
+                    "exjahre": {
+                        "frage": "Скільки років ви курили?",
+                        "einheit": "років"
+                    },
+                    "pyex": {
+                        "frage": "Пачко-роки (раніше)"
+                    },
+                    "groesse": {
+                        "frage": "Який у вас зріст?",
+                        "einheit": "см"
+                    },
+                    "gewicht": {
+                        "frage": "Скільки ви важите?",
+                        "einheit": "кг"
+                    },
+                    "bmi": {
+                        "frage": "ІМТ"
+                    },
+                    "sonst": {
+                        "frage": "Чи хочете ви ще щось нам повідомити?"
+                    },
+                    "kasse": {
+                        "frage": "У якій приватній медичній страховій компанії ви застраховані?",
+                        "hilfe": "Назва страхової компанії, наприклад, «Приклад медичного страхування АТ»"
+                    },
+                    "versart": {
+                        "frage": "Який у вас вид страхування?",
+                        "optionen": [
+                            "Повністю застрахований у приватній системі",
+                            "Допомога та приватне страхування залишкових витрат",
+                            "Медичне забезпечення / безкоштовне медичне забезпечення",
+                            "Застрахований згідно із законом та має приватну додаткову страховку",
+                            "Особи, які самостійно оплачують лікування та не мають страховки"
+                        ]
+                    },
+                    "tarif": {
+                        "frage": "Ви застраховані за базовим тарифом, стандартним тарифом чи тарифом на випадок надзвичайних ситуацій?",
+                        "hilfe": "Для цих тарифів діють особливі ставки оплати. Будь ласка, повідомте нам про це до початку лікування.",
+                        "optionen": [
+                            "Ні, звичайний тариф",
+                            "Базовий тариф",
+                            "Стандартний тариф",
+                            "Тариф на випадок надзвичайних ситуацій",
+                            "Не знаю"
+                        ]
+                    },
+                    "versperson": {
+                        "frage": "Чи є Ви самі застрахованою особою та одержувачем рахунку?",
+                        "hilfe": "«Ні», наприклад, якщо мова йде про дітей або якщо рахунок має бути виставлений на ім’я іншої особи."
+                    },
+                    "rechnungan": {
+                        "frage": "На ім’я кого виставити рахунок?",
+                        "hilfe": "Ім’я, дата народження та адреса застрахованої особи або одержувача рахунку"
+                    },
+                    "rgversand": {
+                        "frage": "Як ви бажаєте отримувати рахунки?",
+                        "optionen": [
+                            "Електронною поштою, пароль окремим SMS",
+                            "Електронною поштою, пароль – ваша дата народження (не захищає від людей, які її знають)",
+                            "Листом",
+                            "Листом з копією рахунку"
+                        ]
+                    },
+                    "hinweisgoae": {
+                        "frage": "Примітка щодо розрахунків",
+                        "text": "Вартість лікування розраховується відповідно до Тарифу на медичні послуги (GOÄ). Ви самостійно подаєте рахунок до своєї страхової компанії або органу, що надає допомогу. Сума рахунку підлягає оплаті незалежно від того, яку частину витрат відшкодовує ваша страхова компанія."
+                    },
+                    "pvsinfo": {
+                        "frage": "Згода на виставлення рахунків через розрахункову службу"
+                    },
+                    "pvs": {
+                        "frage": "Я погоджуюся на виставлення рахунків через розрахункову службу, як описано вище, і звільняю практику для цього від обов’язку зберігати лікарську таємницю."
+                    },
+                    "pvssign": {
+                        "frage": "Ваш підпис щодо виставлення рахунків через розрахункову службу"
+                    },
+                    "unterschrift": {
+                        "frage": "Будь ласка, підтвердьте свої дані своїм підписом"
+                    },
+                    "dokversand": {
+                        "frage": "Як ви бажаєте отримувати від нас документи, наприклад результати обстежень, листи лікаря та довідки?",
+                        "hilfe": "Електронною поштою документ надходить як зашифрований файл; пароль ви отримуєте так само, як і для рахунків.",
+                        "optionen": [
+                            "Електронною поштою (зашифровано)",
+                            "Лише в практиці (забрати або під час наступного прийому)"
+                        ]
+                    },
+                    "einwinfo": {
+                        "frage": "Згода на надсилання електронною поштою",
+                        "text": "Я погоджуюся, що практика надсилатиме мені рахунки та – якщо я обрав(-ла) це вище – медичні документи (наприклад, результати обстежень, листи лікаря, довідки) електронною поштою. Файли зашифровані (ZIP-файл або PDF з паролем); пароль надходить окремо SMS-повідомленням або є моєю датою народження (ДДММРРРР), відповідно до мого вибору.\n\nМені відомо, що електронні листи проходять через сервери інших провайдерів і що може бути видно, що я є пацієнтом цієї практики. Без пароля ніхто не може прочитати вміст файлів.\n\nЦя згода є добровільною. Я можу будь-коли відкликати її на майбутнє без зазначення причин, наприклад на реєстрації, телефоном або електронною поштою. Тоді я отримуватиму рахунки листом, а документи – у практиці."
+                    },
+                    "einw": {
+                        "frage": "Чи можемо ми надсилати Вам документи та рахунки електронною поштою? (зашифровано)",
+                        "optionen": [
+                            "Так",
+                            "Ні"
+                        ]
+                    },
+                    "einwsms": {
+                        "frage": "Чи можемо ми надсилати Вам SMS, наприклад коли готовий рецепт?",
+                        "optionen": [
+                            "Так",
+                            "Ні"
+                        ]
+                    },
+                    "einwerin": {
+                        "frage": "Чи можемо ми нагадувати Вам про прийоми та профілактичні огляди через SMS або електронною поштою?",
+                        "hilfe": "У нагадуванні може бути вказано, про що йдеться, наприклад «контрольне УЗД».",
+                        "optionen": [
+                            "Так",
+                            "Ні"
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}

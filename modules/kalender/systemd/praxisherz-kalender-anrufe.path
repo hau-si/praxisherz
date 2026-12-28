@@ -1,0 +1,10 @@
+# Praxisherz, Modul kalender: Probeanruf gleich beginnen.
+[Unit]
+Description=Praxisherz Modul kalender (Probeanruf: warten)
+
+[Path]
+PathExists=/var/lib/praxisherz/kalender/anrufe.jetzt
+Unit=praxisherz-kalender-anrufe.service
+
+[Install]
+WantedBy=multi-user.target

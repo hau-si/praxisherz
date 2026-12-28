@@ -1,0 +1,3 @@
+#!/bin/sh
+# Haken „busy“ des Moduls auswertung (läuft als ph-auswertung).
+exec /usr/bin/php "$(dirname "$0")/../lib/haken.php" busy

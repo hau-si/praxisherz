@@ -1,0 +1,166 @@
+/* Zusatzwerte zur Blutabnahme (seiten/zusatzwerte.php, labor.js): links Pakete, Mitte Formular, rechts die Ansicht des Patienten */
+.lp { overflow: visible; }
+.lp-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.lp-kopf h2, .lp-kopf nav.unter-reiter { margin: 0; }
+.lp h3 { margin: 0; font-size: 16px; }
+.lp-raster { display: grid; grid-template-columns: 264px minmax(0, 1fr) 260px; gap: 28px; align-items: start; }
+.lp-zwei { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: start; }
+.lp-drei { display: grid; grid-template-columns: 240px minmax(0, 380px) minmax(0, 1fr); gap: 32px; align-items: start; }
+.lp-links, .lp-mitte, .lp-rechts { min-width: 0; }
+.lp-raster > .lp-rechts, .lp-zwei > .lp-rechts, .lp-drei > .lp-rechts { position: sticky; top: 16px; }
+.lp-gruppe { margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: #5c6e69; }
+.lp-rechts > .lp-gruppe:first-child { margin-top: 0; }
+.lp-klein { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #5c6e69; }
+
+.lp-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid #dce5e2; }
+.lp-zeile { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-bottom: 1px solid #e3ebe8; }
+.lp-zeile.aktiv { border-radius: 8px; background: #e5f3ed; }
+.lp-zeile > .schalter { flex: none; margin: 0; }
+.lp-zeile > button.lp-wahl { flex: 1; min-width: 0; min-height: 40px; margin: 0; align-items: center; font-weight: 400; }
+.lp-wahl > span { display: flex; flex-direction: column; min-width: 0; }
+.lp-wahl strong { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
+.lp-zeile > .ks-frage { flex-basis: 100%; }
+.lp-fehlt { margin-top: 14px; font-size: 14px; }
+.lp-fehlt > summary { cursor: pointer; font-weight: 600; color: #315f53; min-height: 32px; }
+.lp-fehlt > button { margin: 0 6px 6px 0; }
+
+.lp-form > .lp-feld:first-of-type, .lp-form .lp-feld > label { margin-top: 0; }
+.lp-feld { position: relative; margin: 0 0 14px; min-width: 0; }
+.lp-form button, .lp-form .actions button { margin-top: 0; }
+.lp-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; }
+.lp-chips:focus-within { border-color: #12695d; }
+.lp-chips button.lp-chip { display: inline-flex; align-items: center; gap: 5px; width: auto; min-height: 30px; margin: 0; padding: 3px 8px 3px 10px; border: 0; border-radius: 8px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; }
+.lp-chips button.lp-chip:hover { background: #d5ebe4; filter: none; }
+.lp-chip > span { font-weight: 600; }
+.lp-chip svg { width: 12px; height: 12px; }
+.lp-chips input[type=search][id] { flex: 1 1 180px; width: auto; min-height: 30px; margin: 0; padding: 3px 6px; border: 0; background: none; font-size: 14px; }
+.lp-chips input[type=search][id]:focus-visible { outline: 0; }
+.lp-treffer { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; box-shadow: 0 8px 24px rgba(29, 43, 39, .16); }
+.lp-treffer[hidden] { display: none; }
+.lp-treffer li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 10px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+.lp-treffer li.an, .lp-treffer li:not(.leer):hover { background: #e5f3ed; }
+.lp-treffer li.leer { color: #5c6e69; cursor: default; }
+.lp-preiszeile { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.lp-preiszeile > .lp-feld { flex: 0 1 130px; }
+.lp-ausgabe { display: flex; align-items: center; min-height: 44px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 10px; background: #f1f5f4; font-weight: 700; white-space: nowrap; }
+.lp-form > p.lp-klein { margin: -6px 0 14px; }
+.lp-warnung { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; font-size: 14px; }
+.lp-warnung[hidden] { display: none; }
+.lp-form fieldset.lp-wen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; font-size: 14px; }
+.lp-form fieldset.lp-wen > legend { margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 600; }
+.lp-form .lp-wen > input[type=number][name] { width: 84px; margin: 0; }
+.lp-form .lp-wen > select[name] { width: auto; min-width: 130px; margin: 0 0 0 8px; }
+.lp-form .lp-wen > label.check { margin: 0 0 0 8px; }
+.lp-form .actions { justify-content: flex-start; margin: 20px 0 0; }
+.lp-knoepfe > .ib.rot, .lp-knoepfe > .ib.rot + .loeschen-frage { margin-left: auto; }
+.lp-form textarea[name] { min-height: 44px; field-sizing: content; }
+.lp-form button.lp-zurueck { display: none; }
+
+.lp-handy { padding: 14px; border: 1px solid #cad8d2; border-radius: 16px; background: #ffffff; }
+.lp-handy h3 { font-size: 18px; line-height: 1.3; }
+.lp-karte, button.lp-karte { display: block; width: 100%; min-height: 0; margin: 8px 0 0; padding: 12px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #203c43; font-size: 15px; font-weight: 400; text-align: left; }
+.lp-handy > .lp-karte:first-child { margin-top: 0; }
+button.lp-karte:hover { background: #f3faf7; filter: none; }
+.lp-karte[aria-pressed="true"] { border-color: #12695d; background: #e5f3ed; box-shadow: inset 0 0 0 1px #12695d; }
+.lp-karte-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.lp-karte-kopf strong { min-width: 0; overflow-wrap: anywhere; }
+.lp-karte-kopf .lp-preis { margin-left: auto; }
+.lp-preis { white-space: nowrap; }
+.lp-satz { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: #5c6e69; overflow-wrap: anywhere; }
+.lp-hinweis { margin-top: 6px; color: #203c43; }
+.lp-handy > .lp-nein { margin-top: 16px; }
+.lp-beschwerden { padding-top: 10px; border-top: 1px solid #e3ebe8; }
+
+.lp fieldset.lp-blasen { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; border: 0; }
+.lp fieldset.lp-blasen > legend { margin: 0 0 6px; padding: 0; font-size: 14px; font-weight: 600; }
+.lp-blasen label.vg-chip { position: relative; display: inline-flex; align-items: center; min-height: 34px; margin: 0; padding: 4px 13px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 14px; font-weight: 700; cursor: pointer; }
+.lp-blasen label.vg-chip > input[type=radio] { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; }
+.lp-blasen label.vg-chip:has(:checked) { background: #12695d; color: #ffffff; }
+.lp-blasen label.vg-chip:focus-within { outline: 2px solid #12695d; outline-offset: 2px; }
+.lp-kurz { max-width: 140px; margin-top: 12px; }
+.lp-zeile2 { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid #e3ebe8; }
+.lp-zeile2 > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.lp-zeile2.lp-klein { margin: 0; }
+.lp-summe { border: 0; font-size: 18px; font-weight: 700; }
+
+.lp-gebuehren { width: 100%; max-width: 860px; border-collapse: collapse; font-size: 14px; }
+.lp-gebuehren th[scope=row] { color: #203c43; font-weight: 600; white-space: normal; }
+.lp-gebuehren td { vertical-align: middle; }
+.lp-gebuehren tr > * { border-bottom: 1px solid #e3ebe8; }
+.lp-gebuehren tbody tr:last-child > :is(th, td) { border-bottom: 0; }
+.lp-gebuehr { display: flex; align-items: center; gap: 8px; }
+.lp-gebuehr > select[aria-label] { width: 180px; padding-right: 8px; margin: 0; }
+.lp-gebuehr > input[type=text][aria-label] { width: 74px; margin: 0; }
+.lp-gebuehr > [hidden] { display: none; }
+.lp-betrag { white-space: nowrap; color: #5c6e69; }
+
+/* Wer sieht was: je Anlass eine Karte, Pakete zum Ziehen; grün = Rechnung der Praxis, gelb = Rechnung vom Labor */
+.lp-karten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.lp-anlass { min-width: 0; padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #ffffff; }
+.lp-anlass.zieh-ziel, .lp-rest.zieh-ziel { border-color: #12695d; background: #f3faf7; }
+.lp-anlass.aus > ul, .lp-anlass.aus h3 { opacity: .55; }
+.lp-anlass-kopf { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.lp-anlass-kopf h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lp-anlass-kopf > .schalter { flex: none; margin: 0; }
+.lp-pakete { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.lp-paket, button.lp-paket { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 32px; margin: 0; padding: 4px 10px; border: 0; border-radius: 8px; background: #e5f3ed; color: #315f53; font-size: 13px; font-weight: 700; text-align: left; }
+.lp-paket.labor, button.lp-paket.labor { background: #fff0ca; color: #6b4d00; }
+.lp-paket.aus { background: #f1f5f4; color: #5c6e69; }
+li.lp-paket { padding-right: 4px; cursor: grab; }
+.lp-rest li.lp-paket { padding-right: 10px; }
+.lp-paket > span { min-width: 0; overflow-wrap: anywhere; }
+.lp-paket small { font-weight: 400; }
+.lp-paket > button { display: inline-flex; align-items: center; justify-content: center; width: 24px; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; }
+.lp-paket > button:hover, button.lp-paket:hover { filter: brightness(.94); }
+.lp-paket > button svg { width: 12px; height: 12px; }
+.lp-mehr { margin-top: 8px; }
+.lp-mehr > summary { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: #315f53; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.lp-mehr > summary::-webkit-details-marker { display: none; }
+.lp-mehr > summary svg { width: 14px; height: 14px; }
+.lp-mehr-liste { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; }
+.lp-mehr-liste > .lp-gruppe { flex: 1 0 100%; margin: 6px 0 0; }
+button.lp-neu { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 110px; width: 100%; margin: 0; border: 1px dashed #8a9b96; background: none; color: #315f53; font-size: 15px; font-weight: 600; }
+.lp-anlass-form { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e3ebe8; }
+.lp-anlass-form .actions { margin-top: 12px; }
+.lp-legende { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.lp-rest { margin-top: 16px; padding: 10px 14px 14px; border: 1px solid #e3ebe8; border-radius: 12px; }
+.lp-rest .lp-gruppe { margin-top: 0; }
+.lp-handy > button.lp-weitere { width: 100%; margin: 10px 0 0; }
+
+/* Lange Liste rollt für sich, sonst läge das Formular nach einem Klick weiter unten außerhalb des Bildes */
+@media (min-width: 761px) {
+  .lp-raster > .lp-links { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; padding-right: 4px;
+    /* Schatten unten, solange es weitergeht */
+    background: linear-gradient(rgba(255, 255, 255, 0), #ffffff 70%) bottom / 100% 40px no-repeat local, linear-gradient(rgba(29, 43, 39, 0), rgba(29, 43, 39, .16)) bottom / 100% 14px no-repeat scroll; }
+}
+@media (max-width: 1300px) {
+  .lp-karten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-raster { grid-template-columns: 250px minmax(0, 1fr); gap: 20px; }
+  .lp-raster > .lp-rechts { position: static; grid-column: 2; max-width: 380px; }
+  .lp-raster > .lp-links { grid-row: 1 / span 2; }
+  .lp-zwei { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
+  .lp-drei { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; }
+  .lp-drei > .lp-rechts { grid-column: 2; position: static; }
+}
+/* Handy: erst die Liste, ein Paket als ganze Seite mit „Alle Pakete“ zurück */
+@media (max-width: 760px) {
+  .lp-raster, .lp-zwei, .lp-drei { display: block; }
+  .lp-karten { grid-template-columns: minmax(0, 1fr); }
+  .lp-paket, button.lp-paket { min-height: 40px; }
+  .lp-paket > button { width: 34px; min-height: 34px; }
+  .lp-mehr > summary { min-height: 40px; }
+  .lp-raster > .lp-rechts, .lp-zwei > .lp-rechts, .lp-drei > * + * { position: static; max-width: none; margin-top: 20px; }
+  .lp-raster:not(.lp-auf) > :not(.lp-links), .lp-raster.lp-auf > .lp-links { display: none; }
+  .lp:has(.lp-auf) + #gebuehren { display: none; }
+  .lp-form button.lp-zurueck { display: inline-flex; margin: 0 0 14px; }
+  .lp-form .lp-wen > select[name] { margin-left: 0; flex: 1 1 130px; }
+  .lp-form .lp-wen > label.check { flex: 1 1 100%; min-height: 40px; margin: 0; }
+  .lp-chips button.lp-chip, .lp-chips input[type=search][id] { min-height: 40px; }
+  .lp-chips input[type=search][id] { font-size: 16px; }
+  .lp-blasen label.vg-chip { min-height: 42px; }
+  .lp-gebuehren, .lp-gebuehren tbody { display: block; }
+  .lp-gebuehren thead { display: none; }
+  .lp-gebuehren tr { display: block; padding: 12px 0; border-bottom: 1px solid #dce5e2; }
+  .lp-gebuehren tr > * { display: block; padding: 2px 0; border: 0; }
+  .lp-gebuehren td::before { content: attr(data-spalte); display: block; margin: 6px 0 4px; font-size: 13px; color: #5c6e69; }
+}

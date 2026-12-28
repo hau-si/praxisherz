@@ -1,0 +1,84 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "BMI",
+            "kurz": "Body-Mass-Index",
+            "hinweis": "Gewicht in kg geteilt durch Größe in m zum Quadrat. Einteilung nur für Erwachsene.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Einteilung nach WHO (Erwachsene)",
+            "verfasser": "",
+            "kategorien": [
+                "Allgemein",
+                "Ernährung"
+            ],
+            "felder": [
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "groesse",
+                    "typ": "zahl",
+                    "frage": "Körpergröße",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "groesse",
+                    "einheit": "cm",
+                    "min": 30,
+                    "max": 250
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "bmi",
+                    "titel": "BMI",
+                    "formel": "gewicht / (groesse / 100) ^ 2",
+                    "einheit": "kg/m²",
+                    "stellen": 1,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Untergewicht",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 18.5,
+                            "text": "Normalgewicht",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 25,
+                            "text": "Übergewicht",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 30,
+                            "text": "Adipositas Grad I",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 35,
+                            "text": "Adipositas Grad II",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 40,
+                            "text": "Adipositas Grad III",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "BMI vom {{datum}}: {{ergebnis}} – {{stufe}} ({{groesse}}, {{gewicht}})"
+        }
+    ]
+}

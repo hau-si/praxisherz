@@ -1,0 +1,10 @@
+# Praxisherz, Basis: Jemand sieht eine Anschrift an, deren Lage noch fehlt (Praxis → Hausbesuche → Einstellungen, ab Werk aus).
+[Unit]
+Description=Praxisherz Entfernung: Anschrift ohne Lage
+
+[Path]
+PathExists=/var/lib/praxisherz/core/entfernung.anstoss
+Unit=praxisherz-entfernung.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,67 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Ganzoni-Formel",
+            "kurz": "Gesamteisendefizit für die intravenöse Eisengabe",
+            "hinweis": "Gewicht × (Ziel-Hb − Hb) × 2,4 + Speichereisen (500 mg; unter 35 kg: 15 mg je kg). Hb in g/dl; Ziel-Hb meist 15 g/dl (unter 35 kg: 13 g/dl).\nDosierung nach Fachinformation des Präparats.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Ganzoni AM, Schweiz Med Wochenschr 1970;100:301–303",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "hb",
+                    "typ": "zahl",
+                    "frage": "Hämoglobin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "g/dl",
+                    "min": 2,
+                    "max": 20
+                },
+                {
+                    "id": "ziel",
+                    "typ": "zahl",
+                    "frage": "Ziel-Hämoglobin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "g/dl",
+                    "min": 8,
+                    "max": 18
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "defizit",
+                    "titel": "Eisendefizit",
+                    "formel": "gewicht * max(ziel - hb; 0) * 2,4 + wenn(gewicht < 35; 15 * gewicht; 500)",
+                    "einheit": "mg",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Gesamteisendefizit (Hb-Defizit plus Speichereisen)",
+                            "art": ""
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "Ganzoni-Formel vom {{datum}}: Eisendefizit {{ergebnis}} ({{angaben}})"
+        }
+    ]
+}

@@ -1,0 +1,195 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Neuropathie-Defizit-Score (NDS)",
+            "kurz": "Untersuchungsbefund bei diabetischer Polyneuropathie (0–10)",
+            "hinweis": "Vibration: Stimmgabel am Großzehengrundgelenk (unter 30 Jahren ab 6/8, sonst ab 5/8 normal; Malleolus medialis 6/8 bzw. 5/8). Schmerz und Temperatur am Fußrücken.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Young MJ et al., Diabetologia 1993;36:150–154; NVL Neuropathie bei Diabetes",
+            "verfasser": "",
+            "kategorien": [
+                "Neurologie"
+            ],
+            "felder": [
+                {
+                    "id": "asr_r",
+                    "typ": "auswahl",
+                    "frage": "Achillessehnenreflex rechts",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "fehlend",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "asr_l",
+                    "typ": "auswahl",
+                    "frage": "Achillessehnenreflex links",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "fehlend",
+                            "punkte": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "vib_r",
+                    "typ": "auswahl",
+                    "frage": "Vibrationsempfinden rechts",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "vib_l",
+                    "typ": "auswahl",
+                    "frage": "Vibrationsempfinden links",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "schmerz_r",
+                    "typ": "auswahl",
+                    "frage": "Schmerzempfinden rechts",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "schmerz_l",
+                    "typ": "auswahl",
+                    "frage": "Schmerzempfinden links",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "temp_r",
+                    "typ": "auswahl",
+                    "frage": "Temperaturempfinden rechts",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "temp_l",
+                    "typ": "auswahl",
+                    "frage": "Temperaturempfinden links",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "vermindert oder fehlend",
+                            "punkte": 1
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "NDS",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "kein relevantes Defizit",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "leichte neuropathische Defizite",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "mäßige neuropathische Defizite",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 9,
+                            "text": "schwere neuropathische Defizite",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

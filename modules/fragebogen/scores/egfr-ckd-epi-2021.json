@@ -1,0 +1,73 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "eGFR (CKD-EPI 2021)",
+            "kurz": "geschätzte Nierenfunktion aus Kreatinin",
+            "hinweis": "Kreatinin in mg/dl (µmol/l geteilt durch 88,4). Alter und Geschlecht kommen vom Patienten.\nNur für Erwachsene mit stabiler Nierenfunktion; viele Labore berichten noch die Formel von 2009, die Werte weichen etwas ab.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Inker LA et al., N Engl J Med 2021;385:1737–1749 (Kreatinin-Formel ohne Herkunft)",
+            "verfasser": "",
+            "kategorien": [
+                "Nephrologie",
+                "Labor"
+            ],
+            "felder": [
+                {
+                    "id": "kreatinin",
+                    "typ": "zahl",
+                    "frage": "Kreatinin im Serum",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "kreatinin",
+                    "einheit": "mg/dl",
+                    "min": 0.1,
+                    "max": 30
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "egfr",
+                    "titel": "eGFR",
+                    "formel": "142 * min(kreatinin / wenn(weiblich; 0,7; 0,9); 1) ^ wenn(weiblich; -0,241; -0,302) * max(kreatinin / wenn(weiblich; 0,7; 0,9); 1) ^ -1,2 * 0,9938 ^ alter * wenn(weiblich; 1,012; 1)",
+                    "einheit": "ml/min/1,73 m²",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "G5 – Nierenversagen",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 15,
+                            "text": "G4 – hochgradig eingeschränkt",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 30,
+                            "text": "G3b – mittel- bis hochgradig eingeschränkt",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 45,
+                            "text": "G3a – leicht- bis mittelgradig eingeschränkt",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 60,
+                            "text": "G2 – leicht eingeschränkt",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 90,
+                            "text": "G1 – normal oder hoch",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "eGFR (CKD-EPI 2021) vom {{datum}}: {{ergebnis}} – {{stufe}} (Kreatinin {{kreatinin}}, Alter {{alter}}, {{geschlecht}})"
+        }
+    ]
+}

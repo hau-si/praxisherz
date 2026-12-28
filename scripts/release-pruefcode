@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Prüfcode für das Signierprogramm (werkzeuge/signieren): aus einem unabhängigen Nachbau, nicht aus den Dateien bei GitHub.
+
+  git fetch --tags origin && scripts/release-pruefcode [core kalender …]      (ohne Angabe: alle Teile ohne Signatur, wie im Programm)
+
+Nimmt je Teil die Version aus dem eingecheckten Stand, baut sie aus dem Commit ihres Release-Tags noch einmal (in einer Kopie, die Basis mit
+Starterprogrammen und der Go-Version aus dem Workflow), vergleicht sie Byte für Byte mit dem veröffentlichten Manifest und rechnet daraus den
+Code, den das Signierprogramm für dieselbe Auswahl zeigt. Der Commit muss im aktuellen Stand enthalten sein, ein fremder Tag zählt nicht.
+Weicht etwas ab: kein Code, nicht signieren, klären.
+"""
+import argparse
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = 'https://github.com/hau-si/praxisherz/releases/download'
+
+
+def pruefcode(manifeste: dict[str, bytes]) -> str:
+    """Wie pruefcode() in werkzeuge/signieren/release.go: Dateiname → Inhalt."""
+    zeilen = ''.join(f'{hashlib.sha256(manifeste[n]).hexdigest()}  {n}\n' for n in sorted(manifeste))
+    h = hashlib.sha256(zeilen.encode()).hexdigest()[:20]
+    return '-'.join(h[i:i + 4] for i in range(0, 20, 4))
+
+
+def git(*args: str, ordner: Path = ROOT) -> str:
+    r = subprocess.run(['git', '-C', str(ordner), *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f'git {args[0]}: {r.stderr.strip()[:300]}')
+    return r.stdout.strip()
+
+
+def nachbau(teil: str, version: str, tmp: Path) -> bytes:
+    """Manifest aus dem Commit des Tags <teil>-v<version>."""
+    tag = f'{teil}-v{version}'
+    commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}')
+    if subprocess.run(['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', commit, 'HEAD'], capture_output=True).returncode != 0:
+        raise SystemExit(f'{tag}: Der Commit gehört nicht zum aktuellen Stand. Nicht signieren.')
+    kopie = tmp / 'kopie'
+    if not kopie.exists():
+        git('clone', '-q', '--shared', '--no-checkout', str(ROOT), str(kopie))
+    git('checkout', '-q', '--detach', '--force', commit, ordner=kopie)
+    if teil == 'core':
+        go = re.search(r'GOTOOLCHAIN: (go[0-9.]+)', (kopie / '.github/workflows/beta.yml').read_text(encoding='utf-8'))
+        subprocess.run(['bash', 'scripts/starter-bauen'], cwd=kopie, check=True, capture_output=True, env={**os.environ, 'GOTOOLCHAIN': go.group(1) if go else 'go1.26.12'})
+    kanal = 'beta' if '-' in version else 'stabil'
+    subprocess.run([sys.executable, '-B', 'scripts/release-bauen', teil, '--kanal', kanal, '--ziel', str(tmp)], cwd=kopie, check=True, capture_output=True)
+    return (tmp / f'{teil}-{version}.manifest.json').read_bytes()
+
+
+def hat_signatur(teil: str, version: str, name: str) -> bool:
+    try:
+        with urllib.request.urlopen(f'{REPO}/{teil}-v{version}/{name}.sig', timeout=60):
+            return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def main() -> int:
+    alle = ['core', *sorted(p.parent.name for p in ROOT.glob('modules/*/module.toml') if p.parent.name != 'beispiel')]
+    p = argparse.ArgumentParser(description='Prüfcode aus einem Nachbau')
+    p.add_argument('teile', nargs='*', metavar='teil')
+    p.add_argument('--ablegen', metavar='ordner', help='die nachgebauten Manifeste zum Signieren hierher schreiben, nur wenn alles gleich ist')
+    a = p.parse_args()
+    manifeste, gut = {}, True
+    with tempfile.TemporaryDirectory() as tmp:
+        for teil in dict.fromkeys(a.teile or alle):
+            if teil not in alle:
+                raise SystemExit(f'Unbekannter Teil: {teil}')
+            version = (ROOT / ('core/VERSION' if teil == 'core' else f'modules/{teil}/VERSION')).read_text(encoding='utf-8').strip()
+            name = f'{teil}-{version}.manifest.json'
+            if not a.teile and hat_signatur(teil, version, name):
+                print(f'{name}  schon signiert')
+                continue
+            manifeste[name] = nachbau(teil, version, Path(tmp))
+            with urllib.request.urlopen(f'{REPO}/{teil}-v{version}/{name}', timeout=60) as r:
+                gleich = r.read() == manifeste[name]
+            gut = gut and gleich
+            print(f'{name}  ' + ('gleich' if gleich else 'ANDERS BEI GITHUB – nicht signieren'), flush=True)
+    if not gut:
+        return 1
+    if a.ablegen:
+        Path(a.ablegen).mkdir(parents=True, exist_ok=True)
+        for name, inhalt in manifeste.items():
+            (Path(a.ablegen) / name).write_bytes(inhalt)
+    print(f'Prüfcode für diese {len(manifeste)} Teile: {pruefcode(manifeste)}' if manifeste else 'Alles ist schon signiert.')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

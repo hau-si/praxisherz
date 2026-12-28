@@ -1,0 +1,920 @@
+/* Personal (Modul personal) – im Stil der Basis (core.css); nur Ergänzungen. Keine Inline-Stile (CSP). */
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/MODUL-GESTALTUNG.md */
+@media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
+.pe .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.pe .seitenkopf h1 { margin: 6px 0 0; }
+.pe .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.pe h2 { font-size: 18px; }
+.pe h3 { font-size: 15px; margin: 20px 0 8px; }
+.pe .tag.ok { background: #e5f3ed; color: #16503f; }
+.pe .tag.err { background: #f9e4df; color: #993d2b; }
+.pe-hin { font-size: 13px; color: #5c6e69; margin: 6px 0 0; }
+.pe-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pe-rechts { text-align: right; white-space: nowrap; }
+.pe-zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pe-breit { overflow-x: auto; position: relative; }
+.pe-breit table { width: 100%; }
+.pe-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
+.pe-fuell { flex: 1; }
+
+/* Aufteilung: Liste links (Vorgangsspalte der Basis, Maß --liste), Akte rechts */
+.pe-zwei { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.pe-zwei-gleich { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.pe-zwei-gleich { margin-bottom: 20px; }
+.pe-zwei > .vg-spalte, .pe-zwei .card, .pe-zwei-gleich > .card { margin: 0; }
+.pe-akte { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pe-zwei .vg-zeile-kopf { text-decoration: none; }
+.pe-wer { display: flex; align-items: center; gap: 10px; min-width: 0; }
+@media (max-width: 1000px) { .pe-zwei, .pe-zwei-gleich { grid-template-columns: minmax(0, 1fr); } }
+
+/* Kürzel-Kreis */
+.pe-av { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #d5ebe4; color: #16503f; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.pe-av[class*="pf-"] { background: var(--pf, #d5ebe4); color: #ffffff; }
+.pe-av.gross { width: 56px; height: 56px; font-size: 20px; }
+.pe-aktekopf { display: flex; align-items: center; gap: 14px; }
+.pe-aktekopf h2 { margin: 0 0 2px; font-size: 20px; }
+
+/* Reiter der Akte (Bauteil .vg-reiter der Basis) und Unterzeile der Seite (nav.unter-reiter der Basis) */
+.pe-reiter { margin: 14px 0 16px; flex-wrap: nowrap; overflow-x: auto; }
+.pe-reiter .vg-tab { white-space: nowrap; flex: none; }
+.pe-kontakt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 14px; }
+.pe-kontakt > * { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.pe-kontakt .ico { width: 15px; height: 15px; flex: none; }
+.pe-zust { display: block; margin-top: 4px; font-size: 14px; }
+.pe-zurueck { display: none; }
+
+/* Kennzahlen */
+.pe > .pe-werte { margin: 0 0 14px; }
+.pe > .pe-werte > .pe-wert { background: #ffffff; border: 1px solid var(--line); }   /* direkt auf dem Seitengrund: selbst die Karte */
+.pe-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 4px; }
+.pe-wert { border-radius: 12px; background: #f3faf7; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pe-wert small { color: #5c6e69; font-size: 13px; }
+.pe-wert strong { font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pe-wert em { font-style: normal; color: #5c6e69; font-size: 13px; }
+
+/* Stufen des Tarifs: zurückgelegt, aktuell, künftig */
+.pe-stufen { display: flex; gap: 4px; margin: 12px 0 4px; overflow-x: auto; }
+.pe-stufen span { flex: 1 0 64px; text-align: center; font-size: 12px; padding: 6px 4px; border-radius: 8px; background: #eef4f1; color: #5c6e69; white-space: nowrap; }
+.pe-stufen span.war { background: #d5ebe4; color: #16503f; }
+.pe-stufen span.ist { background: var(--teal); color: #ffffff; font-weight: 700; }
+
+/* Fristen und Listen */
+ul.pe-fristen, ul.pe-doks { list-style: none; margin: 0; padding: 0; }
+ul.pe-fristen li, ul.pe-doks li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef4f1; }
+ul.pe-fristen li:last-child, ul.pe-doks li:last-child { border-bottom: 0; }
+.pe-wann { flex: none; width: 120px; font-size: 13px; font-weight: 700; color: #5c6e69; }
+.pe-wann:empty { display: none; }   /* Farbe trägt nur die Marke, nicht noch einmal das Datum */
+.pe-was { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pe-was small { display: block; color: #5c6e69; font-size: 13px; }
+.pe-frist form.inline, .pe-doks form.inline { margin: 0; flex: none; }
+.pe-doks svg { flex: none; }
+
+/* Formulare */
+.pe-form { margin: 8px 0 0; }
+.pe-felder { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: end; }
+.pe-felder:has(> :only-child) { grid-template-columns: minmax(0, 480px); }
+label.check + .pe-felder, .pe-felder + .pe-felder { margin-top: 20px; }
+.pe-felder label, .pe-zeile label { margin: 0; }
+.pe-felder > span { display: contents; }
+.pe-felder > span[hidden], .pe-felder > p[hidden], label.check[hidden] { display: none; }
+.pe-voll { grid-column: 1 / -1; }
+.pe-voll textarea { width: 100%; min-height: 110px; }
+.pe-zeile { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.pe-zeile label input[data-pe-prozent] { width: 90px; display: inline-block; margin: 0 6px; }
+.pe-zeile { margin: 12px 0 0; }
+.pe-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
+.pe-knoepfe form.inline { margin: 0; }
+details.pe-gefahr { margin-top: 20px; }
+details.pe-gefahr > summary { color: #993d2b; }
+details.pe-gespraech { margin: 8px 0; }
+
+/* Dokumente ablegen */
+.pe-ablage { border: 2px dashed #b9c7c3; border-radius: 12px; padding: 22px 16px; text-align: center; cursor: pointer; margin-top: 10px; color: #315f53; }
+.pe-ablage:hover, .pe-ablage:focus-visible, .pe-ablage.ziel { border-color: var(--teal); background: #f3faf7; }
+.pe-ablage svg { vertical-align: -4px; }
+.pe-ablage-stand { margin: 10px 0 0; font-size: 14px; }
+.pe-ablage-stand.fehler { color: #993d2b; }
+.pe-nw-neu { border-radius: 12px; padding: 4px 16px 12px; margin: 14px 0; background: #f1f5f4; }
+.pe-nw-neu h3 { margin-top: 10px; }
+.pe-stunden .tag { margin-left: 4px; }
+.pe-doksuche input[type="search"] { max-width: 320px; }
+ul.pe-doks[hidden], .pe-dok-kat[hidden] { display: none; }
+a.pe-dok { white-space: nowrap; }
+a.pe-dok svg { vertical-align: -3px; }
+
+/* Tabellen */
+tr.pe-gilt td { background: #f3faf7; }
+tr.pe-aus td { color: #8a9b96; }
+form.pe-schaltform { display: flex; align-items: center; gap: 6px; margin: 0; }
+form.pe-schaltform > button.schalter { flex: none; width: 44px; height: 24px; margin: 0; }
+.pe-schaltwort { font-size: 13px; color: #5c6e69; }
+table.pe-tarif input { width: 84px; min-width: 84px; text-align: right; padding: 8px 6px; font-size: 13px; }
+table.pe-tarif th, table.pe-tarif td { padding: 4px 6px; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  ul.pe-fristen li { flex-wrap: wrap; gap: 4px 12px; }
+  .pe-wann { width: auto; }
+  .pe-was { flex-basis: 100%; order: 2; }
+  .pe-werte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pe-reiter { flex-wrap: wrap; }
+}
+
+/* Teamliste: Zeile ist ein Link (Kürzel links, Name und Tätigkeit daneben, Marke rechts) */
+a.vg-zeile { display: block; text-decoration: none; color: inherit; }
+a.vg-zeile:hover { background: #f3faf7; }
+a.vg-zeile.aktiv:hover { background: #e5f3ed; }
+.pe-zwei .vg-zeile-kopf { align-items: center; }
+.pe-zwei .vg-zeile-kopf > span.pe-wer { flex-direction: row; }
+.pe-wer > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.pe-wer strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td .pe-knoepfe { margin: 0; flex-wrap: nowrap; justify-content: flex-end; }
+td .pe-knoepfe form.inline { margin: 0; }
+
+/* ---- Zeiterfassung: Stempeluhr, Woche, Monatsliste ---- */
+.pe-zeit-oben { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 20px; align-items: stretch; margin-bottom: 20px; }
+.pe-zeit-oben > .card { margin: 0; }
+.pe-uhr { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-top: 4px solid var(--line); }
+.pe-uhr.an { border-top-color: #2e9a6b; }
+.pe-uhr.pause { border-top-color: #d99a00; }
+.pe-uhrzeit { font-size: 32px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; margin: 6px 0 0; line-height: 1.1; }
+.pe-datum { color: #5c6e69; font-size: 14px; margin: 0; }
+.pe-stand { margin: 8px 0 4px; font-size: 15px; }
+.pe-stempel-reihe { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 6px 0; }
+.pe-stempel-reihe form.inline { margin: 0; }
+.pe-stempel { min-width: 150px; min-height: 52px; font-size: 16px; justify-content: center; }
+.pe-uhr .notice, .pe-uhr .error { text-align: left; margin: 8px 0 0; align-self: stretch; }
+.pe-werte.pe-drei { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.pe-woche { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pe-woche li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 56px; gap: 12px; align-items: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pe-woche li.heute span { font-weight: 700; color: var(--teal); }
+.pe-woche li strong { text-align: right; }
+.pe-woche progress, progress.pe-soll { width: 100%; height: 10px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 6px; background: #e5f3ed; overflow: hidden; }
+.pe-woche progress::-webkit-progress-bar, progress.pe-soll::-webkit-progress-bar { background: #e5f3ed; }
+.pe-woche progress::-webkit-progress-value, progress.pe-soll::-webkit-progress-value { background: var(--teal); }
+.pe-woche progress::-moz-progress-bar, progress.pe-soll::-moz-progress-bar { background: var(--teal); }
+.pe-summe { margin: 14px 0 6px; font-size: 14px; }
+.pe-summe strong { font-size: 18px; }
+.pe-monatkopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.pe-monatkopf h2 { margin: 0; }
+.pe-monatkopf > strong { font-size: 18px; margin-right: auto; }
+.pe-monatkopf > h2 ~ strong { font-size: 15px; margin-right: 0; margin-left: auto; }
+.pe-monatkopf > strong ~ .pe-rechts-auto { margin-left: 0; }
+.pe-rechts-auto { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pe-zeiten td, .pe-zeiten th { vertical-align: top; font-variant-numeric: tabular-nums; }
+.pe-zeiten .tag { margin: 0 4px 4px 0; }
+.pe-eintrag { display: flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 28px; }
+.pe-klein { display: block; color: #5c6e69; font-size: 13px; }
+.pe-eintrag em { font-style: normal; color: #993d2b; font-weight: 700; }
+.pe .ib.klein { width: 26px; height: 26px; }
+.pe .ib.klein svg { width: 14px; height: 14px; }
+tr.pe-neuewoche td { border-top: 2px solid var(--line); }
+tr.pe-summenzeile td { border-top: 2px solid var(--line); font-weight: 700; }
+.pe-kasten { border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; background: #f3faf7; }
+.pe-kasten h3 { margin-top: 0; }
+.pe-protokoll { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.pe-protokoll small { display: block; color: #5c6e69; font-size: 13px; }
+.pe-terminal { max-width: 520px; margin: 0 auto; padding-top: 28px; padding-bottom: 28px; }
+.pe-chip { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: min(320px, 100%); margin: 10px 0 0; }
+.pe-chip input { text-align: center; font-size: 18px; }
+@media (max-width: 1000px) { .pe-zeit-oben { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .pe-stempel { min-width: 0; flex: 1; }
+  .pe-stempel-reihe { align-self: stretch; }
+  .pe-stempel-reihe form.inline { flex: 1; display: flex; }
+  .pe-woche li { grid-template-columns: 76px minmax(0, 1fr) 48px; gap: 8px; }
+  .pe-rechts-auto { margin-left: 0; }
+}
+
+/* Gesprächsvorlagen */
+.pe-vorlagen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+.pe-vorlage { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff; color: inherit; text-decoration: none; }
+.pe-vorlage:hover, .pe-vorlage:focus-visible { border-color: var(--teal); background: var(--soft); }
+.pe-vorlage strong { font-size: 15px; }
+.pe-vorlage span { font-size: 13px; color: var(--muted); }
+
+/* Urlaub: Monatsplan, Jahreskalender, Anträge */
+.pe-urlaub-werte { margin-bottom: 20px; }
+.pe-plan-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.pe-plan-kopf h2 { margin: 0; }
+.pe-fuell { flex: 1; }
+.pe-klein { font-size: 13px; margin: 6px 0 0; }
+.pe-minus { color: var(--error); }
+table.pe-plan { border-collapse: collapse; width: 100%; }
+.pe-plan th, .pe-plan td { border: 1px solid var(--soft); padding: 0; height: 28px; min-width: 24px; text-align: center; font-size: 12px; font-weight: 600; }
+.pe-plan thead th span { display: block; font-weight: 400; color: var(--muted); }
+.pe-plan th.n { text-align: left; padding: 0 10px; min-width: 150px; font-size: 13px; white-space: nowrap; border-color: var(--line); position: sticky; left: 0; background: #ffffff; }
+.pe-plan th.heute { color: #12695d; font-weight: 800; background: #e5f3ed; }
+.pe-plan tr.ich th.n { background: var(--soft); }
+.pe-plan tr.da td, .pe-plan tr.da th { color: var(--muted); }
+.pe-plan tr.da td.knapp { color: var(--error); font-weight: 800; background: #f9e4df; }
+.pe-plan .we, .pe-tage .we, .pe-legende i.we { background: #f1f5f4; }
+.pe-plan .u, .pe-tage .u, .pe-legende i.u { background: var(--teal); color: #ffffff; }
+.pe-plan .a, .pe-tage .a, .pe-legende i.a { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 4px, #fff0ca 4px, #fff0ca 8px); }
+.pe-plan .k, .pe-tage .k, .pe-legende i.k, .pe-plan .x, .pe-legende i.x { background: #cad8d2; }
+.pe-plan .f, .pe-tage .f, .pe-legende i.f { background: #2d6aa8; color: #ffffff; }
+.pe-plan .g, .pe-tage .g, .pe-legende i.g { background: #b7d3ef; }
+.pe-plan .s, .pe-tage .s, .pe-legende i.s { background: #a3d0c2; }
+.pe-plan .zu, .pe-tage .zu, .pe-legende i.zu { background: #f9e4df; }
+.pe-plan .ft, .pe-tage .ft, .pe-legende i.ft { background: #e6eefb; }
+.pe-tage .sp, .pe-legende i.sp { box-shadow: inset 0 -3px 0 var(--error); }
+.pe-plan td.halb { background-size: 50% 100%; background-repeat: no-repeat; }
+.pe-plan td.u.halb { background: linear-gradient(90deg, var(--teal) 50%, transparent 50%); }
+.pe-plan td.g.halb { background: linear-gradient(90deg, #b7d3ef 50%, transparent 50%); }
+.pe-legende { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+.pe-legende i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; }
+.pe-legende i.eng { background: var(--error); border-radius: 999px; width: 8px; height: 8px; vertical-align: 1px; }
+.pe-jahr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.pe-monat h3 { font-size: 14px; margin: 0 0 6px; }
+.pe-tage { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 12px; }
+.pe-tage > * { height: 26px; display: flex; align-items: center; justify-content: center; border-radius: 4px; position: relative; color: inherit; text-decoration: none; }
+.pe-tage a:hover, .pe-tage a:focus-visible { outline: 2px solid var(--teal); }
+.pe-tage .u { color: #ffffff; }
+.pe-tage .heute { box-shadow: inset 0 0 0 2px var(--teal); font-weight: 800; }
+.pe-tage .eng::after { content: ""; position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; border-radius: 999px; background: var(--error); }
+.pe-tage .halb { opacity: .75; }
+.pe-antrag { border-top: 1px solid #eef4f1; border-radius: 10px; padding: 12px; }
+.pe-antrag.gewaehlt { background: #e5f3ed; }
+.pe-ueb { margin-top: 18px; scroll-margin-top: 12px; }
+.pe-plan td.pe-dieser, .pe-tage .pe-dieser, .pe-legende i.pe-dieser { box-shadow: inset 0 0 0 3px #c2410c; }
+.pe-tage .pe-dieser { font-weight: 800; }
+.pe-plan tr.markzeile th.n { background: #fff3ed; box-shadow: inset 4px 0 0 #c2410c; }
+.pe-antrag p { margin: 0 0 4px; }
+.pe-antrag-form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.pe-antrag-form input[type=text] { flex: 1; min-width: 0; }
+.pe-antrag > .pe-antrag-form { flex-wrap: wrap; align-items: center; }
+.pe-antrag > .pe-antrag-form form.inline, .pe-antrag > .pe-antrag-form form.inline > button { margin: 0; }
+.pe-nein > summary { display: inline-flex; list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; min-height: 40px; box-sizing: border-box; font-weight: 600; background: #ffffff; }
+.pe-antrag-form > button, .pe-antrag-form > .ib { margin: 0; }
+.pe-nein > summary::-webkit-details-marker { display: none; }
+.pe-nein[open] { flex: 1 1 100%; }
+.pe-nein .pe-zeile { margin-top: 8px; }
+/* display der Felder (Basis) hebt hidden sonst auf */
+.pe label[hidden] { display: none; }
+.pe-dienstweg { display: flex; gap: 6px; padding: 6px 8px; border-radius: 8px; background: #fff0ca; color: #6b4d00; }
+.pe-dienstweg .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.pe-wegmeldung p { margin: 0 0 8px; }
+.pe-zr { margin-top: 16px; border-top: 1px solid var(--soft); padding-top: 12px; }
+.pe-zr[hidden] { display: none; }
+.pe-zr-kopf { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.pe-zr-text { flex: 1; margin: 0; text-align: center; font-size: 14px; font-weight: 600; }
+.pe-zr-monate { display: grid; grid-template-columns: repeat(2, minmax(0, 340px)); gap: 24px; justify-content: center; }
+.pe-zr-tage { gap: 2px 0; font-size: 14px; }
+.pe-zr-tage > * { height: 36px; border-radius: 0; }
+.pe-zr-tage .kopf { color: #5c6e69; font-size: 12px; height: 24px; }
+.pe-zr-tage button { border: 0; margin: 0; padding: 0; width: auto; min-width: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
+.pe-zr-tage button.we { background: #f1f5f4; }
+.pe-zr-tage button.zu { background: #f9e4df; }
+.pe-zr-tage button.ft { background: #e6eefb; }
+.pe-zr-tage button.heute { box-shadow: inset 0 0 0 2px var(--teal); font-weight: 800; }
+.pe-zr-tage button:hover, .pe-zr-tage button:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.pe-zr-tage button:disabled { color: #b9c7c3; cursor: default; outline: 0; }
+.pe-zr-tage button.in { background: #bfe0d2; color: #1d2b27; font-weight: 600; }
+.pe-zr-tage button.in.probe { background: #e5f3ed; }
+.pe-zr-tage button.in.rand, .pe-zr-tage button.in.probe.rand { background: var(--teal); color: #ffffff; }
+@media (max-width: 760px) { .pe-zr-monate { grid-template-columns: minmax(0, 1fr); } .pe-zr-text { font-size: 13px; } }
+fieldset.pe-wt { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+fieldset.pe-wt legend { font-size: 14px; font-weight: 600; padding: 0; margin-bottom: 4px; }
+@media (max-width: 1000px) { .pe-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pe-jahr { grid-template-columns: minmax(0, 1fr); } }
+
+/* Dienstplan: Woche nach Personen oder Arbeitsplätzen; Kästchen je Dienst in der Farbe des Arbeitsplatzes */
+table.pe-dp { border-collapse: separate; border-spacing: 5px; width: 100%; table-layout: fixed; }
+/* Alle Tage gleich breit; wird es zu eng, rollt die Tabelle quer */
+table.pe-dp.tage-6 { min-width: 650px; }
+table.pe-dp.tage-7 { min-width: 735px; }
+.pe-dp th, .pe-dp td { border: 0; border-radius: 8px; padding: 4px; text-align: left; vertical-align: middle; font-size: 13px; }
+.pe-dp thead th { color: #5c6e69; font-weight: 600; white-space: nowrap; vertical-align: bottom; }
+.pe-dp th.n { width: 104px; color: #1d2b27; border-radius: 0; white-space: normal; overflow-wrap: break-word; hyphens: auto; font-size: 14px; position: sticky; left: 0; background: #ffffff; z-index: 1; }
+.pe-dp td { position: relative; background: #f1f5f4; }
+.pe-dp .zahlen { background: none; }
+.pe-dp th.heute { color: #12695d; font-weight: 800; }
+.pe-dp td.heute { background: #e5f3ed; }
+.pe-dp tr.ich th.n { color: var(--teal); }
+.pe-dp .std { display: block; white-space: nowrap; font-size: 12px; font-weight: 400; color: #5c6e69; }
+.pe-dp tr.da td, .pe-dp tr.da th { color: #5c6e69; background: none; vertical-align: top; overflow-wrap: break-word; hyphens: auto; }
+.pe-dp tr.da th.n { background: #ffffff; font-size: 13px; }
+.pe-dp tr.da td.knapp { color: var(--error); font-weight: 600; }
+.pe-dienst { display: block; border-radius: 8px; background: #ffffff; box-shadow: inset 0 0 0 1px #cad8d2; padding: 4px 7px; margin-bottom: 4px; font-size: 13px; color: #1d2b27; text-decoration: none; overflow-wrap: anywhere; }
+.pe-dienst b { display: block; font-size: 13px; font-weight: 700; }
+a.pe-dienst:hover { box-shadow: 0 0 0 2px var(--teal); }
+th .pe-dienst { display: inline-block; margin: 0; overflow-wrap: break-word; hyphens: auto; }
+@media (max-width: 760px) { .pe-dp th .pe-dienst { padding: 4px; margin-left: -4px; } }
+/* Farbe der Karte = Arbeitsplatz; ohne Arbeitsplatz weiß mit feinem Rand */
+.pe-dienst:is(.f1, .f2, .f3, .f4, .f5, .f6, [class*="pf-"]):not(:hover) { box-shadow: none; }
+.pe-dienst.f1 { background: #bfe0d2; }
+.pe-dienst.f2 { background: #e6eefb; }
+.pe-dienst.f3 { background: #fff0ca; }
+.pe-dienst.f4 { background: #fbeeea; }
+.pe-dienst.f5 { background: #e3ebe8; }
+.pe-dienst.f6 { background: #a3d0c2; }
+.pe-frei { display: block; color: #5c6e69; font-size: 13px; padding: 4px 7px; overflow-wrap: break-word; hyphens: auto; }
+.pe-frei.u, .pe-frei.k, .pe-frei.x, .pe-frei.f, .pe-frei.g, .pe-frei.s, .pe-frei.a, .pe-frei.ft, .pe-frei.zu { border-radius: 8px; padding: 4px 7px; background: #f1f5f4; }
+.pe-frei.ft { background: #e6eefb; }
+.pe-frei.zu { background: #f9e4df; }
+/* Wir vertreten andere Praxen (Paket „zeiten“ der Basis): blau „V“ */
+.pe-plan td.vt, .pe-frei.vt { background: #e6eefb; color: #1f4f82; font-weight: 700; text-align: center; }
+.pe-plan:not(.pe-plan-woche) td.vt::after { content: 'V'; font-size: 12px; }
+.pe-plan th.vt { box-shadow: inset 0 -3px 0 #2d6aa8; }
+.pe-frei.vt { border-radius: 8px; padding: 4px 7px; }
+.pe-dp-plus { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; color: #5c6e69; text-decoration: none; font-size: 18px; }
+.pe-dp-plus::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+/* Steht schon etwas im Feld („frei“), sitzt das „+“ rechts daneben */
+.pe-frei + .pe-dp-plus { position: absolute; inset: 0; justify-content: flex-end; padding-right: 8px; min-height: 0; }
+.pe-frei:has(+ .pe-dp-plus) { padding-right: 18px; }
+.pe-dp-plus:hover { color: var(--teal); background: #e5f3ed; }
+.pe-frei + .pe-dp-plus:hover { background: none; }
+.pe-dp-tag { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #ffffff; min-width: 0; }
+.pe-dp-tag:not(.wahl) { border-color: transparent; background: none; }   /* „So geht es“ ist nur Hilfe: kein Rahmen im Rahmen */
+.pe-dp-tagkopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pe-dp-tag h3 { margin: 4px 0 0; }
+.pe-dp-tag .pe-dp-zu { display: inline-block; margin: 0 0 8px; }
+.pe-dp-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.pe-dp-chips > .muted { flex: 1 1 100%; font-size: 13px; }
+/* Karte neben dem Plan: haftet am PC rechts, auf dem Tablet unten am Rand; am Handy ein Blatt von unten (nur, wenn etwas gewählt ist) */
+.pe-dp-zwei { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.pe-dp-links { min-width: 0; }
+/* Die Karte rollt sonst selbst quer; dann haftet unten nichts und das gewählte Feld lässt sich nicht ins Bild holen: hier rollt nur die Tabelle */
+.pe .card:has(.pe-dp-zwei) { overflow: visible; }
+.pe-dp-links .pe-breit { display: block; max-width: 100%; overflow-x: auto; position: relative; }
+main .pe-dp-links table.pe-dp { display: table; max-width: none; overflow: visible; }
+.pe-dp-tag h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: #5c6e69; }
+.pe-dp-tag h3:focus { outline: none; }
+.pe-dp-tag > p { margin: 0 0 8px; }
+.pe-dp-tag .vg-chip { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+@media (pointer: coarse) { .pe-dp-tag .vg-chip { min-height: 40px; } }
+.pe-dp-chips .vg-chip { display: inline-flex; align-items: center; border: 0; border-radius: 999px; background: #eef4f1; color: #315f53; font-weight: 600; cursor: pointer; margin: 0; list-style: none; }
+.pe-dp-chips .vg-chip::-webkit-details-marker { display: none; }
+.pe-dp-chips .vg-chip:hover { box-shadow: 0 0 0 2px var(--teal); }
+.pe-dp-chips .vg-chip.on, .pe-dp-abw details[open] > .vg-chip { background: #12695d; color: #ffffff; }
+.pe-dp-tag form.pe-dp-chips { margin-bottom: 6px; }
+.pe-dp-abw details[open] { flex: 1 1 100%; }
+.pe-dp-abw form { margin: 8px 0 4px; }
+.pe-dp-wann { font-size: 14px; }
+.pe-dp-dienst + .pe-dp-dienst { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.pe-dp-tag details.how { margin: 8px 0 0; padding: 0; border: 0; background: none; }
+.pe-dp-tag details.how > summary { padding: 6px 0; font-size: 14px; }
+.pe-dp-lz.vg-chips { margin: 0 0 8px; }
+.pe-dp-tag a.vg-chip { display: inline-flex; align-items: center; text-decoration: none; }
+.pe-dp-tipps { margin: 0; padding-left: 18px; font-size: 13px; color: #5c6e69; }
+.pe-dp-tipps li { margin-bottom: 6px; }
+@media (max-width: 1199px) { .pe-dp-zwei { display: block; } .pe-dp-zwei > .pe-dp-tag { margin-top: 14px; } table.pe-dp.tage-6 { min-width: 600px; border-spacing: 3px; } }
+@media (min-width: 761px) and (max-width: 1199px) { .pe-dp-zwei > .pe-dp-tag.wahl { position: sticky; bottom: 8px; z-index: 5; max-height: 44vh; overflow-y: auto; box-shadow: 0 -4px 20px rgba(29, 43, 39, .18); } }
+@media (min-width: 1200px) {
+  .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 276px; }
+  .pe-dp-zwei > .pe-dp-tag { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .pe-dp-zwei .pe-dp-felder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1360px) { .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 330px; } }
+/* Schmaler PC neben der Karte: „10:30–18:30“ soll in eine Zeile passen */
+@media (min-width: 1200px) and (max-width: 1359px) { .pe-dp td { padding: 2px; } .pe-dp th.n { width: 96px; } }
+@media (max-width: 760px) {
+  /* Blatt von unten: haftet über der Leiste und nimmt am Ende des Plans genau seine Höhe ein (keine leere Fläche darunter) */
+  .pe-dp-zwei > .pe-dp-tag.wahl { position: sticky; bottom: 64px; margin: 14px -15px 0; z-index: 50; max-height: 58vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-width: 1px 0 0; box-shadow: 0 -4px 20px rgba(29, 43, 39, .22); }
+  .pe-dp-tag .vg-chip { min-height: 40px; }
+  table.pe-dp.tage-5 { min-width: 600px; } table.pe-dp.tage-6 { min-width: 702px; } table.pe-dp.tage-7 { min-width: 804px; }
+  .pe-dp th.n { width: 92px; min-width: 92px; font-size: 13px; }
+}
+/* Kopf: „Woche füllen“ als Aufklappfeld; leere Woche als Frage in der Mitte */
+.pe-dp-fuellen { position: relative; }
+.pe-dp-fuellen > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; box-sizing: border-box; padding: 0 16px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-weight: 700; font-size: 14px; }
+.pe-dp-fuellen > summary:hover, .pe-dp-fuellen[open] > summary { background: #e5f3ed; }
+.pe-dp-fuellen > summary::-webkit-details-marker { display: none; }
+.pe-dp-fuellfeld { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: min(560px, 86vw); box-sizing: border-box; padding: 12px 16px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(29, 43, 39, .2); }
+.pe-dp-leer { margin: 6px auto 16px; max-width: 760px; padding: 18px; text-align: center; background: #f1f5f4; border-radius: 12px; }
+.pe-dp-leer h3 { margin: 0 0 4px; font-size: 18px; }
+.pe-dp-leer .pe-dp-fuellwege { justify-content: center; }
+@media (max-width: 760px) { .pe-dp-fuellen[open] { flex: 1 1 100%; } .pe-dp-fuellfeld { position: static; width: 100%; margin-top: 6px; box-shadow: none; } }
+/* Lücken: rote Zeile über dem Plan */
+.pe-dp-luecken { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #f9e4df; border-radius: 10px; padding: 8px 12px; margin: 0 0 10px; }
+.pe-dp-luecken strong { color: #993d2b; font-size: 14px; margin-right: 4px; }
+.pe-dp-luecken .vg-chip { display: inline-flex; align-items: center; min-height: 30px; padding: 3px 12px; border: 0; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 13px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.pe-dp-luecken .vg-chip:hover { box-shadow: 0 0 0 2px var(--teal); }
+.pe-dp-luecken .vg-chip.on { background: #12695d; color: #ffffff; }
+.pe-dp-luecken .vg-chip.andere { background: none; color: #993d2b; text-decoration: underline; }
+.pe-dp-mehrl { display: flex; flex-wrap: wrap; gap: 6px; }
+.pe-dp-mehrl[open] { flex-basis: 100%; }
+.pe-dp-mehrl > summary { list-style: none; }
+a.pe-dp-fehlt { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #f9e4df; color: #993d2b; font-size: 12px; font-weight: 700; text-decoration: none; }
+/* Vorschläge: Name und kurzer Grund, die ganze Zeile teilt ein */
+form.pe-dp-vor { margin: 0 0 6px; }
+.pe-dp-vor button { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 6px; width: 100%; min-height: 44px; align-items: center; text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff; color: #1d2b27; font-size: 14px; font-weight: 400; cursor: pointer; }
+.pe-dp-vor button:hover { border-color: #12695d; background: #f3faf7; }
+.pe-dp-vor button strong { overflow-wrap: anywhere; }
+.pe-dp-vor button span { grid-column: 2; color: #5c6e69; font-size: 13px; white-space: normal; }
+.pe-dp-vor i { width: 9px; height: 9px; border-radius: 999px; background: #d99a00; }
+.pe-dp-vor i.ja { background: #12695d; }
+/* „Fragen“ neben dem Vorschlag, danach der Stand darunter */
+.pe-dp-mitfrage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0 0 6px; }
+.pe-dp-mitfrage form { margin: 0; }
+.pe-dp-mitfrage form.inline button { height: 100%; min-height: 44px; margin: 0; }
+.pe-dp-gefragt { display: flex; gap: 6px; align-items: center; margin: -2px 0 4px 10px; font-size: 13px; color: #5c6e69; }
+.pe-dp-gefragt .ico { width: 16px; height: 16px; flex: none; }
+.pe-dp-gefragt.ja { color: #12695d; font-weight: 600; }
+.pe-dp-gefragt.fehler { color: #993d2b; }
+.pe-dp-gefragt + form { margin: 0 0 8px 10px; }
+.pe-einspringen p { margin: 0 0 8px; }
+.pe-dp-nicht { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.pe-dp-niemand { font-weight: 600; font-size: 14px; margin: 4px 0 8px; }
+.pe-dp-geprueft { font-size: 13px; }
+.pe-dp-lz-zeile { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.pe-dp-lz-zeile > p { margin: 0 0 6px; font-size: 14px; }
+.pe-dp-lz-zeile.fertig { color: #5c6e69; }
+.pe-dp-lz-zeile .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; color: #12695d; }
+.pe .pe-dp-tag form button.link.link { min-height: 30px; padding: 2px 0; border: 0; background: none; color: #5c6e69; font-size: 13px; font-weight: 400; text-decoration: underline; cursor: pointer; }
+.pe-dp-nie { font-size: 13px; }
+.pe-dp-weg-wahl { border-top: 1px solid var(--line); padding: 10px 0; }
+.pe-dp-weg-wahl p { margin: 0 0 6px; }
+.pe-dp-rueck { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.pe-dp-haken { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+.pe-dp-haken input { width: auto; margin: 0; }
+/* Ein Dienst im Plan */
+.pe-dienst.pe-d { hyphens: auto; overflow-wrap: break-word; margin: 0 0 4px; padding: 6px 9px; overflow: hidden; -webkit-touch-callout: none; user-select: none; }
+.pe-dp td > :last-child { margin-bottom: 0; }
+@media (max-width: 1359px) { .pe-dp td .pe-dienst.pe-d { padding: 6px 5px; } }
+/* „10:30–18:30“ bleibt in einer Zeile; mit Samstag oder Sonntag sind die Felder schmaler */
+.pe-d .z { white-space: nowrap; }
+:is(.tage-6, .tage-7) td { padding: 2px; }
+:is(.tage-6, .tage-7) td .pe-dienst.pe-d { padding: 6px 4px; }
+:is(.tage-6, .tage-7) .pe-d .z { font-size: 12px; }
+@media (min-width: 761px) and (max-width: 1199px) { .tage-6 th.n { width: 92px; } .tage-6 td .pe-dienst.pe-d { padding: 6px 3px; } }
+.pe-d span, .pe-d em { display: block; font-size: 13px; font-style: normal; color: #4f635e; }
+.pe-d em.pe-tauschmarke { color: #6b4d00; font-weight: 600; }
+a.pe-dienst.pe-d:focus-visible { outline: 2px solid #12695d; outline-offset: 1px; }
+[data-dp-raster] a.pe-d { cursor: grab; }
+[data-dp].laedt { cursor: progress; }
+.pe-dp-auf { position: absolute; inset: 0; border-radius: 8px; }
+.pe-dp-zu { display: block; border-radius: 6px; padding: 2px 6px; background: #f9e4df; color: #993d2b; font-size: 12px; font-weight: 600; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+.pe-dp-zu.sonder { background: #e5f3ed; color: #12695d; }
+.pe-dp-zu.teil { background: #fff8e6; color: #6b4d00; }
+.pe-dp thead .pe-dp-zu { margin: 2px 0; }
+.pe-dz > .pe-dp-zu { display: inline-block; margin: 0 0 8px; }
+.pe-dp td.pe-bearb { box-shadow: inset 0 0 0 2px #12695d; border-radius: 6px; }
+.pe-dp-fuellwege { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0 6px; }
+.pe-dp-form { margin-bottom: 10px; }
+.pe-dp-felder { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+ul.pe-liste { list-style: none; margin: 0; padding: 0; }
+ul.pe-liste li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--soft); }
+ul.pe-liste li:last-child { border-bottom: 0; }
+.pe-muster-tun { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; margin-left: auto; }
+.pe-muster-tun form.inline { margin: 0; min-height: 42px; display: flex; align-items: center; }
+details.pe-standard > summary { list-style: none; cursor: pointer; }
+details.pe-standard > summary::-webkit-details-marker { display: none; }
+details.pe-standard > summary.button { display: inline-flex; align-items: center; min-height: 42px; box-sizing: border-box; padding: 0 10px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-size: 13px; font-weight: 700; }
+details.pe-standard > summary.button:hover { background: #e5f3ed; }
+details.pe-standard form { margin: 8px 0 0; gap: 8px; }
+details.pe-standard select { width: auto; }
+ul.pe-liste .pe-antrag-form { margin: 0; flex: 1; min-width: 260px; }
+.pe-antrag.wartet { border-left-color: #d99a00; }
+fieldset.pe-ts label { display: flex; flex-direction: column; font-size: 13px; width: 58px; margin: 0; }
+fieldset.pe-ts input { padding: 6px; text-align: center; }
+.pe-dp-muster { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pe-dp-muster select { width: auto; max-width: 180px; margin: 0; }
+.pe-dp-muster .pe-dp-anzahl { display: inline-flex; gap: 4px; align-items: center; margin: 0; white-space: nowrap; }
+.pe-dp-muster .pe-dp-anzahl input { width: 58px; margin: 0; padding: 6px; text-align: center; }
+.pe-dp-speichern { margin-top: 12px; }
+ul.pe-liste .pe-antrag-form input[type="text"] { flex: 1; min-width: 180px; margin: 0; }
+.pe-dp-warn { display: block; font-size: 12px; font-weight: 600; color: var(--error); white-space: nowrap; }
+p.pe-dp-warn { font-size: 14px; white-space: normal; margin: 0 0 8px; }
+.pe-dp-pruef { margin-top: 14px; border-left: 4px solid var(--error); border-radius: 8px; background: #f1f5f4; padding: 10px 14px; }
+.pe-dp-pruef h4 { margin: 0 0 6px; }
+.pe-dp-pruef ul { margin: 0; padding-left: 18px; font-size: 13px; }
+/* Balken auf der Zeitleiste: SVG mit Prozentangaben (die Seite erlaubt keine style-Attribute). Farbe = Arbeitsplatz des Blocks, Pause hell. */
+.pe-bk { display: block; width: 100%; border-radius: 4px; overflow: hidden; }
+.pe-bk.gross { height: 30px; border-radius: 6px; }
+.pe-bk .hg { fill: #f1f5f4; }
+.pe-bk .st { fill: #cad8d2; }
+.pe-bk rect.f0 { fill: #cad8d2; }
+.pe-bk rect.f1 { fill: #12695d; }
+.pe-bk rect.f2 { fill: #2d6aa8; }
+.pe-bk rect.f3 { fill: #d99a00; }
+.pe-bk rect.f4 { fill: #c2410c; }
+.pe-bk rect.f5 { fill: #4f635e; }
+.pe-bk rect.f6 { fill: #16503f; }
+.pe-bk rect.pause { fill: #fff0ca; stroke: #d99a00; stroke-width: 1px; }
+.pe-bk text { font-size: 12px; font-weight: 600; fill: #ffffff; dominant-baseline: central; }
+.pe-bk svg.f0 text, .pe-bk svg.f3 text, .pe-bk svg.pause text { fill: #1d2b27; }
+.pe-bk svg.pause text { font-weight: 400; }
+.pe-bk.achse { height: 18px; border-radius: 0; overflow: visible; }
+.pe-bk.achse text { fill: #5c6e69; font-weight: 400; text-anchor: middle; }
+.pe-bk.achse text.l { text-anchor: start; }
+.pe-bk.achse text.r { text-anchor: end; }
+.pe-bk.zahl { height: 24px; }
+.pe-bk.zahl text { text-anchor: middle; }
+.pe-bk rect.nm { fill: #e5f3ed; }
+.pe-bk text.nm { fill: #12695d; }
+.pe-bk rect.n1 { fill: #f9e4df; }
+.pe-bk text.n1 { fill: var(--error); }
+.pe-bk-t { display: block; font-size: 12px; color: #5c6e69; margin-top: 2px; overflow-wrap: anywhere; }
+.pe-bk-t.knapp { color: var(--error); font-weight: 600; }
+.pe-bk-skala { display: flex; justify-content: space-between; font-size: 12px; font-weight: 400; color: #5c6e69; margin-top: 2px; }
+.pe-dp thead th a { color: inherit; text-decoration: none; }
+.pe-dp thead th a:hover { color: var(--teal); text-decoration: underline; }
+.pe-dp-mehr { margin: 0 0 10px; }
+.pe-dz-tipp { font-size: 13px; margin: 10px 0 0; }
+.pe-dz { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
+.pe-dz-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.pe-dz-kopf h3 { margin: 0; }
+.pe-dz-tage { display: flex; gap: 4px; flex-wrap: wrap; }
+.pe-dz-tage a { padding: 4px 10px; border-radius: 999px; font-size: 13px; text-decoration: none; color: #1d2b27; background: #f1f5f4; white-space: nowrap; }
+.pe-dz-tage a.on { background: var(--teal); color: #ffffff; }
+table.pe-dz-t { border-collapse: collapse; width: 100%; min-width: 640px; }
+.pe-dz-t th, .pe-dz-t td { padding: 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--soft); font-size: 13px; }
+.pe-dz-t th.n { width: 170px; white-space: nowrap; font-size: 14px; font-weight: 600; position: sticky; left: 0; background: #ffffff; z-index: 1; }
+.pe-dz-t th.n a { color: inherit; text-decoration: none; }
+.pe-dz-t th.n a:hover { color: var(--teal); text-decoration: underline; }
+.pe-dz-t tr.ich th.n { color: var(--teal); }
+.pe-dz-t thead th { border-bottom: 0; padding-bottom: 0; }
+.pe-dz-t tr.da th, .pe-dz-t tr.da td { border-bottom: 0; color: #5c6e69; }
+@media (max-width: 760px) { .pe-dz-t th.n { width: 110px; white-space: normal; font-size: 13px; } }
+ul.pe-doks li.pe-dok-bearbeiten { display: block; padding: 12px; }
+ul.pe-doks li.pe-dok-bearbeiten form { margin: 0; }
+
+/* Beginn der Berufsjahre berechnen (Reiter Stammdaten) */
+#berufsjahre h4 { font-size: 15px; margin: 16px 0 6px; }
+.pe-wg-rahmen { overflow-x: auto; position: relative; }
+table.pe-wg { border-collapse: collapse; width: 100%; }
+table.pe-wg th, table.pe-wg td { padding: 8px 10px; border-bottom: 1px solid #eef4f1; text-align: left; vertical-align: middle; white-space: nowrap; }
+table.pe-wg th { font-size: 13px; color: #5c6e69; font-weight: 600; }
+table.pe-wg .n { text-align: right; }
+table.pe-wg small { color: #5c6e69; font-size: 13px; white-space: normal; }
+.pe-wg-erg { background: #e5f3ed; border-radius: 8px; padding: 12px 14px; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.pe-wg-erg p { margin: 0; }
+
+/* Arbeitsplätze in der in Aufgaben gewählten Farbe (Klassen pf-1 … pf-20 der Basis setzen --pf) */
+.pe-bk rect[class*="pf-"] { fill: var(--pf, #4f635e); }
+.pe-dienst[class*="pf-"] { background: color-mix(in srgb, var(--pf, #4f635e) 14%, #ffffff); }
+/* Dienstplan: Filter nach Gruppe, Schichten in den Einstellungen */
+.pe-dp-filter { margin: 0 0 12px; }
+.pe-schicht-gruppe { margin: 18px 0 6px; font-size: 14px; }
+details.pe-schicht { border: 1px solid #e3ebe8; border-radius: 8px; margin-bottom: 6px; padding: 0 12px; }
+details.pe-schicht > summary { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 9px 0; cursor: pointer; }
+details.pe-schicht[open] { padding-bottom: 12px; background: #fbfcfb; }
+details.pe-schicht.neu { border-style: dashed; margin-top: 12px; }
+.pe-dp-filter a.vg-chip { text-decoration: none; }
+/* Urlaub im Vertragsstand: Felder links, Rechenzettel rechts (Entwurf A, 05.12.2026) */
+fieldset.pe-urlaub-block { margin: 0; }
+fieldset.pe-urlaub-block legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+.pe-urlaub-zwei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.pe-zettel-kasten { background: #f3faf7; border-radius: 12px; padding: 12px 16px; }
+.pe-zettel-kasten h4 { margin: 0 0 6px; font-size: 14px; }
+table.pe-zettel { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.pe-zettel td { padding: 5px 0; border-bottom: 1px solid #eef4f1; }
+table.pe-zettel td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; font-variant-numeric: tabular-nums; }
+table.pe-zettel tr.zw td { color: #5c6e69; }
+table.pe-zettel tr.sum td { font-weight: 700; font-size: 14px; border-top: 2px solid #cad8d2; }
+table.pe-zettel tr.teil td { color: #5c6e69; padding-left: 12px; }
+table.pe-zettel tr.teil td:last-child { padding-left: 12px; }
+table.pe-zettel tr.hin td { color: #886100; }
+details.pe-zettel-auf { margin: 8px 0 0; font-size: 13px; }
+details.pe-zettel-auf summary { cursor: pointer; color: #5c6e69; }
+details.pe-zettel-auf table.pe-zettel { max-width: 560px; margin-top: 6px; }
+@media (max-width: 760px) { .pe-urlaub-zwei { grid-template-columns: minmax(0, 1fr); } }
+/* Tarif: Liste der Fassungen, Import mit Vorschau */
+table.pe-tarif-liste { width: 100%; margin: 0 0 12px; }
+table.pe-tarif-liste th, table.pe-tarif-liste td { padding: 6px 8px; text-align: left; }
+table.pe-tarif-liste tr.pe-gewaehlt td { background: #e5f3ed; }
+table.pe-tarif td small { display: block; font-size: 12px; color: #5c6e69; }
+table.pe-tarif th small { display: block; font-size: 12px; font-weight: 400; color: #5c6e69; }
+.pe-import { background: #f3faf7; border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+.pe-import h4 { margin: 0 0 8px; }
+.pe-import-auf { margin: 0 0 16px; }
+/* Hinweis „Resturlaub verfällt“ */
+.pe-rest { border-left: 4px solid #d99a00; }
+.pe-rest-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+/* Urlaubsplan: Woche | Monat | Jahr, krank rot */
+.pe-plan .k, .pe-tage .k, .pe-legende i.k { background: #c0392b; color: #ffffff; }
+.pe-plan td.k.halb { background: linear-gradient(90deg, #c0392b 50%, transparent 50%); }
+.pe-plan-woche td { min-width: 96px; height: 36px; padding: 0 6px; font-size: 12px; vertical-align: middle; }
+.pe-plan-woche thead th { padding: 4px 0; }
+.pe-teamjahr .pe-monat h3 a { color: inherit; text-decoration: none; }
+.pe-teamjahr .pe-monat h3 a:hover, .pe-teamjahr .pe-monat h3 a:focus-visible { text-decoration: underline; }
+.pe-teamjahr .pe-tage > * { height: 40px; align-items: flex-start; padding-top: 2px; }
+.pe-teamjahr .pe-tage .gewaehlt { outline: 2px solid #1d2b27; }
+.pe-str { position: absolute; left: 3px; right: 3px; bottom: 3px; display: flex; flex-direction: column; gap: 1px; }
+.pe-str i { display: block; height: 3px; border-radius: 2px; }
+.pe-str i.u { background: var(--teal); } .pe-str i.k { background: #c0392b; } .pe-str i.f { background: #2d6aa8; } .pe-str i.g { background: #b7d3ef; }
+.pe-str i.s { background: #a3d0c2; } .pe-str i.x { background: #cad8d2; } .pe-str i.mehr { background: #1d2b27; }
+.pe-str i.a { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 3px, #fff0ca 3px, #fff0ca 6px); }
+.pe-tagkarte { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-size: 13px; }
+.pe-tagkarte a { margin-left: 8px; }
+
+/* Stempel-Terminal mit Mitarbeiterkarte: große Bestätigung nach dem Auflegen */
+.pe-karte-hin { margin-top: 14px; }
+.pe-karte-bild { margin: 16px 0 0; padding: 18px 16px; border-radius: 12px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.pe-karte-bild[hidden] { display: none; }
+.pe-karte-bild strong { font-size: 24px; line-height: 1.2; }
+.pe-karte-bild span { font-size: 16px; }
+.pe-karte-bild.kommt { background: #e5f3ed; color: #16503f; border: 1px solid #bfe0d2; }
+.pe-karte-bild.geht { background: #e6eefb; color: #1f4f82; border: 1px solid #b7d3ef; }
+.pe-karte-bild.schon { background: #fff8e6; color: #6b4d00; border: 1px solid #ecd28a; }
+.pe-karte-bild.fehler { background: #f9e4df; color: #7f1d1d; border: 1px solid #f3c9c3; }
+
+/* Zeiterfassung Entwurf C: gewertete Zeit mit Rechenweg zum Aufklappen */
+details.pe-rw > summary { cursor: pointer; list-style: none; white-space: nowrap; }
+details.pe-rw > summary::-webkit-details-marker { display: none; }
+.pe-rw-auf { margin-left: 8px; font-size: 13px; color: #1f6f5c; text-decoration: underline; }
+details.pe-rw[open] .pe-rw-auf { text-decoration: none; }
+details.pe-rw .pe-zettel-kasten { margin-top: 8px; min-width: 300px; }
+table.pe-zettel tr.frei td { color: #1f6f5c; }
+table.pe-zettel tr.hin td { color: #5c6e69; font-style: italic; }
+.pe-rahmenzeile { margin: 4px 0 12px; }
+table.pe-zeiten-c td:last-child { min-width: 220px; }
+table.pe-zeiten-c .tag { white-space: nowrap; }
+
+/* Monatsabschluss, Entscheidung „nicht werten“, Auffälligkeiten, Schutzzeit */
+.pe-abschluss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #f3faf7; font-size: 14px; }
+.pe-abschluss form { margin: 0; }
+.pe-nicht { margin: 8px 0 0; }
+.pe-nicht input[type=text] { flex: 1 1 220px; min-width: 0; }
+.pe-auff li { align-items: center; }
+.pe-schutz { margin: 14px 0 0; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; }
+.pe-schutz legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+@media (max-width: 760px) {
+  .pe-abschluss { align-items: flex-start; flex-direction: column; }
+}
+/* Checklisten (Einarbeitung, Austritt), Fortbildungsmeldungen, Team-Matrix, Zeugnis (Personal beta.47) */
+.pe-punkte .pe-erledigt .pe-was, .pe-punkte .pe-erledigt .pe-wann { color: #8a9b96; text-decoration: line-through; }
+.pe-punkte .pe-erledigt .pe-was small { text-decoration: none; }
+.pe-checkliste > summary .tag { margin-left: 6px; }
+.pe-meldungen .pe-antwort { color: #c0392b; }
+.pe-entscheid { flex: none; }
+.pe-entscheid > summary { list-style: none; cursor: pointer; display: inline-block; }
+.pe-entscheid > summary::-webkit-details-marker { display: none; }
+.pe-entscheid[open] { flex-basis: 100%; }
+.pe-entscheid form button { margin-right: 6px; }
+.pe-matrix .tag { white-space: nowrap; }
+.pe-matrix th:first-child, .pe-matrix td:first-child, .pe-gehalt th:first-child, .pe-gehalt td:first-child { position: sticky; left: 0; z-index: 1; background: #ffffff; }
+.pe-gehalt td, .pe-gehalt th { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+.pe-matrix td, .pe-matrix th { vertical-align: top; font-size: 13px; }
+.pe-matrix th small { font-weight: 400; color: #5c6e69; }
+.pe-personenwahl { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+.pe-personenwahl > p { flex-basis: 100%; margin: 0 0 4px; }
+.pe-person-haken { display: inline-flex; align-items: center; gap: 6px; }
+.pe-stufen-wahl { border: 1px solid #b9c7c3; border-radius: 10px; padding: 6px 12px 10px; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pe-stufen-wahl legend { font-weight: 600; padding: 0 4px; }
+.pe-stufe { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid #b9c7c3; border-radius: 999px; cursor: pointer; margin: 0; }
+.pe-stufe:has(input:checked) { border-color: #16503f; background: #e5f3ed; font-weight: 600; }
+.pe-stufe input { margin: 0; }
+.pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
+
+.pe-kette { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+
+/* Lehrpraxis (Team → Lehrpraxis): Jahreskalender links, Anfragen und Personen rechts */
+.pe-lehrkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.pe-lehrkopf .actions { margin: 0; }
+.pe-lehrmehr { padding-top: 6px; padding-bottom: 6px; }
+.pe-lehrmehr > details.fold:first-child { border-top: 0; }
+.pe-lehr { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; margin-bottom: 20px; }
+.pe-lehr > .card { margin: 0; }
+.pe-lehrjahr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pe-tage .lb, .pe-legende i.lb { background: var(--teal); color: #ffffff; }
+.pe-tage .lf, .pe-legende i.lf { background: #2d6aa8; color: #ffffff; }
+.pe-tage .lp, .pe-legende i.lp { background: #1d2b27; color: #ffffff; }
+.pe-tage .la, .pe-legende i.la { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 3px, #fff0ca 3px, #fff0ca 6px); }
+.pe-tage .ls, .pe-legende i.ls { background: #cad8d2; }
+.pe-lehrpersonen, .pe-lehrzeiten { list-style: none; margin: 0 0 12px; padding: 0; }
+.pe-lehrpersonen li { border-left: 4px solid var(--teal); border-bottom: 1px solid #e3ebe8; }
+.pe-lehrpersonen li.lf { border-left-color: #2d6aa8; } .pe-lehrpersonen li.lp { border-left-color: #1d2b27; } .pe-lehrpersonen li.la { border-left-color: #ecd28a; }
+.pe-lehrpersonen li.aktiv { background: #e5f3ed; }
+.pe-lehrpersonen a { display: block; padding: 8px 10px; color: inherit; text-decoration: none; }
+.pe-lehrpersonen small { display: block; color: var(--muted); font-size: 12px; }
+.pe-lehrtitel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pe-lehrtitel h2 { margin: 0; }
+.pe-lehrknoepfe { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.pe-lehrknoepfe form { margin: 0; }
+.pe-lehrzeiten li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #e3ebe8; }
+.pe-lehrneu, .pe-lehrsuche { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0 0 8px; }
+.pe-lehrneu label { margin: 0; }
+.pe-lehrsuche input[type="search"] { max-width: 320px; }
+.pe-lehrzusage label { display: block; margin: 0 0 10px; }
+.pe-lehr-hinweis { margin: 0 0 12px; font-size: 13px; }
+.pe-lehrperson .pe-zwei-gleich { margin: 12px 0 0; }
+.pe-lehrperson .pe-zwei-gleich > .card { margin: 0; }
+@media (max-width: 1250px) { .pe-lehr { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .pe-lehrjahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pe-lehrjahr { grid-template-columns: minmax(0, 1fr); } }
+
+/* Praktikanten der Lehrpraxis im Urlaubsplan (zuschaltbar) */
+.pe-plan .pr, .pe-legende i.pr { background: #1d2b27; color: #ffffff; }
+.pe-plan tr.pe-prakt th.n { font-weight: 400; }
+.pe-plan tr.pe-prakt th.n small { color: var(--muted); }
+.pe-praktwahl { margin: 8px 0 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pe-praktwahl .pe-legende { margin: 0; }
+
+/* Stellen und Bewerbungen (Team → Bewerbungen) */
+.pe-stellen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.pe-stelle { border-radius: 10px; background: #f3faf7; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.pe-stelle.an { background: #d5ebe4; }
+.pe-stelle-name { color: #1d2b27; text-decoration: none; display: flex; flex-direction: column; gap: 2px; }
+.pe-stelle-name small { color: #5c6e69; }
+.pe-stelle-marken { display: flex; gap: 6px; flex-wrap: wrap; }
+.pe-stelle-vorlage { background: none; color: #5c6e69; font-size: 14px; }
+.pe-tabelle { width: 100%; border-collapse: collapse; }
+.pe-tabelle th, .pe-tabelle td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3ebe8; vertical-align: middle; }
+.pe-tabelle th { font-size: 13px; color: #5c6e69; font-weight: 600; }
+.pe-sterne { color: #d99a00; }
+.pe-fs { display: inline-flex; gap: 3px; }
+.pe-fs i { display: block; width: 22px; height: 8px; border-radius: 4px; background: #dce5e2; }
+.pe-fs i.ok { background: #2e9a6b; }
+.pe-fs i.jetzt { background: #ecd28a; }
+.pe-fs i.ab { background: #f3c9c3; }
+.pe-haken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.pe-zeile3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pe-kopiertext { width: 100%; font-size: 14px; }
+.pe-bw-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pe-bw-kopf h2 { margin: 0 8px 0 0; }
+.pe-schritte { display: flex; list-style: none; padding: 0; margin: 16px 0; gap: 4px; flex-wrap: wrap; counter-reset: schritt; }
+.pe-schritte li { flex: 1; min-width: 120px; padding: 8px 10px; border-radius: 6px; background: #f1f5f4; color: #5c6e69; font-size: 14px; counter-increment: schritt; }
+.pe-schritte li::before { content: counter(schritt) ". "; font-weight: 600; }
+.pe-schritte li.ok { background: #e5f3ed; color: #16503f; }
+.pe-schritte li.jetzt { background: #fff0ca; color: #6b4d00; font-weight: 600; }
+.pe-bw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pe-bw > .card { margin: 0; }
+.pe-bw-text { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #dce5e2; background: #fbfcfb; white-space: normal; }
+.pe-sternwahl { display: flex; gap: 12px; flex-wrap: wrap; border: 0; padding: 0; margin: 0 0 8px; }
+.pe-sternwahl label { display: flex; gap: 4px; align-items: center; color: #d99a00; }
+.pe-verlauf { list-style: none; padding: 0; margin: 0; }
+.pe-verlauf li { padding: 6px 0; border-bottom: 1px solid #e3ebe8; font-size: 14px; }
+@media (max-width: 900px) { .pe-bw { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pe-bwtab th:is(:nth-child(3), :nth-child(4)), .pe-bwtab td:is(:nth-child(3), :nth-child(4)) { display: none; } }
+.pe-sterne svg, .pe-sternwahl svg { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* Handy: Namensspalte schmal, damit die Tage zu sehen sind; personal.js rollt zu heute bzw. zum Antrag */
+@media (max-width: 760px) {
+  .pe-plan th.n, .pe-dp th.n { min-width: 92px; max-width: 92px; white-space: normal; overflow-wrap: anywhere; font-size: 12px; padding: 4px 6px; }
+  .pe-dp-seite { display: flex; flex-direction: column; }
+  .pe-dp-seite > section:last-child { order: -1; }
+  .pe-dp-muster select { max-width: 100%; }
+  .pe-offen > .vg-spalte, .pe-uebersicht > .pe-akte { display: none; }
+  .pe-zurueck { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
+  .pe-frist .pe-sprung { margin-left: auto; }
+}
+
+/* Meine Zeit: nächster Dienst und Resturlaub */
+.pe-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.pe-kachel.card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 14px 18px; color: inherit; text-decoration: none; }
+a.pe-kachel:hover { border-color: var(--teal); }
+.pe-kachel > .ico { flex: none; width: 24px; height: 24px; color: #12695d; }
+.pe-kachel > span { flex: 1 1 150px; min-width: 0; }
+.pe-kachel small, .pe-kachel strong, .pe-kachel em { display: block; }
+.pe-kachel small, .pe-kachel em { color: #5c6e69; font-size: 13px; font-style: normal; }
+.pe-kachel strong { font-size: 16px; }
+
+/* Gehalt und Kosten: Stundenwerte und Fortbildung erst mit Haken, solange die Tabelle nicht ganz ins Fenster passt */
+.pe-mehrwahl { display: none; }
+@media (max-width: 1450px) {
+  .pe-mehrwahl { display: inline-flex; margin: 0 0 8px; }
+  .pe-mehrwahl:not(:has(input:checked)) + .pe-breit .pe-mehrsp { display: none; }
+}
+h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
+/* „Drucken“ und „Abschließen“ in einer Zeile */
+#monatsabschluss td.pe-rechts { white-space: nowrap; }
+#monatsabschluss td.pe-rechts > .ib, #monatsabschluss td.pe-rechts button { margin: 0; vertical-align: middle; }
+/* Handy: Plus und Pfeile bleiben neben der Überschrift */
+@media (max-width: 760px) {
+  .pe-plan-kopf h2 { flex: 1 1 0; min-width: 130px; }
+  .pe-monatkopf > strong { flex: 1 1 0; }
+  .pe-monatkopf > .pe-rechts-auto { flex: 1 0 100%; }
+}
+
+/* Bewerbungen: Ganz schmal steht die Stelle unter dem Namen, „Öffnen“ bleibt immer im Bild */
+.pe-bwname { color: inherit; text-decoration: none; } .pe-bwname:hover { text-decoration: underline; }
+.pe-bwstelle { display: none; color: #5c6e69; font-size: 13px; }
+.pe-bwtab td:last-child { white-space: nowrap; }
+@media (max-width: 1200px) {
+  .pe-bwtab th:nth-child(2), .pe-bwtab td:nth-child(2) { display: none; }
+  .pe-bwstelle { display: block; }
+}
+/* Marken in der Teamliste brechen nie um; in schmalen Listen stehen sie unter dem Namen */
+.vg-zeile-kopf > .tag { white-space: nowrap; }
+/* Handy: Plus neben der Überschrift, Umschalter und Pfeile in der Reihe darunter; im Dienstplan der Titel allein in der ersten Reihe */
+@media (max-width: 760px) {
+  .pe-plan-kopf:has(> .zeitwahl) > h2 { order: -2; flex: 1 1 calc(100% - 60px); }
+  .pe-plan-kopf:has(> .zeitwahl) > .ib.haupt { order: -1; }
+  .pe-dp-kopf { gap: 8px 6px; }
+  .pe-dp-kopf > a.ib { order: -1; }
+  .pe-dp-kopf > h2 { order: -2; }
+  .pe-dp-kopf > a.ib:first-of-type { order: -3; }
+  .pe-dp-kopf > h2 { flex: 1 1 calc(100% - 100px); min-width: 0; text-align: center; font-size: 16px; }
+  .pe-dp-kopf > .button, .pe-dp-kopf .pe-dp-fuellen > summary { padding: 0 10px; }
+  .pe-dp-kopf > .pe-fuell { display: none; } .pe-dp-kopf > .tag { margin-right: auto; }
+  .pe-dz-tage { order: 1; flex: 1 0 100%; }
+  main .pe-dp-filter:not(form *) { flex-wrap: wrap; overflow: visible; }
+}
+@media (max-width: 1200px) { .pe td .tag { display: inline-block; } }
+
+/* Team → Homepage (Entwurf C): Liste | Text, E-Mails, Wochen | Vorschau */
+.pe-hp { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.pe-hp > .card { margin: 0; }
+.pe-hpbreit { grid-column: 2 / -1; }
+.pe-hpl h3 { margin: 12px 0 4px; font-size: 13px; color: #5c6e69; }
+.pe-hpl ul, .pe-verdacht, .pe-eigene ul { list-style: none; margin: 0; padding: 0; }
+.pe-hpl li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin: 0 0 6px; border: 1px solid #dce5e2; border-radius: 10px; }
+.pe-hpl li.an { background: #e5f3ed; border-color: #12695d; }
+.pe-hpl li > a { flex: 1; min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; hyphens: auto; }
+.pe-hpl li small { display: block; margin-top: 2px; color: #5c6e69; font-size: 13px; }
+.pe-hpverdacht { padding-top: 8px !important; }
+.pe-hpverdacht .n { min-width: 24px; padding: 2px 6px; border-radius: 999px; background: #fff0ca; color: #6b4d00; text-align: center; font-size: 13px; font-weight: 700; }
+.pe-hplinks { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 14px 0 0; font-size: 14px; }
+.pe-hpm > h2 { margin-top: 0; }
+.pe-hpm .vg-chips { margin: 12px 0; }
+.pe-hpv { position: sticky; top: 16px; overflow-wrap: anywhere; }
+.pe-hpv > p:first-child { margin-top: 0; font-size: 13px; }
+.pe-hpv h3 { font-size: 20px; margin: 0 0 8px; }
+.pe-hpv h4 { margin: 12px 0 4px; }
+.pe-hpv ul { margin: 0; padding-left: 20px; }
+.pe-hpv .pe-hpknopf { display: inline-block; margin-top: 12px; padding: 10px 16px; border-radius: 10px; background: #12695d; color: #ffffff; font-weight: 700; }
+.pe-hpv .pe-hpknopf:empty { display: none; }
+.pe-hptext { white-space: pre-line; }
+.pe-hpk { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.pe-hpk > button { margin: 0; }
+.pe-vl label { margin-top: 12px; }
+.pe-behalten > summary { list-style: none; cursor: pointer; display: inline-block; padding: 9px 16px; border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; color: #12695d; font-weight: 700; font-size: 14px; }
+.pe-behalten > summary::-webkit-details-marker { display: none; }
+.pe-behalten[open] { flex: 1 1 100%; }
+.pe-behalten > div { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: #f3faf7; }
+.pe-behalten > div > button { margin: 8px 0 0; }
+.pe-behalten .muted { margin: 8px 0 0; font-size: 13px; }
+.pe-ueber { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: #fff0ca; color: #6b4d00; }
+.pe-ueber[hidden] { display: none; }
+.pe-ueber button { margin: 0; }
+/* core.js rückt die Meldung nach dem Schalter in die Zeile: unter Name und Schalter, nicht daneben */
+.pe-hpl li:has(> p.notice, > p.error) { flex-wrap: wrap; }
+.pe-hpl li > a { min-width: 0; }
+.pe-hpl li:has(> p.notice, > p.error) > a { flex: 1 1 50%; }
+.pe-hpl li > p.notice, .pe-hpl li > p.error { flex: 1 0 100%; margin: 4px 0 8px; }
+.pe-lehrhin { display: block; margin-top: 2px; color: #6b4d00; }
+.pe-eigene li, .pe-eigene li > form:first-child { display: flex; align-items: center; gap: 8px; }
+.pe-eigene li { padding: 4px 0; }
+.pe-eigene li > form:first-child { flex: 1; margin: 0; }
+.pe-eigene li input[name="name"] { margin: 0; }
+.pe-bw-angaben { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 10px 0; }
+.pe-bw-angaben dt { color: #5c6e69; }
+.pe-bw-angaben dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .pe-bw-angaben { grid-template-columns: minmax(0, 1fr); } .pe-bw-angaben dd { margin-bottom: 6px; } }
+.pe-wochen { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 10px; margin: 8px 0; }
+.pe-wochen dt { color: #5c6e69; font-size: 14px; padding-top: 3px; }
+.pe-wochen dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.pe-wochen span { padding: 3px 10px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; }
+.pe-verdacht > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #e3ebe8; }
+.pe-verdacht > li > div { min-width: 0; overflow-wrap: anywhere; }
+.pe-verdacht p { margin: 0 0 6px; }
+@media (max-width: 1250px) { .pe-hp { grid-template-columns: 300px minmax(0, 1fr); } .pe-hpv { grid-column: 2; position: static; } }
+@media (max-width: 900px) { .pe-hp { grid-template-columns: minmax(0, 1fr); } .pe-hpv, .pe-hpbreit { grid-column: auto; } .pe-verdacht > li { flex-direction: column; } }
+/* „Gehen“ vergessen: Vorschlag aus dem Dienstplan mit einem Tipp bestätigen */
+.pe-luecken { border-left: 4px solid #c0392b; }
+.pe-luecken li > div:first-child { flex: 1 1 260px; }
+.pe-luecke-wahl { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pe-luecke-wahl form.inline, .pe-luecke-wahl form.inline button { margin: 0; }
+.pe-luecke-andere > summary { display: inline-flex; align-items: center; min-height: 42px; padding: 9px 16px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #16503f; font-weight: 650; list-style: none; cursor: pointer; }
+.pe-luecke-andere > summary::-webkit-details-marker { display: none; }
+.pe-luecke-andere[open] { flex: 1 1 100%; }
+.pe-luecke-andere[open] > summary { margin-bottom: 10px; }
+
+/* ---- Verbandbuch: Kacheln, Angaben links, nächste Schritte rechts; Ansehen mit Liste links ---- */
+.vb h2, .vb h3 { margin-top: 0; } .vb-frage { font-size: 20px; margin: 0 0 12px; }
+.vb-kacheln { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.vb-kacheln label.vb-kachel { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 124px; margin: 0; padding: 14px 10px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 16px; background: #ffffff; color: #16503f; font-size: 16px; font-weight: 700; text-align: center; cursor: pointer; }
+.vb-kachel .ico { width: 30px; height: 30px; } .vb-kachel:hover { background: #f3faf7; }
+.vb-kachel input, .vb-chips input { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; opacity: 0; }
+.vb-kacheln label.vb-kachel:has(input:checked) { background: #12695d; border-color: #12695d; color: #ffffff; }
+.vb-kachel:has(input:focus-visible), .vb-chips .vg-chip:has(input:focus-visible) { outline: 3px solid #a3d0c2; outline-offset: 2px; }
+.vb-raster { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); grid-template-rows: auto 1fr; gap: 20px; align-items: start; } .vb-raster > .card { margin: 0; padding: 24px; }
+.vb-angaben { grid-column: 1; grid-row: 1 / span 2; } .vb-raster > .vb-schritte { grid-column: 2; grid-row: 1; } .vb-frueher { grid-column: 2; grid-row: 2; }
+.vb-angaben h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; } .vb-angaben > label { margin-top: 18px; } .vb-angaben h2 + h3 { margin-top: 0; } .vb-angaben .actions { margin: 20px 0 0; }
+.vb-chips label.vg-chip { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 7px 14px; font-size: 14px; } .vb-chips label.vg-chip:has(input:checked) { background: #12695d; color: #ffffff; }
+.vb-zeiten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; } .vb-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 18px; align-items: start; } .vb-zeiten label, .vb-paar label { margin: 0; }
+.vb-paar label.vb-helfer-name { margin-top: 12px; } .vb-hinweis { display: flex; gap: 8px; margin: 8px 0 0; color: #5c6e69; font-size: 13px; line-height: 1.45; } .vb-hinweis .ico { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.vb-schritte { border: 1px solid #ecd28a; border-radius: 16px; background: #fff8e6; padding: 24px; } .vb-schritte h2, .vb-schritte h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 8px; font-size: 18px; } .vb-schritte :is(h2, h3) small { color: #5c6e69; font-size: 14px; font-weight: 400; } .vb-schritte h3 em { margin-left: auto; color: #886100; font-size: 14px; font-style: normal; font-weight: 700; }
+.vb-schritte ul, .vb-liste, .vb-einst ul { list-style: none; margin: 0; padding: 0; } .vb-schritte li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid #ecd28a; } .vb-schritte li:last-child { border-bottom: 0; }
+.vb-schritt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; margin: 0; font-weight: 400; cursor: pointer; } form.vb-schritt { cursor: default; } .vb-schritt input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #12695d; }
+.vb-schritt strong { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .vb-schritt small { display: block; margin-top: 2px; color: #5c6e69; font-size: 13px; font-weight: 400; } .vb-schritt .fertig strong { color: #5c6e69; font-weight: 400; }
+.vb .vb-schritte input[type="date"] { flex: none; width: 150px; min-height: 40px; margin: 0; padding: 6px 10px; } .vb-fuss { margin: 8px 0 0; color: #5c6e69; font-size: 13px; } .vb-schritte a.ib { background: #ffffff; }
+.vb button.vb-haken { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; color: #ffffff; position: relative; } .vb button.vb-haken[aria-checked="true"] { background: #12695d; border-color: #12695d; } .vb-haken .ico { width: 16px; height: 16px; } .vb-haken::after { content: ''; position: absolute; inset: -12px; }
+.vb-tag { display: flex; align-items: center; gap: 6px; margin: 0; }
+.vb-liste li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #dce5e2; } .vb-sym { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 999px; background: #e5f3ed; color: #16503f; } .vb-sym .ico { width: 18px; height: 18px; } .vb-sym.gross { width: 48px; height: 48px; } .vb-sym.gross .ico { width: 24px; height: 24px; }
+.vb-was { flex: 1; min-width: 0; } .vb-was strong { display: block; } .vb-was small { display: block; color: #5c6e69; font-size: 13px; overflow-wrap: anywhere; } .vb-frueher .vb-hinweis, .vb-spalte .vb-hinweis { margin-top: 14px; }
+.vb-spalte .vg-zeile-kopf > span.vb-wer { flex-direction: row; align-items: center; gap: 10px; } .vb-spalte .vg-zeile.aktiv .vb-sym { background: #ffffff; } .vb-spalte .tag { white-space: nowrap; }
+.vb-eintrag.card { padding: 24px; } .vb-kopf { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; } .vb-kopf > div { flex: 1; min-width: 0; } .vb-kopf h2 { margin: 0; font-size: 20px; } .vb-kopf p { margin: 2px 0 0; color: #5c6e69; overflow-wrap: anywhere; }
+.vb-daten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; margin: 24px 0 18px; } .vb-daten .breit { grid-column: 1 / -1; } .vb-daten dt, .vb-nachtrag small { color: #5c6e69; font-size: 13px; } .vb-daten dd { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.vb-nachtrag { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: #f1f5f4; } .vb-nachtrag p { margin: 4px 0 0; overflow-wrap: anywhere; }
+/* „Ergänzen“ oben springt hierher; ohne den Sprung ist das Formular nicht zu sehen */
+.vb-ergaenzen:not(:target):not(.offen) { display: none; } .vb-ergaenzen { scroll-margin-top: 12px; padding-top: 4px; border-top: 1px solid #dce5e2; }
+.vb-frist { margin-top: 18px; padding-top: 14px; border-top: 1px solid #dce5e2; } .vb-weg { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; font-size: 14px; } .vb-weg .ico { width: 18px; height: 18px; color: #12695d; }
+.vb-ezeile { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .vb-ezeile input[name="text[]"] { flex: 1 1 240px; min-width: 0; margin: 0; } .vb-ezeile input[name="nummer[]"] { flex: 0 1 180px; min-width: 0; margin: 0; } .vb-ezeile select { flex: none; width: auto; margin: 0; }
+/* Erst nach der Wahl der Unfallart: Angaben und genau ihre Schritte. Browser ohne :has() zeigen alles. */
+@supports selector(:has(a)) {
+  .vb-form:not(:has(input[name="art"]:checked)) .vb-angaben, .vb-raster > .vb-schritte, label.vb-wem-name, label.vb-ort-name, label.vb-helfer-name { display: none; }
+  .vb-form:has(input[value="nadel"]:checked) .vb-nur-nadel, .vb-form:has(input[value="schnitt"]:checked) .vb-nur-schnitt, .vb-form:has(input[value="sturz"]:checked) .vb-nur-sturz, .vb-form:has(input[value="auge"]:checked) .vb-nur-auge, .vb-form:has(input[value="anderes"]:checked) .vb-nur-anderes { display: block; }
+  .vb-form:has(input[name="wem"][value="-"]:checked) label.vb-wem-name, .vb-form:has(input[name="ort"][value="-"]:checked) label.vb-ort-name, .vb-form:has(select[name="helfer"] option[value="-"]:checked) label.vb-helfer-name { display: block; }
+  .vb-form:not(:has(input[name="art"]:checked)) .vb-raster { grid-template-columns: minmax(0, 1fr); } .vb-form:not(:has(input[name="art"]:checked)) .vb-frueher { grid-column: 1; grid-row: 1; }
+}
+@media (max-width: 1000px) {
+  .vb-raster { display: flex; flex-direction: column; align-items: stretch; } .vb-raster > .vb-schritte { order: -1; } .vb-ansehen > .vb-eintrag { order: -1; }
+}
+@media (max-width: 760px) {
+  .vb-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .vb-kacheln label.vb-kachel { min-height: 92px; gap: 8px; } .vb-kachel:last-child { grid-column: 1 / -1; } .vb-kacheln label.vb-kachel:last-child { flex-direction: row; min-height: 56px; }
+  .vb-raster { gap: 14px; } .vb-raster > .card, .vb-schritte, .vb-eintrag.card { padding: 16px; } .vb-paar, .vb-daten { grid-template-columns: minmax(0, 1fr); } .vb-zeiten { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vb-zeiten label:first-child { grid-column: 1 / -1; }
+  main .vb .vb-chips { flex-wrap: wrap; overflow: visible; } main .vb .vb-chips label.vg-chip { min-height: 42px; padding: 8px 14px; font-size: 14px; } .vb-angaben .actions { display: flex; gap: 10px; } .vb-angaben .actions .primary { flex: 1; }
+  .vb-schritte li { flex-wrap: wrap; } .vb-schritt { flex: 1 1 60%; } .vb-schritte li > input[type="date"], .vb-tag { margin-left: 34px !important; } .vb-kopf { flex-wrap: wrap; } .vb-kopf > div { flex: 1 1 70%; } .vb-ezeile { flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #e3ebe8; } .vb-ezeile input[name="text[]"] { flex-basis: calc(100% - 48px); }
+}

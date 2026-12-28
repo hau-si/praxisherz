@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Hochgeladene Signaturen (Ordner signaturen/) gegen die Releases bei GitHub prüfen; aufgerufen von .github/workflows/signaturen.yml.
+
+  scripts/signaturen-pruefen <Zielordner>
+
+Nimmt nur Dateien <teil>-<version>.manifest.json.sig, lädt das Manifest des Releases und prüft mit den öffentlichen Schlüsseln aus
+installer/release-keys. Gültige Signaturen, die dem Release noch fehlen, kommen nach <Zielordner>, dazu liste.txt mit „<tag> <datei>“.
+Eine falsche Signatur wird nie weitergegeben: Sie würde die Version auf allen Servern sperren. Der Lauf endet dann mit Fehler.
+"""
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'core' / 'lib'))
+from praxisherz import release  # noqa: E402
+
+NAME = re.compile(r'^(core|[a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)\.manifest\.json\.sig$')
+API = os.environ.get('SIGNATUREN_API', 'https://api.github.com/repos/hau-si/praxisherz')
+
+
+def holen(url: str, accept: str) -> bytes:
+    kopf = {'User-Agent': 'praxisherz-signaturen', 'Accept': accept}
+    if os.environ.get('GH_TOKEN'):
+        kopf['Authorization'] = 'Bearer ' + os.environ['GH_TOKEN']
+    a = urllib.request.Request(url, headers={k: v for k, v in kopf.items() if k != 'Authorization'})
+    if 'Authorization' in kopf:
+        a.add_unredirected_header('Authorization', kopf['Authorization'])       # nie an den Dateispeicher weitergeben
+    with urllib.request.urlopen(a, timeout=60) as r:
+        return r.read(20 * 1024 * 1024)
+
+
+def eine(datei: Path, ziel: Path, schluessel: list[Path]) -> str:
+    m = NAME.match(datei.name)
+    if not m:
+        raise release.Fehler('Der Dateiname gehört nicht zu einer Signatur.')
+    teil, version = m.group(1), m.group(2)
+    tag = f'{teil}-v{version}'
+    try:
+        r = json.loads(holen(f'{API}/releases/tags/{tag}', 'application/vnd.github+json'))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            print(f'::warning::Release {tag} gibt es nicht (mehr).')
+            return 'übersprungen'
+        raise release.Fehler(f'Release {tag} nicht gefunden ({e.code}).') from None
+    dateien = {a['name']: a['url'] for a in r.get('assets', [])}
+    n = release.names(teil, version)
+    if n['manifest'] not in dateien:
+        raise release.Fehler('Das Release hat kein Manifest.')
+    roh = holen(dateien[n['manifest']], 'application/octet-stream')
+    release.parse_manifest(roh, teil)
+    sig = datei.read_bytes()
+    key = release.verify_signature(roh, sig, schluessel)
+    if n['signature'] in dateien:
+        try:
+            release.verify_signature(roh, holen(dateien[n['signature']], 'application/octet-stream'), schluessel)
+            return 'hat schon eine gültige Signatur'
+        except release.Fehler:
+            pass                                                                # falsche ersetzen
+    (ziel / n['signature']).write_bytes(sig)
+    with (ziel / 'liste.txt').open('a', encoding='utf-8') as f:
+        f.write(f'{tag} {n["signature"]}\n')
+    return f'gültig ({key.name.removesuffix(".pub.pem")}), wird angehängt'
+
+
+def main() -> int:
+    ziel = Path(sys.argv[1])
+    ziel.mkdir(parents=True, exist_ok=True)
+    (ziel / 'liste.txt').touch()
+    ordner = Path(os.environ.get('SIGNATUREN_ORDNER', ROOT / 'signaturen'))
+    schluessel = release.trusted_keys(Path(os.environ.get('SIGNATUREN_SCHLUESSEL', ROOT / 'installer' / 'release-keys')))
+    fehler = 0
+    for f in sorted(ordner.rglob('*')):           # auch in Unterordnern: Beim Ziehen eines ganzen Ordners legt GitHub ihn mit an
+        if f == ordner / 'README.md' or (f.is_dir() and not f.is_symlink()):
+            continue
+        if f.name.lower().endswith('.pem'):
+            print(f'::error::{f.name[:120]}: Schlüsseldateien gehören nie hierher. Ist es der private Schlüssel, muss er gewechselt werden (docs/RELEASE-ABLAUF.md).')
+            fehler += 1
+            continue
+        try:
+            if f.is_symlink() or not f.is_file() or f.stat().st_size != 64:
+                raise release.Fehler('Eine Signatur ist genau 64 Byte groß.')
+            print(f'{f.name}: {eine(f, ziel, schluessel)}')
+        except (release.Fehler, OSError, ValueError, KeyError) as e:
+            fehler += 1
+            print(f'::error::{f.name[:120]}: {e}')
+    return 1 if fehler else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

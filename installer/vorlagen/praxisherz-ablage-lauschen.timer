@@ -1,0 +1,12 @@
+# Takt: Einscannen in den Lauschordner soll nach Sekunden ankommen; Netzwerkspeicher melden neue Dateien nicht.
+# Liegt nichts an, startet der Dienst gar nicht erst (ConditionPathExistsGlob am Dienst).
+[Unit]
+Description=Praxisherz Lauschordner auf dem Netzwerkspeicher (alle 15 Sekunden)
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=15s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

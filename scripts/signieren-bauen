@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Baut das Signierprogramm für den Windows-PC des Herausgebers (werkzeuge/signieren) nach dist/ und nennt seine Prüfsumme.
+#   scripts/signieren-bauen [<Zielordner>]
+# Mit GOTOOLCHAIN aus .github/workflows/beta.yml gebaut, ist die Datei überall Byte für Byte gleich und lässt sich nachbauen.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+ziel=$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)
+GOTOOLCHAIN=$(sed -nE 's/^ *GOTOOLCHAIN: (go[0-9.]+).*/\1/p' .github/workflows/beta.yml | head -1)
+export GOTOOLCHAIN
+cd werkzeuge/signieren
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags '-s -w -H=windowsgui' -o "$ziel/Praxisherz-Signieren.exe" .
+sha256sum "$ziel/Praxisherz-Signieren.exe"

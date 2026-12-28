@@ -1,0 +1,34 @@
+# Praxisherz, Modul homepage: Online-Anfragen (verschlüsselt) bei der WordPress-Homepage abholen und an das Modul Telefon geben.
+[Unit]
+Description=Praxisherz Modul homepage (Online-Anfragen abholen)
+
+[Service]
+Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-homepage
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/homepage
+ExecStart=/usr/bin/php /opt/praxisherz/homepage/current/lib/haken.php anfragen
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Eigenes /tmp im Arbeitsspeicher: Mit PrivateTmp legte jeder Lauf Ordner auf der Platte an und löschte sie wieder.
+TemporaryFileSystem=/tmp:mode=1777,size=128M /var/tmp:mode=1777,size=128M
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/homepage -/var/spool/praxisherz/austausch/homepage_telefon -/var/spool/praxisherz/austausch/homepage_personal -/var/spool/praxisherz/austausch/homepage_kalender -/var/spool/praxisherz/google/homepage -/var/spool/praxisherz/arbeitsplatz/homepage

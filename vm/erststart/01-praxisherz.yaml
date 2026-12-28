@@ -1,0 +1,11 @@
+# Praxisherz (fertige VM): Netz per DHCP auf jeder Netzwerkkarte. Eine feste Adresse stellt man danach unter Einrichtung → Server ein
+# oder in der Praxis im Router (Adresse fest vergeben).
+network:
+  version: 2
+  ethernets:
+    alle:
+      match:
+        name: "e*"
+      dhcp4: true
+      dhcp6: false
+      optional: true

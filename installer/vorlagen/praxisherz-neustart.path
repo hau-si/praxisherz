@@ -1,0 +1,10 @@
+# Praxisherz: Neustart von Diensten oder Server aus dem Menü (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Neustart (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/neustart.json
+Unit=praxisherz-neustart-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

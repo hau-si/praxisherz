@@ -1,0 +1,45 @@
+"""Nachgebauter POP3-Server für tests/post.php: gibt den Port aus und läuft, bis die Standardeingabe schließt. Nur erfundene Nachrichten."""
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_postabruf as t  # noqa: E402
+
+pdf = Path(sys.argv[1]).read_bytes()
+bild = Path(sys.argv[3]).read_bytes()
+CDA = ('<?xml version="1.0" encoding="UTF-8"?><ClinicalDocument xmlns="urn:hl7-org:v3"><title>Arztbrief</title><effectiveTime value="20261210"/>'
+       '<recordTarget><patientRole><patient><name><given>Max</given><family>Mustermann</family></name><birthTime value="19500201"/></patient></patientRole></recordTarget>'
+       '<author><assignedAuthor><representedOrganization><name>Neurologische Praxis Beispielstadt</name></representedOrganization></assignedAuthor></author></ClinicalDocument>').encode()
+box = t.Postfach({
+    'alt1': t.nachricht('Alter Brief', [('alt.pdf', pdf + b'%alt', 'application/pdf')]),
+})
+box.nutzer = sys.argv[2]
+server = t.Server(('127.0.0.1', 0), t.Pop3)
+server.box, server.tls = box, None
+threading.Thread(target=server.serve_forever, daemon=True).start()
+print(server.server_address[1], flush=True)
+for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten ins Postfach, „zahl“ meldet den Bestand
+    befehl = zeile.strip()
+    if befehl == 'neu':
+        box.nachrichten['n1'] = t.nachricht('Entlassbrief Max Mustermann', [('brief.pdf', pdf, 'application/pdf'), ('foto.jpg', bild, 'image/jpeg')])
+        box.nachrichten['n2'] = t.nachricht('Nur Text', [])
+        box.nachrichten['n3'] = t.nachricht('AU', [('au.pdf', pdf + b'%au', 'application/pdf')], {'X-KIM-Dienstkennung': 'eAU;Rueckmeldung;V1.0'})
+        box.nachrichten['n4'] = t.nachricht('Gesperrt', [], {'X-KIM-DecryptionResult': '04'})
+    elif befehl == 'entschluesselt':
+        box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
+    elif befehl == 'brief2':
+        box.nachrichten['n6'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n6', 'application/pdf')])
+    elif befehl == 'brief3':
+        box.nachrichten['n7'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n7', 'application/pdf')])
+    elif befehl == 'messdaten':
+        def geraet(roh):
+            return roh.replace(b'Dr. Erika Beispiel <erika.beispiel@example.org>', b'Messportal <bericht@example.org>')
+        csv = 'Datum;Fühler °C\r\n11.12.2026 10:00;5,1\r\n11.12.2026 10:10;5,2\r\n'.encode()
+        box.nachrichten['w1'] = geraet(t.nachricht('Export', [('werte.csv', csv, 'text/csv'), ('monat.pdf', pdf, 'application/pdf')], {'Authentication-Results': 'mx.example.org; dkim=pass'}))
+        box.nachrichten['w2'] = t.nachricht('Fremd', [('werte.csv', csv, 'text/csv'), ('befund.pdf', pdf + b'%w2', 'application/pdf')])
+        box.nachrichten['w3'] = geraet(t.nachricht('Warnung', []))
+    elif befehl == 'viele':
+        # Mehr Anhänge, als das Abrufprogramm je Nachricht übernimmt (MAX_DATEIEN): teilweise übernommen, nie löschen
+        box.nachrichten['n5'] = t.nachricht('Befundpaket', [(f'teil{i}.pdf', pdf + b'%teil' + str(i).encode(), 'application/pdf') for i in range(t.MAX_DATEIEN_TEST + 1)])
+    print(' '.join(sorted(box.nachrichten)), flush=True)

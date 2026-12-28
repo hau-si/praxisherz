@@ -1,0 +1,39 @@
+# Praxisherz, Modul homepage: Akuttermine online. Bringt das Angebot des Kalenders zum Plugin und holt Buchungen und Absagen ab (Bote, entscheidet nichts).
+# Läuft nur, solange der Kalender etwas anbietet (Marke termine.an, gesetzt vom Dienst „anfragen“); endet nach einer Stunde und startet neu.
+[Unit]
+Description=Praxisherz Modul homepage (Akuttermine online)
+ConditionPathExists=/var/lib/praxisherz/homepage/termine.an
+
+[Service]
+Type=simple
+# Startet jede Stunde neu: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-homepage
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/homepage
+ExecStart=/usr/bin/php /opt/praxisherz/homepage/current/lib/haken.php termine
+Restart=always
+RestartSec=5
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/homepage -/var/spool/praxisherz/austausch/homepage_kalender
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+# Praxisherz: Firewall-Anfrage des Webinterfaces abarbeiten (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Firewall-Anfragen
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/firewall.json
+Unit=praxisherz-firewall-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

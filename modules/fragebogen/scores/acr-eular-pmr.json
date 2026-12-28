@@ -1,0 +1,77 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "ACR/EULAR PMR (ohne Ultraschall)",
+            "kurz": "Klassifikationskriterien der Polymyalgia rheumatica 2012",
+            "hinweis": "Voraussetzung: Alter ab 50 Jahren, beidseitige Schulterschmerzen und erhöhtes CRP oder BSG. Klassifikations-, keine Diagnosekriterien.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Dasgupta B et al., Ann Rheum Dis 2012;71:484–492",
+            "verfasser": "",
+            "kategorien": [
+                "Rheumatologie"
+            ],
+            "felder": [
+                {
+                    "id": "steif",
+                    "typ": "janein",
+                    "frage": "Morgensteifigkeit über 45 Minuten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "huefte",
+                    "typ": "janein",
+                    "frage": "Hüftschmerz oder eingeschränkte Hüftbeweglichkeit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "serologie",
+                    "typ": "janein",
+                    "frage": "Rheumafaktor und ACPA negativ",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "gelenke",
+                    "typ": "janein",
+                    "frage": "Keine anderen Gelenke betroffen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "ACR/EULAR PMR",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Klassifikationskriterien nicht erfüllt",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "als Polymyalgia rheumatica klassifizierbar",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

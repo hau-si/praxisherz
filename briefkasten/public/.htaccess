@@ -1,0 +1,15 @@
+# Alle Adressen an index.php (falls der Webserver .htaccess auswertet; sonst /index.php/… verwenden)
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+</IfModule>
+Options -Indexes
+<IfModule mod_authz_core.c>
+Require all granted
+</IfModule>
+# Skripte und Stile liefert der Webserver selbst aus: dieselben Kopfzeilen wie bei den Seiten
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options "nosniff"
+Header set Strict-Transport-Security "max-age=31536000"
+</IfModule>

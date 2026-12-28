@@ -1,0 +1,167 @@
+# Kasse: Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang, GOÄ-Leistungen, Barzahlung, Belege,
+# Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Hervorgegangen aus praxisherz-sumup
+# (Branch rechnungseingang).
+
+[module]
+id = "kasse"
+name = "Kasse"
+version = "2.3.4-beta.176"
+core_api = "22"
+description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "php-zip", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
+user = "ph-kasse"
+data = "/var/lib/praxisherz/kasse"
+services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
+
+[web]
+path = "/kasse"
+upstream = "unix:/run/praxisherz/kasse/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/settings.php"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/kasse
+[[starters]]
+aktion = "kasse"
+label = "Kasse"
+
+[[rights]]
+id = "kassieren"
+label = "Kasse: Kartenzahlung und Barzahlung aus T2med"
+mfa = true
+
+[[rights]]
+id = "paid"
+label = "Kasse: T2med-Rechnungen in den Vorgängen abhaken"
+mfa = true
+
+[[rights]]
+id = "inbox"
+label = "Kasse: Rechnungseingang, Nachbearbeitung und Löschen von Rechnungen"
+mfa = true
+
+[[rights]]
+id = "letter"
+label = "Kasse: Rechnungen per Post oder E-Mail versenden (auch Sammelversand)"
+
+[[rights]]
+id = "catalog"
+label = "Kasse: Leistungen und GOÄ-Positionen bearbeiten"
+
+[[rights]]
+id = "export"
+label = "Kasse: Excel-Export der Vorgänge"
+
+[[rights]]
+id = "storno"
+label = "Kasse: Rechnungen stornieren"
+
+[[rights]]
+id = "periods"
+label = "Kasse: Monats- und Jahresansicht der Vorgänge"
+
+[backup]
+paths = ["/var/lib/praxisherz/kasse"]
+settings = ["/var/lib/praxisherz/kasse/grundwerte.json"]
+
+[[printers]]
+name = "vKasse"
+label = "Nimmt Rechnungen aus T2med an und legt sie in der Kasse ab."
+command = "printer/praxisherz-kasse-rechnung"
+formats = ["application/pdf", "application/postscript"]
+paper = "A4"
+share = ["ipp"]
+
+[[printers]]
+name = "vBriefversand"
+label = "Nimmt Rechnungen aus T2med für den Postversand über Letterxpress an."
+command = "printer/praxisherz-letterxpress"
+formats = ["application/pdf", "application/postscript"]
+paper = "A4"
+share = ["ipp"]
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben; Leistungsliste der Kasse (ohne Preise)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Unterschriebene PDFs in die T2med-Akte schreiben, Leistungsliste geben, unterschriebene Verträge übernehmen"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Versandwahl für Rechnungen und unterschriebene Verträge aus dem Fragebogen übernehmen, Leistungsliste geben"
+
+[[exchange]]
+module = "kalender"
+purpose = "Zusatzwerte zur Blutabnahme: Wunsch am Termin übernehmen (verschlüsselt), Stand von Vertrag und Zahlung zurückmelden"
+
+[[exchange]]
+module = "auswertung"
+purpose = "Zahlungsstand der T2med-Rechnungen aus der Datensicherung lesen (Nummer, Betrag, Stand; ohne Namen), ab Werk aus"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient lesen und Zahlung in die Akte schreiben (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Zahlung zu gedruckten Rechnungen ohne Aufruf aus der Akte eintragen (Einstellung, nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "mail"
+purpose = "Zahlungsbelege per E-Mail an Patienten senden"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Begleittext der Rechnung per E-Mail und Signatur aus Praxis → Texte und Signatur"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "Passwort der verschlüsselten Rechnung per SMS an den Patienten senden"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Verzeichnis lesen; Wünsche und mündliche Zustimmung melden"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Quittung und Rechnung am Drucker des PCs, an dem die Zahlung begann"
+required = false
+
+[[connections]]
+id = "letterxpress"
+purpose = "Rechnungen per Post versenden"
+required = false
+
+[[connections]]
+id = "ablage"
+purpose = "Rechnungen als PDF für die Steuerberatung ablegen"
+required = false
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
+apparmor = ["gs", "qpdf"]

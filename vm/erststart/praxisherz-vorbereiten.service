@@ -1,0 +1,14 @@
+# Praxisherz (fertige VM): Platte vergrößern und SSH-Hostschlüssel erzeugen (statt cloud-init), bei jedem Start, ohne den Start aufzuhalten.
+[Unit]
+Description=Praxisherz: Platte und SSH-Schlüssel vorbereiten
+After=local-fs.target
+Before=ssh.service ssh.socket praxisherz-erststart.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/praxisherz-vorbereiten
+TimeoutStartSec=6min
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

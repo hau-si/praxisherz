@@ -1,0 +1,145 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Fagerström-Test",
+            "kurz": "Stärke der Zigarettenabhängigkeit (0–10)",
+            "hinweis": "Für Zigarettenraucher.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Heatherton TF et al., Br J Addict 1991;86:1119–1127",
+            "verfasser": "",
+            "kategorien": [
+                "Psychologie"
+            ],
+            "felder": [
+                {
+                    "id": "erste",
+                    "typ": "auswahl",
+                    "frage": "Wann nach dem Aufwachen die erste Zigarette",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nach über 60 Minuten",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "nach 31 bis 60 Minuten",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "nach 6 bis 30 Minuten",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "innerhalb von 5 Minuten",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "verbot",
+                    "typ": "janein",
+                    "frage": "Fällt es schwer, an Orten mit Rauchverbot nicht zu rauchen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "verzicht",
+                    "typ": "auswahl",
+                    "frage": "Auf welche Zigarette würde am schwersten verzichtet",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "auf eine andere",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "auf die erste am Morgen",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "anzahl",
+                    "typ": "auswahl",
+                    "frage": "Zigaretten am Tag",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "bis 10",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "11 bis 20",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "21 bis 30",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "31 oder mehr",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "morgens",
+                    "typ": "janein",
+                    "frage": "Morgens mehr geraucht als am Rest des Tages",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "krank",
+                    "typ": "janein",
+                    "frage": "Rauchen auch bei Krankheit mit Bettruhe",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Fagerström-Test",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "geringe Abhängigkeit",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "mittlere Abhängigkeit",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "starke Abhängigkeit",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 8,
+                            "text": "sehr starke Abhängigkeit",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

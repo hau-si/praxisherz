@@ -1,0 +1,12 @@
+# Takt: Scans, Faxe und Meldungen aus dem Telefon sollen gleich im Posteingang stehen.
+# Ohne Bedingung: sie liegen in mehreren Ordnern anderer Module; ohne Neues endet der Lauf sofort.
+[Unit]
+Description=Praxisherz Modul dokumente (verarbeiten, jede Minute)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

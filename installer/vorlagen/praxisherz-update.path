@@ -1,0 +1,10 @@
+# Praxisherz: Update-Anfrage des Webinterfaces abarbeiten (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Update-Anfragen
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/update.json
+Unit=praxisherz-update-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

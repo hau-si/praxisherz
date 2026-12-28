@@ -1,0 +1,132 @@
+{
+ "format": 2,
+ "art": "hzv",
+ "land": "BY",
+ "fach": [
+  "hausarzt"
+ ],
+ "vertrag": "TK_HZV",
+ "name": "Techniker Krankenkasse (Beispiel)",
+ "fassung": 1,
+ "von": "2026-4",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-20",
+ "modul_ab": "0.1.0-beta.18",
+ "kurz": "TK",
+ "stand": "01.10.2026",
+ "braucht": {
+  "bund/hausarzt": 1,
+  "kv/BY/hausarzt": 1,
+  "kranz/BY/TK_HZV": 1
+ },
+ "quellen": {
+  "anlage": {
+   "name": "Honoraranlage (erfundenes Beispiel, nicht zum Abrechnen)",
+   "url": ""
+  }
+ },
+ "kontakte": [
+  "0000"
+ ],
+ "chroniker": [
+  "0003"
+ ],
+ "diagnosegruppen": {
+  "beispiel_dauer": [
+   "I10*",
+   "E11*"
+  ]
+ },
+ "gruppen": {},
+ "ziffern": {
+  "0000": {
+   "name": "Arztkontakt"
+  },
+  "0003": {
+   "name": "Beispielbetreuung",
+   "betrag": 3.0,
+   "je": "kontakt",
+   "quelle": "anlage"
+  },
+  "9011": {
+   "name": "Beispielberatung",
+   "betrag": 5.0,
+   "je": "leistung",
+   "quelle": "anlage"
+  }
+ },
+ "posten": [
+  {
+   "id": "p1",
+   "name": "Beispielpauschale",
+   "art": "k",
+   "ziffer": "",
+   "betrag": 33.0
+  }
+ ],
+ "regeln": [
+  {
+   "kennung": "hzv-beispiel-tk",
+   "art": "vergessen",
+   "wichtigkeit": 2,
+   "bereich": "Chroniker",
+   "versorgung": "hzv",
+   "vertrag": [
+    "TK_HZV"
+   ],
+   "wenn": {
+    "zeitraum": "quartal",
+    "kontakte_persoenlich_min": 1,
+    "diagnose": "beispiel_dauer",
+    "diagnose_sicherheit": "G",
+    "hat_nicht": [
+     "9011"
+    ],
+    "eingeschrieben": true
+   },
+   "braucht": [
+    "einschreibung",
+    "kontaktart",
+    "diagnosen"
+   ],
+   "um": [
+    "9011"
+   ],
+   "frage": "Beispiel TK: Fehlt die 9011?",
+   "kurz": "Fehlt die 9011 (TK)?",
+   "warum": "Erfundene Regel zum Testen: einmal im Quartal bei persönlichem Kontakt.",
+   "quelle": "Beispielanlage, S. 1",
+   "sicher": "belegt",
+   "an": true,
+   "ab": "",
+   "bis": ""
+  }
+ ],
+ "nachweis": {
+  "geprueft": true,
+  "erkennung": [
+   "TK"
+  ],
+  "zeilen": [
+   {
+    "id": "p1",
+    "texte": [
+     "P2 Kontaktabhängige Grundpauschale"
+    ],
+    "posten": "p1"
+   },
+   {
+    "id": "besuch",
+    "texte": [
+     "Besuch"
+    ]
+   },
+   {
+    "id": "kontakt",
+    "texte": [
+     "Persönlicher Arzt-Patienten-Kontakt"
+    ]
+   }
+  ]
+ }
+}

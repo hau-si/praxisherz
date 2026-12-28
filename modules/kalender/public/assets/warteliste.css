@@ -1,0 +1,19 @@
+/* Warteliste: Seite */
+.kal-wl-kopf { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; } .kal-wl-kopf .vg-chips { flex: 1 1 0; min-width: 0; margin: 0; } .kal-wl-kopf > .button { flex: none; margin: 0; }
+.kal-wl > input[type=search] { max-width: 340px; margin: 0 0 8px; } .kal-wl-fuss { margin: 14px 0 0; font-size: 13px; }
+.kal-wl-tab { width: 100%; border-collapse: collapse; } .kal-wl-tab :is(th, td) { padding: 12px 10px; border: 0; border-bottom: 1px solid #dce5e2; text-align: left; vertical-align: middle; font-size: 15px; } .kal-wl-tab th { padding: 8px 10px; font-size: 13px; color: #5c6e69; }
+.kal-wl-tab th svg { width: 14px; height: 14px; vertical-align: -2px; } .kal-wl-tab td > small { display: block; font-size: 13px; } .kal-wl-tab td:nth-child(3) { white-space: nowrap; } .kal-wl-tab td:is(:nth-child(4), :nth-child(5)) { color: #5c6e69; }
+.kal-wl-tab .kal-wl-regel { max-width: 260px; color: #886100; } .kal-wl-tab .kal-knoepfe { justify-content: flex-start; flex-wrap: wrap; } .kal-wl-tab :is(button, .button) { margin: 0; white-space: nowrap; } .kal-wl-tab a.button.small { padding-inline: 12px; font-size: 14px; } .kal-wl-tab button.small { padding-inline: 12px; font-size: 14px; } .kal-wl-tab .tag { white-space: nowrap; } .kal-wl-tab form { margin: 0; }
+.kal-wl-tab td.kal-wl-zeit > * + * { margin-top: 6px; } .kal-wl-frage { margin-top: 6px; } .kal-wl-tab td.kal-wl-weg { width: 1%; padding-right: 0; text-align: right; } .kal-wl-tab button.online { border-color: #2d6aa8; background: #e6eefb; color: #1f4f82; } .kal-wl-tab tr[hidden] { display: none; }
+@media (min-width: 1181px) { .kal-wl-tab :is(button.small, .button.small) { min-height: 34px; padding: 4px 12px; font-size: 14px; } .kal-wl-tab td { padding-block: 10px; } }
+@media (max-width: 1180px) {
+  .kal-wl-tab, .kal-wl-tab tbody { display: block; } .kal-wl-tab thead { display: none; } .kal-wl-tab tr { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 14px 0; border-bottom: 1px solid #dce5e2; } .kal-wl-tab td { min-width: 0; padding: 0; border: 0; }
+  .kal-wl-tab td:is(:nth-child(1), :nth-child(2)) { grid-column: 1 / -1; padding-right: 48px; } .kal-wl-tab td.kal-wl-zeit { grid-column: 1 / -1; } .kal-wl-tab td.kal-wl-weg { position: absolute; top: 12px; right: 0; width: auto; } .kal-wl-tab td:nth-child(3) { white-space: normal; }
+  .kal-wl-tab td[data-t]::before { content: attr(data-t); display: block; font-size: 12px; font-weight: 600; color: #5c6e69; } .kal-wl-tab .kal-wl-regel { max-width: none; }
+}
+@media (max-width: 760px) { .kal-wl-kopf .vg-chips { flex: 1 1 100%; } .kal-wl > input[type=search] { max-width: none; } }
+/* Vormerken unter „Termin vergeben“ */
+.kal-fuss > .kal-warte-neu { min-width: 0; } .kal-warte-neu .vg-chips { flex-wrap: wrap; overflow: visible; }
+.kal-warte-neu .vg-chips { margin: 0 0 10px; } .kal-warte-neu > div > button { width: 100%; margin-top: 12px; } .kal-warte-neu > div > label { margin-top: 10px; } .kal-warte-neu h3 { margin: 0 0 10px; font-size: 16px; } .kal-warte-neu h4 { margin: 12px 0 6px; font-size: 14px; } .kal-warte-neu p { margin: 0 0 10px; font-size: 13px; }
+.kal-warte-neu .kal-warte-ab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; } .kal-warte-neu .kal-warte-ab input { width: auto; margin: 0; }
+#warteliste.kal-einst { margin-top: 22px; padding-top: 18px; border-top: 1px solid #dce5e2; } #warteliste.kal-einst h3 { margin: 0 0 10px; } #warteliste.kal-einst label:has(select) { max-width: 260px; margin-top: 12px; } #warteliste.kal-einst > button { margin-top: 12px; }

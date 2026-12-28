@@ -1,0 +1,8 @@
+# Release-Notizen Dokumente
+
+## 0.1.0-beta.95
+
+- Beispiele für die Benennung sind durchgehend erfunden, auch in der Anweisung an die KI. Eigene Anweisungen und Kürzel bleiben unverändert.
+- Umstellungen aus früheren Vorabversionen sind entfernt.
+- **Neuer Startstand:** Das öffentliche Repository beginnt mit dieser Fassung neu. Frühere Release-Notizen sind nicht enthalten.
+- Nur mit Tests geprüft, nicht auf der VM.

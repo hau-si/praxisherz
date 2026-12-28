@@ -1,0 +1,229 @@
+# Telefon: Telefonanlage (Asterisk) mit Leitungen, Nebenstellen, Warteschlange und Faxkanal für das Modul dokumente.
+# Auf Grundlage von Kienzlefax 3.5.0 und Kienzlefon 2.7 von Dr. Thomas Kienzle, für Praxisherz als Modul umgebaut.
+# Telefonanlage, Sprachmenü, Ansagen, Umwandlung in Text und Anliegen (Aufbau: docs/ARCHITEKTUR.md).
+
+[module]
+id = "telefon"
+name = "Telefon"
+version = "0.1.0-beta.230"
+core_api = "22"
+description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
+
+[system]
+packages = ["asterisk", "asterisk-modules", "asterisk-prompt-de", "php-fpm", "php-cli", "php-mbstring", "php-curl", "php-sqlite3", "python3", "python3-cryptography", "ghostscript", "qpdf", "libtiff-tools", "acl", "ffmpeg", "python3-venv", "espeak-ng", "libsndfile1", "libgomp1", "git"]
+services = ["praxisherz-telefon-asterisk.service", "praxisherz-telefon-fax.service", "praxisherz-telefon-pflege.service", "praxisherz-telefon-pflege.timer", "praxisherz-telefon-anrufliste.service", "praxisherz-telefon-anrufliste.timer", "praxisherz-telefon-ansagen.service", "praxisherz-telefon-ansagen.path", "praxisherz-telefon-whisper.service", "praxisherz-telefon-whisper.path", "praxisherz-telefon-steuerung.service", "praxisherz-telefon-steuerung.path", "praxisherz-telefon-prov.service", "praxisherz-telefon-ereignisse.service", "praxisherz-telefon-zeiten.service", "praxisherz-telefon-zeiten.path", "praxisherz-telefon-zeiten.timer", "praxisherz-telefon-ki.service", "praxisherz-telefon-ki.timer"]
+disables = ["asterisk.service"]
+user = "ph-telefon"
+data = "/var/lib/praxisherz/telefon"
+
+[web]
+path = "/telefon"
+upstream = "unix:/run/praxisherz/telefon/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# PC als Telefon: nginx reicht /telefon/ws nach der Anmeldeprüfung an den WebSocket der Anlage auf 127.0.0.1 weiter (PC_PORT in lib/anlage.py).
+websocket = 8768
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
+# Personenliste der Basis (an wen ein Anliegen zur Rücksprache gehen kann); ab Basis 0.22.0-beta.46.
+personen = true
+
+[[firewall]]
+name = "Telefon: Telefone der Praxis (SIP)"
+port = 5060
+proto = "udp"
+
+[[firewall]]
+name = "Telefon: Telefone im VPN (SIP, zweiter Port)"
+port = 5062
+proto = "udp"
+
+[[firewall]]
+name = "Telefon: Telefone verschlüsselt (SIP über TLS)"
+port = 5063
+proto = "tcp"
+
+[[firewall]]
+name = "Telefon: Einrichtung der Telefone (Provisionierung)"
+port = 8780
+proto = "tcp"
+
+[[firewall]]
+name = "Telefon: Anbieter (SIP)"
+port = 5070
+proto = "udp"
+scope = "any"
+
+[[firewall]]
+name = "Telefon: Sprache und Fax (RTP)"
+port = "12000-12999"
+proto = "udp"
+scope = "any"
+
+[[rights]]
+id = "status"
+label = "Telefon: Zustand der Anlage ansehen"
+
+[[rights]]
+id = "nebenstellen"
+label = "Telefon: Namen der Telefone und Warteschlange ändern"
+
+[[rights]]
+id = "vorgaenge"
+label = "Telefon: aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen und erledigen"
+mfa = true
+
+[[rights]]
+id = "ruecksprache"
+label = "Telefon: Anliegen zur Rücksprache bekommen und zurückschicken (Ärzte)"
+
+[[rights]]
+id = "anrufe"
+label = "Telefon: Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)"
+mfa = true
+
+[[rights]]
+id = "waehlen"
+label = "Telefon: per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)"
+mfa = true
+
+[[rights]]
+id = "warteschlange"
+label = "Telefon: eigenes Telefon (am Arbeitsplatz) an der Warteschlange an- und abmelden"
+mfa = true
+
+[[rights]]
+id = "rufgruppen"
+label = "Telefon: Telefone in den Rufgruppen Normal und ROT an- und abmelden"
+mfa = true
+
+[[rights]]
+id = "sprachmenue"
+label = "Telefon: Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern"
+
+[[rights]]
+id = "patienten"
+label = "Telefon: im Telefonbuch suchen und Akte in T2med öffnen"
+mfa = true
+
+[[rights]]
+id = "statistik"
+label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
+
+[[starters]]
+aktion = "telefon-sms"
+label = "SMS an Patienten"
+
+[[starters]]
+aktion = "telefon-patient"
+label = "Patientenübersicht"
+
+[[connections]]
+id = "zeiten"
+purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Telefonbuch der Basis (Praxis → Patienten): Namen der Anrufer, Patientensuche, Zuordnung der Anliegen"
+required = false
+
+[[connections]]
+id = "t2med"
+purpose = "Patient der geöffneten Akte übernehmen und Akteneinträge zu Anliegen schreiben (FHIR)"
+required = false
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Akteneintrag zu einem Anliegen ohne Aufruf aus der Akte (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Anliegen von einem KI-Anbieter der Basis zusammenfassen und Aufnahmen in Text umwandeln lassen (nie Name oder Nummer)"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Klingelt das Telefon eines Arbeitsplatzes, bietet der Praxisherz-Agent dort die Akte des Anrufers an"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Texte für SMS und E-Mail an Patienten und die Signatur aus Praxis → Texte und Signatur"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "SMS an Anrufer aus den Vorgängen und an Patienten aus T2med (z. B. „Ihr Rezept liegt bereit“)"
+required = false
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Tab weitergeben, Kurzfragebögen am Anliegen (alles verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "dokumente"
+purpose = "Faxaufträge des Moduls Dokumente senden und empfangene Faxe an dessen Posteingang übergeben"
+
+[[exchange]]
+module = "homepage"
+purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt als Anliegen übernehmen"
+
+# Aufgaben: Arbeitsplätze als Ziel einer Wiedervorlage; Zahl offener Wiedervorlagen je Tag und Ziel für „Mein Tag“ (nie Patientendaten).
+[[exchange]]
+module = "tasks"
+purpose = "Wiedervorlagen auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
+
+# Personal: wer heute abwesend ist (nur Anmeldenamen, nie der Grund) – für Vertretung bei Rückfragen und liegen gebliebene Anliegen.
+[[exchange]]
+module = "personal"
+purpose = "Rückfragen an die Vertretung geben und Anliegen fehlender Personen übernehmen (nur Anmeldenamen je Tag, nie der Grund)"
+
+# Kalender: freie Zeit am Anliegen vergeben. Hin geht nach einem Klick eine verschlüsselte Übergabe, zurück nur Uhrzeit und Stand (nie Angaben zum Patienten). Dazu der automatische Anruf vor dem Termin: Nummer, Geburtsdatum und Uhrzeit nur verschlüsselt.
+[[exchange]]
+module = "kalender"
+purpose = "Termin am Anliegen vergeben und anzeigen, Patienten vor dem Termin anrufen (Angaben zum Patienten verschlüsselt)"
+
+[backup]
+# Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schlüssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.
+paths = ["/var/lib/praxisherz/telefon"]
+settings = ["/var/lib/praxisherz/telefon/anlage.json"]
+# Lässt sich neu laden oder erzeugen: Firmware, Sprachmodelle, erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs.
+exclude = ["/var/lib/praxisherz/telefon/.cache", "/var/lib/praxisherz/telefon/firmware", "/var/lib/praxisherz/telefon/piper", "/var/lib/praxisherz/telefon/kokoro", "/var/lib/praxisherz/telefon/whisper",
+    "/var/lib/praxisherz/telefon/asterisk", "/var/lib/praxisherz/telefon/prov", "/var/lib/praxisherz/telefon/prov-stand", "/var/lib/praxisherz/telefon/t2med",
+    "/var/lib/praxisherz/telefon/stimmproben", "/var/lib/praxisherz/telefon/kienzlefon/kokoro", "/var/lib/praxisherz/telefon/kienzlefon/run",
+    "/var/lib/praxisherz/telefon/kienzlefon/spool", "/var/lib/praxisherz/telefon/kienzlefon/wartemusik-upload", "/var/lib/praxisherz/telefon/telefon-details.json"]
+
+[[backup.optional]]
+id = "ansagen"
+label = "Erzeugte Sprachdateien der Ansagen (lassen sich neu erzeugen; mit Google kostet das Anfragen)"
+paths = ["/var/lib/praxisherz/telefon/kienzlefon/ansagen-master", "/var/lib/praxisherz/telefon/kienzlefon/einfach", "/var/lib/praxisherz/telefon/kienzlefon/live", "/var/lib/praxisherz/telefon/kienzlefon/akut", "/var/lib/praxisherz/telefon/kienzlefon/terminanruf", "/var/lib/praxisherz/telefon/kienzlefon/menue"]
+default = false
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
+# Faxversand: gs (PDF → TIFF) und qpdf (Bericht + Dokument) arbeiten im Austauschordner; Ubuntu 26.04 sperrt sie sonst per AppArmor.
+apparmor = ["gs", "qpdf"]

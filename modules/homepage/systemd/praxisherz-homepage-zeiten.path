@@ -1,0 +1,10 @@
+# Praxisherz, Modul homepage: Öffnungszeiten der Basis geändert (Verbindungsdatei neu geschrieben) → automatische Mitteilungen übertragen.
+[Unit]
+Description=Praxisherz Modul homepage (Öffnungszeiten beobachten)
+
+[Path]
+PathChanged=/etc/praxisherz/verbindungen/module/homepage.json
+Unit=praxisherz-homepage-zeiten.service
+
+[Install]
+WantedBy=multi-user.target

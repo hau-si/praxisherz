@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "art": "praxisherz-auswertung-hinweise",
+  "stand": "2026-12-20T19:00:00Z",
+  "zuordnung": "ff714796cecdbd8b",
+  "vorgaben": "cd4d35139f5afbac",
+  "nr": 1,
+  "von": 1,
+  "ab": "2026-4",
+  "seit": "2026-10",
+  "zuschlag": [{"v": "AOK_XX_HZV", "z": "0001A", "d": [["C50*", "G", true]]}, {"v": "AOK_XX_HZV", "z": "0001B", "d": [["I50*", "G", true]]}],
+  "patienten": [
+    {
+      "nr": "1001",
+      "faelle": [
+        {
+          "q": "2026-4",
+          "b": "ebm",
+          "v": "",
+          "schein": "eigen",
+          "l": [
+            ["2026-10-02", 1, ["03220", "03230", "03230", "03230"], "persoenlich"],
+            ["2026-12-01", 0, ["88888"]],
+            ["2026-12-01", 1, ["03220H", "40100", "99999"], "video"],
+            ["2026-12-01", 2, ["77777"]]
+          ],
+          "d": [["I10.90", "G"], ["J44.90", "V"]],
+          "gesichert": true
+        },
+        {"q": "2026-4", "b": "ebm", "v": "", "schein": "unklar", "l": [["2026-10-01", 1, ["03230"]]], "d": [["I10.90", "G"]], "gesichert": true}
+      ],
+      "dauer": [["I10.90", "G"]],
+      "letzte": {},
+      "hzv": [],
+      "kasse_hzv": true,
+      "dmp": [["copd", "2026-3"]]
+    },
+    {
+      "nr": "1002",
+      "faelle": [{"q": "2026-4", "b": "ebm", "v": "", "schein": "vertretung", "raus": true, "l": [["2026-10-05", 1, ["88115", "89111"]]], "d": [], "gesichert": false}],
+      "dauer": [],
+      "letzte": {},
+      "hzv": [["AOK_XX_HZV", "bestaetigt", "2026-3"]],
+      "kasse_hzv": true,
+      "dmp": []
+    },
+    {
+      "nr": "1003",
+      "faelle": [{"q": "2026-4", "b": "hzv", "v": "AOK_XX_HZV", "l": [["2026-10-06", 1, ["0000", "0003", "0003", "56789"], "termin"]], "d": [["C50.9", "G"]], "gesichert": true}],
+      "dauer": [["C50.9", "G"]],
+      "letzte": {},
+      "hzv": [["AOK_XX_HZV", "aktiv", "2026-3"]],
+      "dmp": []
+    },
+    {
+      "nr": "1004",
+      "faelle": [
+        {
+          "q": "2026-4",
+          "b": "hzv",
+          "v": "AOK_XX_HZV",
+          "l": [["2026-10-19", 1, ["0000"]], ["2026-10-21", 1, ["0000"], "persoenlich"]],
+          "d": [["F00.1", "G"]],
+          "gesichert": true
+        }
+      ],
+      "dauer": [["F00.1", "G"]],
+      "letzte": {},
+      "hzv": [["AOK_XX_HZV", "aktiv", "2026-4"]],
+      "dmp": [["andere", "2026-4"]]
+    },
+    {
+      "nr": "1005",
+      "faelle": [{"q": "2026-3", "b": "hzv", "v": "BKK_XX_HZV", "l": [["2026-09-30", 1, ["0000"]]], "d": [], "gesichert": false}],
+      "dauer": [],
+      "letzte": {},
+      "hzv": [],
+      "dmp": []
+    },
+    {
+      "nr": "1006",
+      "faelle": [{"q": "2026-4", "b": "hzv", "v": "AOK_XX_HZV", "l": [["2026-10-07", 1, ["0000"]]], "d": [], "gesichert": true}],
+      "dauer": [],
+      "letzte": {},
+      "hzv": [["AOK_XX_HZV", "vertretung", "2026-4"]],
+      "dmp": []
+    },
+    {
+      "nr": "1007",
+      "faelle": [{"q": "2026-4", "b": "goae", "v": "", "l": [["2026-10-08", 1, ["1", "1", "5"]], ["2026-10-09", 1, ["1"]]], "d": [], "gesichert": false}],
+      "dauer": [],
+      "letzte": {},
+      "hzv": [],
+      "dmp": []
+    },
+    {
+      "nr": "1008",
+      "faelle": [{"q": "2026-4", "b": "goae", "v": "", "l": [["2026-10-08", 1, ["250", "5", "70", "800", "IGEL9"]]], "d": [], "gesichert": false}],
+      "dauer": [],
+      "letzte": {},
+      "dmp": []
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "SCORE2 (Deutschland)",
+            "kurz": "10-Jahres-Risiko für Herz-Kreislauf-Ereignisse, 40–69 Jahre",
+            "hinweis": "Nur für die Risikoregion „moderat“ (dazu zählt Deutschland). Für scheinbar Gesunde von 40 bis 69 Jahren ohne Diabetes und ohne bekannte Gefäßerkrankung. Cholesterinwerte in mg/dl (werden umgerechnet).\nDie Risikokategorie hängt vom Alter ab (unter 50: ab 2,5 % hoch, ab 7,5 % sehr hoch; 50–69: ab 5 % hoch, ab 10 % sehr hoch).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "SCORE2 working group, Eur Heart J 2021;42:2439–2454; ESC-Leitlinie Prävention 2021",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "raucher",
+                    "typ": "janein",
+                    "frage": "Raucher",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "raucher",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "blutdruck_sys",
+                    "typ": "zahl",
+                    "frage": "Blutdruck systolisch",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "blutdruck_sys",
+                    "einheit": "mmHg",
+                    "min": 40,
+                    "max": 300
+                },
+                {
+                    "id": "cholesterin",
+                    "typ": "zahl",
+                    "frage": "Gesamtcholesterin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "cholesterin",
+                    "einheit": "mg/dl",
+                    "min": 50,
+                    "max": 800
+                },
+                {
+                    "id": "hdl",
+                    "typ": "zahl",
+                    "frage": "HDL-Cholesterin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "hdl",
+                    "einheit": "mg/dl",
+                    "min": 5,
+                    "max": 200
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "frau",
+                    "titel": "Zwischenwert (Frauen)",
+                    "formel": "0,4648*((alter - 60) / 5) + 0,7744*raucher + 0,3131*((blutdruck_sys - 120) / 20) + 0,1002*(cholesterin / 38,67 - 6) - 0,2606*((hdl / 38,67 - 1,3) / 0,5) - 0,1088*((alter - 60) / 5)*raucher - 0,0277*((alter - 60) / 5)*((blutdruck_sys - 120) / 20) - 0,0226*((alter - 60) / 5)*(cholesterin / 38,67 - 6) + 0,0613*((alter - 60) / 5)*((hdl / 38,67 - 1,3) / 0,5)",
+                    "einheit": "",
+                    "stellen": 3,
+                    "stufen": []
+                },
+                {
+                    "id": "mann",
+                    "titel": "Zwischenwert (Männer)",
+                    "formel": "0,3742*((alter - 60) / 5) + 0,6012*raucher + 0,2777*((blutdruck_sys - 120) / 20) + 0,1458*(cholesterin / 38,67 - 6) - 0,2698*((hdl / 38,67 - 1,3) / 0,5) - 0,0755*((alter - 60) / 5)*raucher - 0,0255*((alter - 60) / 5)*((blutdruck_sys - 120) / 20) - 0,0281*((alter - 60) / 5)*(cholesterin / 38,67 - 6) + 0,0426*((alter - 60) / 5)*((hdl / 38,67 - 1,3) / 0,5)",
+                    "einheit": "",
+                    "stellen": 3,
+                    "stufen": []
+                },
+                {
+                    "id": "risiko",
+                    "titel": "10-Jahres-Risiko",
+                    "formel": "100 * (1 - exp(-exp(wenn(weiblich; -0,3143 + 0,7701 * (frau + ln(-ln(0,9776))); -0,1565 + 0,8009 * (mann + ln(-ln(0,9605)))))))",
+                    "einheit": "%",
+                    "stellen": 1,
+                    "stufen": []
+                },
+                {
+                    "id": "kategorie",
+                    "titel": "Risikokategorie",
+                    "formel": "wenn(alter < 50; wenn(risiko < 2,5; 1; wenn(risiko < 7,5; 2; 3)); wenn(risiko < 5; 1; wenn(risiko < 10; 2; 3)))",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 1,
+                            "text": "niedriges bis moderates Risiko",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "hohes Risiko",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "sehr hohes Risiko",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "SCORE2 vom {{datum}}: {{risiko}} – {{kategorie.stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

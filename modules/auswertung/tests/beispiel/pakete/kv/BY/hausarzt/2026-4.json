@@ -1,0 +1,190 @@
+{
+ "format": 2,
+ "art": "kv",
+ "land": "BY",
+ "fach": [
+  "hausarzt"
+ ],
+ "name": "KV Bayern, Hausarzt (Beispiel)",
+ "fassung": 1,
+ "von": "2026-4",
+ "geprueft_bis": "2027-1",
+ "geprueft_am": "2026-12-20",
+ "modul_ab": "0.1.0-beta.18",
+ "braucht": {
+  "bund/hausarzt": 1
+ },
+ "quellen": {
+  "beispiel": {
+   "name": "KV-Paket (erfundenes Beispiel, nicht zum Abrechnen)",
+   "url": ""
+  }
+ },
+ "pruefung": {
+  "quelle": "beispiel",
+  "stand": "2026-12-20",
+  "ziffer": {
+   "abweichung": 111,
+   "betrag": 1111,
+   "praxen": 11,
+   "gelb": 44
+  },
+  "gruppe": {
+   "abweichung": 55,
+   "betrag": 5555,
+   "gelb_abweichung": 33,
+   "gelb_betrag": 3333
+  }
+ },
+ "zuschlaege": {
+  "folgequartal": {
+   "ziffern": [
+    "03110"
+   ],
+   "von": [
+    "03100"
+   ],
+   "prozent": 7
+  }
+ },
+ "ti": {
+  "aerzte": 3,
+  "monate": 3,
+  "anteil": [
+   1,
+   0.5,
+   0
+  ]
+ },
+ "betraege": {
+  "punktwert": {
+   "name": "Punktwert",
+   "wert": 0.11,
+   "einheit": "€",
+   "quelle": "beispiel",
+   "sicher": "belegt",
+   "jahr": true
+  },
+  "ti": {
+   "name": "TI-Pauschale",
+   "wert": 111.0,
+   "einheit": "€",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  },
+  "vk.mit": {
+   "name": "Verwaltungskosten mit Einwilligung",
+   "wert": 1.0,
+   "einheit": "%",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  },
+  "vk.ohne": {
+   "name": "Verwaltungskosten ohne Einwilligung",
+   "wert": 1.0,
+   "einheit": "%",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  },
+  "97009.3": {
+   "name": "Sicherstellung, drei Bereiche",
+   "wert": 1.5,
+   "einheit": "€",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  },
+  "97009.4": {
+   "name": "Sicherstellung, vier Bereiche",
+   "wert": 3.0,
+   "einheit": "€",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  }
+ },
+ "hzv_kosten": {
+  "abzug.mitglied": {
+   "name": "Abzug für Mitglieder",
+   "wert": 1.0,
+   "einheit": "%",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  },
+  "abzug.andere": {
+   "name": "Abzug für andere",
+   "wert": 2.0,
+   "einheit": "%",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  }
+ },
+ "posten": [
+  {
+   "id": "97009",
+   "gruppe": "Weitere Zuschläge",
+   "ziffer": "97009",
+   "name": "Sicherstellungszuschlag (Beispiel)",
+   "art": "sicherstellung",
+   "quelle": "beispiel",
+   "sicher": "belegt"
+  }
+ ],
+ "bescheid": {
+  "geprueft": true,
+  "honorar": {
+   "titel": "Honorarzusammenstellung",
+   "gkv": "GKV-Honorar je GOP",
+   "sonst": "SKT-Honorar je GOP",
+   "quoten": "Übersicht der Auszahlungsquoten",
+   "summen": {
+    "ersatz": "Ersatzkassen",
+    "regional": "Regionalkassen",
+    "gkv": "Zwischenergebnis GKV",
+    "sonst": "Sonstige Kostenträger",
+    "gesamt": "Gesamtergebnis"
+   },
+   "arten": [
+    "Hausarzt-MGV",
+    "Einzelleistungsvergütung"
+   ]
+  }
+ },
+ "sicherstellung": {
+  "bereiche": [
+   {
+    "name": "Hausbesuche",
+    "ziffern": [
+     "01410",
+     "01411",
+     "01413"
+    ],
+    "mindestens": 1
+   },
+   {
+    "name": "Geriatrie",
+    "ziffern": [
+     "03360",
+     "03362"
+    ],
+    "mindestens": 1
+   },
+   {
+    "name": "Ultraschall",
+    "ziffern": [
+     "33012",
+     "33042"
+    ],
+    "mindestens": 1
+   },
+   {
+    "name": "Kleine Chirurgie",
+    "ziffern": [
+     "02300-02302"
+    ],
+    "mindestens": 1
+   }
+  ],
+  "faelle": [
+   "VP"
+  ]
+ }
+}

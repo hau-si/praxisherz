@@ -1,0 +1,12 @@
+# Takt: Online-Anfragen sollen bald unter den Anliegen stehen; die Internetseite kann den Server nicht erreichen.
+# Ohne Bedingung: ohne eingeschaltete Online-Anfrage endet der Lauf sofort.
+[Unit]
+Description=Praxisherz Modul homepage (Online-Anfragen jede Minute abholen)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

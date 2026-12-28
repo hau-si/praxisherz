@@ -1,0 +1,54 @@
+name: Signierprogramm
+# Baut das Signierprogramm für den Windows-PC des Herausgebers (docs/SIGNIEREN.md) und legt es als Release „signierprogramm“ ab
+# (immer das neueste, wird ersetzt). Der Updater übergeht dieses Release, denn der Tag passt nicht zu core-v… oder <modul>-v….
+# Gebaut wird mit Leserechten; schreiben darf allein der letzte Job, er führt keinen Code aus dem Repository aus.
+on:
+  push:
+    branches: [beta]
+    paths: ['werkzeuge/signieren/**', 'scripts/signieren-bauen', '.github/workflows/signierprogramm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: signierprogramm
+  cancel-in-progress: false
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Tests und Bau
+        run: |
+          (cd werkzeuge/signieren && go vet ./... && go test ./...)
+          scripts/signieren-bauen dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signierprogramm
+          path: dist/Praxisherz-Signieren.exe
+          retention-days: 3
+  veroeffentlichen:
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # nur hier: das Release ersetzen
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signierprogramm
+          path: dist
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(sha256sum dist/Praxisherz-Signieren.exe | cut -d' ' -f1)
+          {
+            printf 'Programm zum Signieren der Updates, für den Windows-PC des Herausgebers. Praxen brauchen es nicht.\n\n'
+            printf 'Vor dem ersten Start die Prüfsumme mit der aus der Arbeitssitzung vergleichen, nicht mit der hier.\n\nStand: %s\nSHA-256: %s\n' "$GITHUB_SHA" "$sha"
+          } > notizen.md
+          gh release delete signierprogramm --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || true
+          gh release create signierprogramm dist/Praxisherz-Signieren.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title 'Signierprogramm (neuestes)' --notes-file notizen.md

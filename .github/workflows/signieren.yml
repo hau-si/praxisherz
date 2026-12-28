@@ -1,0 +1,123 @@
+name: Signieren
+# Updates auf GitHub signieren (docs/SIGNIEREN.md). Der Lauf hält vor dem Signieren an, bis der Herausgeber ihn freigibt.
+#
+# Schlüssel und Passwort liegen als Geheimnisse im Environment „signieren“. Dort eingestellt, nicht hier: Freigabe durch den Herausgeber und
+# „Deployment branches“ nur main. Deshalb gilt immer die Fassung dieser Datei auf main; eine geänderte auf beta bekommt den Schlüssel nie.
+#
+# Vor der Freigabe baut „vorbereiten“ jeden Teil aus seinem Commit nach und vergleicht ihn Byte für Byte mit dem Release. Der Job mit dem
+# Schlüssel führt keinen Code aus dem Repository aus und darf nichts schreiben; der Job, der schreiben darf, kennt den Schlüssel nicht.
+on:
+  workflow_run:
+    workflows: [Beta-Release, Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      zweig:
+        description: Welcher Stand?
+        type: choice
+        options: [beta, main]
+        default: beta
+permissions:
+  contents: read
+concurrency:
+  group: signieren
+  cancel-in-progress: true      # Wartet noch ein älterer Lauf auf die Freigabe, ersetzt ihn der neue
+jobs:
+  vorbereiten:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      neu: ${{ steps.nachbau.outputs.neu }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.zweig || (github.event.workflow_run.name == 'Release' && 'main' || 'beta') }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Nachbauen und vergleichen
+        id: nachbau
+        shell: bash      # mit pipefail: Weicht der Nachbau ab, ist der Lauf rot
+        run: |
+          python3 -B scripts/release-pruefcode --ablegen ausgabe | tee bericht.txt
+          { echo '## Diese Versionen werden nach Ihrer Freigabe signiert'; echo '```'; cat bericht.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if ls ausgabe/*.manifest.json >/dev/null 2>&1; then echo 'neu=ja' >> "$GITHUB_OUTPUT"; else echo 'neu=nein' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: steps.nachbau.outputs.neu == 'ja'
+        with:
+          name: manifeste
+          path: ausgabe/
+          retention-days: 30
+  signieren:
+    needs: vorbereiten
+    if: needs.vorbereiten.outputs.neu == 'ja'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: signieren      # hält hier an, bis der Herausgeber freigibt
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifeste
+          path: manifeste
+      - name: Signieren
+        env:
+          SCHLUESSEL: ${{ secrets.RELEASE_SCHLUESSEL }}
+          PASSWORT: ${{ secrets.RELEASE_PASSWORT }}
+          BEKANNT: >-
+            209ddb09346a031fda3397b1c7b2aebe203ef4cfe4aeb1c1461b1b15086467ff
+            a10c516b0323692e34e65e3e877490bf6b6f8399e9b8d4d2b549eb81b16f92bb
+        run: |
+          umask 077
+          fehlend=''
+          [ -n "$SCHLUESSEL" ] || fehlend='RELEASE_SCHLUESSEL'
+          [ -n "$PASSWORT" ] || fehlend="${fehlend:+$fehlend und }RELEASE_PASSWORT"
+          if [ -n "$fehlend" ]; then
+            echo "::error::Nichts signiert: Im Environment „signieren“ fehlt $fehlend. Einrichten unter Settings, Environments, signieren: erst Freigabe und Grenze auf main, dann die Geheimnisse (docs/SIGNIEREN.md)."
+            exit 1
+          fi
+          geheim=$(mktemp -d /dev/shm/signieren.XXXXXX)
+          trap 'rm -f "$geheim/schluessel.pem"' EXIT
+          printf '%s\n' "$SCHLUESSEL" | tr -d '\r' > "$geheim/schluessel.pem"
+          unset SCHLUESSEL
+          if ! openssl pkey -in "$geheim/schluessel.pem" -passin env:PASSWORT -pubout -out oeffentlich.pem 2>/dev/null; then
+            echo '::error::Schlüssel und Passwort passen nicht zusammen, oder die Schlüsseldatei ist nicht vollständig eingefügt.'; exit 1
+          fi
+          abdruck=$(openssl pkey -pubin -in oeffentlich.pem -outform DER | sha256sum | cut -d' ' -f1)
+          case " $BEKANNT " in *" $abdruck "*) ;; *) echo '::error::Diesem Schlüssel vertrauen die Praxisserver nicht.'; exit 1 ;; esac
+          mkdir -p signaturen
+          for m in manifeste/*.manifest.json; do
+            s="signaturen/$(basename "$m").sig"
+            openssl pkeyutl -sign -inkey "$geheim/schluessel.pem" -passin env:PASSWORT -rawin -in "$m" -out "$s"
+            openssl pkeyutl -verify -pubin -inkey oeffentlich.pem -rawin -in "$m" -sigfile "$s" >/dev/null
+            echo "$(basename "$m"): signiert"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neue-signaturen
+          path: signaturen/
+          if-no-files-found: error
+          retention-days: 3
+  anhaengen:
+    needs: signieren
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # nur hier: Dateien an das Release hängen
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: neue-signaturen
+          path: signaturen
+      - name: Anhängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for s in signaturen/*.sig; do
+            datei=$(basename "$s")
+            tag=$(printf '%s\n' "$datei" | sed -nE 's/^([a-z][a-z0-9]*(-[a-z][a-z0-9]*)*)-([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)\.manifest\.json\.sig$/\1-v\3/p')
+            [ -n "$tag" ] || { echo "$datei" >> gescheitert.txt; continue; }
+            gh release upload "$tag" "$s" --clobber --repo "$GITHUB_REPOSITORY" || echo "$datei" >> gescheitert.txt
+          done
+          if [ -s gescheitert.txt ]; then echo '::error::Nicht angehängt, bitte „Re-run failed jobs“:'; cat gescheitert.txt; exit 1; fi

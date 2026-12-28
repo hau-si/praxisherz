@@ -1,0 +1,130 @@
+# Sono: DICOM-Server für Ultraschallgeräte. Der Auftrag kommt aus T2med (Knopf „Sono“) auf die Warteliste des Geräts, die Bilder kommen
+# zurück, werden als JPEG/MP4 im Netzwerkordner nach Patientennummer abgelegt, der Befund wird zusammengeklickt und geht als PDF und
+# Akteneintrag nach T2med.
+
+[module]
+id = "sono"
+name = "Sono"
+version = "0.1.0-beta.70"
+core_api = "22"
+description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd", "dcmtk", "python3-pydicom", "python3-numpy", "python3-pil", "ffmpeg"]
+user = "ph-sono"
+data = "/var/lib/praxisherz/sono"
+services = ["praxisherz-sono-dicom.service"]
+
+[web]
+path = "/sono"
+upstream = "unix:/run/praxisherz/sono/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben; Leistungsliste der Kasse (ohne Preise)"
+
+[[rights]]
+id = "auftrag"
+label = "Sono: Untersuchung anlegen (Warteliste des Geräts) und Bilder ansehen"
+mfa = true
+
+# Befunden ist ärztliche Aufgabe; deshalb für die MFA nicht vorgewählt.
+[[rights]]
+id = "befund"
+label = "Sono: Befund schreiben, an T2med übertragen, Untersuchungen löschen"
+
+[[rights]]
+id = "bausteine"
+label = "Sono: Befundbausteine ändern"
+
+# Einstiege aus T2med (praxisherz://?aktion=…) über den Arbeitsplatz-Starter der Basis: POST https://<server>/starter/sono
+[[starters]]
+aktion = "sono"
+label = "Sono"
+
+# Schnellstart: Patient mit einem Klick auf die Warteliste; welche Untersuchung, steht in Sono → Einstellungen → In die Akte
+[[starters]]
+aktion = "sono-schnell-1"
+label = "Sono: Schnellstart 1"
+
+[[starters]]
+aktion = "sono-schnell-2"
+label = "Sono: Schnellstart 2"
+
+[[starters]]
+aktion = "sono-schnell-3"
+label = "Sono: Schnellstart 3"
+
+[[firewall]]
+name = "Sono: Warteliste für Sonogeräte (DICOM Worklist)"
+port = 11112
+proto = "tcp"
+
+[[firewall]]
+name = "Sono: Bilder und Messwerte von Sonogeräten (DICOM Storage)"
+port = 11113
+proto = "tcp"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen, Befund als PDF und als Eintrag in die Akte legen (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Befund ohne Aufruf aus der Akte übertragen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "ablage"
+purpose = "Sonobilder, Clips und Befunde im Netzwerkordner ablegen (Ordner je Patientennummer)"
+required = false
+
+[[connections]]
+id = "briefkopf"
+purpose = "Praxislogo aus Einrichtung → Praxisdaten im Kopf des Befund-PDF"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Neue Patienten mit Patientennummer (GDT-Auftrag oder von Hand) ins Verzeichnis der Basis übernehmen"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Vereinbarte Kontrollen aus dem Befund für den Recall der Basis melden (Praxis → Recall)"
+required = false
+
+[backup]
+paths = ["/var/lib/praxisherz/sono"]
+exclude = ["/var/lib/praxisherz/sono/import"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

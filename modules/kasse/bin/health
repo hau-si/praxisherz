@@ -1,0 +1,3 @@
+#!/bin/sh
+# Haken „health“ des Moduls kasse (läuft als ph-kasse).
+exec /usr/bin/php "$(dirname "$0")/praxisherz-kasse" health

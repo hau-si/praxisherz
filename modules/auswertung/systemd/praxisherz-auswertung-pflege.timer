@@ -1,0 +1,11 @@
+# Praxisherz, Modul auswertung: einmal am Tag; ohne Hinweise je Patient (Marke fehlt) endet der Lauf sofort.
+[Unit]
+Description=Praxisherz Modul auswertung (Hinweise je Patient einmal am Tag pflegen)
+
+[Timer]
+OnCalendar=*-*-* 04:40:00
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

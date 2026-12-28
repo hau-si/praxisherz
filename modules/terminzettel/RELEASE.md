@@ -1,0 +1,7 @@
+# Terminzettel – Release-Notizen
+
+## 1.3.0-beta.62
+
+- Eine überholte Meldung aus einer alten Fassung ist entfernt.
+- **Neuer Startstand:** Das öffentliche Repository beginnt mit dieser Fassung neu. Frühere Release-Notizen sind nicht enthalten.
+- Nur mit Tests geprüft, nicht auf der VM.

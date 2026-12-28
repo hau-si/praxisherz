@@ -1,0 +1,103 @@
+# Signatur: Dokumente (IGeL-Vertrag, Aufklärung, Datenschutz) am Unterschriftenpad unterschreiben lassen und als PDF
+# in die T2med-Akte zurückschreiben. Stand dieser Fassung: Vorlagen und Vorgänge; Pad-Anbindung und Rückschreiben folgen.
+
+[module]
+id = "signatur"
+name = "Signatur"
+version = "0.1.0-beta.121"
+core_api = "20"
+description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-zip", "python3", "python3-pil", "python3-fonttools", "fonts-dejavu-core"]
+services = ["praxisherz-signatur-pad.service"]
+user = "ph-signatur"
+data = "/var/lib/praxisherz/signatur"
+
+[web]
+path = "/signatur"
+upstream = "unix:/run/praxisherz/signatur/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
+
+[[rights]]
+id = "vorgaenge"
+label = "Signatur: Vorgänge anlegen, ansehen und abbrechen"
+mfa = true
+
+[[rights]]
+id = "vorlagen"
+label = "Signatur: Vorlagen und Vertragstexte ändern"
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/signatur
+[[starters]]
+aktion = "signatur"
+label = "Signatur"
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "QR-Code eines Fragebogens am Pad zeigen; Gültigkeit und Widerruf der Datenschutz-Unterschrift (nur Prüfwerte)"
+
+[[exchange]]
+module = "personal"
+purpose = "Erklärungen für Team und Praktikum am Pad; das PDF geht an das Modul Personal, nie nach T2med"
+
+[[exchange]]
+module = "kasse"
+purpose = "Unterschriebene PDFs an die Kasse geben (sie legt sie in T2med ab), Leistungsliste lesen, Verträge melden"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Unterschriebene Dokumente auch nach mehr als 4 Stunden ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "t2med"
+purpose = "Unterschriebenes PDF in die T2med-Akte schreiben (FHIR)"
+
+[[connections]]
+id = "patienten"
+purpose = "Patient prüft am Pad seine Daten; Versandwunsch, Kontakt und Einwilligungen gehen ins Verzeichnis"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Pads melden (Wahl je PC für „Daten prüfen“); nach der Unterschrift am Drucker des PCs drucken, an dem es begann"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Vorlagen von einem KI-Anbieter der Basis entwerfen lassen (nur die Beschreibung der Praxis, nie Patientendaten)"
+required = false
+
+[[connections]]
+id = "uebersetzung"
+purpose = "Vorlagen in andere Sprachen übersetzen (DeepL, nur Vorlagentexte)"
+required = false
+
+[backup]
+paths = ["/var/lib/praxisherz/signatur"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

@@ -1,0 +1,107 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "RCRI",
+            "kurz": "kardiales Risiko vor nicht-kardialen Operationen (Lee-Index)",
+            "hinweis": "Die Prozentwerte (schwere kardiale Komplikation) stammen aus der Originalarbeit; neuere Auswertungen liegen höher.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Lee TH et al., Circulation 1999;100:1043–1049",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "op",
+                    "typ": "janein",
+                    "frage": "Hochrisiko-Operation",
+                    "hilfe": "intraperitoneal, intrathorakal oder suprainguinal gefäßchirurgisch",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "khk",
+                    "typ": "janein",
+                    "frage": "Koronare Herzkrankheit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "herzinsuffizienz",
+                    "typ": "janein",
+                    "frage": "Herzinsuffizienz",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "herzinsuffizienz",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schlaganfall",
+                    "typ": "janein",
+                    "frage": "Schlaganfall oder TIA",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "schlaganfall",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "insulin",
+                    "typ": "janein",
+                    "frage": "Diabetes mellitus mit Insulin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "niere",
+                    "typ": "janein",
+                    "frage": "Kreatinin über 2 mg/dl",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "RCRI",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "sehr niedriges Risiko (etwa 0,4 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "niedriges Risiko (etwa 0,9 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "mittleres Risiko (etwa 6,6 %)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "hohes Risiko (etwa 11 %)",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

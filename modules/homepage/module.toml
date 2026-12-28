@@ -1,0 +1,80 @@
+# Homepage: Mitteilungen der Praxis (Impfstoff lieferbar, freier Text; Urlaub, Vertretung und Sonderzeiten automatisch aus der Basis) auf die eigene
+# WordPress-Homepage schicken. Auf der Homepage zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ sie an.
+
+[module]
+id = "homepage"
+name = "Homepage"
+version = "0.1.0-beta.73"
+core_api = "12"
+description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-zip", "php-mbstring", "python3", "python3-cryptography"]
+user = "ph-homepage"
+data = "/var/lib/praxisherz/homepage"
+services = ["praxisherz-homepage-zeiten.service", "praxisherz-homepage-zeiten.path", "praxisherz-homepage-anfragen.service", "praxisherz-homepage-anfragen.timer", "praxisherz-homepage-termine.service", "praxisherz-homepage-termine.path"]
+
+[web]
+path = "/homepage"
+upstream = "unix:/run/praxisherz/homepage/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+
+[[connections]]
+id = "zeiten"
+purpose = "Schließungen, Feiertage und Vertretungen aus Praxis → Öffnungszeiten automatisch auf der Homepage zeigen"
+required = false
+
+# Mitteilungen zusätzlich als Beiträge im Google-Unternehmensprofil (Zugang und Standort bleiben in der Basis; ab Basis 0.22.0-beta.241).
+[[connections]]
+id = "ki"
+purpose = "Mitteilungen von einem KI-Anbieter der Basis entwerfen lassen (nur die Beschreibung der Praxis)"
+required = false
+
+[[connections]]
+id = "google_beitraege"
+purpose = "Aktive Mitteilungen als Beiträge im Google-Unternehmensprofil zeigen (Homepage → Einrichtung → Google-Beiträge)"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Der Basis melden, ob ein Urlaub schon auf der Homepage steht (Praxis → Öffnungszeiten)"
+required = false
+
+[[exchange]]
+module = "telefon"
+purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt an „Anliegen“ im Telefon geben"
+
+# Link zur anonymen Praxisbewertung aus dem Modul Fragebogen (bewertung.json, nur lesen).
+[[exchange]]
+module = "personal"
+purpose = "Offene Stellen aus dem Modul Personal auf der Homepage zeigen; Bewerbungen mit Unterlagen an Personal geben"
+
+# Akuttermine online: freie Zeiten des Kalenders zum Plugin bringen, verschlüsselte Buchungen und Absagen von dort versiegelt an den Kalender geben.
+[[exchange]]
+module = "kalender"
+purpose = "Freie Akuttermine aus dem Modul Kalender auf der Homepage anbieten; Buchungen und Absagen an den Kalender geben"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Link zur anonymen Praxisbewertung übernehmen (Knopf „Praxis bewerten“ auf der Homepage)"
+
+[[rights]]
+id = "mitteilungen"
+label = "Homepage: Mitteilungen anlegen, ändern, ein- und ausschalten"
+mfa = true
+
+[backup]
+paths = ["/var/lib/praxisherz/homepage"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

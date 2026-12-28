@@ -1,0 +1,53 @@
+#!/usr/bin/python3 -IB
+"""Sammeldatei mit Zusatzinhalten für den Lizenzserver bauen (Verwaltung → Regelpakete und Zusatzinhalte). Beschreibung: docs/LIZENZ.md.
+
+  scripts/zusatz-buendeln <Ordner> <Ziel.json>
+
+Der Ordner liegt nicht im Repository und enthält pakete/<pfad>.json (Regelpakete der Auswertung, z. B. pakete/hzv/…) fragebogen/scores|muster/<name>.json
+und basis/ziffern/<gültig ab>.json (Regeln der KV und der Hausarztverträge für die Hausbesuche).
+Nur notizen/ und Namen mit einem Punkt vorn bleiben draußen, jede andere Datei kommt unverändert hinein. Passt eine nicht, entsteht keine Sammeldatei."""
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core' / 'lib'))
+from praxisherz import regelpakete  # noqa: E402
+
+FORMAT = 'praxisherz-zusatz-sammlung-1'
+MAX = 8 * 1024 * 1024
+
+
+def eintrag(ordner: Path, f: Path) -> dict:
+    ort = f.relative_to(ordner).as_posix().removesuffix('.json')
+    roh = f.read_bytes()
+    try:
+        d = json.loads(roh) if f.suffix == '.json' and 0 < len(roh) <= regelpakete.MAX else None
+    except (ValueError, RecursionError):
+        d = None
+    passt = isinstance(d, dict) and regelpakete._nur_daten(d) and (
+        regelpakete._ort(d) != '' and f'pakete/{regelpakete._ort(d)}' == ort if ort.startswith('pakete/') else regelpakete.zusatz_passt(ort, d))
+    if not passt:
+        raise SystemExit(f'{ort}: Diese Datei passt nicht (Ort, Aufbau oder Größe). Es wurde nichts geschrieben.')
+    return {'ort': ort, 'inhalt': roh.decode('utf-8')}
+
+
+def main() -> None:
+    if len(sys.argv) != 3 or not Path(sys.argv[1]).is_dir():
+        raise SystemExit(__doc__)
+    ordner, ziel = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+    alle = [f for f in sorted(ordner.rglob('*')) if f.is_file() and f.relative_to(ordner).parts[0] != 'notizen']
+    dateien = [eintrag(ordner, f) for f in alle if not any(t.startswith('.') for t in f.relative_to(ordner).parts)]
+    if not 0 < len(dateien) <= regelpakete.MAX_ANZAHL:
+        raise SystemExit(f'Im Ordner müssen 1 bis {regelpakete.MAX_ANZAHL} Dateien liegen, es sind {len(dateien)}.')
+    text = json.dumps({'format': FORMAT, 'dateien': dateien}, ensure_ascii=False, separators=(',', ':')).encode()
+    if len(text) > MAX:
+        raise SystemExit('Die Sammeldatei wäre größer als 8 MB. Bitte auf zwei Ordner verteilen.')
+    neu = ziel.with_name(ziel.name + '.neu')
+    neu.write_bytes(text)
+    os.replace(neu, ziel)
+    print(f'{ziel}: {len(dateien)} Dateien, {len(text) / 1024 / 1024:.1f} MB')
+
+
+if __name__ == '__main__':
+    main()
