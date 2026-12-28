@@ -215,7 +215,7 @@ class Heim(unittest.TestCase):
         pg.route('**/verwaltung/patienten*', antwort)
         pg.locator('#vz-haupt button.primary').click()
         pg.get_by_text('Bitte prüfen.').wait_for()
-        self.assertTrue(pg.locator('input[name=wohnform][value=heim]').is_checked())
+        pg.locator('input[name=wohnform][value=heim]:checked').wait_for(state='attached')   # trägt das Skript erst nach dem Laden wieder ein
         self.assertEqual([pg.locator(f'[name={n}]').input_value() for n in ('heim', 'heim_bereich', 'zimmer')], [str(self.id['heim']), str(self.id['wb']), '77'])
 
     def test_senden_am_dokument(self):
