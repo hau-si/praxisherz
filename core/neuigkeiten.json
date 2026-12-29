@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.5",
+    "punkte": [
+      {
+        "titel": "Kalender: das ganze Jahr",
+        "text": "Oben rechts wechseln Sie zwischen Tag, Woche und Jahr. Zu sehen ist auch, wer abwesend ist, welche Praktikanten da sind, wen Sie vertreten und wann weniger Personal da ist.",
+        "link": "/hilfe/kalender#jahr",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.4",
     "punkte": [
       {

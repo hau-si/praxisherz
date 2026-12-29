@@ -83,6 +83,6 @@ final class Besetzung {
     /** Für den Prüfwert der Tagesliste: von Hand Eingestelltes und die Meldung des Moduls Personal */
     public static function stand(): string {
         $d = self::lesen();
-        return implode(',', array_map(static fn(array $z): string => $z['tag'] . $z['besetzung'], Speicher::zeilen("SELECT tag, besetzung FROM tage WHERE besetzung <> '' AND tag >= ? ORDER BY tag", [Zeit::heute()]))) . ($d ? '.' . substr(md5((string)json_encode([$d['knapp'], $d['weg']])), 0, 8) : '') . (($p = Dienstplan::stand()) !== '' ? '.' . $p : '');
+        return implode(',', array_map(static fn(array $z): string => $z['tag'] . $z['besetzung'], Speicher::zeilen("SELECT tag, besetzung FROM tage WHERE besetzung <> '' AND tag >= ? ORDER BY tag", [Zeit::heute()]))) . ($d ? '.' . substr(md5((string)json_encode([$d['knapp'], $d['weg']])), 0, 8) : '') . (($p = Dienstplan::stand()) !== '' ? '.' . $p : '') . (($p = Mitanzeige::stand()) !== '' ? '.' . $p : '');
     }
 }

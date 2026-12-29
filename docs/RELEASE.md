@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.5
+
+- **Anleitung zum Kalender:** Jahresansicht und was Tag, Woche und Jahr mit anzeigen. Suche: „Jahr“ und „Anzeige“ des Kalenders.
+- Symbol für den Bereich „Anzeige“ in den Einstellungen der Module.
+
 ## 0.22.1-beta.4
 
 - **Akteneinträge über die T2med-API:** Anamnese, Befund, Therapie und Procedere gehen überall mit der eigenen Eintragsart von T2med in die Akte, ohne Kürzel und ohne Auswahl. Bisher schrieb die Basis Texte ohne eigenes Kürzel als Freitext „b“, was in T2med kein Befund wird. Neu für Module: `PraxisherzRueckweg::eintrag()` und `transaktion()` (`core_api` 25). GDT bleibt unverändert. Nur mit Tests geprüft, nicht an einem echten T2med.

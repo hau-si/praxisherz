@@ -1,5 +1,14 @@
 # Kalender – Release-Notizen
 
+## 0.1.1-beta.1
+
+- **Jahr:** Oben rechts steht jetzt der Umschalter Tag | Woche | Jahr. Das Jahr zeigt je Monat eine Zeile, am Handy Monatsblätter: wer abwesend ist, Praktikanten, fremde Praxen, die Sie vertreten, Tage mit weniger Personal, Schließungen und Feiertage. Ein Klick auf einen Tag öffnet die Tagesansicht. Im Dezember steht zuerst das nächste Jahr da.
+- **Auch an Tag und Woche** stehen diese Angaben als kleine Marken. Von Abwesenden steht nur „abwesend“ da, nie der Grund.
+- **Einstellungen → Anzeige:** je Angabe und Ansicht ein Schalter, ab Werk alles an.
+- Praktikanten, Abwesende und weniger Personal braucht das Modul Personal ab 0.1.1-beta.2; ohne fehlen nur diese Angaben.
+- Der Umschalter behält den gewählten Tag.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.22. Auch Server im stabilen Kanal bekommen sie.

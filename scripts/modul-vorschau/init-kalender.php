@@ -120,6 +120,21 @@ if (getenv('VORSCHAU_KALENDER_DIENST') === '1') {
     foreach ([['Beispiel', 'Karl', '1962-10-05'], ['Musterfrau', 'Rosa', '1949-04-21']] as [$nach, $vor, $geb]) Termine::vergeben($kk, ['terminart' => $art, 'beginn' => KalenderZeit::punkt($heute, 660), 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb]], 'Carla Muster');
     file_put_contents("$ordner/dienste.json", json_encode(['format' => 1, 'von' => $heute, 'bis' => KalenderZeit::plus($heute, 400), 'standard' => true, 'wochen' => $wochen, 'muster' => [[2 => [[480, 600, 2], [600, 720, 1]]], [2 => [[480, 720, 1]]]], 'tage' => $tage]));
 }
+// VORSCHAU_KALENDER_JAHR=1: Abwesende, Praktikanten, weniger Personal, Praxisurlaub, Feiertage und fremde Praxen über das Jahr
+if (getenv('VORSCHAU_KALENDER_JAHR') === '1') {
+    $ordner = "$ziel/austausch/kalender_personal"; if (!is_dir($ordner)) mkdir($ordner, 0755, true);
+    $j = (int)substr($heute, 0, 4); $z = static fn(array $kopf, string $von, string $bis): array => $kopf + ['von' => "$j-$von", 'bis' => "$j-$bis"];
+    $weg = static fn(string $name, string $von, string $bis, string $halb = ''): array => $z(['name' => $name, 'halb' => $halb], $von, $bis);
+    file_put_contents("$ordner/plan.json", json_encode(['format' => 1, 'stand' => $heute, 'von' => "$j-01-01", 'bis' => ($j + 1) . '-12-31',
+        'team' => [$weg('Carla M.', '01-13', '01-15'), $weg('Tom B.', '01-14', '01-14', 'nm'), $weg('Carla M.', '02-08', '02-14'), $weg('Eva T.', '03-29', '04-09'), $weg('Tom B.', '05-18', '05-28'), $weg('Lena K.', '06-14', '06-25'), $weg('Carla M.', '07-19', '07-30'), $weg('Eva T.', '09-06', '09-17')],
+        'lehr' => [$z(['name' => 'Jonas W.', 'art' => 'Block'], '01-11', '01-22'), $z(['name' => 'Mia S.', 'art' => 'Famulatur'], '07-26', '08-06'), $z(['name' => 'Paul R.', 'art' => 'PJ'], '09-20', '11-12')],
+        'knapp' => ["$j-01-14", "$j-03-30", "$j-05-19", "$j-05-20", "$j-07-20"]], JSON_UNESCAPED_UNICODE));
+    $verb = json_decode((string)file_get_contents("$ziel/verbindungen/kalender.json"), true);
+    $verb['zeiten']['vertreten'] = [$z(['praxis' => 'Praxis Muster'], '01-13', '01-20'), $z(['praxis' => 'Praxis Nord'], '06-07', '06-18')];
+    $verb['zeiten']['ereignisse'][] = $z(['art' => 'urlaub', 'titel' => 'Praxisurlaub', 'stunden' => []], '08-09', '08-27');
+    foreach (['01-01' => 'Neujahr', '01-06' => 'Heilige Drei Könige', '05-01' => 'Tag der Arbeit', '11-01' => 'Allerheiligen', '12-25' => '1. Weihnachtstag', '12-26' => '2. Weihnachtstag'] as $tag => $name) $verb['zeiten']['feiertage']['tage'][] = ['datum' => "$j-$tag", 'name' => $name];
+    file_put_contents("$ziel/verbindungen/kalender.json", json_encode($verb, JSON_UNESCAPED_UNICODE));
+}
 // VORSCHAU_KALENDER_KLAEREN=1: Blutabnahme am Arbeitsplatz Labor; am nächsten Werktag ist das Labor ab 10 Uhr nicht mehr besetzt: ein Kasten „Termine klären“ mit vier Terminen (nicht zusammen mit VORSCHAU_KALENDER_DIENST)
 if (getenv('VORSCHAU_KALENDER_KLAEREN') === '1') {
     KalenderZeit::$jetzt = (int)KalenderZeit::punkt($heute, 455);

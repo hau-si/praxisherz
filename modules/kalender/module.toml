@@ -4,7 +4,7 @@
 [module]
 id = "kalender"
 name = "Kalender"
-version = "0.1.0"
+version = "0.1.1-beta.1"
 core_api = "20"
 description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
 
@@ -90,10 +90,10 @@ purpose = "Freie Akuttermine auf der Homepage anbieten, Buchungen und Absagen vo
 module = "auswertung"
 purpose = "Einladungen von der Auswertung übernehmen (verschlüsselt), Tag des Termins und Stand des Fragebogens zurückmelden"
 
-# Unterbesetzt? besetzung.json herein: Tage unter der Mindestbesetzung und wer wann fehlt (nur Anmeldename und Tag, nie der Grund). Der Kalender schreibt dort nichts.
+# Unterbesetzt? besetzung.json herein: Tage unter der Mindestbesetzung und wer wann fehlt (nur Anmeldename und Tag, nie der Grund). plan.json: Abwesende und Praktikanten für Tag, Woche und Jahr. Der Kalender schreibt dort nichts.
 [[exchange]]
 module = "personal"
-purpose = "An Tagen, an denen das Team unterbesetzt ist, weniger Zeiten anbieten; bei Personen, die fehlen, keine"
+purpose = "Unterbesetzt: weniger Zeiten anbieten, bei Fehlenden keine; Abwesende (nie der Grund) und Praktikanten anzeigen"
 
 # Fragebogen zum Termin: Aufträge hinaus, Stand und Antworten herein (alles verschlüsselt).
 [[exchange]]

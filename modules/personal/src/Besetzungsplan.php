@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace PraxisherzPersonal;
 
 /**
- * Für das Modul Kalender, zwei Dateien. besetzung.json: an welchen Tagen die Praxis unterbesetzt ist und welche Anmeldenamen wann fehlen. Der Kalender lässt
+ * Für das Modul Kalender, drei Dateien. besetzung.json: an welchen Tagen die Praxis unterbesetzt ist und welche Anmeldenamen wann fehlen. Der Kalender lässt
  * dann je nach Einstellung Zeiten weg, vergibt nichts bei fehlenden Personen und kann anbieten, deren Termine abzusagen.
  * dienste.json: wie viele Personen wann an welchem Arbeitsplatz eingeteilt sind – nur Zahlen, keine Person, kein Grund.
+ * plan.json: was der Kalender in Tag, Woche und Jahr mit anzeigt – wer abwesend ist (kurzer Name und Zeitraum, nie warum), wer aus der Lehrpraxis da ist, Tage mit weniger Personal.
  * In besetzung.json kommen nur Anmeldename, Tag und „ganz|vm|nm“ – nie Art oder Grund der Abwesenheit, kein Name, keine Zahl. Praxisurlaub fehlt
  * (der Kalender kennt ihn aus Praxis → Öffnungszeiten). Anders als im Urlaubsplan zählt nur Genehmigtes: Ein offener Antrag nimmt noch keine Termine weg.
- * Format in docs/MODUL-SCHNITTSTELLE.md, Beispiele in tests/besetzung-beispiel.json und tests/dienste-beispiel.json.
+ * Format in docs/MODUL-SCHNITTSTELLE.md, Beispiele in tests/besetzung-beispiel.json, tests/dienste-beispiel.json und tests/plan-beispiel.json.
  */
 final class Besetzungsplan {
     /** Austauschordner mit dem Modul Kalender (Tests und Vorschau setzen einen eigenen). Es gibt ihn erst, wenn beide Module ihn anmelden. */
@@ -18,6 +19,8 @@ final class Besetzungsplan {
     public const TAGE = 92;
     /** Wer fehlt und wer wo eingeteilt ist, bis heute + 400: Der Kalender vergibt Termine bis zu 366 Tage voraus. */
     public const TAGE_DIENST = 400;
+    /** Dateien im Austauschordner */
+    private const DATEIEN = ['besetzung', 'dienste', 'plan'];
     /** Größer liest der Kalender dienste.json nicht. */
     private const GROESSE = 1 << 20;
     /** Mittag in Minuten: „vormittags“ und „nachmittags“ abwesend teilen sich hier. */
@@ -47,11 +50,12 @@ final class Besetzungsplan {
     }
 
     /** @return array{format:int, von:string, bis:string, mindest:bool, knapp:list<string>, weg:object} */
-    public static function daten(): array {
+    public static function daten(?array $knappeTage = null): array {
         $von = Urlaub::heute();
         $bis = Zeiten::plus($von, self::TAGE_DIENST);
         $mindest = Urlaub::mindest();
-        $knapp = array_column(self::knappeTage($von, Zeiten::plus($von, self::TAGE)), 'tag');
+        $ende = Zeiten::plus($von, self::TAGE);
+        $knapp = array_column(array_values(array_filter($knappeTage ?? self::knappeTage($von, $ende), static fn(array $t): bool => $t['tag'] <= $ende)), 'tag');
         $st = Speicher::pdo()->prepare("SELECT a.von, a.bis, a.halb, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
             WHERE a.status = 'genehmigt' AND a.praxis = '' AND a.von <= ? AND a.bis >= ? AND m.login <> '' AND (m.austritt = '' OR m.austritt >= ?) ORDER BY m.login, a.von, a.id");
         $st->execute([$bis, $von, $von]);
@@ -66,6 +70,57 @@ final class Besetzungsplan {
         foreach ($weg as &$tage) ksort($tage);
         unset($tage);
         return ['format' => 1, 'von' => $von, 'bis' => $bis, 'mindest' => $mindest !== [], 'knapp' => $knapp, 'weg' => (object)$weg];
+    }
+
+    /**
+     * Für die Ansichten Tag, Woche und Jahr des Kalenders: laufendes und nächstes Kalenderjahr. Nur Genehmigtes und nur „abwesend“ – nie Art oder Grund; Praxisurlaub fehlt.
+     * Weniger Personal rechnet ab heute (wie besetzung.json, hier bis zum Ende des nächsten Jahres). @param list<array{tag:string,text:string}>|null $knappeTage
+     * @return array{format:int, stand:string, von:string, bis:string, team:list<array{name:string,halb:string,von:string,bis:string}>, lehr:list<array{name:string,art:string,von:string,bis:string}>, knapp:list<string>}
+     */
+    public static function plan(?array $knappeTage = null): array {
+        $heute = Urlaub::heute();
+        $von = substr($heute, 0, 4) . '-01-01';
+        $bis = self::planEnde($heute);
+        $st = Speicher::pdo()->prepare("SELECT a.von, a.bis, a.halb, m.id, m.vorname, m.nachname FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
+            WHERE a.status = 'genehmigt' AND a.praxis = '' AND a.von <= ? AND a.bis >= ? AND (m.austritt = '' OR m.austritt >= ?) ORDER BY m.nachname, m.vorname, m.id, a.von, a.id");
+        $st->execute([$bis, $von, $heute]);
+        $tage = $namen = [];
+        foreach ($st->fetchAll() as $a) {
+            $id = (int)$a['id'];
+            $namen[$id] = [(string)$a['vorname'], (string)$a['nachname']];
+            $halb = in_array($a['halb'], ['vm', 'nm'], true) ? (string)$a['halb'] : '';
+            for ($d = max((string)$a['von'], $von), $ende = min((string)$a['bis'], $bis); $d <= $ende; $d = Zeiten::plus($d, 1)) {
+                $tage[$id][$d] = ($tage[$id][$d] ?? $halb) === $halb ? $halb : '';   // vormittags und nachmittags zusammen sind der ganze Tag
+            }
+        }
+        $kurz = self::kurzeNamen($namen);
+        $team = [];
+        foreach ($tage as $id => $je) {
+            ksort($je);
+            $lauf = null;
+            foreach ($je as $d => $halb) {
+                if ($lauf !== null && $lauf['halb'] === $halb && Zeiten::plus($lauf['bis'], 1) === $d) { $lauf['bis'] = $d; continue; }
+                if ($lauf !== null) $team[] = $lauf;
+                $lauf = ['name' => $kurz[$id], 'halb' => $halb, 'von' => $d, 'bis' => $d];
+            }
+            if ($lauf !== null) $team[] = $lauf;
+        }
+        $lehr = [];
+        foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
+            [$name] = array_values(self::kurzeNamen([array_pad(preg_split('/\s+(?=\S+$)/u', $p['name'], 2) ?: [], 2, '')]));
+            foreach ($p['zeiten'] as [$a, $b]) $lehr[] = ['name' => $name, 'art' => Lehrpraxis::KURZ[$p['art']] ?? 'Lehrpraxis', 'von' => max($a, $von), 'bis' => min($b, $bis)];
+        }
+        return ['format' => 1, 'stand' => $heute, 'von' => $von, 'bis' => $bis, 'team' => $team, 'lehr' => $lehr, 'knapp' => array_column($knappeTage ?? self::knappeTage($heute, $bis), 'tag')];
+    }
+
+    private static function planEnde(string $heute): string { return ((int)substr($heute, 0, 4) + 1) . '-12-31'; }
+
+    /** „Carla M.“; heißen zwei so, stehen beide mit vollem Namen da. @param array<int,array{0:string,1:string}> $namen @return array<int,string> */
+    private static function kurzeNamen(array $namen): array {
+        $kurz = array_map(static fn(array $n): string => trim($n[0]) === '' || trim($n[1]) === '' ? trim($n[0] . $n[1]) : trim($n[0]) . ' ' . mb_substr(trim($n[1]), 0, 1) . '.', $namen);
+        $zahl = array_count_values($kurz);
+        foreach ($kurz as $id => $k) if ($zahl[$k] > 1) $kurz[$id] = trim($namen[$id][0] . ' ' . $namen[$id][1]);
+        return $kurz;
     }
 
     /**
@@ -171,23 +226,25 @@ final class Besetzungsplan {
     }
 
     /**
-     * Beide Dateien aus einem einzigen, neuen Stand der Datenbank: nichts, was dieser Aufruf vorher gemerkt hat (Verträge, Schließtage, Bereiche, Mindestbesetzung).
+     * Alle Dateien aus einem einzigen, neuen Stand der Datenbank: nichts, was dieser Aufruf vorher gemerkt hat (Verträge, Schließtage, Bereiche, Mindestbesetzung).
      * @return array<string,string> Name der Datei → Inhalt; scheitert eine, fehlt nur sie
      */
     private static function frisch(): array {
         Urlaub::vergessen();
         Dienst::vergessen();
-        $beide = static function (): array {
+        $alle = static function (): array {
             $out = [];
-            foreach (['besetzung' => self::daten(...), 'dienste' => self::dienste(...)] as $name => $f) {
+            $knapp = null;   // einmal gerechnet für besetzung.json und plan.json
+            $tage = static function () use (&$knapp): array { return $knapp ??= self::knappeTage($heute = Urlaub::heute(), self::planEnde($heute)); };
+            foreach (['besetzung' => static fn(): array => self::daten($tage()), 'dienste' => self::dienste(...), 'plan' => static fn(): array => self::plan($tage())] as $name => $f) {
                 try { $out[$name] = json_encode($f(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); } catch (\Throwable) { /* der Kalender rechnet dann mit dem letzten Stand */ }
             }
             return $out;
         };
         $p = Speicher::pdo();
-        if ($p->inTransaction()) return $beide();
+        if ($p->inTransaction()) return $alle();
         $p->beginTransaction();
-        try { return $beide(); } finally { $p->rollBack(); }
+        try { return $alle(); } finally { $p->rollBack(); }
     }
 
     private static function sperrdatei(): string { return Speicher::$data . '/besetzung.lock'; }
@@ -202,7 +259,7 @@ final class Besetzungsplan {
         @rename($tmp, $datei);
     }
 
-    /** Beide Dateien schreiben, wenn sich etwas geändert hat. Ohne Kalender (kein Ordner) geschieht nichts. Wirft nie. */
+    /** Alle Dateien schreiben, wenn sich etwas geändert hat. Ohne Kalender (kein Ordner) geschieht nichts. Wirft nie. */
     public static function melden(): void {
         // Mitten in einer gesperrten Änderung: erst nach dem Speichern, sonst stünde Ungültiges im Austausch
         if (Speicher::nachher('besetzung', self::melden(...)) || !self::da()) return;
@@ -229,13 +286,13 @@ final class Besetzungsplan {
     public static function nachziehen(): void {
         if (!self::da()) return;
         $heute = true;
-        foreach (['besetzung', 'dienste'] as $name) $heute = $heute && str_contains((string)@file_get_contents(self::$ordner . '/' . $name . '.json', false, null, 0, 80), '"von":"' . Urlaub::heute() . '"');
+        foreach (self::DATEIEN as $name) $heute = $heute && str_contains((string)@file_get_contents(self::$ordner . '/' . $name . '.json', false, null, 0, 80), '"' . ($name === 'plan' ? 'stand' : 'von') . '":"' . Urlaub::heute() . '"');
         clearstatcache(true, self::sperrdatei());
         if (abs(Zeiten::jetzt() - (int)@filemtime(self::sperrdatei())) >= ($heute ? self::NACHRECHNEN : self::ERNEUT)) self::melden();
     }
 
     /** Das Modul wird entfernt: Der letzte Stand gälte sonst noch tagelang weiter. */
     public static function entfernen(): void {
-        foreach (['besetzung', 'dienste'] as $name) foreach (['.json', '.json.neu'] as $e) @unlink(self::$ordner . '/' . $name . $e);
+        foreach (self::DATEIEN as $name) foreach (['.json', '.json.neu'] as $e) @unlink(self::$ordner . '/' . $name . $e);
     }
 }

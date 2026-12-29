@@ -4,13 +4,17 @@ namespace PraxisherzKalender;
 
 /** Gemeinsames aller Seiten: Kopf, Formulare, Wortlaute. Alle Formulare gehen an /kalender/aktion; Angaben zum Patienten stehen nie in einer Adresse. */
 class Ansicht {
-    /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“. Die Warteliste nur, wenn sie an ist oder noch jemand darauf steht */
-    public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/warteliste' => ['Warteliste', 'uhr', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
+    /** Pfad → [Titel, Symbol, Recht]; Knöpfe oben auf jeder Seite, dazu „+“; Tag, Woche und Jahr bilden zusammen einen Umschalter. Die Warteliste nur, wenn sie an ist oder noch jemand darauf steht */
+    public const SEITEN = ['/' => ['Tag', 'kalender', 'kalender'], '/woche' => ['Woche', 'tabelle', 'kalender'], '/jahr' => ['Jahr', 'liste', 'kalender'], '/warteliste' => ['Warteliste', 'uhr', 'kalender'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellen']];
     /** Seiten ohne eigenen Knopf: Pfad → [Titel, Recht] */
     public const WEITERE = ['/vergeben' => ['Termin vergeben', 'kalender'], '/verlegen' => ['Termin verlegen', 'kalender'], '/angaben' => ['Angaben zum Termin', 'kalender'], '/druck' => ['Tagesliste', 'kalender'], '/terminliste' => ['Terminliste', 'kalender'], '/links' => ['Terminlinks', 'kalender'], '/zahlen' => ['Zahlen je Woche', 'kalender'], '/aushang' => ['Aushang', 'einstellen'], '/ausfall' => ['Arzt fällt aus', 'kalender'], '/telefonliste' => ['Telefonliste', 'kalender'], '/klaeren' => ['Termine klären', 'kalender'], '/telefonliste/druck' => ['Telefonliste', 'kalender'], '/labor' => ['Laborwerte', 'kalender'], '/laborliste' => ['Laborliste', 'kalender'], '/laborliste/druck' => ['Laborliste', 'kalender']];
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
+    /** Seiten des Umschalters */
+    private const ZEITRAUM = ['/', '/woche', '/jahr'];
+    /** Tag aus der Adresse: Der Umschalter bleibt dabei. '' = heute */
+    public static string $tag = '';
 
     protected static function h(string $t): string { return \kal_h($t); }
     protected static function ico(string $n): string { return \PraxisherzModul::symbol($n); }
@@ -21,7 +25,7 @@ class Ansicht {
 
     public static function datei(string $f): string { return self::a('/assets/' . $f) . '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f); }
     /** Eigene Dateien der Teile, die es noch nicht überall gibt; eingebunden nur, wenn die Datei da ist. Stile nach, Skripte vor kalender.js, damit sie dessen Ereignisse kal:zeit und kal:patient von Anfang an hören. */
-    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'anlass', 'warteliste', 'regeln', 'wartende', 'recall', 'klaerung', 'labor'];
+    private const TEILE = ['erinnerung', 'zeiten', 'buchung', 'ausfall', 'anlass', 'warteliste', 'regeln', 'wartende', 'recall', 'klaerung', 'labor', 'jahr'];
     public static function kopf(): string {
         $teile = static fn(string $endung, string $vor, string $nach): string => implode('', array_map(static fn(string $t): string => is_file(dirname(__DIR__) . "/public/assets/$t.$endung") ? $vor . self::datei("$t.$endung") . $nach : '', self::TEILE));
         return '<link rel="stylesheet" href="' . self::datei('kalender.css') . '">' . $teile('css', '<link rel="stylesheet" href="', '">') . '<script src="' . self::datei('vorab.js') . '"></script>' . $teile('js', '<script src="', '" defer></script>') . '<script src="' . self::datei('kalender.js') . '" defer></script>';
@@ -29,7 +33,12 @@ class Ansicht {
 
     public static function kopfzeile(string $route): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Kalender</p><h1>' . (self::SEITEN[$route][0] ?? self::WEITERE[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Kalender">';
-        foreach (self::SEITEN as $p => [$t, $s, $recht]) if (!empty(self::$r[$recht]) && ($p !== '/warteliste' || $p === $route || WartelisteAnsicht::zeigen())) $o .= '<a class="button ' . ($p === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::ico($s) . $t . ($p === '/warteliste' ? WartelisteAnsicht::zahl() : '') . '</a>';
+        if (!empty(self::$r['kalender'])) {
+            $o .= '<p class="zeitwahl" role="group" aria-label="Zeitraum">';
+            foreach (self::ZEITRAUM as $p) $o .= '<a href="' . self::a($p . (self::$tag !== '' && $p !== $route ? '?tag=' . self::$tag : '')) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::SEITEN[$p][0] . '</a>';
+            $o .= '</p>';
+        }
+        foreach (array_diff_key(self::SEITEN, array_flip(self::ZEITRAUM)) as $p => [$t, $s, $recht]) if (!empty(self::$r[$recht]) && ($p !== '/warteliste' || $p === $route || WartelisteAnsicht::zeigen())) $o .= '<a class="button ' . ($p === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::ico($s) . $t . ($p === '/warteliste' ? WartelisteAnsicht::zahl() : '') . '</a>';
         if (!empty(self::$r['kalender'])) $o .= '<a class="ib haupt" href="' . self::a('/vergeben') . '" title="Termin vergeben" aria-label="Termin vergeben"' . ($route === '/vergeben' ? ' aria-current="page"' : '') . '>' . self::ico('plus') . '</a>';
         return $o . '</nav></header>';
     }
@@ -76,6 +85,11 @@ class Ansicht {
         if (!$w) return '';
         $ziel = $w['ziel'] !== '' && !empty(self::$r['einstellen']) ? ' <a href="' . self::a('/einstellungen' . $w['ziel']) . '">Einstellung ansehen</a>' : '';
         return '<details class="kal-warum"><summary title="' . self::h($w['satz']) . '">' . self::h($w['wort']) . '</summary><p>' . self::h($w['satz']) . $ziel . '</p></details>';
+    }
+
+    /** Kleine Marken: wer fehlt, wer da ist, wen wir vertreten (Mitanzeige). @param list<array{art:string, text:string}> $marken */
+    protected static function tagesmarken(array $marken): string {
+        return $marken ? '<ul class="kal-marken" aria-label="An diesem Tag">' . implode('', array_map(static fn(array $m): string => '<li' . ($m['art'] === 'knapp' ? ' class="knapp"' : '') . '><i class="m-' . $m['art'] . '"></i>' . self::h($m['text']) . '</li>', $marken)) . '</ul>' : '';
     }
 
     /** Schalter an oder aus mit einem Klick, daneben, was er tut. $dazu = fertiges HTML darunter */

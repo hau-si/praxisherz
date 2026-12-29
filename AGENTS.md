@@ -311,6 +311,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 
 - Fachlogik `Termine`, `Frei`, `Terminarten`, `Zeitplan`; alle Knöpfe über `Aktionen` (neue Aktion ⇒ eine Klasse aus `Aktionen::EIGENE`). Plan: `docs/PLAN-KALENDER.md`.
 - **Neue Schreibwege nur über `Termine`:** Doppelte Vergabe lehnt die Datenbank ab. Was frei ist, sagt nur `Frei::tag`, welche Zeiten gelten, nur `Zeitplan`, Praxistage und Praxisurlaub nur `Kalendertage`.
+- Was Tag, Woche und Jahr mit anzeigen (Abwesende, Praktikanten, weniger Personal, Vertretungen), nur über `Mitanzeige`; es wirkt nie auf freie Zeiten.
 - Terminart, Laborbogen, Erstvorstellung nie am Namen erkennen, sondern an der Einstellung.
 - Jede angebotene Online-Zeit gehört bis zur Bestätigung der Homepage (`Online`); fürs Team vorher zurückholen (`Online::holen`). Vor dem Vergeben von Zeiten `Menue::abgelaufen()`.
 - Wortlaut: SMS nur `Nachricht::text`, Uhrzeiten `Zeit::satz`; Absagen nur `Absage` (Weg und Text), Erinnern nur `Erinnerung::lage`, Links nur `Aenderlink`, `Terminlink`, `Absagelink`.

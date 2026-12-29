@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.1-beta.1"
+version = "0.1.1-beta.2"
 core_api = "8"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
@@ -87,10 +87,10 @@ purpose = "Rückfragen und liegen gebliebene Anliegen: wer an welchem Tag abwese
 module = "qm"
 purpose = "Teambesprechung: wer an welchem Tag abwesend ist (nur Anmeldenamen, nie der Grund)"
 
-# Der Ordner entsteht erst, wenn auch der Kalender ihn anmeldet; bis dahin schreibt Personal nichts (besetzung.json).
+# Der Ordner entsteht erst, wenn auch der Kalender ihn anmeldet; bis dahin schreibt Personal nichts (besetzung.json, dienste.json, plan.json).
 [[exchange]]
 module = "kalender"
-purpose = "Terminzeiten: unterbesetzte Tage, wer fehlt (nur Anmeldename, nie der Grund), Zahl der Personen je Arbeitsplatz"
+purpose = "Unterbesetzte Tage, wer wann fehlt (Kurzname, nie der Grund), Praktikanten, Zahl der Personen je Arbeitsplatz"
 
 # Anmeldung zur Lehrpraxis über einen Fragebogen: freie Wochen hin (freie-wochen.json, nur Montage), ausgefüllte Anmeldung zurück (anmeldung/<kennung>.json).
 [[exchange]]

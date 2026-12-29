@@ -138,6 +138,7 @@ final class Aktionen {
                 return ['', '/'];
             case 'schalter':
                 $an = !empty($in['an']);
+                if (str_starts_with($text('was'), 'anzeige-')) { Mitanzeige::setzen($text('was'), $an); return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#anzeige']; }
                 match ($text('was')) { 'absagelink' => Absagelink::setzen($an), 'verzug' => Verzug::einschalten($an), 'bogen_online', 'labor_erinnern' => Speicher::setzen($text('was'), $an ? '1' : '0'), default => throw new \InvalidArgumentException('Unbekannter Schalter.') };
                 return [$an ? 'Eingeschaltet.' : 'Ausgeschaltet.', '/einstellungen#' . ($text('was') === 'bogen_online' ? 'anlaesse' : $text('was'))];
             case 'klaeren-erledigt': Klaeren::erledigt($id, $wer); return ['', $heim];

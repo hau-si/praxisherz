@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzKalender;
 
 /**
- * Einstellungen: Rahmen und Reihenfolge der zehn Bereiche, rechts grau der Zustand. Jeder Bereich kommt als [Inhalt, Zustand] aus seiner Klasse, null = gibt es nicht.
+ * Einstellungen: Rahmen und Reihenfolge der elf Bereiche, rechts grau der Zustand. Jeder Bereich kommt als [Inhalt, Zustand] aus seiner Klasse, null = gibt es nicht.
  * Kein Teil des Moduls legt weitere Bereiche an.
  */
 final class EinstAnsicht extends Ansicht {
@@ -21,6 +21,7 @@ final class EinstAnsicht extends Ansicht {
             . self::bereich('<details class="fold" id="gesperrt" data-symbol="schloss"><summary><h2>Gesperrte Zeiten</h2>', SperrAnsicht::bereich())
             . self::bereich('<details class="fold" id="personen" data-symbol="team"' . (PersonenAnsicht::$offen === '' ? '' : ' open') . '><summary><h2>Personen, Arbeitsplätze und Geräte</h2>', PersonenAnsicht::bereich($k))
             . self::bereich('<details class="fold" id="zaehler" data-symbol="flagge"><summary><h2>Verpasste Termine</h2>', ErinnerungAnsicht::verpasst($k))
+            . self::bereich('<details class="fold" id="anzeige" data-symbol="ansehen"><summary><h2>Anzeige</h2>', self::anzeige())
             . self::bereich('<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2>', self::aufbewahrung()) . '</div>';
     }
 
@@ -36,6 +37,24 @@ final class EinstAnsicht extends Ansicht {
             . self::schalter('verzug', Verzug::an(), 'Knopf „Wir liegen zurück“', 'Steht an der Tagesliste von heute. Der Verzug ist für alle zu sehen. Wer noch kommt, bekommt auf Knopfdruck eine SMS, nie von selbst; wer keine bekommen kann, steht zum Anrufen da.', self::wortlaut($text, mb_strlen($text)) . '<p><a href="/verwaltung/texte?id=verzug_sms#text">Text ändern</a></p>')
             . '<p class="muted">Ob Name und Terminart in der SMS stehen dürfen: <a href="/verwaltung/texte#nennen">Was Nachrichten nennen dürfen</a> (Praxis → Texte und Signatur).</p>',
             ErinnerungAnsicht::wert() ?: (Absagelink::an() ? 'mit Link zum Absagen' : 'ohne Link zum Absagen')];
+    }
+
+    /** Je Angabe und Ansicht ein Schalter. @return array{0:string, 1:string} */
+    private static function anzeige(): array {
+        $aus = 0;
+        $o = '<div data-meldung-hier><h3>Was der Kalender mit anzeigt</h3><table class="kal-anzeige"><thead><tr><th scope="col"><span class="kal-nurlesen">Angabe</span></th>';
+        foreach (Mitanzeige::WO as $name) $o .= '<th scope="col">' . $name . '</th>';
+        $o .= '</tr></thead><tbody>';
+        foreach (Mitanzeige::ARTEN as $art => $titel) {
+            $o .= '<tr><th scope="row">' . $titel . '</th>';
+            foreach (Mitanzeige::WO as $wo => $name) {
+                $an = Mitanzeige::an($art, $wo); $aus += $an ? 0 : 1;
+                $o .= '<td>' . self::form('schalter', ['was' => "anzeige-$art-$wo", 'an' => $an ? 0 : 1], '<button class="schalter' . ($an ? ' an' : '') . '" title="' . ($an ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . "$titel, $name" . ($an ? ' ausschalten' : ' einschalten') . '"></button>', 'kal-schaltform') . '</td>';
+            }
+            $o .= '</tr>';
+        }
+        return [$o . '</tbody></table><p class="muted">Von Abwesenden steht nur „abwesend“ da, nie der Grund. ' . (Mitanzeige::lesen() === null ? 'Praktikanten, Abwesenheiten und weniger Personal kommen aus dem Modul Personal. Von dort liegt zurzeit nichts vor.' : 'Praktikanten, Abwesenheiten und weniger Personal kommen aus dem Modul Personal.')
+            . ' Praxisvertretungen kommen aus Praxis → Öffnungszeiten.</p></div>', $aus ? ($aus === count(Mitanzeige::ARTEN) * count(Mitanzeige::WO) ? 'nichts' : 'teilweise') : 'alles'];
     }
 
     /** @return array{0:string, 1:string} */

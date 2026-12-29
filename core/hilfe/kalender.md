@@ -7,11 +7,11 @@ suche: neue patienten neupatient aufnahmebogen zweitbesuch quartal versicherung 
 programm: /kalender/
 symbol: kalender
 seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/warteliste#warteliste /kalender/einstellungen#akutzeiten /kalender/laborliste#laborliste /kalender/labor#laborwerte
-stand: 26.12.2026
+stand: 29.12.2026
 ---
 Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
 
-Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installiert ihn der Admin unter **Einrichtung → Module**. Oben rechts wechseln Sie zwischen [[Tag]], [[Woche]] und [[Einstellungen]]. Auf schmalen Bildschirmen steht für „Einstellungen“ nur ein Zahnrad. Fehlt es ganz, haben Sie dafür kein Recht. Das vergibt der Admin.
+Den Kalender öffnen Sie links mit [[Kalender]]. Steht er dort nicht, installiert ihn der Admin unter **Einrichtung → Module**. Oben rechts wechseln Sie zwischen [[Tag]], [[Woche]] und [[Jahr]]. Daneben stehen die [[Einstellungen]]. Auf schmalen Bildschirmen steht für „Einstellungen“ nur ein Zahnrad. Fehlt es ganz, haben Sie dafür kein Recht. Das vergibt der Admin.
 
 > Achtung: Praxisherz und T2med kennen die Termine des anderen nicht. Sperren Sie die Zeiten, die Sie hier eintragen, auch in T2med. Sonst gibt es Termine doppelt.
 
@@ -436,6 +436,22 @@ Stimmt der Plan nicht und es ist doch jemand da, klicken Sie unten im Kasten auf
 > Klappt nicht: Hat jemand den Vorschlag gerade vergeben, bleibt der Termin stehen und bekommt einen neuen Vorschlag. Steht „kein Vorschlag“ da, ist in den nächsten vier Wochen nichts Passendes frei.
 
 > Gut zu wissen: Alle auf einmal verlegen oder absagen dürfen nur Personen mit dem Recht „Arzt fällt aus“.
+
+## Jahr ansehen: Urlaub, Praktikanten, Vertretungen {#jahr}
+Das Jahr zeigt auf einen Blick, wer wann fehlt und wann die Praxis zu ist. Termine und Patienten stehen dort nicht.
+
+#### Jahr öffnen
+Klicken Sie oben rechts auf [[Jahr]]. Jeder Monat ist eine Zeile, am Handy ein Kalenderblatt. Lila heißt abwesend, blaugrün Praktikant, blau „Wir vertreten“, ein rotes Quadrat weniger Personal. Rosa ist die Praxis zu, gelb ist Feiertag.
+
+#### Tag öffnen
+Klicken Sie auf einen Tag. Dieselben Angaben stehen auch dort und in der Woche als kleine Marken.
+
+#### Auswählen, was zu sehen ist
+Klicken Sie auf [[Einstellungen]] und links auf [[Anzeige]]. Für Praktikanten, Abwesenheiten, weniger Personal und Praxisvertretungen gibt es je einen Schalter für Tag, Woche und Jahr. Dafür brauchen Sie das Recht für die Einstellungen.
+
+> Gut zu wissen: Der Kalender zeigt nur „abwesend“, nie den Grund. Abwesenheiten und Praktikanten kommen aus dem Modul Personal, Vertretungen aus **Praxis → Öffnungszeiten**.
+
+> Gut zu wissen: Im Dezember öffnet sich gleich das nächste Jahr. Mit dem Pfeil kommen Sie zurück.
 
 ## Arzt fällt aus: absagen und Telefonliste {#arzt-faellt-aus}
 Sie sagen alle Termine eines Zeitraums auf einmal ab. Wer keine Nachricht bekommen kann, steht auf der Telefonliste.

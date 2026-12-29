@@ -1900,6 +1900,25 @@ Pausen mit Uhrzeit und Wechsel des Arbeitsplatzes sind eingerechnet, Pausen nur 
 Eine Person zählt je Arbeitsplatz und Zeit nur einmal, auch ohne Konto; vor dem Eintritt und nach dem Austritt nicht. Führt die Basis keine Bereiche, bleiben `wochen`, `muster` und `tage` leer.
 Fehlt die Datei, ist sie ungültig, größer als 1 MB oder `von` älter als sieben Tage, gelten nur die Terminzeiten. Beispiel: `modules/personal/tests/dienste-beispiel.json`.
 
+### Was der Kalender mit anzeigt (`plan.json`)
+
+Im selben Ordner, genauso geschrieben: für die Ansichten Tag, Woche und Jahr. Auf freie Zeiten wirkt davon nichts. **Von Abwesenden nur der kurze Name und der Zeitraum, nie Art oder Grund.**
+
+```json
+{"format": 1, "stand": "2027-01-12", "von": "2027-01-01", "bis": "2028-12-31",
+ "team": [{"name": "Carla M.", "halb": "", "von": "2027-02-08", "bis": "2027-02-12"}],
+ "lehr": [{"name": "Paul R.", "art": "PJ", "von": "2027-09-20", "bis": "2027-11-12"}],
+ "knapp": ["2027-02-08"]}
+```
+
+- `stand` = heute (steht in den ersten 80 Byte), `von` und `bis` = laufendes und nächstes Kalenderjahr.
+- `team`: genehmigte Abwesenheiten, je Person zusammengefasst; `halb` = `""` (ganzer Tag), `vm` oder `nm`. Offene Anträge und Praxisurlaub fehlen. Heißen zwei Personen kurz gleich, steht der volle Name da.
+- `lehr`: geplante und geleistete Zeiträume der Lehrpraxis, `art` = `Block`, `Famulatur` oder `PJ`. Anfragen fehlen.
+- `knapp`: Tage unter der Mindestbesetzung ab heute, gerechnet wie in `besetzung.json`, hier bis `bis`.
+
+Der Kalender prüft jeden Eintrag einzeln und lässt Unlesbares weg; eine Datei mit `stand` älter als sieben Tage oder über 1 MB beachtet er nicht. Fehlt sie (kein oder ein älteres Modul Personal), fehlen nur diese Angaben.
+Beispiel: `modules/personal/tests/plan-beispiel.json`.
+
 ## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
 
 Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und

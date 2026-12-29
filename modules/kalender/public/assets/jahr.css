@@ -1,0 +1,38 @@
+/* Jahr als Wandkalender, Marken in Tag und Woche, Schalter dafür in den Einstellungen. Eine Farbe je Angabe (m-…), überall dieselbe. */
+.m-team { background: var(--person-3); } .m-lehr { background: var(--person-17); } .m-vertreten { background: #2d6aa8; } .m-knapp { background: #c0392b; } .m-zu { background: #f3c9c3; } .m-ft { background: #ecd28a; }
+.kal-marken { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 13px; }
+.kal-marken li { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 11px; border-radius: 999px; background: #eef4f1; color: #203c43; overflow-wrap: anywhere; }
+.kal-marken i { flex: none; width: 9px; height: 9px; border-radius: 2px; }
+.kal-marken li.knapp { background: #f9e4df; color: #7f1d1d; font-weight: 700; }
+.kal-wspalte .kal-marken { flex-flow: column nowrap; gap: 4px; margin: 0; font-size: 12px; } .kal-wspalte .kal-marken li { padding: 4px 8px; border-radius: 8px; }
+.kal-jahr { container-type: inline-size; } .kal-jahr .zeitkopf h2 { flex: 0 1 auto; } .kal-jsatz { margin: 8px 0 0; font-size: 13px; }
+.kal-jahr .kal-legende i { width: 14px; height: 10px; }
+.kal-jzahlen, .kal-jm { display: grid; grid-template-columns: 44px repeat(31, minmax(0, 1fr)); border-bottom: 1px solid #dce5e2; }
+.kal-jzahlen { border-top: 1px solid #dce5e2; font-size: 12px; font-weight: 600; color: #5c6e69; text-align: center; } .kal-jzahlen span { padding: 3px 0; }
+.kal-jm h3 { grid-area: 1 / 1; align-self: center; margin: 0; } .kal-jm h3 .lang, .kal-jwt, .kal-jtage b, .kal-jtage a > span { display: none; }
+.kal-jtage, .kal-jbalken { grid-area: 1 / 2 / 2 / -1; display: grid; grid-template-columns: repeat(31, minmax(0, 1fr)); min-width: 0; }
+.kal-jtage a { position: relative; min-height: 58px; padding: 2px 0 0 3px; border-left: 1px solid #dce5e2; box-sizing: border-box; color: #4f635e; text-decoration: none; }
+.kal-jtage small { font-size: 12px; } .kal-jtage a:hover { box-shadow: inset 0 0 0 2px #12695d; } .kal-jtage a:focus-visible { outline-offset: -2px; z-index: 1; }
+.kal-jtage .we { background: #f1f5f4; } .kal-jtage .zu { background: #f9e4df; } .kal-jtage .ft { background: #fff0ca; } .kal-jtage .vorbei { color: #5c6e69; }
+.kal-jtage .heute { background: #d5ebe4; } .kal-jtage .heute small { font-weight: 700; color: #16503f; }
+.kal-jtage a > .m-knapp { position: absolute; top: 6px; right: 2px; width: 7px; height: 7px; border-radius: 2px; }
+.kal-jbalken { align-content: start; grid-auto-flow: row dense; row-gap: 2px; margin: 22px 0 4px; pointer-events: none; }
+.kal-jbalken span { z-index: 1; min-width: 0; margin-left: 1px; padding: 0 4px; border-radius: 4px; color: #ffffff; font-size: 12px; font-weight: 600; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a1 { grid-column-start: 1; } .a2 { grid-column-start: 2; } .a3 { grid-column-start: 3; } .a4 { grid-column-start: 4; } .a5 { grid-column-start: 5; } .a6 { grid-column-start: 6; } .a7 { grid-column-start: 7; } .a8 { grid-column-start: 8; } .a9 { grid-column-start: 9; } .a10 { grid-column-start: 10; } .a11 { grid-column-start: 11; } .a12 { grid-column-start: 12; } .a13 { grid-column-start: 13; } .a14 { grid-column-start: 14; } .a15 { grid-column-start: 15; } .a16 { grid-column-start: 16; } .a17 { grid-column-start: 17; } .a18 { grid-column-start: 18; } .a19 { grid-column-start: 19; } .a20 { grid-column-start: 20; } .a21 { grid-column-start: 21; } .a22 { grid-column-start: 22; } .a23 { grid-column-start: 23; } .a24 { grid-column-start: 24; } .a25 { grid-column-start: 25; } .a26 { grid-column-start: 26; } .a27 { grid-column-start: 27; } .a28 { grid-column-start: 28; } .a29 { grid-column-start: 29; } .a30 { grid-column-start: 30; } .a31 { grid-column-start: 31; }
+.l1 { grid-column-end: span 1; } .l2 { grid-column-end: span 2; } .l3 { grid-column-end: span 3; } .l4 { grid-column-end: span 4; } .l5 { grid-column-end: span 5; } .l6 { grid-column-end: span 6; } .l7 { grid-column-end: span 7; } .l8 { grid-column-end: span 8; } .l9 { grid-column-end: span 9; } .l10 { grid-column-end: span 10; } .l11 { grid-column-end: span 11; } .l12 { grid-column-end: span 12; } .l13 { grid-column-end: span 13; } .l14 { grid-column-end: span 14; } .l15 { grid-column-end: span 15; } .l16 { grid-column-end: span 16; } .l17 { grid-column-end: span 17; } .l18 { grid-column-end: span 18; } .l19 { grid-column-end: span 19; } .l20 { grid-column-end: span 20; } .l21 { grid-column-end: span 21; } .l22 { grid-column-end: span 22; } .l23 { grid-column-end: span 23; } .l24 { grid-column-end: span 24; } .l25 { grid-column-end: span 25; } .l26 { grid-column-end: span 26; } .l27 { grid-column-end: span 27; } .l28 { grid-column-end: span 28; } .l29 { grid-column-end: span 29; } .l30 { grid-column-end: span 30; } .l31 { grid-column-end: span 31; }
+/* Schmal: Monatsblätter; statt der Balken ein Punkt je Angabe, die Worte stehen an Tag und Woche */
+@container (max-width: 899px) {
+  .kal-jm-alle { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px 24px; } .kal-jzahlen, .kal-jbalken { display: none; }
+  .kal-jm { display: block; border: 0; } .kal-jm h3 { margin: 0 0 6px; } .kal-jm h3 .kurz { display: none; } .kal-jm h3 .lang { display: inline; }
+  .kal-jwt, .kal-jtage { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; } .kal-jwt { margin-bottom: 3px; font-size: 12px; font-weight: 600; color: #5c6e69; text-align: center; }
+  .kal-jtage a { min-height: 40px; padding: 4px 0 0; border: 0; border-radius: 6px; background: #eef4f1; text-align: center; font-size: 13px; } .kal-jtage b { display: inline; font-weight: 500; } .kal-jtage small { display: none; }
+  .kal-jtage .we { background: #fbfcfb; } .kal-jtage .zu { background: #f3c9c3; color: #203c43; } .kal-jtage .ft { background: #ecd28a; color: #203c43; } .kal-jtage .heute { background: #d5ebe4; box-shadow: inset 0 0 0 2px #12695d; } .kal-jtage .heute b { font-weight: 700; }
+  .kal-jtage a > span { position: absolute; left: 4px; right: 4px; bottom: 5px; display: flex; justify-content: center; gap: 3px; } .kal-jtage a > span i { flex: 1; max-width: 12px; height: 5px; border-radius: 2px; }
+  .kal-jtage a > .m-knapp { top: 3px; right: 3px; }
+  .v2 > :first-child { grid-column-start: 2; } .v3 > :first-child { grid-column-start: 3; } .v4 > :first-child { grid-column-start: 4; } .v5 > :first-child { grid-column-start: 5; } .v6 > :first-child { grid-column-start: 6; } .v7 > :first-child { grid-column-start: 7; }
+}
+.einst-inhalt [data-meldung-hier] > h3 { margin-top: 0; } .kal-anzeige { width: 100%; max-width: 620px; border-collapse: collapse; } .kal-anzeige :is(th, td) { padding: 11px 10px; border-bottom: 1px solid #dce5e2; text-align: center; } .kal-anzeige th:first-child { padding-left: 0; text-align: left; }
+.kal-anzeige thead th { font-size: 13px; color: #5c6e69; } .kal-anzeige tbody th { font-weight: 400; } .kal-anzeige form { margin: 0; } .kal-anzeige + p { margin-top: 16px; }
+.kal-nurlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Am Handy und neben der Liste der Bereiche ist wenig Platz: Beschriftung über den drei Schaltern */
+@media (max-width: 960px) { .kal-anzeige tr { display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 0; border-bottom: 1px solid #dce5e2; } .kal-anzeige :is(th, td) { padding: 4px 0; border: 0; } .kal-anzeige th:first-child { grid-column: 1 / -1; } .kal-anzeige thead th:first-child { display: none; } }

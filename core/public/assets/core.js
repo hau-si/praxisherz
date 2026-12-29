@@ -2675,6 +2675,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['link', ['feste links', 'direktlinks', 'verbindung', 'briefkasten']],
     ['dokument', ['fortbildung', 'nachweis']],
     ['telefon', ['^telefon']],
+    ['ansehen', ['^anzeige ']],
     ['pflaster', ['verbandbuch', 'unfall']],
     ['puls', ['^dmp ']],
     ['einstellungen', ['einrichten']]

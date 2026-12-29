@@ -207,6 +207,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Verbindung ins Internet, Homepage | `link` | `feste links`, `direktlinks`, `verbindung`, `briefkasten` |
 | Fortbildungen | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
+| Anzeige (was mit angezeigt wird) | `ansehen` | `^anzeige ` |
 | Verbandbuch | `pflaster` | `verbandbuch`, `unfall` |
 | Behandlungsprogramme (DMP) | `puls` | `^dmp ` |
 | Alles andere | `einstellungen` | `einrichten` |

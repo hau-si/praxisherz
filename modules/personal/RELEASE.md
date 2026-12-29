@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.1-beta.2
+
+- **Für den Kalender:** Das Modul meldet ihm Abwesende (kurzer Name und Zeitraum, nie Art oder Grund), Praktikanten und Tage mit weniger Personal für das laufende und das nächste Jahr. Nur Genehmigtes; offene Anträge stehen nicht dabei.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.1
 
 - **Ausstempeln sperrt die Mitarbeiterkarte:** Das Modul meldet der Basis Anmeldename und Zeitpunkt; danach verlangt die Karte wieder das Passwort. Braucht Basis 0.22.1-beta.2, mit älterer Basis ändert sich nichts.

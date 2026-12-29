@@ -62,6 +62,7 @@ Vorbereitet wird nur, was unabhängig vom Umfang gilt:
 
 Unabhängig von T2med führt Praxisherz eigene Termine; freie Zeiten richten sich nach den Öffnungszeiten der Basis.
 
+- **Jahr im Modul – gebaut (Kalender 0.1.1-beta.1):** Umschalter Tag | Woche | Jahr; Abwesende, Praktikanten, weniger Personal und Praxisvertretungen in allen drei Ansichten, einzeln abschaltbar.
 - **Baustufe 1 – gebaut:** Terminarten, Terminzeiten, Tag und Woche, Vergeben, Verlegen, Absagen, SMS, „Rückgängig“, Tagessperre.
 - **Baustufe 2 – gebaut:** „Termin geben“ am Anliegen im Telefon (ein Klick: Zeit, SMS, erledigt; `docs/MODUL-SCHNITTSTELLE.md`, „Termin am Anliegen“), Wunschzeit beim Vergeben mit großer Ansicht für den Tresen,
   schlichter Terminzettel auf dem Bondrucker.

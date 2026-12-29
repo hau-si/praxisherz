@@ -65,6 +65,7 @@ final class Zeit {
     }
 
     /** „12. Januar“, mit Jahr „12. Januar 2027“ */
+    public static function monat(string $tag): string { return self::MONATE[(int)substr($tag, 5, 2)]; }
     public static function tagMonat(string $tag, bool $jahr = false): string { return (int)substr($tag, 8, 2) . '. ' . self::MONATE[(int)substr($tag, 5, 2)] . ($jahr ? ' ' . substr($tag, 0, 4) : ''); }
     /** „Heute“, „Morgen“, sonst „Di 12.01.“ */
     public static function nah(string $tag): string { return match (self::abstand(self::heute(), $tag)) { 0 => 'Heute', 1 => 'Morgen', default => self::kurz($tag) }; }

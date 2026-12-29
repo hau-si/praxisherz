@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzKalender\{ArtenListe, Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Dienstplan, Druck, EinstAnsicht, Einladung, Frei, Hinweise, Karte, KlaerungAnsicht, LaborAnsicht, Laborauftrag, Laborliste, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, RecallTermin, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteTabelle, WartendeAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
+use PraxisherzKalender\{ArtenListe, Aktionen, AnlassKi, Anliegen, Ansicht, AusfallAnsicht, Belegt, BuchungAnsicht, Dienstplan, Druck, EinstAnsicht, Einladung, Frei, Hinweise, JahrAnsicht, Karte, KlaerungAnsicht, LaborAnsicht, Laborauftrag, Laborliste, Mehrere, Menue, Oeffnung, Online, PersonenAnsicht, RecallTermin, TagAnsicht, TagZeiten, Telefonliste, Terminarten, Termine, Terminlink, VergebenAnsicht, WartelisteTabelle, WartendeAnsicht, WocheAnsicht, Zeit, ZeitenAnsicht, Zeitsperre};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -211,12 +211,14 @@ try {
         $t = Termine::eins($k, $zahl('id'));
         if (!$t || !in_array($t['stand'], $rel === '/verlegen' ? ['gebucht', 'vorgemerkt'] : Termine::OFFEN, true)) $weiter($t ? '/?tag=' . $t['tag'] . '&id=' . $t['id'] : '/', '', $t ? 'Das geht nicht mehr: Der Termin ist ' . Termine::STAENDE[$t['stand']] . '.' : 'Diesen Termin gibt es nicht mehr.');
     }
+    if (in_array($rel, ['/', '/woche', '/jahr'], true)) Ansicht::$tag = Zeit::tag($g('tag')) ?? '';
     TagZeiten::$offen = $g('andere') !== '';
     PersonenAnsicht::$offen = $g('person');
     ArtenListe::$schritt = $g('schritt');
     $inhalt = match ($rel) {
         '/' => TagAnsicht::seite($k, $tag, $zahl('id'), $zahl('nochmal'), $g('sperren'), $g('seite')),
         '/woche' => WocheAnsicht::seite($k, $tag),
+        '/jahr' => JahrAnsicht::seite($k, Zeit::tag($g('tag'))),
         '/vergeben' => VergebenAnsicht::vergeben($k, $g('art'), $zahl('beginn'), $trotz, $g('vorgang'), $zahl('bei'), $zahl('anlass'), ['recall' => $g('recall'), 'recall_fuer' => $g('fuer'), 'wunsch' => $g('wunsch')], array_filter(['besuch' => in_array($g('besuch'), ['erst', 'zweit'], true) ? $g('besuch') : '', 'vers' => in_array($g('vers'), ['gesetzlich', 'hzv', 'privat'], true) ? $g('vers') : ''])),
         '/verlegen' => VergebenAnsicht::verlegen($k, $t, $trotz, $zahl('beginn'), $g('bei'), $g('klaerung') === '1' ? $g('seite') : null),
         '/angaben' => VergebenAnsicht::aendern($t),
