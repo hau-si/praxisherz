@@ -1482,19 +1482,15 @@ final class Web {
             . '<li>Am Ende diese Zeile einfügen und speichern:<br><code>' . V::h($ip . '   ' . $name) . '</code></li>'
             . '<li>Mac: im Terminal <code>sudo nano /etc/hosts</code>, dieselbe Zeile ergänzen, speichern.</li></ol></details>'
             . '<p>Danach Praxisherz unter <a href="https://' . V::h($name) . '/">https://' . V::h($name) . '/</a> öffnen.</p>';
-        // Paket je PC (Praxisherz-Agent), sobald ein Modul aus T2med gestartet wird. Admins sehen die Pakete direkt hier.
-        $paket = '';
-        if ($this->modules->starters()) {
-            $paket = '<h2 id="paket">1. Paket für einen Arbeitsplatz (Starter, Zertifikat, Drucker)</h2>';
-            $admin = ($this->session['stage'] ?? '') === 'full' && (int)($this->session['user_admin'] ?? 0) === 1 && $this->starter !== null;
-            $paket .= $admin ? $this->starterAbschnitt($error, $notice)
+        // Paket je PC (Praxisherz-Agent), immer: Zertifikat, Servername und Drucker braucht jeder PC, auch ohne ein Modul mit Aufruf aus T2med. Admins sehen die Pakete direkt hier.
+        $admin = ($this->session['stage'] ?? '') === 'full' && (int)($this->session['user_admin'] ?? 0) === 1 && $this->starter !== null;
+        $paket = '<h2 id="paket">1. Paket für einen Arbeitsplatz (Starter, Zertifikat, Drucker)</h2>'
+            . ($admin ? $this->starterAbschnitt($error, $notice)
                 : '<p>Ein Paket pro PC richtet Starter (für T2med), Zertifikat und die virtuellen Drucker auf einmal ein. Es enthält den Starter-Schlüssel der Praxis und ist deshalb nur für angemeldete Admins abrufbar: '
-                . '<a href="/anmelden?weiter=/hilfe/arbeitsplatz">Als Admin anmelden</a>.</p>';
-        }
+                . '<a href="/anmelden?weiter=/hilfe/arbeitsplatz">Als Admin anmelden</a>.</p>');
         $drucker = $this->virtualPrinterHelp($this->printers ? $this->printers->status()['queues'] : [], false);
         $druckerBlock = $drucker !== '' ? '<div id="drucker">' . $drucker . '</div>' : '';
         $von = $zertifikat . ($druckerBlock !== '' ? '<h2 id="hand">Drucker von Hand einrichten (falls das Paket nicht klappt)</h2>' . $druckerBlock : '');
-        if ($paket === '') $namen = str_replace('2. Den Namen', '1. Den Namen', $namen);
         $istAdmin = ($this->session['stage'] ?? '') === 'full' && (int)($this->session['user_admin'] ?? 0) === 1;
         if ($istAdmin) {
             // Entwurf B (28.11.2026): Liste der Arbeitsplätze zuerst, Einrichtung eingeklappt darunter; „Arbeitsplatz einrichten“ oben rechts.
@@ -1510,8 +1506,8 @@ final class Web {
             }
             $body = $this->wartendKarte(true) . ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
                 . $handy
-                . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
-                . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
+                . $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf)
+                . $fold('name', '2. Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen))
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . '<p class="muted hilfe-zeile">Pro PC genügt ein Paket; unter Windows hält der Agent danach alles selbst aktuell.' . V::hilfe(html_entity_decode(strip_tags($lead), ENT_QUOTES, 'UTF-8')) . '</p>';

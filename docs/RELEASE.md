@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.520
+
+- **Arbeitsplätze:** Das Paket für die PCs gibt es jetzt immer. Vorher fehlte es unter Einrichtung → Arbeitsplätze, solange kein Modul mit Aufruf aus T2med installiert war (Fragebogen, Kasse, Signatur, Sono, Telefon, Auswertung), obwohl der Knopf „Arbeitsplatz einrichten“ schon da war.
+- Kommt später ein solches Modul dazu, holt der Agent den Aufruf von selbst; das Paket muss nicht noch einmal laufen.
+- Nur mit Tests geprüft, nicht auf einem echten PC.
+
 ## 0.22.0-beta.519
 
 - **T2med-API gesperrt:** FHIR mit Aufruf, Device Flow und das Lesen der Akte sind ausgegraut und auf dem Server gesperrt, bis T2med sie für Praxisherz freigegeben hat. Freigeschaltet wird mit einem Code des Herausgebers unter Einrichtung → T2med → FHIR-Verbindung.

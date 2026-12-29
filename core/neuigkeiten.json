@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.520",
+    "punkte": [
+      {
+        "titel": "PCs einrichten geht jetzt immer",
+        "text": "Das Paket für die Praxis-PCs lässt sich auch laden, bevor ein Modul mit Aufruf aus T2med installiert ist.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1#paket",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.519",
     "punkte": [
       {

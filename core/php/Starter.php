@@ -60,20 +60,19 @@ final class Starter {
     }
 
     /**
-     * @param array<string,string> $kontexte Aktion → Pfad auf dem Server (/starter/<modul>)
+     * @param array<string,string> $kontexte Aktion → Pfad auf dem Server (/starter/<modul>); leer, solange kein Modul aus T2med aufgerufen wird
      * @param list<array{name:string,url:string,papier?:string}> $drucker virtuelle Drucker der Module (Einrichtung am Arbeitsplatz)
      * @param list<string> $ips IPv4-Adressen des Servers (Ausweg, wenn der PC den Servernamen nicht kennt)
      * @param string $hier IPv4-Adresse, unter der der Server beim Laden des Pakets erreicht wurde (für die hosts-Datei des PCs)
      */
     public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = [], string $hier = ''): array {
         $spec = self::SYSTEMS[$system] ?? throw new Problem('Unbekanntes Betriebssystem.', 404);
-        if (!$kontexte) throw new Problem('Kein installiertes Modul wird aus T2med aufgerufen.', 404);
         $pem = @file_get_contents($this->certificate);
         $ca = (string)@file_get_contents(dirname($this->certificate) . '/ca.crt');
         if (!str_contains($ca, 'BEGIN CERTIFICATE') || str_contains($ca, 'PRIVATE KEY')) throw new Problem('Zertifizierungsstelle von Praxisherz nicht lesbar. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         if (!$pem || str_contains($pem, 'PRIVATE KEY') || $this->certificateHash() === '') throw new Problem('Serverzertifikat von Praxisherz nicht lesbar. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         ksort($kontexte);
-        $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => $kontexte];
+        $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => (object)$kontexte];   // auch leer ein Objekt: Der Agent holt spätere Aufrufe selbst nach
         $ips = array_values(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
         if ($ips) $client['server_ips'] = array_slice($ips, 0, 5);
         // Adresse, über die der Browser den Server beim Laden des Pakets erreicht hat: Kennt der PC den Servernamen nicht, trägt das

@@ -188,10 +188,10 @@ final class Overview {
         $out[] = self::item(self::MANUAL['anmeldung'], isset($manual['anmeldung']) ? 'done' : 'open', 'Praxisherz unter dem Namen aus „Server“ öffnen, dort neu anmelden', '/verwaltung/server', 'anmeldung');
         $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto#k-passkeys', 'passkeys');
         $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['name'], isset($manual['name']) ? 'done' : 'open', 'Einmal im Router bzw. DNS eintragen – oder auf jedem PC in der Datei hosts', '/hilfe/arbeitsplatz#name', 'name');
-        // Mit Modulen, die aus T2med starten, bringt das Paket je PC (Praxisherz-Agent) Zertifikat, Starter und Drucker mit; sonst bleibt nur das Zertifikat von Hand.
+        // Das Paket je PC (Praxisherz-Agent) bringt Zertifikat, Starter und Drucker mit. Ohne Module, die aus T2med starten, genügt auch das Zertifikat.
         // Die Zahl der angemeldeten Agenten hilft beim Bestätigen.
         if (!$this->modules->starters()) {
-            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['ca'], isset($manual['ca']) ? 'done' : 'open', 'Datei ca.crt als vertrauenswürdige Stammzertifizierungsstelle eintragen – Anleitung für Windows, Mac, iPhone und Android', '/hilfe/arbeitsplatz#zertifikat', 'ca');
+            $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['ca'], isset($manual['ca']) ? 'done' : 'open', 'Am einfachsten mit dem Paket unter Einrichtung → Arbeitsplätze, einmal je PC. Von Hand: Datei ca.crt eintragen, Anleitung für Windows, Mac, iPhone und Android auf derselben Seite', '/hilfe/arbeitsplatz?einrichten=1#paket', 'ca');
         } else {
             try { $agenten = (int)($this->db->one('SELECT COUNT(*) AS n FROM arbeitsplaetze')['n'] ?? 0); } catch (\Throwable) { $agenten = 0; }
             $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['starter'], isset($manual['starter']) ? 'done' : 'open',

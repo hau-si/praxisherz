@@ -156,12 +156,13 @@ function test_seite_und_paket(): void {
 }
 
 function test_ohne_startkontexte(): void {
-    $env = new Env();
-    $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__, 2) . '/core');
+    [$env, $st] = st_env();
+    $env->modules = Modules::fromArray([]);
     [$b] = admin_browser($env); st_web($env, $st, $b);
     $page = $b->get('/hilfe/arbeitsplatz');
-    check($page->status === 200 && !str_contains($page->body, 'id="paket"'), 'Paketabschnitt ohne Startkontexte');
-    problem(fn() => $st->files('linux', [], 'https://praxisherz.example.org'), 404, 'Paket ohne Kontexte');
+    check($page->status === 200 && str_contains($page->body, 'id="paket"') && str_contains($page->body, 'Ein Paket pro Arbeitsplatz'), 'Paketabschnitt auch ohne Startkontexte');
+    // Ohne Modul, das aus T2med aufgerufen wird: Paket trotzdem; „aktionen“ bleibt ein Objekt, eine Liste lehnt der Agent ab
+    check(str_contains($st->files('linux', [], 'https://praxisherz.example.org')['client.json']['data'], '"aktionen": {}'), 'Paket ohne Aufrufe aus T2med');
 }
 
 run_tests();

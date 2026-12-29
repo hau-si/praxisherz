@@ -42,6 +42,25 @@ function test_gdt(): void {
     }
 }
 
+/** Frisch installiert, kein Modul mit Aufruf aus T2med: Der Knopf führt trotzdem zum Paket, und es lässt sich laden. */
+function test_paket_ohne_modul(): void {
+    foreach ([false, true] as $mitModul) {
+        [$env, $st] = st_env();
+        $env->modules = Modules::fromArray($mitModul ? [$env->modules->all()['beispiel']] : []);
+        check($env->modules->starters() === [], 'Test ohne Aufrufe aus T2med');
+        [$b] = admin_browser($env); st_web($env, $st, $b);
+        Web::$clientDist = $env->dir . '/dist';
+        mkdir(Web::$clientDist);
+        file_put_contents(Web::$clientDist . '/praxisherz-starter-windows-amd64.exe', 'MZ-Testprogramm');
+        $s = $b->get('/hilfe/arbeitsplatz?einrichten=1')->body;
+        check(str_contains($s, '<details class="fold" id="paket" open>') && str_contains($s, '/verwaltung/arbeitsplaetze/' . Web::SETUP_DATEI) && !str_contains($s, 'Aufrufe aus T2med</h3>'), 'Paket ohne Modul angeboten');
+        foreach ([Web::SETUP_DATEI, 'windows.zip', 'macos.zip', 'linux.zip'] as $datei) {
+            $r = $b->get('/verwaltung/arbeitsplaetze/' . $datei);
+            check($r->status === 200 && str_contains($r->body, 'client.json'), 'Laden ohne Modul: ' . $datei . ' ' . $r->status);
+        }
+    }
+}
+
 function test_agent(): void {
     [$env, $st] = st_env();
     [$b] = admin_browser($env); st_web($env, $st, $b);
@@ -314,6 +333,7 @@ function test_koppeln(): void {
 }
 
 test_gdt();
+test_paket_ohne_modul();
 test_agent();
 test_agent_zertifikat();
 test_koppeln();

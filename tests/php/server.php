@@ -47,8 +47,8 @@ function test_server(): void {
     check(str_contains(implode("\n", $env->audit->recent()), 'servername praxisherz.praxis.internal'), 'nicht protokolliert');
     $h = (new Browser($env))->get('/hilfe/arbeitsplatz');
     check($h->status === 200 && str_contains($h->body, 'id="zertifikat"') && str_contains($h->body, '192.0.2.5   praxisherz.example.org'), 'Hilfe ohne Anmeldung');
-    // Paket des Praxisherz-Agent: nur wenn ein installiertes Modul aus T2med gestartet wird
-    check((bool)$env->modules->starters() === str_contains($h->body, 'id="paket"'), 'Hilfe Arbeitsplätze: Paket-Hinweis');
+    // Paket des Praxisherz-Agent: immer, auch wenn kein installiertes Modul aus T2med gestartet wird
+    check(!$env->modules->starters() && str_contains($h->body, 'id="paket"') && str_contains($h->body, 'Als Admin anmelden'), 'Hilfe Arbeitsplätze: Paket-Hinweis ohne Modul mit Aufruf');
     $json = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules')), true);
     $kasse = array_values(array_filter($json['modules'], fn($x) => $x['module']['id'] === 'kasse'))[0];
     $env->modules = \Praxisherz\Core\Modules::fromArray([$kasse]);
