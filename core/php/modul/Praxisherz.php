@@ -933,11 +933,12 @@ final class PraxisherzModul {
             + (isset($opt['ersatz']) ? ['ersatz' => $opt['ersatz']] : []), null);
     }
 
-    /** Aufnahme (WAV, höchstens 25 MB) in Text umwandeln lassen. Optionen: modell (sonst das des Anbieters), sprache (Vorgabe de), ersatz (kiErsatz). */
+    /** Aufnahme (WAV, WebM, Ogg oder MP4, höchstens 25 MB) in Text umwandeln lassen. Optionen: modell (sonst das des Anbieters), sprache (Vorgabe de),
+     *  sprecher (true: Zeilen „[Sprecher 1] …“, wenn der Anbieter Sprecher trennt; core_api 24), ersatz (kiErsatz). */
     public function kiTon(string $anbieter, string $datei, array $opt = []): string {
         if (!is_file($datei) || filesize($datei) < 1 || filesize($datei) > 25 * 1024 * 1024) throw new InvalidArgumentException('Aufnahme fehlt oder ist zu groß.');
         return $this->kiAblegen(['art' => 'ton', 'anbieter' => $anbieter, 'modell' => (string)($opt['modell'] ?? ''), 'sprache' => (string)($opt['sprache'] ?? 'de')]
-            + (isset($opt['ersatz']) ? ['ersatz' => $opt['ersatz']] : []), $datei);
+            + (!empty($opt['sprecher']) ? ['sprecher' => true] : []) + (isset($opt['ersatz']) ? ['ersatz' => $opt['ersatz']] : []), $datei);
     }
 
     private function kiAblegen(array $auftrag, ?string $ton, ?string $name = null): string {
@@ -1048,7 +1049,8 @@ final class PraxisherzModul {
      * kiSchlangeWeg() es abholt (also erst speichern, dann kiSchlangeWeg); wird nicht mehr gewartet (gelöscht, erledigt), ebenfalls kiSchlangeWeg().
      * $bereich = Aufgabe des Moduls (z. B. „dok“), $vorgang = Kennung darin, $teil = Teilauftrag desselben Vorgangs.
      * $auftrag: ['art' => 'text', 'anbieter', 'anweisung', 'text', 'modell' => '', 'json' => false] oder
-     *           ['art' => 'ton', 'anbieter', 'datei' => Pfad, 'modell' => '', 'sprache' => 'de']; dazu freiwillig 'ersatz' => kiErsatz(…).
+     *           ['art' => 'ton', 'anbieter', 'datei' => Pfad, 'modell' => '', 'sprache' => 'de', 'sprecher' => false]; dazu freiwillig 'ersatz' => kiErsatz(…).
+     * sprecher => true (core_api 24): Zeilen „[Sprecher 1] …“, wenn der Anbieter Sprecher trennt, sonst der Text wie gewohnt.
      * $vor = jemand wartet am Bildschirm darauf: vor den übrigen wartenden Aufträgen des Moduls bedienen.
      */
     public function kiSchlange(string $bereich, string $vorgang, array $auftrag, string $teil = '', bool $vor = false): ?string {
@@ -1057,7 +1059,7 @@ final class PraxisherzModul {
         if (($auftrag['art'] ?? 'text') === 'ton') {
             $ton = (string)($auftrag['datei'] ?? '');
             if (!is_file($ton) || filesize($ton) < 1 || filesize($ton) > 25 * 1024 * 1024) throw new InvalidArgumentException('Aufnahme fehlt oder ist zu groß.');
-            $a = ['art' => 'ton', 'sprache' => (string)($auftrag['sprache'] ?? 'de')] + $a;
+            $a = ['art' => 'ton', 'sprache' => (string)($auftrag['sprache'] ?? 'de')] + $a + (!empty($auftrag['sprecher']) ? ['sprecher' => true] : []);      // nur gesetzt: sonst hießen wartende Aufträge anders
         } else {
             $a += ['anweisung' => (string)($auftrag['anweisung'] ?? ''), 'text' => (string)($auftrag['text'] ?? ''), 'json' => !empty($auftrag['json'])];
             if (trim($a['anweisung']) === '' || mb_strlen($a['anweisung']) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');

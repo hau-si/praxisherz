@@ -8,6 +8,7 @@ Zwei Teile:
 Ein Modul mit der Verbindung „ki“ legt in seinen Ausgang /var/spool/praxisherz/ki/<modul>/ (Besitzer ph-<modul>, Gruppe ph-ki, 2770):
   <auftrag>.json   {"art": "text", "anbieter": "<id>", "anweisung": "…", "text": "…", "modell": ""}
                    {"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}   + Aufnahme <auftrag>.ton (vorher ablegen)
+                   dazu freiwillig "sprecher": true – Zeilen „[Sprecher 1] …“, wenn der Anbieter Sprecher trennt, sonst der Text wie gewohnt
 Der Dienst fragt den Anbieter (OpenAI-kompatible Schnittstelle), löscht Auftrag und Aufnahme und schreibt <auftrag>.ergebnis
 ({"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}). Je Anbieter laufen höchstens so viele Anfragen gleichzeitig, wie bei
 ihm eingestellt ist („plaetze“, Vorgabe 1 – ein eigener Server schafft oft nur eine, externe Dienste mehrere); steht mehr an, kommt
@@ -539,6 +540,56 @@ def _kopf(a: dict) -> dict:
     return {'Authorization': 'Bearer ' + a['schluessel']} if a.get('schluessel') else {}
 
 
+def _ton_datei(ton: bytes) -> tuple[str, str]:
+    """Dateiname und Typ nach dem Anfang der Aufnahme: WAV (Telefon) oder was Browser aufnehmen (WebM, Ogg, MP4)."""
+    if ton[:4] == b'\x1aE\xdf\xa3':
+        return 'aufnahme.webm', 'audio/webm'
+    if ton[:4] == b'OggS':
+        return 'aufnahme.ogg', 'audio/ogg'
+    if ton[4:8] == b'ftyp':
+        return 'aufnahme.mp4', 'audio/mp4'
+    return 'aufnahme.wav', 'audio/wav'
+
+
+def sprecher_text(d: dict) -> str:
+    """Abschnitte mit Sprecher ([{speaker, text}]) als Zeilen „[Sprecher 1] …“, nummeriert nach dem ersten Auftreten; '' ohne solche Angaben.
+    Die Nummern gelten nur innerhalb dieser Aufnahme und sagen nicht, wer gesprochen hat."""
+    nummern: dict[str, int] = {}
+    zeilen: list[list[str]] = []
+    abschnitte = d.get('segments')
+    for s in abschnitte if isinstance(abschnitte, list) else []:
+        if not isinstance(s, dict) or not isinstance(s.get('text'), str) or not s['text'].strip():
+            continue
+        wer = next((s[k] for k in ('speaker', 'speaker_id') if isinstance(s.get(k), (str, int)) and str(s[k]).strip()), None)
+        marke = '[Sprecher unklar]' if wer is None else f'[Sprecher {nummern.setdefault(str(wer), len(nummern) + 1)}]'
+        text = re.sub(r'\s+', ' ', s['text']).strip()
+        if zeilen and zeilen[-1][0] == marke:
+            zeilen[-1][1] += ' ' + text
+        else:
+            zeilen.append([marke, text])
+    return '\n'.join(f'{m} {t}' for m, t in zeilen) if nummern else ''
+
+
+def _ton_fragen(http, a: dict, job: dict, modell: str, ton: bytes, zeit: int) -> tuple[int, object]:
+    """Aufnahme an /audio/transcriptions. Mit „sprecher“ zuerst nach Sprechern getrennt; lehnt der Dienst das ab, noch einmal ohne."""
+    name, typ = _ton_datei(ton)
+    # chunking_strategy: OpenAI verlangt sie beim Modell mit Sprechertrennung
+    formen = [{'response_format': 'diarized_json', 'chunking_strategy': 'auto'}] if job.get('sprecher') else []
+    code, d = 0, None
+    for form in [*formen, {'response_format': 'json'}]:
+        grenze = '----praxisherz' + secrets.token_hex(12)
+        teile = b''
+        for feld, wert in {'model': modell, 'language': job.get('sprache') or 'de', **form}.items():
+            teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{feld}"\r\n\r\n{wert}\r\n'.encode()
+        teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {typ}\r\n\r\n'.encode()
+        teile += ton + f'\r\n--{grenze}--\r\n'.encode()
+        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, zeit)
+        d = _json(roh)
+        if code not in (400, 422):
+            break
+    return code, d
+
+
 def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict | None = None) -> str:
     """Eine Anfrage an den Anbieter; liefert den Text. OpenAI über /responses (store=false), alle anderen über /chat/completions."""
     http = http or _http
@@ -547,14 +598,9 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
         modell = job.get('modell') or a.get('modell_ton') or ''
         if not modell:
             raise Fehler('Für diesen KI-Anbieter ist kein Modell für Aufnahmen eingetragen (Einrichtung → Verbindungen → KI).')
-        grenze = '----praxisherz' + secrets.token_hex(12)
-        teile = b''
-        for name, wert in (('model', modell), ('language', job.get('sprache') or 'de'), ('response_format', 'json')):
-            teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{wert}\r\n'.encode()
-        teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="aufnahme.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
-        teile += (ton or b'') + f'\r\n--{grenze}--\r\n'.encode()
-        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
-        d = _json(roh)
+        code, d = _ton_fragen(http, a, job, modell, ton or b'', frist['ton'])
+        if code == 200 and job.get('sprecher') and isinstance(d, dict) and (t := sprecher_text(d)):
+            return t
         if code != 200 or not isinstance(d, dict) or not isinstance(d.get('text'), str):
             raise Fehler(f'Umwandeln in Text fehlgeschlagen (HTTP {code}){_fehlertext(d)}')
         return d['text'].strip()
@@ -660,7 +706,7 @@ def auftrag_pruefen(job: object) -> dict:
         sprache = job.get('sprache') or 'de'
         if not isinstance(sprache, str) or not re.fullmatch(r'[a-z]{2}', sprache):
             raise Fehler('Sprache ungültig.')
-        return {'art': 'ton', 'anbieter': aid, 'modell': modell, 'sprache': sprache, 'ersatz': _ersatz_angabe(job.get('ersatz'))}
+        return {'art': 'ton', 'anbieter': aid, 'modell': modell, 'sprache': sprache, 'sprecher': job.get('sprecher') is True, 'ersatz': _ersatz_angabe(job.get('ersatz'))}
     if art == 'text':
         anweisung, text = job.get('anweisung'), job.get('text')
         if not isinstance(anweisung, str) or not anweisung.strip() or len(anweisung) > MAX_ANWEISUNG or CONTROL.search(anweisung):

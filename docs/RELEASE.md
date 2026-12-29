@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.1
+
+- **KI, Aufnahmen nach Sprechern getrennt:** Module können den Text einer Aufnahme je Sprecher getrennt verlangen (`core_api = "24"`). Kann der eingestellte Anbieter das nicht, kommt der Text wie bisher.
+- **KI, Aufnahmen aus dem Browser:** Neben WAV gehen auch WebM, Ogg und MP4 mit dem richtigen Dateityp an den Anbieter.
+- Nur mit Tests geprüft, nicht mit einem echten KI-Anbieter.
+
 ## 0.22.0
 
 - **Erste Endversion ohne „beta“:** Basis und alle Module, bis auf die Korrekturen unten gleicher Stand wie 0.22.0-beta.520. Auch Server im stabilen Kanal bekommen sie.

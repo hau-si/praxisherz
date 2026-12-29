@@ -146,4 +146,13 @@ $html = $seite($f, []);
 check(str_contains($html, 'class="error"') && !str_contains($html, 'Ersatz läuft seit'), 'ohne arbeitenden Ersatz wie bisher');
 $py = shell_exec('python3 -B -c ' . escapeshellarg('import sys; sys.path.insert(0, sys.argv[1]); from praxisherz import ki; print(",".join(map(str, ki.ERSATZ_NACH)), ki.ERSATZ_VORGABE)') . ' ' . escapeshellarg(dirname(__DIR__, 2) . '/core/lib'));
 check(trim((string)$py) === implode(',', array_keys(Praxisherz\Core\KiSeite::ERSATZ_NACH)) . ' 5', "Zeiten wie im Dienst: $py");
+// Sprecher trennen: nur im Auftrag, wenn verlangt – sonst hießen schon wartende Aufträge nach dem Update anders und gingen doppelt hinaus
+$gesehen = [];
+PraxisherzModul::$kiNachbau = static function (array $a) use (&$gesehen): string { $gesehen[] = $a; return 'x'; };
+$ohr = tempnam(sys_get_temp_dir(), 'ph-ton'); file_put_contents($ohr, 'RIFF');
+$sm = new PraxisherzModul('doku', []);
+foreach ([[], ['sprecher' => false], ['sprecher' => true]] as $mehr) $sm->kiSchlange('probe', '1', ['art' => 'ton', 'anbieter' => 'a1b2c3d4', 'datei' => $ohr] + $mehr);
+$sm->kiErgebnis($sm->kiTon('a1b2c3d4', $ohr)); $sm->kiErgebnis($sm->kiTon('a1b2c3d4', $ohr, ['sprecher' => true]));
+unlink($ohr); PraxisherzModul::$kiNachbau = null;
+check(array_map(static fn(array $a): mixed => $a['sprecher'] ?? null, $gesehen) === [null, null, true, null, true], 'sprecher nur, wenn verlangt');
 echo "KI-Warteschlange: in Ordnung\n";
