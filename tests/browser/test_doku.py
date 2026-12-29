@@ -275,7 +275,7 @@ class Doku(unittest.TestCase):
 
     def test_zwei_fenster(self):
         """Wer zuletzt speichert, überschreibt den anderen nicht; sein Text bleibt sichtbar stehen."""
-        k = self.kennung('Beispiel')
+        k = self.kennung('Beispiel, Tom')
         a, b = self.seite(f'?s={k}'), self.seite(f'?s={k}')
         a.locator('#gd-befund').fill('aus Fenster A')
         self.text(a, '#gd-gesichert', 'Gespeichert')
@@ -287,7 +287,7 @@ class Doku(unittest.TestCase):
         self.assertEqual(a.locator('#gd-befund').input_value(), 'aus Fenster A')
 
     def test_uebertragen_per_gdt(self):
-        k = self.kennung('Musterfrau')
+        k = self.kennung('Musterfrau, Erika')
         s = self.seite(f'?s={k}')
         self.assertIn('Der Entwurf ist noch leer', s.locator('#gd-grund').inner_text())
         s.locator('#gd-anamnese').fill('Husten')
@@ -466,7 +466,7 @@ class Doku(unittest.TestCase):
         self.assertEqual(s.locator('#gd-liste .vg-zeile:visible').count(), 0)
 
     def test_ohne_recht_zum_uebertragen(self):
-        s = self.seite(f"?s={self.kennung('Mustermann')}&als=carla")
+        s = self.seite(f"?s={self.kennung('Mustermann, Max')}&als=carla")
         self.assertEqual(s.locator('#gd-senden').count(), 0)
         self.assertTrue(s.locator('#gd-anamnese').is_visible())
 
