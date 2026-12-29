@@ -1,9 +1,9 @@
 ---
-titel: Gespräch aufnehmen und als Entwurf in die Akte bringen
+titel: Gespräch aufnehmen, prüfen und in die Akte bringen
 kurz: Gespräch nach Einverständnis aufnehmen, den Entwurf prüfen und mit einem Klick in die T2med-Akte übertragen.
 gruppe: Im Praxisalltag
 reihe: 105
-suche: doku gespräch aufnehmen aufnahme mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einverständnis sprecher transkript probeaufnahme
+suche: doku gespräch aufnehmen aufnahme mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript probeaufnahme
 programm: /doku/
 symbol: mikrofon
 seiten: /doku/einstellungen#einrichten
@@ -17,12 +17,12 @@ Doku nimmt das Gespräch mit dem Patienten auf und schreibt daraus einen Entwurf
 Klicken Sie in T2med beim Patienten auf „Gespräch dokumentieren“. Doku öffnet sich mit dem Patienten.
 
 #### Einverständnis einholen
-Fragen Sie alle im Raum, ob sie mit der Aufnahme einverstanden sind. Setzen Sie erst dann den Haken.
+Fragen Sie alle im Raum, ob sie mit der Aufnahme einverstanden sind. Danach setzen Sie den Haken.
 
 > Achtung: Ohne Einverständnis aller Anwesenden darf nicht aufgenommen werden.
 
 #### Aufnehmen
-Klicken Sie auf [[Aufnahme starten]]. Beim ersten Mal fragt der Browser, ob er das Mikrofon benutzen darf. Mit [[Pause]] halten Sie an. Am Ende klicken Sie auf [[Aufnahme beenden]].
+Klicken Sie auf [[Aufnahme starten]]. Fragt der Browser nach dem Mikrofon, erlauben Sie es. Mit [[Pause]] halten Sie an. Am Ende klicken Sie auf [[Aufnahme beenden]].
 
 > Achtung: Lassen Sie das Fenster offen, bis der Text da ist. Fällt das Netz kurz aus, reicht Doku den Ton nach.
 

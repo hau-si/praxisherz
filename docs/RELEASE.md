@@ -4,8 +4,9 @@
 
 - **KI, Aufnahmen nach Sprechern getrennt:** Module können den Text einer Aufnahme je Sprecher getrennt verlangen (`core_api = "24"`). Kann der eingestellte Anbieter das nicht, kommt der Text wie bisher.
 - **KI, Aufnahmen aus dem Browser:** Neben WAV gehen auch WebM, Ogg und MP4 mit dem richtigen Dateityp an den Anbieter.
-- **Neues Modul Doku:** in der Suche, unter Einrichtung → T2med → Zugang je Modul und als Gerät „Gespräch dokumentieren“ unter Einrichtung → T2med → GDT. Anleitung: Hilfe → „Gespräch aufnehmen und als Entwurf in die Akte bringen“.
+- **Neues Modul Doku:** in der Suche, unter Einrichtung → T2med → Zugang je Modul und als Gerät „Gespräch dokumentieren“ unter Einrichtung → T2med → GDT. Anleitung: Hilfe → „Gespräch aufnehmen, prüfen und in die Akte bringen“.
 - **KI, Reihenfolge am eigenen Rechner:** Gespräche aus Doku kommen immer vor Dokumenten, Telefon und allen anderen Modulen dran, unabhängig von der eingestellten Reihenfolge. Danach hält der Rechner kurz einen Platz für den Entwurf frei. Nur Anrufer, die gerade mit der KI sprechen, gehen vor. Was schon läuft, wird nicht abgebrochen. Bei externen Diensten gilt die eingestellte Reihenfolge.
+- **Seitenleiste:** Auch mit allen Modulen erscheint auf niedrigen Bildschirmen (ab 620 Punkten Höhe) keine Bildlaufleiste mehr; dort sind Kopf, Zeilen und Fuß enger, die Symbole im Fuß stehen ohne Wort.
 - **Agent 2.40.0:** Doku öffnet sich in einem eigenen Fenster, wenn Chrome, Edge oder Chromium der Standardbrowser ist; sonst wie bisher als Reiter.
 - Nur mit Tests geprüft: nicht mit einem echten KI-Anbieter, nicht mit einem echten T2med, nicht unter Ubuntu 26.04, Windows oder macOS.
 
