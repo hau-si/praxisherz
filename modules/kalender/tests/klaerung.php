@@ -215,7 +215,10 @@ $weg('ganz'); $z = Klaerung::kaesten($k); check($z[0]['titel'] === 'Mittwoch 13.
 check($v([$a]) === ['Do 14.01. 10:05'], 'zur nächsten freien Zeit an einem Tag, an dem sie da ist: ' . json_encode($v([$a])));
 unlink("$dir/personal/besetzung.json"); Terminarten::zeitenSpeichern($k, 'akut', ['mi' => '10-11', 'do' => '8-9'] + WOCHE); $z = Klaerung::kaesten($k); check(count($z) === 2 && $z[0]['titel'] === 'Mittwoch 13. Januar: Terminzeiten geändert' && $z[1]['tag'] === DO14, 'je Tag ein Kasten');
 $verlegen([$a, $b]); $roh = json_encode([Speicher::zeilen('SELECT * FROM einstellungen'), Speicher::zeilen('SELECT * FROM klaeren_lassen'), Speicher::zeilen('SELECT * FROM ausfaelle'), Speicher::zeilen('SELECT termin, meldung, wer FROM nachrichten')], JSON_UNESCAPED_UNICODE);
-check(!preg_match('/Mustermann|Lena|4711|0170|\+49170/', (string)$roh), 'kein Patient im Klartext');
+// Zufällige Kennungen und verschlüsselte Werte vorher herausnehmen: Darin kann „4711“ von selbst vorkommen.
+$ohneZufall = static fn(string $t): string => (string)preg_replace(['~v1:[A-Za-z0-9+/\\\\]{40,}=*~', '/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/'], '', $t); $klar = '/Mustermann|Lena|4711|0170|\+49170/';
+check($ohneZufall('"v1:' . str_repeat('4711Lena\\/', 9) . '==" "' . str_repeat('4711', 8) . '"') === '"" ""' && preg_match($klar, $ohneZufall('{"nummer":"4711"} ' . str_repeat('a', 32))) === 1, 'nur Zufälliges fällt weg');
+check(is_string($roh) && !preg_match($klar, $ohneZufall($roh)), 'kein Patient im Klartext');
 $mfa = modul($dir, ['PRAXISHERZ_RECHTE' => 'kalender']); foreach (['klaerung-alle', 'klaerung-waehlen', 'klaerung-alle-absagen'] as $x) scheitert(static fn() => Aktionen::tun($mfa, ['aktion' => $x, 'marke' => $marke()], 'carla', 'x'), InvalidArgumentException::class, "$x nur mit „Arzt fällt aus“");
 scheitert(static fn() => Aktionen::tun($mfa, ['aktion' => 'klaerung-verlegen', 'marke' => $marke(), 'zeilen' => [1 => '1.1.0', 2 => '1.1.0']], 'carla', 'x'), InvalidArgumentException::class, 'mehrere nicht über den Knopf für einen');
 scheitert(static fn() => $tun(['aktion' => 'klaerung-verlegen', 'marke' => 'x', 'zeilen' => [1 => '1.1.0']]), InvalidArgumentException::class, 'ohne gültige Marke nicht');
