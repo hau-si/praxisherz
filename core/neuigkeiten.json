@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.8",
+    "punkte": [
+      {
+        "titel": "Zusatzwerte: Beratung in der Vorschau",
+        "text": "Berechnen Sie Beratung oder Blutabnahme mit, steht das jetzt auch in der Vorschau bei den Paketen, so wie es der Patient im Fragebogen liest.",
+        "link": "/kasse/zusatzwerte?ansicht=vorschau",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.7",
     "punkte": [
       {

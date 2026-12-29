@@ -211,8 +211,12 @@ class KasseLabor(unittest.TestCase):
             expect(karte(n)).to_have_attribute('aria-pressed', 'true')
         summe = s.locator('.lp-summe')
         expect(summe).to_contain_text('40,88')                          # 31,50 + 13,40 − 4,02, ohne Vitamin D
+        expect(s.locator('.lp-vorab')).to_have_count(0)                 # gesetzlich ab Werk: nichts dazu
         s.get_by_text('Privat', exact=True).click()
         expect(summe).to_contain_text('55,80')                          # + 10,72 + 4,20
+        # Der Patient liest es vor den Paketen wie im Fragebogen, rechts stehen die Ziffern wie im Vertrag
+        expect(s.locator('.lp-mitte .lp-vorab')).to_contain_text('einmal 14,92 € für Beratung und Blutabnahme dazu')
+        expect(s.locator('.lp-rechts')).to_contain_text('Beratung (GOÄ 1)')
         expect(karte('PSA')).to_have_count(0)
         s.get_by_text('männlich', exact=True).click()
         s.locator('input[name=alter]').fill('45')

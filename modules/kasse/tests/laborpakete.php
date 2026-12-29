@@ -162,6 +162,11 @@ try {
     $g = $l->gebuehren(); gleich([$g['hzv'], $g['kasse']], array_fill(0, 2, ['beratung' => '', 'blutabnahme' => '']), 'HZV und Kasse: nicht berechnen');
     $alt = $st('gebuehren'); $l->handeln(['gebuehren' => ['kasse' => ['beratung' => '', 'blutabnahme' => '1,0']] + $g] + $alt);
     nein(fn() => $l->handeln(['gebuehren' => $g] + $alt), 'anderen Platz', 'Veraltete Gebühren'); gleich($l->auswahl(['blutbild'], 40, 'w', 'kasse')['summe_cents'], 536 + 233, 'Blutabnahme mit Faktor 1');
+    // Nur die Beratung bei gesetzlich Versicherten: Vorschau und Fragebogen nennen genau sie, schon bevor etwas gewählt ist
+    $l->handeln(['gebuehren' => ['kasse' => ['beratung' => '2,3', 'blutabnahme' => '']] + $g] + $st('gebuehren'));
+    $x = $l->lesen(['was' => 'auswahl', 'ids' => [], 'alter' => '40', 'geschlecht' => 'w', 'versicherung' => 'kasse', 'anlass' => '']);
+    gleich([$x['vorab'], $x['dazu'], $l->dazuWas()], [['was' => 'Beratung', 'cent' => 1072], [], ['hzv' => '', 'kasse' => 'Beratung', 'privat' => 'Beratung und Blutabnahme', 'andere' => 'Beratung und Blutabnahme']], 'Beratung vorab genannt');
+    gleich(array_column($l->auswahl(['blutbild'], 40, 'w', 'kasse')['dazu'], 'goae_code'), ['1'], 'Beratung im Angebot');
     nein(fn() => $l->handeln(['gebuehren' => ['kasse' => ['beratung' => '3,5', 'blutabnahme' => '']] + $g] + $st('gebuehren')), 'höchstens Faktor 2,3', 'Beratung über dem Schwellenwert');
     nein(fn() => $l->handeln(['gebuehren' => []] + $st('gebuehren')), 'ungültig', 'Leere Gebühren');
 

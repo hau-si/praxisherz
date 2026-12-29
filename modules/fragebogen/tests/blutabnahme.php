@@ -50,6 +50,13 @@ check(!isset($x['lba2p'], $x['lbm2']) && isset($x['lbm0']) && $x['lbb0p']['wenn'
 $dazu = array_keys(array_filter($x, static fn(array $y): bool => $y['frage'] === 'Beratung und Blutabnahme'));
 check(array_slice($dazu, 0, 2) === ['lbd0v2', 'lbd0v3'] && str_contains($x['lbd0v3']['text'], "14,92\u{a0}€") && !array_filter($dazu, static fn(string $i): bool => !preg_match('/v[23]$/', $i) || str_starts_with($i, 'lbd2v')), 'Beratung und Blutabnahme nur bei privat und anderer Hausarztpraxis, nie ohne Angebot: ' . json_encode($dazu));
 check($x['lbende']['text'] === 'Das ist ein Wunsch, noch kein Vertrag. Sie unterschreiben erst in der Praxis.' && $x['lbgrund']['hilfe'] === $liste['texte']['beschwerden'] && $x['lbgrund']['labor'] === 'grund', 'Schluss und Satz zu Beschwerden');
+// Nur die Beratung bei gesetzlich Versicherten; eine ältere Kasse sagt nicht, was es ist
+foreach (['Beratung' => 'Beratung', '' => 'Beratung und Blutabnahme', '<b>x' => 'Beratung und Blutabnahme'] as $was => $soll) {
+    file_put_contents("$dir/kasse/labor.json", (string)json_encode(['dazu' => ['kasse' => 1072] + $liste['dazu'], 'dazu_was' => ['kasse' => $was]] + $liste, JSON_UNESCAPED_UNICODE));
+    $y = array_column($fragen(50, 'm')['bausteine'], null, 'id')['lbd0v0'];
+    check($y['frage'] === $soll && str_contains($y['text'], "10,72\u{a0}€ für $soll dazu"), "Wofür der Betrag steht: $was");
+}
+file_put_contents("$dir/kasse/labor.json", $roh);
 $alles = (string)json_encode($b, JSON_UNESCAPED_UNICODE);
 check(!preg_match('/Kasse (zahlt|übernimmt|erstattet)|erstatte|Röhrchen|heil(t|en)\b|schützt/iu', $alles), 'kein Satz zur Kostenübernahme, kein Heilversprechen');
 check(count(array_unique(array_column($b['bausteine'], 'id'))) === count($b['bausteine']) && !array_filter($b['bausteine'], static fn(array $y): bool => !preg_match('/^[a-z][a-z0-9]{0,11}$/D', $y['id'])), 'gültige Kennungen');

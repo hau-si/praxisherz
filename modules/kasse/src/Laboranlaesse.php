@@ -129,7 +129,7 @@ final class Laboranlaesse {
             $p = array_values(array_intersect($a['pakete'], $da));
             if ($a['an'] && ($p || $a['frei'])) $anlaesse[] = ['id' => $a['id'], 'name' => $a['name'], 'pakete' => $p, 'frei' => $a['frei']];
         }
-        $d = ['anlaesse' => $anlaesse, 'pakete' => $pakete, 'dazu' => $this->pakete->dazu(), 'texte' => $this->pakete->texte()];
+        $d = ['anlaesse' => $anlaesse, 'pakete' => $pakete, 'dazu' => $this->pakete->dazu(), 'dazu_was' => (object)array_filter($this->pakete->dazuWas()), 'texte' => $this->pakete->texte()];
         return ['format' => 1, 'stand' => substr(hash('sha256', json_encode($d, JSON_THROW_ON_ERROR)), 0, 16)] + $d;
     }
 

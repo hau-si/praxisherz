@@ -130,6 +130,10 @@ final class Laborpakete {
     public function dazu(): array {
         return array_map(static fn(array $g): int => array_sum(array_map(static fn(string $art): int => $g[$art] === '' ? 0 : Hoechstwert::summe(self::positionen([self::GEBUEHREN[$art][0] => $g[$art]]) ?? []), array_keys($g))), $this->gebuehren());
     }
+    /** Wofür dieser Betrag steht, je Versicherung: „Beratung“, „Blutabnahme“, „Beratung und Blutabnahme“ oder ''. @return array<string,string> */
+    public function dazuWas(): array {
+        return array_map(static fn(array $g): string => implode(' und ', array_map(static fn(string $art): string => self::GEBUEHREN[$art][1], array_keys(array_filter($g, static fn(string $f): bool => $f !== '')))), $this->gebuehren());
+    }
     private function eins(string $id): array {
         $z = $this->db->one('SELECT * FROM laborpakete WHERE id=?', [$id]) ?? throw new Problem('Dieses Paket gibt es nicht mehr. Bitte die Seite neu laden.', 404);
         return self::ausZeile($z);
@@ -333,7 +337,9 @@ final class Laborpakete {
         foreach ($o['pakete'] as &$p) $p['weitere'] = $a !== null && !in_array($p['id'], $a['pakete'], true);
         unset($p);
         $angebot = $a === null || array_filter($o['pakete'], static fn(array $p): bool => !$p['weitere']) !== [];
-        return ['pakete' => $angebot ? $o['pakete'] : [], 'angebot' => $angebot, 'frei' => $a === null || $a['frei']] + $o;
+        // Dasselbe, was der Fragebogen vor den Paketen sagt (Laborwahl::fragen)
+        $v = (string)$in['versicherung'];
+        return ['vorab' => ['was' => $this->dazuWas()[$v], 'cent' => $this->dazu()[$v]], 'pakete' => $angebot ? $o['pakete'] : [], 'angebot' => $angebot, 'frei' => $a === null || $a['frei']] + $o;
     }
 
     /** Preis zu den Eingaben im Formular; $meldung nennt, was so nicht geht. */

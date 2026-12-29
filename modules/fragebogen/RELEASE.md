@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.1-beta.3
+
+- **Blutabnahme:** Berechnet die Praxis nur die Beratung oder nur die Blutabnahme, nennt der Fragebogen genau das statt immer beides. Braucht Kasse ab 2.3.5-beta.3; sonst bleibt der bisherige Satz.
+
 ## 0.1.1-beta.2
 
 - **„Muster neu hinzufügen“ legt nichts mehr doppelt an:** Es kommen nur Muster dazu, die es mit diesem Inhalt noch nicht gibt. Ein älteres, unbenutztes „neues Muster“ wird durch die neue Fassung ersetzt.

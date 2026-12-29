@@ -355,9 +355,11 @@
   };
 
   /** Auswahl des Patienten. $wahl: null = nur ansehen, sonst Funktion(id|null) beim Antippen (null = „Nein, danke“). */
-  const patientAuswahl = (alle, wahl, mehr) => {
+  const patientAuswahl = (alle, wahl, mehr, vorab) => {
     const liste = mehr && !mehr.offen ? alle.filter(p => !p.weitere) : alle, weitere = alle.length > liste.length;
     const o = el('div', 'lp-handy', el('h3', '', D.texte.frage), D.texte.einleitung ? el('p', 'lp-klein', D.texte.einleitung) : null);
+    // Wortlaut wie im Fragebogen (Laborwahl::fragen)
+    if (vorab && vorab.cent > 0 && alle.length) o.append(el('p', 'lp-klein lp-vorab', el('strong', '', vorab.was + ': '), 'Wählen Sie zusätzliche Werte, kommen einmal ' + euro(vorab.cent) + ' für ' + vorab.was + ' dazu. Die Rechnung darüber stellt unsere Praxis.'));
     for (const [r, , gruppe] of praxisZuerst(liste)) {
       if (!gruppe.length) continue;
       o.append(el('p', 'lp-gruppe', D.texte['titel_' + r]));
@@ -423,7 +425,7 @@
       ids = j.pakete.filter(p => p.gewaehlt).map(p => p.id);
       const tippen = id => { nein = id === null; ids = id === null ? [] : ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; holen(); }; tippen.nein = nein;
       const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : '';
-      mitte.replaceChildren(j.angebot ? patientAuswahl(j.pakete, tippen, {offen: mehrOffen || j.pakete.some(p => p.weitere && p.gewaehlt), auf: () => { mehrOffen = true; holen(); }})
+      mitte.replaceChildren(j.angebot ? patientAuswahl(j.pakete, tippen, {offen: mehrOffen || j.pakete.some(p => p.weitere && p.gewaehlt), auf: () => { mehrOffen = true; holen(); }}, j.vorab)
         : el('div', 'lp-handy', el('p', 'muted leerstand', 'Bei diesem Anlass gibt es kein Angebot.'), el('p', 'lp-klein lp-beschwerden', D.texte.beschwerden)));
       if (j.frei) mitte.append(el('p', 'lp-klein', 'Danach darf der Patient einen anderen Wert nennen.')); if (fokus) { const k = mitte.querySelector('[data-id="' + fokus + '"]'); if (k) k.focus(); }
       const o = [el('h3', '', 'Ihr Wunsch')];
@@ -432,7 +434,8 @@
       if (praxis.length || j.dazu.length) {
         o.push(el('p', 'lp-gruppe', D.texte.titel_praxis), ...praxis.map(p => zeile(p.name, euro(p.preis_cents))));
         if (j.abzug_cents) o.push(zeile(j.doppelt ? 'Doppelte Werte zählen einmal' + (j.hoechstwert ? ', Höchstwert' : '') : 'Höchstwert der GOÄ', '−\u00a0' + euro(j.abzug_cents), 'lp-klein'));
-        o.push(...j.dazu.map(d => zeile(d.label, euro(d.price_cents))), zeile('Zusammen', euro(j.summe_cents), 'lp-summe'));
+        o.push(...j.dazu.map(d => zeile(d.label + ' (GOÄ ' + d.goae_code + ')', euro(d.price_cents))), zeile('Zusammen', euro(j.summe_cents), 'lp-summe'),
+          el('p', 'lp-klein', 'Im Vertrag am Pad steht jede Leistung mit Ziffer und Betrag.'));
       }
       if (labor.length) o.push(el('p', 'lp-gruppe', D.texte.titel_labor), ...labor.map(p => zeile(p.name, p.preis_cents ? 'ca. ' + euro(p.preis_cents) : 'schon enthalten')),
         labor.some(p => p.doppelt && !p.fest) ? el('p', 'lp-klein', 'Doppelte Werte zählen einmal.') : '', labor.some(p => p.doppelt && p.fest) ? el('p', 'lp-klein', 'Ein Wert steckt auch in einem anderen Paket. Der eingetragene Preis bleibt gleich.') : '', el('p', 'lp-klein', D.texte.laborhinweis));

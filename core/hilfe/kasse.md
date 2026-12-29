@@ -74,7 +74,7 @@ Unter „Wer sieht was“ steht je Anlass eine Karte, zum Beispiel „Gesundheit
 
 > Gut zu wissen: Der Patient sagt zuerst, wofür die Blutabnahme ist. Dann sieht er nur die Pakete dieser Karte und kann auf Wunsch weitere ansehen. Ohne Paket gibt es dort kein Angebot. Nichts ist vorausgewählt.
 
-> Danach: Unter „Vorschau“ probieren Sie mit Alter, Geschlecht und Versicherung aus, welche Pakete erscheinen und was sie zusammen kosten.
+> Danach: Unter „Vorschau“ probieren Sie mit Alter, Geschlecht und Versicherung aus, welche Pakete erscheinen und was sie zusammen kosten. Berechnen Sie Beratung oder Blutabnahme mit, steht das dort und im Fragebogen vor den Paketen, im Vertrag am Pad mit Ziffer und Betrag.
 
 > Achtung: Auf die Rechnung der Praxis kommen nur Werte des Basislabors. Bei allen anderen stellt das Labor die Rechnung. Der Betrag ist dann ein Richtwert und steht nie in der Summe.
 

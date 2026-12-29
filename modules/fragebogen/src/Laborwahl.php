@@ -27,7 +27,7 @@ final class Laborwahl {
         return !self::hat($bogen) || Umschlag::kann() ? '' : (Postfach::eingerichtet() ? Fachbaustein::ZU_ALT . ': Den Fragebogen zur Blutabnahme gibt es nur verschlüsselt (Einstellungen → Briefkasten).' : 'Bitte zuerst den Briefkasten verbinden (Einstellungen → Briefkasten).');
     }
 
-    /** Liste der Kasse, jede Angabe geprüft; null = es gibt keine. @return array{stand:string, anlaesse:list<array>, pakete:array<string,array>, dazu:array<string,int>, texte:array<string,string>}|null */
+    /** Liste der Kasse, jede Angabe geprüft; null = es gibt keine. @return array{stand:string, anlaesse:list<array>, pakete:array<string,array>, dazu:array<string,int>, was:array<string,string>, texte:array<string,string>}|null */
     public static function angebot(): ?array {
         $f = Rechnungsversand::$austausch . '/labor.json';
         if (!@is_file($f) || is_link($f) || (int)@filesize($f) > self::MAX) return null;
@@ -35,7 +35,7 @@ final class Laborwahl {
         if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !is_string($d['stand'] ?? null) || !preg_match('/^[0-9a-f]{16}$/D', $d['stand'])) return null;
         $id = static fn(mixed $x): bool => is_string($x) && (bool)preg_match('/^[a-z0-9-]{1,40}$/D', $x);
         $liste = static fn(mixed $x): array => is_array($x) ? array_filter($x, 'is_array') : [];
-        $pakete = $anlaesse = $dazu = $texte = [];
+        $pakete = $anlaesse = $dazu = $was = $texte = [];
         foreach (array_slice($liste($d['pakete'] ?? null), 0, 100) as $p) {
             if (!$id($p['id'] ?? null) || !in_array($p['rechnung'] ?? '', ['praxis', 'labor'], true) || !is_int($p['preis_cents'] ?? null) || $p['preis_cents'] < 0 || ($name = Boegen::text($p['name'] ?? '', 80)) === '') continue;
             $pakete[$p['id']] = ['id' => $p['id'], 'name' => $name, 'satz' => Boegen::text($p['satz'] ?? '', 160), 'hinweis' => Boegen::text($p['hinweis'] ?? '', 200), 'rechnung' => $p['rechnung'], 'preis_cents' => $p['preis_cents'],
@@ -44,9 +44,10 @@ final class Laborwahl {
         foreach (array_slice($liste($d['anlaesse'] ?? null), 0, 12) as $a) if ($id($a['id'] ?? null) && ($name = Boegen::text($a['name'] ?? '', 60)) !== '')
             $anlaesse[] = ['id' => $a['id'], 'name' => $name, 'pakete' => array_values(array_intersect(array_keys($pakete), array_filter((array)($a['pakete'] ?? []), $id))), 'frei' => ($a['frei'] ?? false) === true];
         foreach (array_keys(self::VERSICHERUNG) as $v) $dazu[$v] = is_int($d['dazu'][$v] ?? null) ? max(0, $d['dazu'][$v]) : 0;
+        foreach (array_keys(self::VERSICHERUNG) as $v) $was[$v] = in_array($d['dazu_was'][$v] ?? null, ['Beratung', 'Blutabnahme'], true) ? $d['dazu_was'][$v] : 'Beratung und Blutabnahme';
         foreach (['frage' => 'Möchten Sie zusätzliche Werte?', 'einleitung' => '', 'beschwerden' => self::BESCHWERDEN, 'titel_praxis' => 'Rechnung von der Praxis', 'titel_labor' => 'Rechnung vom Labor, Richtwerte', 'laborhinweis' => '', 'gespraech' => 'Nur nach einem Gespräch mit dem Arzt.', 'nein' => 'Nein, danke'] as $k => $vor)
             $texte[$k] = is_string($d['texte'][$k] ?? null) && (trim($d['texte'][$k]) !== '' || $k === 'einleitung') ? Boegen::text($d['texte'][$k], 400) : $vor;
-        return ['stand' => $d['stand'], 'anlaesse' => $anlaesse, 'pakete' => $pakete, 'dazu' => $dazu, 'texte' => $texte];
+        return ['stand' => $d['stand'], 'anlaesse' => $anlaesse, 'pakete' => $pakete, 'dazu' => $dazu, 'was' => $was, 'texte' => $texte];
     }
 
     public static function euro(int $cent): string { return number_format($cent / 100, 2, ',', '.') . "\u{a0}€"; }
@@ -86,8 +87,8 @@ final class Laborwahl {
             $hier = array_intersect_key($passend, array_flip($x['pakete']));
             if (!$hier) continue;                                                // ohne Paket kein Angebot
             // Beratung und Blutabnahme nur dort, wo auch etwas zu wählen ist („und“ kennt jeder Briefkasten, der diesen Bogen annimmt)
-            foreach (array_keys(self::VERSICHERUNG) as $n => $v) if ($a['dazu'][$v] > 0) $o[] = ['id' => $vor . 'd' . $i . 'v' . $n, 'typ' => 'info', 'frage' => 'Beratung und Blutabnahme',
-                'text' => 'Wählen Sie zusätzliche Werte, kommen einmal ' . self::euro($a['dazu'][$v]) . ' für Beratung und Blutabnahme dazu. Die Rechnung darüber stellt unsere Praxis.', 'wenn' => ['id' => $vor . 'grund', 'wert' => $i], 'und' => ['id' => $vor . 'vers', 'wert' => $n]];
+            foreach (array_keys(self::VERSICHERUNG) as $n => $v) if ($a['dazu'][$v] > 0) $o[] = ['id' => $vor . 'd' . $i . 'v' . $n, 'typ' => 'info', 'frage' => $a['was'][$v],
+                'text' => 'Wählen Sie zusätzliche Werte, kommen einmal ' . self::euro($a['dazu'][$v]) . ' für ' . $a['was'][$v] . ' dazu. Die Rechnung darüber stellt unsere Praxis.', 'wenn' => ['id' => $vor . 'grund', 'wert' => $i], 'und' => ['id' => $vor . 'vers', 'wert' => $n]];
             array_push($o, ...self::pakete($t, $hier, $vor . 'a' . $i, ['id' => $vor . 'grund', 'wert' => $i]));
             if (!($mehr = array_diff_key($passend, $hier))) continue;
             $o[] = ['id' => $vor . 'm' . $i, 'typ' => 'janein', 'frage' => 'Weitere Pakete ansehen?', 'kurz' => 'Weitere Pakete', 'wenn' => ['id' => $vor . 'grund', 'wert' => $i]] + $nein;

@@ -1448,11 +1448,12 @@ Austauschordner `fragebogen_kasse`, Datei `labor.json` (0660, erst unter anderem
 {"format": 1, "stand": "0123456789abcdef",
  "anlaesse": [{"id": "gu", "name": "Gesundheitsuntersuchung", "pakete": ["gu-plus", "vitamin-d"], "frei": true}],
  "pakete": [{"id": "gu-plus", "name": "GU plus", "satz": "…", "hinweis": "", "rechnung": "praxis", "preis_cents": 3150, "alter_von": null, "alter_bis": null, "geschlecht": "", "gespraech": false}],
- "dazu": {"kasse": 0, "hzv": 0, "privat": 1492, "andere": 1492}, "texte": {"nein": "Nein, danke"}}
+ "dazu": {"kasse": 0, "hzv": 0, "privat": 1492, "andere": 1492},
+ "dazu_was": {"privat": "Beratung und Blutabnahme", "andere": "Beratung und Blutabnahme"}, "texte": {"nein": "Nein, danke"}}
 ```
 
 - Nur Eingeschaltetes, Preise fertig gerechnet (`Laborpakete::auswahl` ist die einzige Rechenstelle). `rechnung: "labor"` = Richtwert, das Labor stellt die Rechnung; dieser Betrag steht nie in einer Summe.
-- `dazu` = Beratung und Blutabnahme je Versicherung in Cent. `stand` = Prüfwert des Inhalts. Kennungen ändern sich nie.
+- `dazu` = Beratung und Blutabnahme je Versicherung in Cent, `dazu_was` = was davon berechnet wird (`Beratung`, `Blutabnahme` oder `Beratung und Blutabnahme`; nur Versicherungen mit Betrag; fehlt es bei einem Betrag, gilt beides). `stand` = Prüfwert des Inhalts. Kennungen ändern sich nie.
 - Der Fragebogen ersetzt damit beim Anlegen einer Einladung den Baustein mit `quelle: "labor"` durch fertige Fragen für Alter und Geschlecht. Fehlt die Datei, bleiben zwei freie Fragen (Grund, bestimmter Wert).
 
 ## Laborauftrag am Termin (Kalender ↔ Kasse, Vertrag über Signatur)

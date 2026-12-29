@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.8
+
+- „Was ist neu“ und Anleitung: Beratung und Blutabnahme in der Vorschau der Zusatzwerte (Kasse 2.3.5-beta.3, Fragebogen 0.1.1-beta.3).
+
 ## 0.22.1-beta.7
 
 - „Was ist neu“ und Anleitung: Muster der Fragebögen nicht mehr doppelt, überzählige auf einmal löschen (Fragebogen 0.1.1-beta.2).
