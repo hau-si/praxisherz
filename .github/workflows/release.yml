@@ -1,55 +1,69 @@
 name: Release
-# Ein Tag „core-v<version>“ baut das Release der Basis, ein Tag „<modul>-v<version>“ (z. B. kasse-v2.0.0) das eines Moduls
-# (Archiv und Manifest) und veröffentlicht es auf GitHub. Die Signatur entsteht offline beim Herausgeber
-# (docs/RELEASE-ABLAUF.md) und wird danach als .sig hochgeladen. Bis dahin installieren Server das Release nur mit
-# abgeschalteter Signaturprüfung (Einrichtung → Updates).
+# Endversionen (ohne „-beta“) veröffentlichen, zwei Wege:
+#  - von Hand: „Actions“ → „Release“ → „Run workflow“, Zweig main. Veröffentlicht alle Teile auf main, deren Version eine Endversion ist und noch kein
+#    Release hat, nach einer gemeinsamen Prüfung. Teile mit Vorabversion bleiben aus; die veröffentlicht beta.yml.
+#  - ein Tag „core-v<version>“ bzw. „<modul>-v<version>“ (z. B. kasse-v2.0.0) für genau einen Teil.
+# Danach startet „Signieren“ und wartet auf die Freigabe des Herausgebers (docs/SIGNIEREN.md).
 #
-# Rechte: Prüfen (dieselbe Prüfung wie pruefung.yml, mit shellcheck und ruff) und Bauen laufen nur mit Leserechten.
+# Rechte: Suchen, Prüfen (dieselbe Prüfung wie pruefung.yml, mit shellcheck und ruff) und Bauen laufen nur mit Leserechten.
 # Schreiben darf allein der letzte Job „veroeffentlichen“; er führt keinen Code aus dem Repository aus.
 on:
+  workflow_dispatch:
   push:
     tags: ['*-v*']
 permissions:
   contents: read
 jobs:
-  teil:
+  suchen:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
-      part: ${{ steps.teil.outputs.part }}
-      version: ${{ steps.teil.outputs.version }}
-      notes: ${{ steps.teil.outputs.notes }}
-      title: ${{ steps.teil.outputs.title }}
+      neu: ${{ steps.suche.outputs.neu }}
+      teile: ${{ steps.suche.outputs.teile }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Teil und Version prüfen
-        id: teil
+      - name: Teile und Versionen bestimmen
+        id: suche
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          part="${GITHUB_REF_NAME%%-v*}"; version="${GITHUB_REF_NAME#"$part"-v}"
-          printf '%s' "$part" | grep -Eq '^[a-z][a-z0-9-]*$' || { echo "Teil ungültig: $part"; exit 1; }
-          printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "Version ungültig: $version"; exit 1; }
-          if [ "$part" = core ]; then
-            expected=$(cat core/VERSION); notes=docs/RELEASE.md; title="Basis $version"
+          : > teile.txt
+          version_von() { if [ "$1" = core ]; then cat core/VERSION; else sed -nE 's/^version = "([^"]+)"$/\1/p' "modules/$1/module.toml" | head -1; fi; }
+          notizen_von() { if [ "$1" = core ]; then echo docs/RELEASE.md; else echo "modules/$1/RELEASE.md"; fi; }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            part="${GITHUB_REF_NAME%%-v*}"; version="${GITHUB_REF_NAME#"$part"-v}"
+            printf '%s' "$part" | grep -Eq '^[a-z][a-z0-9-]*$' || { echo "Teil ungültig: $part"; exit 1; }
+            printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "Version ungültig: $version"; exit 1; }
+            [ "$part" = core ] || { [ -f "modules/$part/module.toml" ] && [ "$part" != beispiel ]; } || { echo "Unbekanntes Modul: $part"; exit 1; }
+            expected=$(version_von "$part")
+            [ "$version" = "$expected" ] || { echo "Tag $GITHUB_REF_NAME passt nicht zur Version $expected"; exit 1; }
+            echo "$part $version $(notizen_von "$part")" >> teile.txt
           else
-            [ -f "modules/$part/module.toml" ] && [ "$part" != beispiel ] || { echo "Unbekanntes Modul: $part"; exit 1; }
-            expected=$(sed -nE 's/^version = "([^"]+)"$/\1/p' "modules/$part/module.toml" | head -1)
-            notes="modules/$part/RELEASE.md"; title="Modul $part $version"
+            for part in core $(find modules -mindepth 2 -maxdepth 2 -name module.toml -printf '%h\n' | sed 's#^modules/##' | sort); do
+              [ "$part" != beispiel ] || continue
+              version=$(version_von "$part")
+              case "$version" in *-*) echo "$part $version: Vorabversion, übersprungen."; continue ;; esac
+              if gh release view "$part-v$version" >/dev/null 2>&1; then echo "$part $version: schon veröffentlicht."; continue; fi
+              echo "$part $version $(notizen_von "$part")" >> teile.txt
+            done
           fi
-          [ "$version" = "$expected" ] || { echo "Tag $GITHUB_REF_NAME passt nicht zur Version $expected"; exit 1; }
-          { echo "part=$part"; echo "version=$version"; echo "notes=$notes"; echo "title=$title"; } >> "$GITHUB_OUTPUT"
+          cat teile.txt
+          # Nur Zeilen der Form „teil version datei“ weitergeben.
+          grep -E '^[a-z][a-z0-9-]* [0-9A-Za-z.-]+ [A-Za-z0-9/_.-]+$' teile.txt > sauber.txt || true
+          if [ -s sauber.txt ]; then echo 'neu=ja' >> "$GITHUB_OUTPUT"; else echo 'neu=nein' >> "$GITHUB_OUTPUT"; fi
+          { echo 'teile<<TEILE_ENDE'; cat sauber.txt; echo 'TEILE_ENDE'; } >> "$GITHUB_OUTPUT"
   pruefung:
-    needs: teil
+    needs: suchen
+    if: needs.suchen.outputs.neu == 'ja'
     uses: ./.github/workflows/pruefung.yml
     permissions:
       contents: read
   bauen:
-    needs: [teil, pruefung]
+    needs: suchen
+    if: needs.suchen.outputs.neu == 'ja'
     runs-on: ubuntu-latest
-    env:
-      PART: ${{ needs.teil.outputs.part }}
-      VERSION: ${{ needs.teil.outputs.version }}
-      NOTES: ${{ needs.teil.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -59,13 +73,19 @@ jobs:
           GOTOOLCHAIN: go1.26.12   # fest, damit sich das Release nachbauen und vergleichen lässt (scripts/release-pruefcode)
         run: scripts/starter-bauen
       - name: Bauen
+        env:
+          TEILE: ${{ needs.suchen.outputs.teile }}
         run: |
-          kanal=stabil; case "$VERSION" in *-*) kanal=beta ;; esac
-          python3 -B scripts/release-bauen "$PART" --kanal "$kanal"
           mkdir -p ausgabe
-          cp dist/"$PART"-"$VERSION".tar.gz dist/"$PART"-"$VERSION".manifest.json ausgabe/
-          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' "$NOTES" > ausgabe/notizen.md
-          printf '\n---\nNoch ohne Signatur: Signatur folgt vom Herausgeber (docs/RELEASE-ABLAUF.md).\n' >> ausgabe/notizen.md
+          printf '%s\n' "$TEILE" > ausgabe/teile.txt
+          while read -r part version notes; do
+            [ -n "$part" ] || continue
+            kanal=stabil; case "$version" in *-*) kanal=beta ;; esac
+            python3 -B scripts/release-bauen "$part" --kanal "$kanal"
+            awk -v v="## $version" '$0==v{f=1;next} /^## /{f=0} f' "$notes" > "ausgabe/notizen-$part.md"
+            printf '\n---\nDie Signatur kommt nach der Freigabe durch den Herausgeber dazu (docs/SIGNIEREN.md).\n' >> "ausgabe/notizen-$part.md"
+            cp dist/"$part"-"$version".tar.gz dist/"$part"-"$version".manifest.json ausgabe/
+          done < ausgabe/teile.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -73,14 +93,14 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   veroeffentlichen:
-    needs: [teil, bauen]
+    needs: [suchen, pruefung, bauen]      # nur, wenn alle drei grün sind
+    if: needs.suchen.outputs.neu == 'ja'
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-veroeffentlichen
+      cancel-in-progress: false
     permissions:
-      contents: write   # nur hier: Release anlegen
-    env:
-      PART: ${{ needs.teil.outputs.part }}
-      VERSION: ${{ needs.teil.outputs.version }}
-      TITLE: ${{ needs.teil.outputs.title }}
+      contents: write   # nur hier: Release und Tag anlegen
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -90,6 +110,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=(); case "$VERSION" in *-*) pre=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" ausgabe/"$PART"-"$VERSION".tar.gz ausgabe/"$PART"-"$VERSION".manifest.json --repo "$GITHUB_REPOSITORY" \
-            --title "$TITLE" --notes-file ausgabe/notizen.md "${pre[@]}"
+          while read -r part version _; do
+            [ -n "$part" ] || continue
+            if gh release view "$part-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$part $version: schon veröffentlicht."; continue; fi
+            title="Modul $part $version"; neueste=false; [ "$part" != core ] || { title="Basis $version"; neueste=true; }
+            art=("--latest=$neueste"); case "$version" in *-*) art=(--prerelease) ;; esac
+            gh release create "$part-v$version" ausgabe/"$part"-"$version".tar.gz ausgabe/"$part"-"$version".manifest.json --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "$title" --notes-file "ausgabe/notizen-$part.md" "${art[@]}"
+          done < ausgabe/teile.txt

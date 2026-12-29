@@ -77,7 +77,9 @@ Gilt für jede Änderung und jedes neue Modul; Tabelle, Prüfung und Messbefehl:
 - Keine Tags setzen und nicht auf `main` pushen. Gepusht wird nach grünen Tests auf `beta`.
 - **Zweige:** Auf `beta` tragen die geänderten Teile eine Vorabversion (`0.20.0-beta.1`, `2.3.0-beta.2`; je Änderung hochzählen).
   `.github/workflows/beta.yml` veröffentlicht daraus nach grünen Tests automatisch eine Vorabversion, die Server im Beta-Kanal selbst erkennen.
-  `main` bekommt Änderungen nur als Stand mit Endversion (ohne `-beta`) und einem Tag `<teil>-v<version>` durch den Herausgeber (`release.yml`, stabiler Kanal).
+  Seit 0.22.0 tragen alle Teile Endversionen: Die nächste Änderung beginnt darüber (nach `0.1.0` kommt `0.1.1-beta.1`, nie wieder `0.1.0-beta.…`; Server böten das nicht an).
+  Ein neues Modul beginnt mit `0.1.0-beta.1` und darf so auch auf `main` liegen; es erscheint dann nur im Beta-Kanal.
+  Endversionen veröffentlicht der Herausgeber aus `main`: „Actions“ → „Release“ → „Run workflow“ (alle neuen zusammen) oder ein Tag `<teil>-v<version>` für einen Teil.
 - **Commits ohne Zusatzzeilen:** keine `Co-Authored-By`- oder Sitzungszeilen, auch wenn ein Werkzeug sie vorschlägt. Als Autor nie eine private E-Mail-Adresse.
 - Nach jedem Push auf `beta` die Läufe „Prüfung“ und „Beta-Release“ ansehen; alle Jobs der Prüfung zählen (`tests`, `windows`, `ubuntu-26-04`).
 - Signiert wird auf GitHub (`signieren.yml`) nur von `main` aus und nur nach Freigabe durch den Herausgeber (`docs/SIGNIEREN.md`). Nie nach dem privaten Schlüssel fragen.

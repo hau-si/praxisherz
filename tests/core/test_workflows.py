@@ -152,6 +152,46 @@ class Workflows(unittest.TestCase):
         self.assertIn('gh release create signierprogramm ', text)
         self.assertNotIn('secrets.', (WF / 'signierprogramm.yml').read_text(encoding='utf-8'))
 
+    def test_endversionen_gemeinsam(self):
+        """Release von Hand: nur main; nimmt alle Endversionen ohne Release, nie eine Vorabversion. Ein Tag gilt weiter für genau einen Teil."""
+        w = laden('release.yml')
+        self.assertEqual(w.get('on', w.get(True)), {'workflow_dispatch': None, 'push': {'tags': ['*-v*']}})
+        self.assertEqual(w['jobs']['suchen']['if'], "github.event_name == 'push' || github.ref == 'refs/heads/main'")
+        self.assertIn("workflow_run.name == 'Release' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main'",
+                      laden('signieren.yml')['jobs']['vorbereiten']['if'])
+        schritt = next(s for s in w['jobs']['suchen']['steps'] if s.get('id') == 'suche')['run']
+        ablegen = next(s for s in w['jobs']['veroeffentlichen']['steps'] if s.get('name') == 'Veröffentlichen')['run']
+        with tempfile.TemporaryDirectory() as t:
+            o = Path(t)
+            (o / 'core').mkdir()
+            (o / 'core' / 'VERSION').write_text('1.2.0\n')
+            for mid, v in (('kasse', '2.3.4'), ('neues', '0.2.0-beta.1'), ('alt', '0.1.0'), ('beispiel', '9.9.9')):
+                (o / 'modules' / mid).mkdir(parents=True)
+                (o / 'modules' / mid / 'module.toml').write_text(f'[module]\nversion = "{v}"\n')
+            (o / 'bin').mkdir()
+            # Nachgebautes gh: „alt-v0.1.0“ gibt es schon, Neues wird mitgeschrieben
+            (o / 'bin' / 'gh').write_text('#!/bin/sh\n[ "$2" != view ] || { [ "$3" = alt-v0.1.0 ]; exit; }\necho "$*" >> angelegt.txt\n')
+            (o / 'bin' / 'gh').chmod(0o755)
+
+            def lauf(run, art, name):
+                (o / 'aus').write_text('')
+                env = {'PATH': f'{o}/bin:' + os.environ['PATH'], 'GITHUB_OUTPUT': str(o / 'aus'), 'GITHUB_REF_TYPE': art, 'GITHUB_REF_NAME': name,
+                       'GITHUB_REPOSITORY': 'a/b', 'GITHUB_SHA': 'c' * 40}
+                r = subprocess.run(['bash', '-eo', 'pipefail', '-c', run], cwd=o, env=env, capture_output=True, text=True)
+                return r.returncode, (o / 'aus').read_text()
+            rc, aus = lauf(schritt, 'branch', 'main')
+            self.assertEqual((rc, aus), (0, 'neu=ja\nteile<<TEILE_ENDE\ncore 1.2.0 docs/RELEASE.md\nkasse 2.3.4 modules/kasse/RELEASE.md\nTEILE_ENDE\n'))
+            rc, aus = lauf(schritt, 'tag', 'kasse-v2.3.4')
+            self.assertEqual((rc, aus), (0, 'neu=ja\nteile<<TEILE_ENDE\nkasse 2.3.4 modules/kasse/RELEASE.md\nTEILE_ENDE\n'))
+            for tag in ('kasse-v2.3.5', 'beispiel-v9.9.9', 'fehlt-v1.0.0', 'core-v1.2'):
+                self.assertEqual(lauf(schritt, 'tag', tag)[0], 1, tag)
+            (o / 'ausgabe').mkdir()
+            (o / 'ausgabe' / 'teile.txt').write_text('core 1.2.0 x\nkasse 2.3.4 x\nalt 0.1.0 x\nneues 0.2.0-beta.1 x\n')
+            self.assertEqual(lauf(ablegen, 'branch', 'main')[0], 0)
+            neu = (o / 'angelegt.txt').read_text().splitlines()
+            self.assertEqual([(z.split()[2], z.split()[-1]) for z in neu],
+                             [('core-v1.2.0', '--latest=true'), ('kasse-v2.3.4', '--latest=false'), ('neues-v0.2.0-beta.1', '--prerelease')])
+
     def test_nachbau_moeglich(self):
         """Beide Release-Abläufe bauen die Starterprogramme mit derselben festen Go-Version und ohne Stand von git."""
         go = {s['env']['GOTOOLCHAIN'] for n in ('beta.yml', 'release.yml') for s in laden(n)['jobs']['bauen']['steps'] if 'starter-bauen' in s.get('run', '')}
@@ -208,6 +248,7 @@ class Workflows(unittest.TestCase):
             j = w['jobs'][job]
             self.assertIn("github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'", j['if'], name)
             self.assertIn("startsWith(github.event.workflow_run.head_branch, 'core-v')", j['if'], name)
+            self.assertIn("github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main'", j['if'], name)
             basis = next(i for i, s in enumerate(j['steps']) if s.get('id') == 'basis')
             self.assertIn("!= 'workflow_dispatch' && '--fehlt-erlaubt'", j['steps'][basis]['env']['FEHLT_ERLAUBT'], name)
             danach = j['steps'][basis + 1:]

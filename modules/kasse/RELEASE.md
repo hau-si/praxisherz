@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4
+
+- Erste Endversion ohne „beta“, gleicher Stand wie 2.3.4-beta.178. Auch Server im stabilen Kanal bekommen sie.
+
 ## 2.3.4-beta.178
 
 - Sind FHIR und Device Flow für die Kasse abgewählt oder gesperrt, bleiben die gespeicherten Einstellungen gültig, auch ohne GDT. Vorher konnte die Kasse dann in den Testmodus fallen.

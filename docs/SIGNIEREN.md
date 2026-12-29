@@ -16,7 +16,7 @@ Im Repository unter „Settings“ → „Environments“ → „New environment
 **Bei jedem Update:** Nach der Veröffentlichung startet der Lauf „Signieren“ von selbst, baut jeden Teil nach, vergleicht ihn mit dem Release und wartet.
 Lauf öffnen, Liste ansehen, „Review deployments“ → `signieren` ankreuzen → „Approve and deploy“. Beta-Updates brauchen das nicht; den Lauf dann einfach
 stehen lassen, der nächste ersetzt ihn. Solange ein Update signiert werden soll, bis zum Ende des Laufs nichts auf `beta` pushen.
-Von Hand: „Actions“ → „Signieren“ → „Run workflow“, Zweig `main`, darunter den Stand wählen. Nötig ist das, wenn „Beta-Release“ von Hand gestartet wurde.
+Von Hand: „Actions“ → „Signieren“ → „Run workflow“, Zweig `main`, darunter den Stand wählen. Nötig ist das, wenn „Beta-Release“ von Hand gestartet wurde; nach „Release“ startet „Signieren“ immer von selbst.
 
 Meldet der Lauf „Nichts signiert“, fehlt eines der beiden Geheimnisse aus Schritt 3.
 

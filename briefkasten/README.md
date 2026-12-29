@@ -75,7 +75,7 @@ Auch hier kennt der Briefkasten keine Namen und keine Geburtsdaten; Bewertungen 
 
 ## Aktualisieren
 
-Wie beim Lizenzserver: in Plesk unter „Git“ **Pull** und **Deploy** (Zweig `beta` bzw. später `main`). Die Fassung steht unten auf der Startseite der Subdomain.
+Wie beim Lizenzserver: in Plesk unter „Git“ **Pull** und **Deploy** (Zweig `main`, für Vorabversionen `beta`). Die Fassung steht unten auf der Startseite der Subdomain.
 Der Ordner `briefkasten/daten` (Einstellungen und Datenbank) ist nicht im Repository und muss eine Bereitstellung überstehen.
 
 ## Tests

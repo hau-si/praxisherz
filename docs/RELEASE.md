@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0
+
+- **Erste Endversion ohne „beta“:** Basis und alle Module, gleicher Stand wie 0.22.0-beta.520. Auch Server im stabilen Kanal bekommen sie.
+- Wer auf neue Funktionen früher zugreifen möchte, bleibt im Beta-Kanal (Einrichtung → Updates → Kanal). Dort kommen auch die Endversionen an.
+- Endversionen aller Teile erscheinen jetzt mit einem gemeinsamen Lauf auf GitHub (`docs/RELEASE-ABLAUF.md`).
+
 ## 0.22.0-beta.520
 
 - **Arbeitsplätze:** Das Paket für die PCs gibt es jetzt immer. Vorher fehlte es unter Einrichtung → Arbeitsplätze, solange kein Modul mit Aufruf aus T2med installiert war (Fragebogen, Kasse, Signatur, Sono, Telefon, Auswertung), obwohl der Knopf „Arbeitsplatz einrichten“ schon da war.

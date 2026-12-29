@@ -58,7 +58,7 @@ Diese Angaben helfen Claude am meisten:
 - **Meldung:** der genaue Wortlaut, ohne Namen von Patienten
 - **Umgebung:** zum Beispiel Windows-PC, Mac, virtuelle Maschine
 
-Ein Beispiel: „Praxisherz 0.22.0-beta.513. Unter Einrichtung → Drucker steht nach der Testseite ‚nicht erreichbar‘. Der Drucker hängt am Netzwerk. Was prüfe ich zuerst?“
+Ein Beispiel: „Praxisherz 0.22.0. Unter Einrichtung → Drucker steht nach der Testseite ‚nicht erreichbar‘. Der Drucker hängt am Netzwerk. Was prüfe ich zuerst?“
 
 Unter **Einrichtung → Sicherheit**, Reiter „Diagnose“, laden Sie eine Textdatei über den Zustand des Servers herunter. Adressen und Rechnernamen macht Praxisherz darin unkenntlich. Lesen Sie die Datei trotzdem durch, bevor Sie sie weitergeben.
 

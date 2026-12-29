@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0
+
+- Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.35. Wer diese Fassung schon auf dem Webspace hat, muss nichts tun.
+
 ## 0.1.0-beta.35
 
 - Große Schrift am Handy: Lange Wörter in den Antworten brechen um, die Seite wird nicht mehr breiter als der Bildschirm.

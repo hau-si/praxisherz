@@ -44,8 +44,18 @@ Den ersten Commit danach nicht mehr ersetzen: Alle Releases hängen an ihm. Ält
   die der Module unter Einrichtung → Module. Installiert werden Module nachts von selbst, die Basis auf Knopfdruck.
 - „Fertige VM“ und „Start-ISO“ entstehen nach einem Release aus `main`, bei Änderungen an ihren Dateien und von Hand,
   die fertige VM außerdem einmal im Monat (am 5.). Nicht nach jeder Vorabversion.
-- Stabil: Endversion (ohne `-beta`) nach `main` bringen und dort den Tag setzen (nächster Abschnitt). Server im stabilen Kanal sehen
-  nur diese Releases.
+- Stabil: Endversion (ohne `-beta`) nach `main` bringen und dort veröffentlichen (nächster Abschnitt). Server im stabilen Kanal sehen nur diese
+  Releases, Server im Beta-Kanal beide.
+- Nach einer Endversion geht es mit der nächsten Nummer weiter: nach `0.1.0` kommt `0.1.1-beta.1`. `0.1.0-beta.99` wäre älter als `0.1.0`.
+
+## Endversionen veröffentlichen
+
+1. Versionen ohne `-beta` samt Release-Notizen auf `beta` prüfen lassen, danach denselben Stand nach `main` bringen.
+2. „Actions“ → „Release“ → „Run workflow“, Zweig `main`. Der Lauf nimmt alle Teile, deren Version eine Endversion ist und noch kein Release hat,
+   prüft einmal und veröffentlicht sie zusammen. Teile mit Vorabversion lässt er aus.
+3. Danach startet „Signieren“ von selbst und wartet auf die Freigabe (`docs/SIGNIEREN.md`). „Fertige VM“ und „Start-ISO“ werden neu gebaut.
+
+Nur ein einzelner Teil: Tag setzen, siehe unten.
 
 ## Sicherheitsupdate kennzeichnen
 
@@ -65,7 +75,7 @@ selbst eingespielt, nur gemeldet.
 Die tägliche Prüfung `.github/workflows/sicherheit.yml` sieht Fremdpakete nach und führt höchstens ein offenes Issue „Fremdpakete prüfen“. Entweder das Paket
 erhöhen oder, wenn die Lücke Praxisherz nicht betrifft, mit Grund und Ablaufdatum (höchstens ein halbes Jahr) in `.github/sicherheit-ausnahmen.json` eintragen.
 
-## Je Release der Basis (über GitHub Actions)
+## Einzelner Teil über einen Tag
 
 1. Version in `core/VERSION` erhöhen, `docs/RELEASE.md` ergänzen, alle Tests grün, committen und pushen.
 2. Tag setzen und pushen: `git tag core-v<version> && git push origin core-v<version>`. Der Ablauf „Release“ baut

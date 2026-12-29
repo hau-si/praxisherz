@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     paths: ['vm/**', 'iso/holen.py', 'installer/release-keys/**', '.github/workflows/vm.yml']
-  # Nach einem neuen Release (Tag core-v…) neu bauen, damit die mitgelieferte Basis aktuell ist; gebaut wird immer aus main.
+  # Nach einem neuen Release (Tag core-v… oder von Hand aus main) neu bauen, damit die mitgelieferte Basis aktuell ist; gebaut wird immer aus main.
   # Bewusst nicht nach „Beta-Release“: Das Abbild ist groß, und Vorabversionen kommen oft. Nach Bedarf von Hand starten.
   workflow_run:
     workflows: [Release]
@@ -22,8 +22,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   vm:
-    # Bei workflow_run ist github.ref immer main: deshalb dort nur nach einem gelungenen Release der Basis (Tag core-v…) bauen.
-    if: (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'core-v'))
+    # Bei workflow_run ist github.ref immer main: deshalb dort nur nach einem gelungenen Release der Basis (Tag core-v… oder gemeinsames Release aus main) bauen.
+    if: (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (startsWith(github.event.workflow_run.head_branch, 'core-v') || (github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

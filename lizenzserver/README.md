@@ -35,7 +35,7 @@ und als Adresse `https://lizenz.example.org/index.php` eintragen.
 
 ### Dateien per Git statt FTP (Plesk „Git“)
 
-Repository einbinden (Zweig `beta`), in einen Ordner außerhalb des Zielordners der Subdomain bereitstellen und den Zielordner auf `<dieser Ordner>/lizenzserver/public` stellen.
+Repository einbinden (Zweig `main`), in einen Ordner außerhalb des Zielordners der Subdomain bereitstellen und den Zielordner auf `<dieser Ordner>/lizenzserver/public` stellen.
 Der Ordner `lizenzserver/daten` ist nicht im Repository. Vor jeder Änderung an der Einbindung **sichern** und nach der ersten Bereitstellung prüfen, dass er noch da ist.
 Beginnt das Repository mit neuer Geschichte, passt ein vorhandener Klon nicht mehr: `daten` sichern, Einbindung entfernen und neu anlegen.
 

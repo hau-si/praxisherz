@@ -1,5 +1,9 @@
 # Auswertung – Release-Notizen
 
+## 0.1.0
+
+- Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.22. Auch Server im stabilen Kanal bekommen sie.
+
 ## 0.1.0-beta.22
 
 - Die erfundene Praxis auf allen Bildern der Auswertung ist kleiner (etwa 730 statt 1.045 Fälle), die Beträge wirken damit nicht mehr übertrieben. Alle Bilder der Auswertung sind neu aufgenommen.
