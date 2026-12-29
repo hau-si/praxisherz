@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.2",
+    "punkte": [
+      {
+        "titel": "Neues Modul: Doku",
+        "text": "Gespräch nach Einverständnis aufnehmen, die KI schreibt einen Entwurf, Sie prüfen und übertragen ihn in die Akte. Zu installieren unter Einrichtung → Module. KI, Anweisung und Rechte sind ab Werk nicht eingestellt.",
+        "link": "/hilfe/doku",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.1",
     "punkte": [
       {
