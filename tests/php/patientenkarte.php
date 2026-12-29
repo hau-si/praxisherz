@@ -5,6 +5,7 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Rechte je Person und Modul, CSRF, nie raten, eigener Vorgang, SMS nur an die Nummer des Verzeichnisses, nichts im Protokoll. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
+require __DIR__ . '/verbindungen_hilfe.php';
 
 use Praxisherz\Core\{Auth, Modules, PatientenKarte, Request, Response, Verzeichnis, Web};
 
@@ -33,7 +34,7 @@ $env->users->setAccess($bert, 'telefon', false, ['paid']);
 $b = new Browser($env);
 $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
 $b->get('/konto');
-$frage = static fn(Browser $b, array $j, ?string $marke = null, string $modul = 'telefon'): Response => $b->defaultWeb()->handle(new Request('POST', '/patienten/karte', [], [], [Auth::COOKIE => $b->cookie],
+$frage = static fn(Browser $b, array $j, ?string $marke = null, string $modul = 'telefon', $con = null): Response => $b->defaultWeb(null, null, $con)->handle(new Request('POST', '/patienten/karte', [], [], [Auth::COOKIE => $b->cookie],
     ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test', 'content-type' => 'application/json'], $b->ip, json_encode($j + ['modul' => $modul, 'csrf' => $marke ?? Web::moduleCsrf($b->csrf, $modul), 'patient' => MAX])));
 $r = $frage($a, []);
 $j = json_decode($r->body, true);
@@ -72,7 +73,13 @@ check($j['verzeichnis']['mail']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfr
 // „In T2med übernehmen?“: E-Mail und Handynummer wurden in Praxisherz eingetragen; Nein, Erledigt und Rückgängig an der Karte
 $t2 = static fn(Browser $b): array => json_decode($frage($b, [])->body, true)['verzeichnis']['t2med'] ?? [];
 $offen = $t2($a);
-check(array_column($offen, 'wert', 'was') === ['Handynummer' => '0151 23456789', 'E-Mail-Adresse' => 'max@example.org'] && json_decode($frage($a, [])->body, true)['verzeichnis']['t2med_hand'] === false, 'offen für T2med: ' . json_encode($offen));
+check(array_column($offen, 'wert', 'was') === ['Handynummer' => '0151 23456789', 'E-Mail-Adresse' => 'max@example.org'] && json_decode($frage($a, [])->body, true)['verzeichnis']['t2med_hand'] === true, 'offen für T2med, ab Werk (nur GDT) von Hand: ' . json_encode($offen));
+$mods['kasse']['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']];
+$env->modules = Modules::fromArray(array_values($mods));
+$ordner = Verzeichnis::$ordner;
+[, $fhir] = con_env(['t2med_zugang' => ['kasse' => ['gdt' => false, 'aufruf' => true]]]);
+Verzeichnis::$ordner = $ordner; Verzeichnis::zuruecksetzen();      // con_env legt ein eigenes Verzeichnis an
+check(json_decode($frage($a, [], null, 'telefon', $fhir)->body, true)['verzeichnis']['t2med_hand'] === false, 'mit FHIR fragt Praxisherz');
 $mail = ['feld' => 'email', 'kennung' => $offen[1]['kennung']];
 check($frage($b, ['aktion' => 't2med-nein'] + $mail)->status === 422 && count($t2($a)) === 2, 'ohne Recht auf das Verzeichnis kein Schritt');
 check($frage($a, ['aktion' => 't2med-nein', 'kennung' => 'falsch'] + $mail)->status === 422 && $frage($a, ['aktion' => 't2med-nein', 'feld' => 'nummer'] + $mail)->status === 422, 'falsche Kennung oder fremdes Feld');
