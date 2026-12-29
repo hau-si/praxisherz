@@ -81,7 +81,7 @@ if ($neu) {
     }
     if (getenv('HB_AKTE')) {          // test_akte_karte.py: Karte „Medikamente und Impfungen“, zwei Testpatienten
         foreach (['/verb', '/probelesen'] as $o) mkdir($dir . $o, 0700, true);
-        file_put_contents("$dir/verb/status.json", json_encode(['t2med_akte' => ['an' => false, 'freigabe' => '', 'test' => ['815', '4711']]]));
+        file_put_contents("$dir/verb/status.json", json_encode(['t2med_api' => ['frei' => true, 'wann' => 1], 't2med_akte' => ['an' => false, 'freigabe' => '', 'test' => ['815', '4711']]]));
         $env->db->query("INSERT INTO user_overrides(user_id,perm,allow) VALUES(?,'core:akte',1)", [$id]);
     }
     if (getenv('HB_DRUCKE')) {          // Ausdrucke aus T2med (Drucker „Hausbesuch“): Erika mit Plan und alter Impfliste, Max mit Plan, zwei ohne Patienten

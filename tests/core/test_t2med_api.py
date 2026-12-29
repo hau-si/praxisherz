@@ -26,7 +26,7 @@ class Sperre(unittest.TestCase):
         self.zugang = d / 'zugang'
         self.zugang.mkdir()
         for p in (mock.patch.object(v, 'registry', return_value=MODS), mock.patch.object(v, 'ETC', d / 'etc'), mock.patch.object(v, 'STATE', d / 'stand'),
-                  mock.patch.object(v, 'ZUGANG', self.zugang), mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'distribute', return_value=[]),
+                  mock.patch.object(v, 'ZUGANG', self.zugang), mock.patch.object(v, 'ABLAGE_PUB', d / 'fehlt.pub'), mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'distribute', return_value=[]),
                   mock.patch.object(v, '_group_exists', return_value=True), mock.patch.object(t2med_api, 'PRUEFWERT', t2med_api.pruefwert(CODE))):
             p.start()
             self.addCleanup(p.stop)
@@ -129,7 +129,7 @@ class Sperre(unittest.TestCase):
 class Verteilen(unittest.TestCase):
     def test_module_bekommen_keine_zugangsdaten(self):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(v, 'registry', return_value=MODS), mock.patch.object(v, 'ETC', Path(t)), mock.patch.object(v, 'CHOWN', False), \
-                mock.patch.object(v, '_group_exists', return_value=True):
+                mock.patch.object(v, '_group_exists', return_value=True), mock.patch.object(v, 'KEYS', Path(t) / 'schluessel'):
             for frei in (False, True):
                 c = {**v.load(), 't2med': dict(T2), 't2med_zugang': WAHL, 't2med_api': {'frei': True, 'wann': 1} if frei else {}}
                 v.distribute(c)
