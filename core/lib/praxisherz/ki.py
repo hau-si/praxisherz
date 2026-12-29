@@ -77,6 +77,8 @@ EIL_ALTER = 20                    # so lange darf ein eiliger Auftrag warten
 EIL_ZEIT = {'text': 25, 'ton': 20}
 EIL_GRENZE = 3000                 # eilige Aufträge je Modul und Stunde (ein Gespräch braucht je Wortwechsel zwei)
 EIL_RESERVE = 20                  # Sekunden nach dem letzten eiligen Auftrag, in denen ein Platz des Anbieters frei bleibt
+VORN = ('doku',)                  # Am eigenen KI-Rechner immer vor allen anderen Modulen: Im Sprechzimmer wartet jemand auf den Text des Gesprächs
+VORN_RESERVE = 20                 # Sekunden nach einem solchen Auftrag, in denen der Rechner einen Platz frei hält (nach dem Ton kommt gleich der Entwurf)
 WARTE = re.compile(r'^w-[a-f0-9]{40}$')      # Name eines Auftrags, der warten darf, bis die KI wieder da ist
 WARTE_TAGE = 3                    # Höchstwartezeit; Tage, an denen ein zeitgebundener Server gar nicht läuft (Feiertage, Urlaub), zählen nicht
 WARTE_HOECHSTENS = 30             # … aber nie länger als so viele Tage (Inhalte sollen nicht ewig im Ausgang liegen)
@@ -1397,10 +1399,17 @@ def kennung(ordner: Path, name: str) -> str:
     return kopf(ordner, name)['anbieter']
 
 
+def geht_vor(anbieter: dict, mid: str, aid: str) -> bool:
+    """Auftrag eines Moduls aus VORN an einen eigenen Rechner in der Praxis? Bei externen Diensten gilt die eingestellte Reihenfolge."""
+    a = anbieter.get(aid)
+    return mid in VORN and a is not None and a.get('art') == 'lokal' and not extern(a)
+
+
 class Verteiler:
     """Startet wartende Aufträge, je Anbieter höchstens so viele gleichzeitig wie eingestellt („plaetze“). Die Reihenfolge bleibt:
-    Eilige zuerst, dann nach Modul und Alter. Kurz nach einem eiligen Auftrag (ein Gespräch läuft) bleibt bei dem Anbieter ein Platz
-    für den nächsten eiligen frei – bei nur einem Platz warten die übrigen Aufträge so lange."""
+    Eilige zuerst, am eigenen Rechner dann VORN, dann nach Modul und Alter. Was schon läuft, wird nie abgebrochen.
+    Kurz nach einem eiligen Auftrag (ein Gespräch läuft) bleibt bei dem Anbieter ein Platz für den nächsten eiligen frei, nach einem aus
+    VORN ebenso für den nächsten aus VORN – bei nur einem Platz warten die übrigen Aufträge so lange."""
 
     def __init__(self, http=None):
         self.http = http
@@ -1409,6 +1418,8 @@ class Verteiler:
         self.kopf: dict = {}          # (modul, name) → kopf()
         self.schloss = threading.RLock()      # Plätze vergeben: der Dienst beim Starten, ein laufender Auftrag beim Wechsel zum Ersatz
         self.eil_zuletzt: dict = {}   # Kennung → Zeit des letzten eiligen Auftrags
+        self.rechner: dict = {}       # Kennung → Adresse des eigenen Rechners (zwei Anbieter können derselbe sein: einer für Ton, einer für Text)
+        self.vorn_zuletzt: dict = {}  # Adresse → wann dort zuletzt ein Auftrag aus VORN lief
         self.ohne_platz: dict = {}    # (modul, name) → seit wann der Auftrag auf einen freien Platz beim Hauptanbieter wartet
 
     def _kopf(self, ordner: Path, mid: str, name: str) -> dict:
@@ -1418,8 +1429,19 @@ class Verteiler:
             self.kennung[k] = self.kopf[k]['anbieter']
         return self.kopf[k]
 
-    def frei(self, aid: str, zahl: int, eilig: bool, now: float) -> bool:
-        return zahl - self.belegt(aid) - (1 if not eilig and now - self.eil_zuletzt.get(aid, 0) < EIL_RESERVE else 0) >= 1
+    def frei(self, aid: str, zahl: int, eilig: bool, now: float, vorn: bool = False) -> bool:
+        halten = not eilig and (now - self.eil_zuletzt.get(aid, 0) < EIL_RESERVE or (not vorn and self.haelt_vorn(aid, now)))
+        return zahl - self.belegt(aid) - (1 if halten else 0) >= 1
+
+    def haelt_vorn(self, aid: str, now: float) -> bool:
+        """Bleibt an diesem Rechner ein Platz für den nächsten Auftrag aus VORN frei? Nicht, solange einer davon hier schon läuft: Er macht seinen Platz selbst frei."""
+        return now - self.vorn_zuletzt.get(self.rechner.get(aid, ''), 0) < VORN_RESERVE and not any(a == aid and k[0] in VORN for k, (a, _) in self.laufend.items())
+
+    def _vorn_merken(self, anbieter: dict, now: float) -> None:
+        self.rechner = {aid: ki_rechner.host_port(a)[0] for aid, a in anbieter.items() if a.get('art') == 'lokal'}
+        for (mid, _), (aid, _t) in self.laufend.items():
+            if geht_vor(anbieter, mid, aid):
+                self.vorn_zuletzt[self.rechner[aid]] = now
 
     def umbuchen(self, k: tuple, aid: str, zahl: int, sekunden: float) -> bool:
         """Ein laufender Auftrag wechselt zum Ersatz: dort einen Platz belegen, höchstens so lange darauf warten."""
@@ -1427,7 +1449,7 @@ class Verteiler:
         ende = time.monotonic() + sekunden
         while True:
             with self.schloss:
-                if self.frei(aid, zahl, eilig, time.time()):
+                if self.frei(aid, zahl, eilig, time.time(), k[0] in VORN):
                     self.laufend[k] = (aid, threading.current_thread())
                     if eilig:
                         self.eil_zuletzt[aid] = time.time()
@@ -1450,7 +1472,7 @@ class Verteiler:
         e = ersatz_fuer(anbieter, a, x, zeiten, now)
         if e is None or SCHLANGE.pausiert(e['id'], now) or SCHLANGE.abgelehnt(mid, name, e, now):
             return ''
-        return e['id'] if self.frei(e['id'], plaetze(e), eilig, now) else ''
+        return e['id'] if self.frei(e['id'], plaetze(e), eilig, now, mid in VORN) else ''
 
     def schritt(self, now: float | None = None) -> int:
         """Einmal nachsehen und starten, was Platz hat. Liefert, wie viele Aufträge gestartet wurden."""
@@ -1458,13 +1480,17 @@ class Verteiler:
             return self._schritt(now or time.time())
 
     def _schritt(self, now: float) -> int:
-        self.laufend = {k: v for k, v in self.laufend.items() if v[1].is_alive()}
+        vorher = self.laufend
         cfg = _konfig()
         if cfg is None:
+            self.laufend = {k: v for k, v in vorher.items() if v[1].is_alive()}
             return 0
         STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
         anbieter = _anbieter(cfg)
+        self._vorn_merken(anbieter, now)      # auch, was seit dem letzten Mal fertig wurde
+        self.laufend = {k: v for k, v in vorher.items() if v[1].is_alive()}
         liste = wartend(cfg)
+        liste.sort(key=lambda z: 0 if z[2].startswith(EIL) else 1 if z[0] in VORN and geht_vor(anbieter, z[0], self._kopf(z[1], z[0], z[2])['anbieter']) else 2)
         da = {(mid, name) for mid, _, name, _ in liste}
         self.kennung = {k: v for k, v in self.kennung.items() if k in da}
         self.kopf = {k: v for k, v in self.kopf.items() if k in da}
@@ -1482,7 +1508,7 @@ class Verteiler:
             eilig = name.startswith(EIL)
             a = anbieter.get(aid)
             if a is not None and not (eilig and alter > EIL_ALTER):      # Unbekanntes und Überfälliges gleich ablehnen lassen
-                if not self.frei(aid, plaetze(a), eilig, now):
+                if not self.frei(aid, plaetze(a), eilig, now, mid in VORN):
                     aid = self.besetzt_ersatz(anbieter, mid, ordner, name, x, cfg.get('zeiten'), now) if aid == x['anbieter'] else ''
                     if not aid:
                         continue
@@ -1490,6 +1516,8 @@ class Verteiler:
                     continue       # ruht noch, oder nach einer Störung läuft schon ein Versuch
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
+            if geht_vor(anbieter, mid, aid):
+                self.vorn_zuletzt[self.rechner[aid]] = now      # gleich, damit im selben Durchgang niemand den Platz für den Entwurf nimmt
             t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg), cfg.get('zeiten')), daemon=True,
                                  kwargs={'ziel': aid, 'umbuchen': lambda e, zahl, sekunden, k=k: self.umbuchen(k, e, zahl, sekunden)})
             self.laufend[k] = (aid, t)

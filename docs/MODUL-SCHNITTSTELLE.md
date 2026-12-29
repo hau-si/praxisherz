@@ -1781,6 +1781,10 @@ rufen, damit auch schon Wartendes nicht mehr an den externen Ersatz geht; der n�
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
 
+**Vorrang am eigenen KI-Rechner:** Aufträge des Moduls Doku (`VORN` in `ki.py`) kommen dort vor allen anderen außer den eiligen, unabhängig von der
+eingestellten Reihenfolge, und danach bleibt 20 s ein Platz für den nächsten frei (nach dem Ton kommt der Entwurf). Was schon läuft, wird nicht
+abgebrochen. Bei externen Diensten gilt die eingestellte Reihenfolge.
+
 **Warteschlange** (ab `core_api = "16"`; für alles, worauf niemand warten muss – **neue Hintergrundaufgaben immer so**): Ist die KI nicht da (Rechner
 aus, nur zu den Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht), bleibt der Auftrag liegen und läuft von selbst, sobald es wieder
 geht – nach Rang der Module, innerhalb eines Moduls zuerst, worauf jemand am Bildschirm wartet, dann die ältesten. Das Modul fragt bei jedem Lauf
