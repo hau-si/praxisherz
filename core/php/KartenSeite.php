@@ -53,7 +53,11 @@ final class KartenSeite {
                 . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
             . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $this->k->verzoegerung() . '" required></label>'
             . '<label>Passwort zusätzlich zur Karte ' . V::hilfe('Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
-                . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.') . '<select name="passwort">' . $art . '</select></label></div><div>'
+                . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.') . '<select name="passwort">' . $art . '</select></label>'
+            . '<div class="hilfe-zeile">' . V::checkbox('feierabend', '1', 'Nach Feierabend sperren: Dann fragt die Karte wieder nach dem Passwort', $this->k->sperre()->an())
+            . V::hilfe('Gesperrt wird beim Ausstempeln, sonst zwei Stunden nach dem letzten Dienst im veröffentlichten Dienstplan. Steht an dem Tag kein Dienst im Plan, nach zwei Stunden ohne Aktivität in Praxisherz. '
+                . 'Das Passwort braucht es dann für die Anmeldung und für T2med. Offene Seiten werden abgemeldet; wer noch arbeitet, erst nach zehn Minuten Ruhe. Geräte mit „Angemeldet bleiben“ (eigenes Handy) bleiben angemeldet. '
+                . 'Wer nur in T2med arbeitet und an dem Tag keinen Dienst im Plan hat, gibt das Passwort nach zwei Stunden neu ein. Bei „Die Karte allein genügt“ meldet Praxisherz nur ab und gibt T2med nicht mehr frei. Stempeln und Dienstplan kommen aus dem Modul Personal.') . '</div></div><div>'
             . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (der PC bleibt angemeldet)', $this->k->sichtschutz())
             . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
                 . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')

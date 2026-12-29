@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.2",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte nach Feierabend gesperrt",
+        "text": "Nach dem Ausstempeln fragt die Karte wieder nach dem Passwort, auch für T2med. Vergessen? Dann zwei Stunden nach Dienstschluss.",
+        "link": "/hilfe/karte",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.1",
     "punkte": [
       {

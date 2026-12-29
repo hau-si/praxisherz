@@ -12,6 +12,11 @@ nachgebautem Leser in den Tests).
   gesperrt erst nach der Frist – und gar nicht, wenn vorher die nächste Person ihre Karte auflegt. Bis dahin bleiben andere Programme (z. B. T2med) sichtbar;
   am Empfang mit Patienten in Sichtweite deshalb kurz halten.
 - Je nach Einstellung verlangt Praxisherz zusätzlich das Passwort: einmal am Tag (Vorgabe), nie oder immer.
+- **Nach Feierabend** (`core/php/Kartensperre.php`, Einstellung `karte.feierabend`, ab Werk an) gilt die Passwortfreigabe des Tages nicht mehr, auch nicht für T2med:
+  nach dem Ausstempeln, sonst zwei Stunden nach dem letzten veröffentlichten Dienst, ohne Dienst an dem Tag nach zwei Stunden ohne Aktivität. Gelöscht werden `karte.pw.<uid>`
+  und `t2med.heute.<uid>`; Sitzungen enden erst nach zehn Minuten Ruhe, Sitzungen mit „Angemeldet bleiben“ nie. Gerechnet wird ohne eigenen Zeitgeber, höchstens einmal je
+  Minute und gleich nach jedem Stempeln (`ausgestempelt.json`, `docs/MODUL-SCHNITTSTELLE.md`). Liegt die Karte noch, vergisst der Agent ab 2.40.0 die Zugangsdaten für T2med
+  (Feld `t2med_weg` in `/agent/abholen`), ein älterer erst beim Abnehmen. Bei „Die Karte allein genügt“ wird nur abgemeldet und T2med gesperrt.
 
 ## Was man braucht
 
@@ -120,7 +125,7 @@ ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@
 - **Hinterlegen:** jede Person selbst unter Mein Konto → „T2med-Anmeldung mit Karte“, bestätigt mit dem eigenen Praxisherz-Passwort.
   Gespeichert in `settings` `t2med.anm.<uid>`: innen secretbox mit Schlüssel aus dem Praxisherz-Passwort (Argon2id, `sodium_crypto_pwhash`),
   außen mit dem Schlüssel der Basis. Ohne Passwort nicht zu öffnen – auch nicht für Admins oder aus einer Sicherung.
-- **Tageskopie:** Anmeldung mit Passwort (nicht Passkey) legt `t2med.heute.<uid>` an (nur Schlüssel der Basis, gilt bis Mitternacht).
+- **Tageskopie:** Anmeldung mit Passwort (nicht Passkey) legt `t2med.heute.<uid>` an (nur Schlüssel der Basis, gilt bis Mitternacht, höchstens bis Feierabend).
   Passwort ändern verschlüsselt neu; Zurücksetzen durch einen Admin löscht beides; Ausschalten löscht alle Tageskopien.
 - **Freigabe:** nur bei einer am Server geprüften Karte (DESFire), allgemein erlaubt, am PC eingeschaltet und mit Tageskopie → Feld `t2med`
   der Antwort auf `/agent/karte` (Verbindung mit Zertifikat des Agents). Protokoll nur „T2med-Anmeldung freigegeben“.

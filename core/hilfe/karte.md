@@ -43,12 +43,23 @@ Klicken Sie auf [[Anlernen]] und legen Sie die neue Karte innerhalb von drei Min
 Legen Sie Ihre Karte auf den Leser und lassen Sie sie liegen, solange Sie arbeiten.
 
 #### Passwort eingeben
-Beim ersten Mal am Tag fragt Praxisherz je nach Einstellung auch nach Ihrem Passwort.
+Beim ersten Mal am Tag und nach Feierabend fragt Praxisherz je nach Einstellung auch nach Ihrem Passwort.
 
 #### Karte mitnehmen
 Nehmen Sie die Karte ab, wenn Sie den Platz verlassen. Praxisherz meldet Sie sofort ab.
 
 > Tipp: Mit der Karte kann sich auch T2med anmelden. Das schaltet der Admin ein; Ihre Zugangsdaten hinterlegen Sie selbst unter **Mein Konto → T2med-Anmeldung**.
+
+## Nach Feierabend gesperrt {#feierabend}
+Nach dem Arbeitstag reicht die Karte allein nicht mehr. Für die Anmeldung und für T2med geben Sie dann wieder Ihr Passwort ein.
+
+- **Ausgestempelt:** Die Karte ist gleich gesperrt. Offene Seiten werden abgemeldet, wenn Sie zehn Minuten nichts mehr tun.
+- **Ausstempeln vergessen:** Gesperrt und abgemeldet wird zwei Stunden nach Ihrem letzten Dienst im veröffentlichten Dienstplan. Arbeiten Sie dann noch, wartet Praxisherz, bis Sie zehn Minuten nichts mehr tun.
+- **Kein Dienst im Plan an diesem Tag:** nach zwei Stunden, in denen Sie nichts in Praxisherz getan haben. Das gilt auch, wenn Sie nur in T2med arbeiten.
+
+Ihr eigenes Handy mit „Angemeldet bleiben“ bleibt angemeldet. Ein- und ausschalten kann das der Admin unter **Einrichtung → Sicherheit → Karten**.
+
+> Achtung: Ein schon geöffnetes T2med meldet Praxisherz nicht ab. Sperren Sie T2med oder den PC, wenn Sie gehen.
 
 ## Der Bildschirm ist schwarz oder abgedeckt {#sichtschutz}
 Das ist der Sichtschutz. Die Programme laufen darunter weiter.

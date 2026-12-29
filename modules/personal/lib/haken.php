@@ -12,7 +12,7 @@ try {
         echo "Personal bereit.\n";
         exit(0);
     }
-    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); \PraxisherzPersonal\Qualifikationen::entfernen(); exit(0); } // Daten bleiben erhalten
+    if ($haken === 'remove') { \PraxisherzPersonal\Besetzungsplan::entfernen(); \PraxisherzPersonal\Qualifikationen::entfernen(); \PraxisherzPersonal\Ausgestempelt::entfernen(); exit(0); } // Daten bleiben erhalten
     if ($haken === 'busy') exit(0);
     if ($haken === 'health') {
         foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {

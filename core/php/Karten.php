@@ -35,6 +35,8 @@ final class Karten {
     public function t2med(): T2medKarte { return new T2medKarte($this->db, $this->secrets); }
 
     // ---- Einstellungen ----------------------------------------------------------------------------------------------
+    public function sperre(): Kartensperre { return new Kartensperre($this->db); }
+
     public function an(): bool { return $this->db->setting('karte.an') === '1'; }
 
     public function sperren(): bool { return ($this->db->setting('karte.sperren') ?? '1') === '1'; }
@@ -122,9 +124,11 @@ final class Karten {
         $d['stempel'] = array_merge($schon, [$art]);
         $liste = $this->stempelWuensche();
         $liste[] = ['id' => bin2hex(random_bytes(8)), 'login' => $login, 'art' => $art, 'zeit' => $jetzt];
-        $this->db->transaction(function () use ($platz, $d, $liste): void {
+        $this->db->transaction(function () use ($platz, $d, $liste, $art, $login): void {
             $this->db->store('karte.schutzstand.' . $platz, (string)json_encode($d));
             $this->db->store('karte.stempelwuensche', (string)json_encode(array_slice($liste, -self::STEMPEL_MAX)));
+            // Die Meldung des Moduls Personal kommt erst mit seiner nächsten Anfrage: hier gleich sperren
+            if ($art === 'geht' && $this->sperre()->an() && ($u = $this->db->one('SELECT id FROM users WHERE login=?', [$login]))) $this->sperre()->sperren((int)$u['id']);
         });
         return ['zeit' => $jetzt, 'art' => $art, 'login' => $login, 'platz' => $platz];
     }
@@ -171,7 +175,7 @@ final class Karten {
         return [$r['sperren'] === '' ? $this->sperren() : $r['sperren'] === 'ja', $r['verzoegerung'] ?? $this->verzoegerung()];
     }
 
-    public function speichern(bool $an, bool $sperren, string $passwort, int $verzoegerung = 0, bool $schutz = false, string $aussehen = 'a', bool $stempel = false): void {
+    public function speichern(bool $an, bool $sperren, string $passwort, int $verzoegerung = 0, bool $schutz = false, string $aussehen = 'a', bool $stempel = false, bool $feierabend = true): void {
         if (!isset(self::PASSWORT[$passwort])) throw new Problem('Unbekannte Auswahl beim Passwort.', 422);
         if (!isset(self::AUSSEHEN[$aussehen])) throw new Problem('Unbekanntes Aussehen.', 422);
         if ($verzoegerung < 0 || $verzoegerung > self::VERZOEGERUNG_MAX) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden.', 422);
@@ -179,6 +183,7 @@ final class Karten {
         $this->db->store('karte.schutz', $schutz ? '1' : '0');
         $this->db->store('karte.aussehen', $aussehen);
         $this->db->store('karte.stempel', $stempel ? '1' : '0');
+        $this->db->store('karte.feierabend', $feierabend ? '1' : '0');
         $this->db->store('karte.an', $an ? '1' : '0');
         $this->db->store('karte.sperren', $sperren ? '1' : '0');
         $this->db->store('karte.passwort', $passwort);
@@ -385,6 +390,7 @@ final class Karten {
             $this->db->query('UPDATE karten SET zuletzt=?, zuletzt_platz=? WHERE id=? AND (zuletzt<? OR zuletzt_platz IS NOT ?)',
                 [$jetzt, $platz['id'], $z['karte'], (int)strtotime(date('Y-m-d 00:00:00', $jetzt)), $platz['id']]);
         });
+        Kartensperre::aktiv($this->db, (int)$wer['id']);
         $name = (string)($wer['display'] !== '' ? $wer['display'] : $wer['login']);
         [$sperren, $nach] = $this->sperrRegel((string)$platz['id']);
         [$schutz, $aussehen, $knoepfe] = $this->schutzRegel((string)$platz['id']);
@@ -410,6 +416,11 @@ final class Karten {
         // vorn: Beim Auflegen holt der Agent das T2med-Fenster selbst nach vorn (je PC, Vorgabe aus).
         return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'wechseln' => $t->wechseln(), 'vorn' => $regel['t2med_vorn'],
             'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
+    }
+
+    /** Liegt an diesem PC eine Karte, deren Zugangsdaten für T2med nicht (mehr) freigegeben sind? Dann vergisst sie auch der Agent (ab 2.40.0). */
+    public function t2medWeg(string $platz): bool {
+        return $this->t2med()->an() && $this->db->one("SELECT 1 AS da FROM karten_lage l JOIN karten k ON k.id=l.karte WHERE l.platz=? AND NOT EXISTS (SELECT 1 FROM settings WHERE key='t2med.heute.'||k.user_id)", [$platz]) !== null;
     }
 
     /**
@@ -504,9 +515,10 @@ final class Karten {
     /** Karte abgenommen: Sitzungen dieses Lesers beenden. Liefert den Anmeldenamen, wenn eine Karte lag. */
     public function entfernt(string $platz): ?string {
         return $this->db->transaction(function () use ($platz): ?string {
-            $l = $this->db->one('SELECT u.login FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id WHERE l.platz=?', [$platz]);
+            $l = $this->db->one('SELECT u.id, u.login FROM karten_lage l JOIN karten k ON k.id=l.karte JOIN users u ON u.id=k.user_id WHERE l.platz=?', [$platz]);
             $this->sitzungenBeenden($platz);
             $this->db->query('DELETE FROM karten_lage WHERE platz=?', [$platz]);
+            if ($l) Kartensperre::aktiv($this->db, (int)$l['id']);
             return $l ? (string)$l['login'] : null;
         });
     }

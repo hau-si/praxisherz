@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.2
+
+- **Mitarbeiterkarte nach Feierabend gesperrt:** Nach dem Ausstempeln verlangt die Karte wieder das Passwort, für Praxisherz und für T2med. Vergisst es jemand, geschieht das zwei Stunden nach dem letzten Dienst im veröffentlichten Dienstplan, ohne Dienst an dem Tag nach zwei Stunden ohne Aktivität. Dann wird auch abgemeldet; wer noch arbeitet, erst nach zehn Minuten Ruhe. Geräte mit „Angemeldet bleiben“ bleiben angemeldet. Ab Werk an, auszuschalten unter Einrichtung → Sicherheit → Karten.
+- **Agent 2.40.0:** vergisst die Zugangsdaten für T2med auch, wenn die Karte beim Ausstempeln noch liegt. Ein schon geöffnetes T2med wird nicht abgemeldet.
+- Nur mit Tests geprüft, nicht mit einem echten Kartenleser und nicht mit einem echten T2med.
+
 ## 0.22.1-beta.1
 
 - Hilfe „Telefon“: was zu tun ist, wenn die Leitung nicht angemeldet ist. Hilfe „Support“: Für das KI-Projekt gilt jetzt der Zweig „main“ mit den Endversionen.

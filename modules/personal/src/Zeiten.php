@@ -204,6 +204,7 @@ final class Zeiten {
             throw $x;
         }
         Abschluss::geaendert($ma, $e ? (string)$e['tag'] : date('Y-m-d', $jetzt));
+        if ($art === 'geht' || $art === 'kommt') Ausgestempelt::melden();   // die Basis sperrt danach die Mitarbeiterkarte
         return self::stand($ma, $jetzt) + ['text' => $text, 'art' => $art];
     }
 

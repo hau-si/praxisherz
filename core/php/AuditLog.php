@@ -19,7 +19,7 @@ final class AuditLog {
     /** So viele Kalendertage stehen im Kartenprotokoll, der heutige mitgezählt. */
     public const KARTEN_TAGE = 7;
     /** Ereignisse, die nur ins Kartenprotokoll gehören. */
-    public const KARTEN_ALLTAG = ['karte-aufgelegt', 'karte-ok', 'karte-abgenommen', 'karte-stempel', 'sichtschutz-auf'];
+    public const KARTEN_ALLTAG = ['karte-aufgelegt', 'karte-ok', 'karte-abgenommen', 'karte-stempel', 'karte-gesperrt', 'sichtschutz-auf'];
 
     public function __construct(private string $directory) {}
 

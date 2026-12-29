@@ -285,6 +285,7 @@ final class Auth {
             // An der Höchstdauer bleibt das Ende stehen; dann hält ein Stundentakt „zuletzt benutzt“ aktuell.
             if (abs($expires - (int)$row['expires_at']) >= self::SCHREIB_ABSTAND || (int)$row['last_used'] < $now - 3600) {
                 $this->db->query('UPDATE sessions SET expires_at=?, last_used=? WHERE token_hash=?', [$expires, $now, $row['token_hash']]);
+                if (!$remember) Kartensperre::aktiv($this->db, (int)$row['user_id']);
             }
         }
         return $row;

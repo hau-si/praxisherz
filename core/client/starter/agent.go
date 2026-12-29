@@ -51,7 +51,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.39.0"
+const version = "2.40.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -604,6 +604,8 @@ func (a *Agent) Schritt() error {
 		Soll *Soll  `json:"soll"`
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
+		// T2medWeg: Die Karte auf dem Leser ist gesperrt (ausgestempelt, Feierabend): Zugangsdaten für T2med vergessen.
+		T2medWeg bool `json:"t2med_weg"`
 		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu Patienten bzw. am Tischtelefon gibt es Knöpfe (anruf.go).
 		Anruf *Anruf `json:"anruf"`
 		// Notruf: laufende Notfallrufe für diesen PC (notruf.go); fehlt, solange der Notfallruf aus ist.
@@ -633,6 +635,9 @@ func (a *Agent) Schritt() error {
 		if err := a.zugangSpeichern(); err != nil {
 			protokoll(a.Ordner, "Kennung nicht gespeichert: %v", err)
 		}
+	}
+	if r.T2medWeg && a.karten != nil {
+		a.karten.T2medVergessen()
 	}
 	if r.SichtschutzOffen && a.karten != nil {
 		a.karten.Oeffnen()

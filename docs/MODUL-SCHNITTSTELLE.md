@@ -2352,6 +2352,20 @@ und prüft jede Angabe. Nie Name, Personalnummer, Fortbildungen oder anderes aus
   (`/personal/team?konto=<Anmeldename>`); von Hand bleibt dort die Rolle für „Besucht von“, soweit die Akte ihr nicht widerspricht. Wer ausgeschieden ist, steht nicht mehr in der Datei; ist sie
   seit 14 Tagen nicht geprüft, gilt keine Angabe daraus. Ohne das Modul gelten wieder die Angaben am Benutzerkonto.
 
+## Ausgestempelt (Personal → Basis)
+
+Nach dem Ausstempeln verlangt die Mitarbeiterkarte wieder das Passwort (`docs/KARTENANMELDUNG.md`). Das Modul Personal schreibt dafür `ausgestempelt.json` in seinen Ordner der
+Verbindung `arbeitsplatz` (0660, über eine Zwischendatei, nur beim Stempeln von Kommen und Gehen):
+
+```json
+{"format": 1, "personen": [{"login": "carla", "geht": 1804500020, "da": false}]}
+```
+
+- Nur Personen mit Konto, die heute oder gestern gestempelt haben. `geht` = letztes Ausstempeln (Unix-Zeit), `da` = inzwischen wieder eingestempelt oder in der Pause. Korrekturen
+  und Nachträge stehen nie darin, auch keine Namen, Arbeitszeiten oder Gründe.
+- Die Basis (`core/php/Kartensperre.php`) sperrt nur, was vor `geht` freigegeben wurde; dieselbe Datei zweimal zu lesen ändert nichts. Kaputte Einträge lässt sie weg.
+  Ohne Datei gelten die Regeln nach Dienstplan (`dienste` in `kalender.json`) und Aktivität.
+
 ## Terminzeiten (Kalender → Basis)
 
 Das Modul Kalender meldet seine Terminzeiten, damit Praxis → Öffnungszeiten → Zeiten sie neben den Sprechzeiten zeigt. Geändert werden sie nur im

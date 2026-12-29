@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.1-beta.1
+
+- **Ausstempeln sperrt die Mitarbeiterkarte:** Das Modul meldet der Basis Anmeldename und Zeitpunkt; danach verlangt die Karte wieder das Passwort. Braucht Basis 0.22.1-beta.2, mit älterer Basis ändert sich nichts.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.83. Auch Server im stabilen Kanal bekommen sie.

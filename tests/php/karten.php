@@ -6,7 +6,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Praxisherz\Core\{Auth, Desfire, Karten, Request, Response, Starter, T2medKarte, Web};
+use Praxisherz\Core\{Auth, Desfire, Kalenderebenen, Karten, Kartensperre, Qualifikationen, Request, Response, Starter, T2medKarte, Web};
 
 /** Nachgebaute DESFire-Karte samt Leser: beantwortet die Befehle, die der Agent durchreicht. */
 final class Testkarte {
@@ -782,6 +782,125 @@ function test_sitzung_ohne_karte_folgt_dem_leser(): void {
     $fremd = new Browser($env, '192.0.2.51'); k_web($env, $st, $fremd);
     $fremd->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check(!str_contains($fremd->get('/konto')->body, 'data-karte="1"'), 'Fremder Browser fragt nicht nach');
+}
+
+/** Modul Personal ist installiert (Beispielmodul unter anderem Namen). */
+function k_personal(Env $env): void {
+    $alle = array_values($env->modules->all());
+    $p = $alle[0]; $p['module']['id'] = 'personal'; $p['module']['name'] = 'Personal'; $p['web']['path'] = '/personal';
+    $env->modules = Praxisherz\Core\Modules::fromArray([...$alle, $p]);
+}
+
+/** Person mit Passwort anmelden: eigener Browser ohne Karte. */
+function k_passwort(Env $env, Starter $st, string $ip): Browser {
+    $b = new Browser($env, $ip); k_web($env, $st, $b);
+    $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($b->get('/konto')->status === 200, 'Mit Passwort angemeldet');
+    return $b;
+}
+
+function test_sperre_nach_feierabend(): void {
+    [$env, $st, $admin, $platz, $karte, $pc, $uid] = k_fertig('taeglich');
+    $ordner = $env->dir . '/personal'; mkdir($ordner, 0700);
+    Kartensperre::$ordner = Kalenderebenen::$ordner = $ordner; k_personal($env);
+    $env->db->store('karte.feierabend', '1');
+    $s = new Kartensperre($env->db);
+    $k = new Karten($env->db, $env->secrets);
+    $tag = '2027-03-10';                                                // Mittwoch, ohne Zeitumstellung
+    $um = static function (string $zeit) use ($tag): void { Auth::$now = (int)strtotime(str_contains($zeit, '-') ? $zeit : "$tag $zeit"); };
+    $pw = static fn(): bool => $env->db->setting('karte.pw.' . $uid) !== null;
+    $sitzungen = static fn(): int => (int)$env->db->one("SELECT COUNT(*) AS n FROM sessions WHERE user_id=? AND stage='full'", [$uid])['n'];
+    $stempel = static function (array $p) use ($ordner): void { file_put_contents("$ordner/ausgestempelt.json.neu", json_encode(['format' => 1, 'personen' => $p])); rename("$ordner/ausgestempelt.json.neu", "$ordner/ausgestempelt.json"); };
+    $dienste = static fn(array $d) => file_put_contents("$ordner/kalender.json", json_encode(['format' => 1, 'dienste' => $d]));
+    $dienst = static fn(int $von, int $bis, string $login = 'carla'): array => ['name' => 'Carla', 'login' => $login, 'art' => 'mfa', 'tag' => $tag, 'von' => $von, 'bis' => $bis];
+    $env->db->store('session_idle_minutes', '1440'); $env->db->store('session_max_hours', '48');
+    try {
+        $dienste([$dienst(480, 1020)]);
+        // Ausgestempelt: Karte sofort gesperrt, die offene Seite erst nach zehn Minuten Ruhe
+        $um('08:00'); $c = k_passwort($env, $st, '192.0.2.61');
+        $env->db->store('t2med.heute.' . $uid, 'x');
+        check($pw() && $k->ohnePasswort($uid, false), 'Freigabe des Tages');
+        $um('12:00'); $c->get('/konto');
+        $stempel([['login' => 'carla', 'geht' => Auth::$now, 'da' => false], ['login' => '../x', 'geht' => 5, 'da' => false], 'Unsinn', ['login' => 'bert', 'geht' => 'jetzt']]);
+        check($s->durchgang() === ['carla'] && !$pw() && $env->db->setting('t2med.heute.' . $uid) === null && !$k->ohnePasswort($uid, false), 'Ausgestempelt: Karte und T2med gesperrt');
+        check($sitzungen() === 1, 'Offene Seite bleibt zunächst');
+        $um('12:09'); check($s->durchgang() === [] && $sitzungen() === 1, 'Neun Minuten: noch nicht');
+        $um('12:11'); check($s->durchgang() === ['carla'] && $sitzungen() === 0, 'Nach zehn Minuten Ruhe abgemeldet');
+        check($c->get('/konto')->status === 303, 'Seite verlangt die Anmeldung');
+        // Zurück aus der Mittagspause: neues Passwort gilt, das alte Ausstempeln sperrt nicht noch einmal
+        $um('13:00'); $c = k_passwort($env, $st, '192.0.2.61');
+        check($pw() && $s->durchgang() === [] && $k->ohnePasswort($uid, false), 'Neue Anmeldung zählt');
+        // Eingestempelt ohne neues Passwort: Karte bleibt gesperrt, die Sitzung bleibt
+        $um('13:30'); $stempel([['login' => 'carla', 'geht' => Auth::$now - 60, 'da' => true]]);
+        check($s->durchgang() === ['carla'] && !$pw() && $sitzungen() === 1, 'Wieder da: nur die Karte');
+
+        // Dienst im Plan: zwei Stunden nach dem letzten Ende, auch bei geteiltem Dienst; Dienste anderer zählen nicht
+        unlink("$ordner/ausgestempelt.json");
+        $env->db->query('DELETE FROM sessions WHERE user_id=?', [$uid]);
+        $dienste([$dienst(480, 720), $dienst(840, 1020), $dienst(600, 1300, 'bert')]);
+        $um('08:00'); $c = k_passwort($env, $st, '192.0.2.62');
+        $um('18:59'); check($s->durchgang() === [] && $pw() && $sitzungen() === 1, 'Vor Ablauf, auch nach Stunden ohne Aktivität');
+        Kartensperre::aktiv($env->db, $uid);
+        $um('19:05'); check($s->durchgang() === [] && $pw(), 'Fällig, aber die Person arbeitet noch');
+        $um('19:10'); check($s->durchgang() === ['carla'] && !$pw() && $sitzungen() === 0, 'Zwei Stunden nach Dienstende');
+        // Danach neu angemeldet: zwei Stunden ohne Aktivität
+        $um('20:00'); k_passwort($env, $st, '192.0.2.63');
+        $um('21:58'); check($s->durchgang() === [] && $pw(), 'Nach Dienstschluss neu angemeldet: bleibt');
+        $um('22:01'); check($s->durchgang() === ['carla'] && !$pw(), 'Dann nach zwei Stunden Ruhe');
+
+        // Kein Dienst an dem Tag; ein gemerktes Gerät bleibt und hält die Karte nicht offen
+        $dienste([$dienst(480, 720, 'bert')]);
+        $um('2027-03-11 08:00'); k_passwort($env, $st, '192.0.2.64');
+        $env->db->query("UPDATE sessions SET remember=1 WHERE user_id=?", [$uid]);
+        k_passwort($env, $st, '192.0.2.65');
+        $um('2027-03-11 09:59'); check($s->durchgang() === [] && $pw(), 'Unter zwei Stunden');
+        $um('2027-03-11 10:01'); check($s->durchgang() === ['carla'] && !$pw() && $sitzungen() === 1, 'Zwei Stunden ohne Aktivität; „Angemeldet bleiben“ bleibt');
+        // Dienst bis 24:00: Frist reicht in den nächsten Tag
+        $env->db->query('DELETE FROM sessions WHERE user_id=?', [$uid]);
+        $dienste([$dienst(1080, 1440)]);
+        $um('18:00'); k_passwort($env, $st, '192.0.2.66');
+        $um('2027-03-11 01:50'); check($s->durchgang() === [] && $pw(), 'Über Mitternacht noch in der Frist');
+        $um('2027-03-11 02:01'); check($s->durchgang() === ['carla'] && !$pw(), 'Zwei Stunden nach Mitternacht');
+
+        // Höchstens einmal je Minute, aber gleich nach dem Stempeln
+        $um('2027-03-11 08:00'); k_passwort($env, $st, '192.0.2.67'); $s->durchgang();
+        $um('2027-03-11 08:00:30');
+        $n = $env->db->fluechtig->lesen('kartensperre');
+        check($s->durchgang() === [] && $env->db->fluechtig->lesen('kartensperre') === $n, 'Innerhalb der Minute nicht gerechnet');
+        $stempel([['login' => 'carla', 'geht' => Auth::$now, 'da' => false]]);
+        check($s->durchgang() === ['carla'] && !$pw(), 'Neue Stempeldatei zählt sofort');
+        // Datei nach dem Entfernen des Moduls: ohne Wirkung
+        $um('2027-03-11 09:00'); k_passwort($env, $st, '192.0.2.68'); $stempel([['login' => 'carla', 'geht' => Auth::$now + 60, 'da' => false]]);
+        $um('2027-03-11 09:02'); Qualifikationen::$modul = false; check($s->durchgang() === [] && $pw(), 'Modul Personal entfernt'); Qualifikationen::$modul = true;
+        // Kaputte Datei
+        file_put_contents("$ordner/ausgestempelt.json", '{"format":1,"personen":"x"'); $um('2027-03-11 09:05'); check($s->durchgang() === [] && $pw(), 'Kaputte Datei sperrt niemanden');
+        // Ausgeschaltet
+        $env->db->store('karte.feierabend', '0'); $um('2027-03-11 23:00'); check($s->durchgang() === [] && $pw(), 'Ausgeschaltet');
+    } finally { Kartensperre::$ordner = Kalenderebenen::$ordner = null; Auth::$now = null; Qualifikationen::$modul = true; }
+}
+
+function test_sperre_ueber_die_seiten(): void {
+    [$env, $st, $admin, $platz, $karte, $pc, $uid] = k_fertig('taeglich');
+    $ordner = $env->dir . '/personal'; mkdir($ordner, 0700);
+    Kartensperre::$ordner = $ordner; k_personal($env);
+    try {
+        $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+        check(preg_match('/name="feierabend"[^>]*>/', $seite, $m) === 1 && !str_contains($m[0], 'checked'), 'Schalter steht auf der Seite (Formular ohne Haken gespeichert: aus)');
+        $admin->post('/verwaltung/karten', ['aktion' => 'speichern', 'an' => '1', 'passwort' => 'taeglich', 'feierabend' => '1']);
+        check($env->db->setting('karte.feierabend') === '1' && preg_match('/name="feierabend"[^>]*checked/', $admin->get('/verwaltung/sicherheit?bereich=karte')->body) === 1, 'Schalter an');
+        $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung']);
+        k_passwort($env, $st, '192.0.2.70');
+        $env->db->store('t2med.heute.' . $uid, 'x');
+        k_auflegen($admin, $platz['token'], $karte);
+        $abholen = static fn(): array => k_agent($admin, '/agent/abholen', ['version' => '2.40.0', 'stand' => '', 'karte' => true], $platz['token']);
+        check(!isset($abholen()['t2med_weg']), 'Freigabe gilt');
+        // Karte liegt, die Person stempelt am Terminal aus: Beim nächsten Lebenszeichen ist alles gesperrt
+        file_put_contents("$ordner/ausgestempelt.json", json_encode(['format' => 1, 'personen' => [['login' => 'carla', 'geht' => time(), 'da' => false]]]));
+        check(($abholen()['t2med_weg'] ?? null) === true && $env->db->setting('karte.pw.' . $uid) === null, 'Agent soll T2med vergessen');
+        $log = (string)file_get_contents($env->dir . '/karten-protokoll/' . date('Y-m-d') . '.log');
+        check(str_contains($log, 'karte-gesperrt') && !str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-gesperrt'), 'Nur im Kartenprotokoll');
+        check(str_contains($pc->get('/anmelden')->body, 'nach Feierabend') || str_contains((string)json_encode(k_frage($pc), JSON_UNESCAPED_UNICODE), 'nach Feierabend'), 'Anmeldung fragt nach dem Passwort');
+    } finally { Kartensperre::$ordner = null; }
 }
 
 run_tests();

@@ -409,3 +409,28 @@ func TestKarteSchnellerWechsel(t *testing.T) {
 		t.Fatalf("danach nichts mehr: %v", ereignisse)
 	}
 }
+
+// Ausgestempelt, während die Karte noch liegt: Die Zugangsdaten für T2med sind sofort weg, die Karte bleibt anerkannt.
+func TestKarteT2medVergessen(t *testing.T) {
+	l := &testLeser{staende: []Leserstand{{Name: "Leser", Karte: true, ATR: testATR}}}
+	server := func(a KartenAnfrage) (KartenAntwort, error) {
+		return KartenAntwort{Fertig: true, Ok: true, T2med: &T2medVorgabe{Benutzer: "muster"}}, nil
+	}
+	gesperrt := 0
+	k := waechter(l, server, &gesperrt)
+	var folge []bool
+	k.T2med = func(v *T2medVorgabe) { folge = append(folge, v != nil) }
+	k.T2medVergessen() // Meldung von vor dem Auflegen: gilt nicht für die neue Freigabe
+	k.Schritt()
+	k.Schritt()
+	if fmt.Sprint(folge) != "[true]" {
+		t.Fatalf("Freigabe fehlt: %v", folge)
+	}
+	for i := 0; i < 3; i++ { // der Server wiederholt es mit jeder Abfrage
+		k.T2medVergessen()
+		k.Schritt()
+	}
+	if fmt.Sprint(folge) != "[true false]" || !k.Liegt() || gesperrt != 0 {
+		t.Fatalf("Vergessen: %v, liegt %v, gesperrt %d", folge, k.Liegt(), gesperrt)
+	}
+}

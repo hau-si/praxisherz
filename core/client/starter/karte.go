@@ -115,6 +115,8 @@ type Kartenwaechter struct {
 	schutz    *SchutzVorgabe
 	bereit    bool        // beim ersten Blick einen liegengebliebenen Sichtschutz behandelt
 	geoeffnet atomic.Bool // Server meldet: Sichtschutz mit Passwort aufgehoben
+	t2medWeg  atomic.Bool // Server meldet: Zugangsdaten für T2med gelten nicht mehr
+	t2medDa   bool        // Zugangsdaten sind übergeben
 	fehlt     int         // so oft nacheinander nicht gesehen (ein kurzer Aussetzer ist kein Abnehmen)
 	zaehler   uint16      // Ereigniszähler des Lesers beim Auflegen der behandelten Karte
 	versuche  int         // gestörte Versuche mit der aufliegenden Karte
@@ -139,6 +141,10 @@ func (k *Kartenwaechter) Schritt() {
 		k.sperrAb = time.Time{}
 		k.schutzSetzen(nil)
 		k.log("Sichtschutz mit Passwort aufgehoben")
+	}
+	if k.t2medWeg.Swap(false) && k.t2medDa {
+		k.t2medSetzen(nil)
+		k.log("T2med-Anmeldung gesperrt, bis sich die Person wieder mit Passwort anmeldet")
 	}
 	defer k.sperrenWennFaellig()
 	if k.leser != "" {
@@ -227,6 +233,7 @@ func (k *Kartenwaechter) sperrenWennFaellig() {
 }
 
 func (k *Kartenwaechter) t2medSetzen(v *T2medVorgabe) {
+	k.t2medDa = v != nil
 	if k.T2med != nil {
 		k.T2med(v)
 	}
@@ -240,6 +247,9 @@ func (k *Kartenwaechter) schutzSetzen(v *SchutzVorgabe) {
 
 // Oeffnen: Der Server meldet, dass der Sichtschutz mit Passwort aufgehoben wurde (aus der Abfrage des Agents, anderer Thread).
 func (k *Kartenwaechter) Oeffnen() { k.geoeffnet.Store(true) }
+
+// T2medVergessen: Der Server gibt die Zugangsdaten für T2med nicht mehr frei (aus der Abfrage des Agents, anderer Thread).
+func (k *Kartenwaechter) T2medVergessen() { k.t2medWeg.Store(true) }
 
 // Abmelden: Der Wächter hört auf (Funktion ausgeschaltet): aufliegende Karte gilt als abgenommen, ohne den Rechner zu sperren.
 func (k *Kartenwaechter) Abmelden() {
@@ -316,6 +326,7 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 	if k.ok {
 		k.sperrAb = time.Time{} // die nächste Person hat rechtzeitig aufgelegt
 		k.geoeffnet.Store(false)
+		k.t2medWeg.Store(false)
 		k.schutz = antwort.Schutz
 		k.schutzSetzen(nil)
 		k.t2medSetzen(antwort.T2med)

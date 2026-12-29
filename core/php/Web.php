@@ -136,6 +136,7 @@ final class Web {
         if ($r->path === '/unterwegs' || str_starts_with($r->path, '/unterwegs/')) return $this->unterwegs($r);
 
         $this->token = $r->cookie(Auth::COOKIE);
+        $this->kartenSperren();
         $this->kartenAbgleich($r, $this->token);
         if ($r->path === '/sitzung/stand' && $r->method === 'GET') return $this->sessionState($r);
         if ($r->path === '/notruf') return $this->notruf($r);
@@ -1920,6 +1921,7 @@ final class Web {
     private function forward(Request $r, string $module): Response {
         if (!$this->modules->has($module)) return new Response(404);
         // Zähler der Seitenleiste (core.js, Kopfzeile X-Praxisherz-Hintergrund) halten die Sitzung nicht am Leben.
+        $this->kartenSperren();
         $this->kartenAbgleich($r, $r->cookie(Auth::COOKIE));
         $session = $this->auth->session($r->cookie(Auth::COOKIE), 'full', $r->header('x-praxisherz-hintergrund') !== '1');
         if (!$session) return new Response(401);
@@ -2148,6 +2150,12 @@ final class Web {
 
     private function karten(): Karten { return $this->karten ??= new Karten($this->db, $this->users->secrets()); }
 
+    /** Nach dem Ausstempeln, zwei Stunden nach Dienstende bzw. ohne Aktivität: Karte nur noch mit Passwort, Sitzungen beendet (Kartensperre, höchstens einmal je Minute). */
+    private function kartenSperren(): void {
+        if (!$this->karten()->an()) return;
+        foreach ($this->karten()->sperre()->durchgang() as $login) $this->audit->write($login, 'karte-gesperrt', 'nach dem Arbeitstag oder ohne Aktivität');
+    }
+
     /** Browser mit einem Leser verbunden (Cookie) und Kartenanmeldung an: Die Seite fragt dann regelmäßig nach (core.js, data-karte). */
     private function kartenBrowser(Request $r): bool {
         $c = $r->cookie(Karten::COOKIE);
@@ -2185,7 +2193,7 @@ final class Web {
         if (!$k['karte']) $text = '<p><strong>Mit Karte anmelden:</strong> Karte auf den Leser legen.</p>';
         elseif ($k['abgemeldet']) $text = '<p>Die Karte von <strong>' . V::h($k['name']) . '</strong> liegt noch auf dem Leser.</p><p><button type="button" class="secondary" data-karte-erneut>Mit dieser Karte anmelden</button></p>';
         elseif ($k['passwort']) $text = '<p><strong>Karte erkannt: ' . V::h($k['name']) . '.</strong> Bitte zusätzlich das Passwort eingeben'
-            . ($this->karten()->passwort() === 'immer' ? '.' : ' (heute das erste Mal).') . '</p>';
+            . ($this->karten()->passwort() === 'immer' ? '.' : ' (einmal am Tag und nach Feierabend).') . '</p>';
         else $text = '<p><strong>Karte erkannt: ' . V::h($k['name']) . '.</strong> Sie werden angemeldet …</p>';
         return '<div class="box karte-box" data-karte-anmeldung data-stand="' . V::h(self::kartenMarke($k)) . '" data-weiter="' . V::h($weiter) . '" role="status">' . V::icon('karte') . '<div>' . $text . '</div></div>';
     }
@@ -2232,7 +2240,7 @@ final class Web {
                 case 'speichern':
                     $v = $r->field('verzoegerung', 6);
                     if ($v !== '' && !ctype_digit($v)) throw new Problem('Verzögerung: bitte eine Zahl in Sekunden.', 422);
-                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a', $r->field('stempel') === '1');
+                    $k->speichern($r->field('an') === '1', $r->field('sperren') === '1', $r->field('passwort', 10), (int)$v, $r->field('schutz') === '1', $r->field('aussehen', 3) ?: 'a', $r->field('stempel') === '1', $r->field('feierabend') === '1');
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
@@ -6116,6 +6124,7 @@ final class Web {
         if ($eingetragen !== null && ($vorgelegt === '' || !hash_equals($eingetragen, $vorgelegt))) {
             return $fail(401, 'Dieser Arbeitsplatz meldet sich nur mit seinem eigenen Zertifikat an (Port ' . self::AGENT_PORT . '). Ist der Port in der Firewall gesperrt, oder wurde der Agent kopiert? Sonst das Paket auf diesem PC neu ausführen.');
         }
+        if (in_array($r->path, ['/agent/abholen', '/agent/karte'], true)) $this->kartenSperren();
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
             // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC). Ins Protokoll kommen
@@ -6137,6 +6146,7 @@ final class Web {
             $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name'], 'id' => $platz['id']];   // id: neu eingerichteter PC, der seinen alten Eintrag weiterführt
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
             if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
+            if ($this->karten()->t2medWeg((string)$platz['id'])) $out['t2med_weg'] = true;
             // Klingelt das Telefon dieses Arbeitsplatzes mit bekanntem Anrufer (Modul Telefon, Verbindung „arbeitsplatz“): „Akte öffnen“ anbieten.
             if (($anruf = $this->ap()->anruf((string)$platz['id'], null, (string)($json['version'] ?? ''))) !== null) $out['anruf'] = $anruf;
             // Notfallruf: Knöpfe im Menü, Kürzel und Fenster auch ohne offenen Browser; fehlt das Feld, ist er aus.
