@@ -9,5 +9,5 @@
 - **Vorrang am eigenen KI-Rechner:** Gespräche aus Doku kommen vor Dokumenten und Telefon dran; nur laufende Gespräche der KI mit Anrufern gehen vor.
 - **Zahlen prüfen:** Zahlen im Entwurf, die so nicht im Gespräch stehen, sind markiert.
 - **Aufbewahrung:** Ton wird gelöscht, sobald der Text da ist; Übertragenes nach 7 Tagen, Offenes nach 30 Tagen mit Hinweis vorher.
-- Braucht die Basis ab 0.22.0-beta.520 (`core_api = "24"`).
+- Braucht die Basis ab 0.22.1-beta.1 (`core_api = "24"`).
 - Nur mit Tests geprüft: nicht mit einem echten T2med, nicht mit einem echten KI-Anbieter, nicht unter Ubuntu 26.04 und nicht an einem echten Mikrofon. Die Anweisung für den Entwurf ist noch nicht ärztlich durchgesehen.

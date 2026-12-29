@@ -53,7 +53,7 @@ type Version struct {
 
 func (v Version) datei() string { return v.Teil + "-" + v.Version + ".manifest.json" }
 
-var namen = map[string]string{"core": "Basis", "auswertung": "Auswertung", "dokumente": "Dokumente", "fragebogen": "Fragebogen", "homepage": "Homepage", "kalender": "Kalender",
+var namen = map[string]string{"core": "Basis", "auswertung": "Auswertung", "doku": "Doku", "dokumente": "Dokumente", "fragebogen": "Fragebogen", "homepage": "Homepage", "kalender": "Kalender",
 	"kasse": "Kasse", "personal": "Personal", "qm": "QM", "signatur": "Signatur", "sono": "Sono", "tasks": "Aufgaben", "telefon": "Telefon", "terminzettel": "Terminzettel"}
 
 // Name, wie ihn die Praxis kennt; Unbekanntes steht so da, wie es heißt.

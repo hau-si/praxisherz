@@ -15,7 +15,8 @@ from praxisherz.ueberblick import check_auskunft, check_output  # noqa: E402
 
 PFADE = {'kasse': 'PraxisherzKasse', 'telefon': 'PraxisherzTelefon', 'dokumente': 'PraxisherzDokumente', 'personal': 'PraxisherzPersonal',
          'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage', 'kalender': 'PraxisherzKalender', 'auswertung': 'PraxisherzAuswertung',
-         'fragebogen': 'PraxisherzFragebogen', 'sono': 'PraxisherzSono', 'tasks': 'PraxisherzTasks', 'qm': 'PraxisherzQm', 'terminzettel': 'PraxisherzTerminzettel'}
+         'fragebogen': 'PraxisherzFragebogen', 'sono': 'PraxisherzSono', 'tasks': 'PraxisherzTasks', 'qm': 'PraxisherzQm', 'terminzettel': 'PraxisherzTerminzettel',
+         'doku': 'PraxisherzDoku'}
 
 
 def konstante(datei: str, name: str) -> int:

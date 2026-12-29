@@ -175,7 +175,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |
 | E-Mail, KIM und Postfächer | `mail` | `e mail`, `postf`, `^kim ` |
 | SMS | `sms` | `^sms ` |
-| Texte und Vorlagen | `bearbeiten` | `texte`, `antworten`, `vorlage` |
+| Texte und Vorlagen | `bearbeiten` | `texte`, `antworten`, `vorlage`, `^anweisung ` |
 | Fax | `fax` | `fax` |
 | Eingänge und Anfragen | `eingang` | `eingang`, `eingänge`, `anfrage` |
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren`, `gesperrt` |
