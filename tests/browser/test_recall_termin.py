@@ -8,10 +8,14 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 import zoneinfo
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from adressen import ohne_zufall  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -93,7 +97,7 @@ class RecallTermin(unittest.TestCase):
             self.bild(pg, f'sono-fertig-{breite}')
             pg.get_by_role('link', name='Kontrolltermin geben').click()
             pg.wait_for_load_state('networkidle')
-            self.assertNotRegex(pg.url, r'Mustermann|4711|1970')
+            self.assertNotRegex(ohne_zufall(pg.url), r'Mustermann|4711|1970')
             um = (datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date() + datetime.timedelta(days=180)).strftime('%d.%m.%Y')
             self.assertEqual(pg.locator('[data-kal-wtext]').input_value(), f'um {um}')
             self.assertIn('Mustermann', pg.locator('.pk-platz').inner_text())

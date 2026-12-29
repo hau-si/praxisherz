@@ -10,10 +10,14 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 import zoneinfo
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from adressen import ohne_zufall  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -131,7 +135,8 @@ class Patientenkarte(unittest.TestCase):
     def fertig(self):
         self.assertEqual(self.fehler, [])
         # /patienten/wahl ist die Suche im Verzeichnis (eigene Route der Basis), nicht die Karte
-        self.assertFalse([a for a in self.adressen if '/patienten/wahl' not in a and ( 'ustermann' in a or '4711' in a or '1970' in a)], 'Angaben zum Patienten in einer Adresse')
+        self.assertFalse([a for a in map(ohne_zufall, self.adressen) if '/patienten/wahl' not in a and any(w in a for w in ('ustermann', '4711', '1970'))],
+                         'Angaben zum Patienten in einer Adresse')
 
     def seiten(self):
         heute = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Berlin')).date().strftime('%Y%m%d')
@@ -1047,7 +1052,7 @@ class Patientenkarte(unittest.TestCase):
         self.assertEqual([pg.locator(f'form#vz-haupt input[name={n}]').input_value() for n in ('vorname', 'nachname', 'geburt', 'nummer')],
                          ['Nora', 'Neubeispiel', '03.02.1991', '58001'])
         self.assertTrue(pg.locator('a.pu-zurueck').is_visible())
-        self.assertFalse([a for a in self.adressen if '/patienten/wahl' not in a and ('Neubeispiel' in a or '58001' in a)])
+        self.assertFalse([a for a in map(ohne_zufall, self.adressen) if '/patienten/wahl' not in a and ('Neubeispiel' in a or '58001' in a)])
 
     def test_farbe_sagt_die_versicherung(self):
         """Blau, orange, grün mit dem Wort hinter dem Namen; nur ohne Angabe weiß mit „?“.

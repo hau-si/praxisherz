@@ -5,11 +5,15 @@ import contextlib
 import json
 import os
 import subprocess
+import sys
 import threading
 import unittest
 from pathlib import Path
 
-from tests.browser import test_kalender_online as online
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from adressen import ohne_zufall  # noqa: E402
+
+from tests.browser import test_kalender_online as online  # noqa: E402
 
 
 @unittest.skipUnless(online.sync_playwright and online.shutil.which('php'), 'Playwright oder php fehlt')
@@ -103,7 +107,7 @@ class Zettel(unittest.TestCase):
         s.get_by_role('button', name='Alle Termine drucken').click()
         expect(s.get_by_text('Noch einmal drucken?').first).to_be_visible()
         self.assertEqual(len(self.auftraege), 1)
-        self.assertEqual([a for a in adressen if '4711' in a or 'Mustermann' in a], [])
+        self.assertEqual([a for a in map(ohne_zufall, adressen) if '4711' in a or 'Mustermann' in a], [])
 
 
 if __name__ == '__main__':

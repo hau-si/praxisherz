@@ -11,10 +11,14 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from adressen import ohne_zufall  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -91,7 +95,7 @@ class PatientUebersicht(unittest.TestCase):
 
     def fertig(self, pg):
         self.assertEqual(self.fehler, [])
-        self.assertFalse([a for a in self.adressen if any(w in a for w in ('ustermann', '4711', '1970'))], 'Angaben zum Patienten in einer Adresse')
+        self.assertFalse([a for a in map(ohne_zufall, self.adressen) if any(w in a for w in ('ustermann', '4711', '1970'))], 'Angaben zum Patienten in einer Adresse')
         speicher = pg.evaluate('JSON.stringify([Object.assign({}, localStorage), Object.assign({}, sessionStorage)])')
         for wort in ('Hört schlecht', 'Rezept', 'Überweisung', 'bereitlegen'):
             self.assertNotIn(wort, speicher)
@@ -289,7 +293,7 @@ class PatientUebersicht(unittest.TestCase):
                 pg.keyboard.press('Enter')
                 pg.wait_for_url(f'**/verwaltung/patienten?id={self.rid}&ansicht=uebersicht')
                 self.assertEqual(koerper, ['{"q":"mustermann"}'], 'einmal gesucht, wenn schnell getippt wird')
-                self.assertFalse([a for a in adressen if 'mustermann' in a.lower() or '4711' in a or '1970' in a], 'Name nie in der Adresse')
+                self.assertFalse([a for a in map(ohne_zufall, adressen) if 'mustermann' in a.lower() or '4711' in a or '1970' in a], 'Name nie in der Adresse')
 
     def test_suche_langsam_seite_und_enter(self):
         """Eine Seite öffnet sofort, auch wenn die Patienten noch laden; ein Name wartet mit Enter auf sie; alte Antworten zählen nicht."""
