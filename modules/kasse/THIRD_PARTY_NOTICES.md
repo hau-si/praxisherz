@@ -8,6 +8,7 @@ Der eigene Code von Praxisherz steht unter der [MIT-Lizenz](LICENSE). Diese Date
 |---|---|---|
 | Kienzlefon, Dr. Thomas Kienzle; Wartemusik, Johannes Plachetka | MIT | `modules/telefon/kienzlefon` (eigene Dateien `LICENSE` und `THIRD_PARTY_NOTICES.md`), `modules/telefon/medien` |
 | Teile aus Kienzlefax und kienzlezeit, Dr. Thomas Kienzle | MIT | `modules/telefon/lib/anlage.py`, `core/lib/praxisherz/ablage.py`, `core/lib/praxisherz/sicherung.py` |
+| Ablauf, Prüfregeln und Regeln der KI-Anweisung nach dem Vorbild von Kienzledoku, Copyright (c) 2026 Thomas Kienzle | MIT | `modules/doku` (Einzelheiten in `HERKUNFT.md`; Lizenztext in `LICENSE`) |
 | PHPMailer 6.9.3 | LGPL 2.1 | `modules/kasse/src/vendor/phpmailer` (Lizenztext liegt bei) |
 | JsSIP mit sdp-transform, debug, ms, events | MIT | `modules/telefon/public/assets/jssip.js`, `core/client/starter/ton/jssip.js`; Lizenztexte in `modules/telefon/public/assets/jssip.LICENSE.txt` |
 | @noble/post-quantum, curves, hashes | MIT | `briefkasten/public/pq.js` (Lizenztexte in `pq.LICENSE.txt`), Homepage-Plugin (Lizenztexte in `readme.txt`) |

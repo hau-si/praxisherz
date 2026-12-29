@@ -1,0 +1,11 @@
+# Praxisherz, Modul doku: einmal am Tag; ohne Gespräche (Marke fehlt) startet nichts.
+[Unit]
+Description=Praxisherz Modul doku (Löschfristen einmal am Tag)
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

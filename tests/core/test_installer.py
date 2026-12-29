@@ -96,13 +96,13 @@ class Vorlagen(unittest.TestCase):
     def test_lizenztext_ueberall_gleich(self):
         # Die Lizenz liegt im Repository, im Update-Archiv der Basis und in den Archiven der Module mit übernommenem Code vor und muss überall dieselbe sein.
         text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
-        for p in ('core/LICENSE', 'modules/kasse/LICENSE', 'modules/telefon/LICENSE', 'modules/terminzettel/LICENSE'):
+        for p in ('core/LICENSE', 'modules/kasse/LICENSE', 'modules/telefon/LICENSE', 'modules/terminzettel/LICENSE', 'modules/doku/LICENSE'):
             self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
         self.assertTrue(text.startswith('MIT License\n'))
         for teil in ('Copyright (c) 2026 Dr. Simon Hauck', 'Copyright (c) 2026 Dr. Thomas Kienzle', 'Permission is hereby granted, free of charge', 'WITHOUT WARRANTY OF ANY KIND'):
             self.assertIn(teil, text)
         fremd = (ROOT / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
-        for p in ('core', 'modules/kasse', 'modules/telefon', 'modules/terminzettel'):
+        for p in ('core', 'modules/kasse', 'modules/telefon', 'modules/terminzettel', 'modules/doku'):
             self.assertEqual((ROOT / p / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8'), fremd, p)
         for teil in ('PHPMailer', 'JsSIP', 'The Ebitengine Authors', 'kienzlefon', 'nicht unter der MIT-Lizenz', 'pakete/kv', 'Zusatzinhalte'):
             self.assertIn(teil, fremd)

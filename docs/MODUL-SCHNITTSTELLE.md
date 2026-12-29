@@ -1744,13 +1744,18 @@ Basis bestätigt. Ob Inhalte an einen externen Anbieter gehen dürfen, entscheid
 
 Aufträge legt das Modul in seinen Ordner `/var/spool/praxisherz/ki/<modul>`: `<job>.json` (erst unter `.neu` schreiben, dann umbenennen) mit
 `{"art": "text", "anbieter": "<id>", "anweisung": "…", "text": "…", "modell": "<leer = Vorgabe des Anbieters>", "json": true|false}` oder
-`{"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}` mit der Aufnahme daneben als `<job>.ton`. Der Dienst `praxisherz-ki` der Basis
+`{"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}` mit der Aufnahme daneben als `<job>.ton` (WAV, WebM, Ogg oder MP4, höchstens 25 MB). Der Dienst `praxisherz-ki` der Basis
 arbeitet je Anbieter so viele Aufträge gleichzeitig ab, wie dort als „Gleichzeitige Anfragen“ eingestellt ist (`plaetze`, 1–8, Vorgabe 1;
 Reihenfolge der Module einstellbar, Vorgabe Telefon zuerst; je Modul höchstens 600 je Stunde; älter als 15 Minuten = verworfen) und schreibt `<job>.ergebnis` mit `{"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}`.
 
 In PHP: `$k->kiAnbieter()`, `$job = $k->kiText($anbieter, $anweisung, $text, ['modell' => '', 'json' => false])`,
 `$k->kiTon($anbieter, $datei, ['sprache' => 'de'])`, `$k->kiWarten($job, $sekunden)` (liefert den Text, wirft bei Fehler; bei Zeitablauf
 enthält die Meldung „beschäftigt“ – dann später erneut versuchen und nicht als Fehlversuch zählen), `$k->kiErgebnis($job)`, `$k->kiAbbrechen($job)`.
+
+**Nach Sprechern getrennt** (ab `core_api = "24"`): Mit `"sprecher": true` im Auftrag (`kiSchlange` als Schlüssel, `kiTon` als Option) fragt der Dienst mit `response_format=diarized_json`
+und liefert je Sprecherwechsel eine Zeile `[Sprecher 1] …`, nummeriert nach dem ersten Auftreten; ohne Angabe steht dort `[Sprecher unklar]`. Kann der Anbieter das nicht
+(HTTP 400 oder 422, oder er übergeht die Angabe), kommt der Text ohne Sprecher wie sonst – kein Fehler, das Modul erkennt es am fehlenden `[Sprecher `. Die Nummern gelten nur
+innerhalb einer Aufnahme und sagen nie, wer gesprochen hat. Lange Gespräche deshalb nicht in kurze Stücke teilen, sondern als eine komprimierte Datei schicken.
 
 **Ersatz bei Ausfall** (freiwillig, seit 22.12.2026): Die Praxis stellt in der Basis je Anbieter einen Ersatz und eine Zeit ein („Ersatz nehmen nach“, seit
 Beginn der Störung). Fällt der Anbieter aus, gehen eilige Aufträge und alles, worauf jemand wartet, sofort an den Ersatz, die Warteschlange nach dieser Zeit;
@@ -1776,13 +1781,17 @@ rufen, damit auch schon Wartendes nicht mehr an den externen Ersatz geht; der n�
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
 
+**Vorrang am eigenen KI-Rechner:** Aufträge des Moduls Doku (`VORN` in `ki.py`) kommen dort vor allen anderen außer den eiligen, unabhängig von der
+eingestellten Reihenfolge, und danach bleibt 20 s ein Platz für den nächsten frei (nach dem Ton kommt der Entwurf). Was schon läuft, wird nicht
+abgebrochen. Bei externen Diensten gilt die eingestellte Reihenfolge.
+
 **Warteschlange** (ab `core_api = "16"`; für alles, worauf niemand warten muss – **neue Hintergrundaufgaben immer so**): Ist die KI nicht da (Rechner
 aus, nur zu den Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht), bleibt der Auftrag liegen und läuft von selbst, sobald es wieder
 geht – nach Rang der Module, innerhalb eines Moduls zuerst, worauf jemand am Bildschirm wartet, dann die ältesten. Das Modul fragt bei jedem Lauf
 nach, ohne zu warten:
 
 ```php
-$auftrag = ['art' => 'text', 'anbieter' => $id, 'anweisung' => '…', 'text' => '…', 'modell' => '', 'json' => true];   // oder ['art' => 'ton', 'anbieter', 'datei', 'modell', 'sprache']
+$auftrag = ['art' => 'text', 'anbieter' => $id, 'anweisung' => '…', 'text' => '…', 'modell' => '', 'json' => true];   // oder ['art' => 'ton', 'anbieter', 'datei', 'modell', 'sprache', 'sprecher']
 $antwort = $k->kiSchlange('dok', (string)$nr, $auftrag);     // null = wartet noch, Text = fertig, RuntimeException = gescheitert (Fehlversuch)
 if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (string)$nr); }
 ```

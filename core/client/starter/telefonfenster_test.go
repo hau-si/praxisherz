@@ -12,6 +12,18 @@ import (
 	"testing"
 )
 
+func TestEigenesFenster(t *testing.T) {
+	for link, soll := range map[string]bool{
+		"https://praxisherz.example/doku/?s=abc": true, "https://praxisherz.example/doku/t2med?c=x": true,
+		"https://praxisherz.example/": false, "https://praxisherz.example/dokumente/": false, "https://praxisherz.example/sono/?von=/doku/": false,
+		"https://praxisherz.example/arbeitsplatz/koppeln?weiter=/doku/": false, "::": false,
+	} {
+		if eigenesFenster(link) != soll {
+			t.Errorf("%s: soll %v", link, soll)
+		}
+	}
+}
+
 func TestTelefonfenster(t *testing.T) {
 	antwort, code := `{"ok":true,"fenster":""}`, 200
 	var gesehen map[string]string

@@ -1,0 +1,286 @@
+<?php
+declare(strict_types=1);
+date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig};
+// Modul Doku ohne Webseite: Entwurf, Start (GDT, FHIR), Aufnahme in Teilen, KI, zwei Fenster, Rückweg (GDT, FHIR, Device Flow), Löschfristen. Nur erfundene Daten.
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg, string $teil = '', string $klasse = \Throwable::class): \Throwable {
+    try { $f(); } catch (\Throwable $e) { check($e instanceof $klasse, "$msg: " . get_class($e) . ' ' . $e->getMessage()); check($teil === '' || str_contains($e->getMessage(), $teil), "$msg: " . $e->getMessage()); return $e; }
+    check(false, "$msg: keine Ausnahme"); exit(1);
+}
+$dir = sys_get_temp_dir() . '/doku-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'gdt', 'fluechtig/daten', 'patienten', 'meldungen'] as $d) mkdir("$dir/$d", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -rf ' . escapeshellarg($dir)); });
+putenv("PRAXISHERZ_FLUECHTIG=$dir/fluechtig"); putenv("PRAXISHERZ_PATIENTEN_ORDNER=$dir/patienten"); putenv("PRAXISHERZ_PATIENTEN_MELDUNGEN=$dir/meldungen");
+Speicher::$data = "$dir/daten";
+file_put_contents("$dir/schluessel/doku.key", bin2hex(random_bytes(32)));
+const LOKAL = 'aaaaaaaa'; const EXTERN = 'bbbbbbbb'; const PLATZ = '0123456789abcdef';
+$verbinden = static function (array $zugang, array $mehr = []) use ($dir): PraxisherzModul {
+    file_put_contents("$dir/verbindungen/doku.json", json_encode(['ki' => ['ausgang' => "$dir", 'anbieter' => [
+        ['id' => LOKAL, 'name' => 'KI im Haus', 'art' => 'eigen', 'extern' => false, 'modell' => 'text', 'modell_ton' => 'ton', 'bereit' => true],
+        ['id' => EXTERN, 'name' => 'Ferne KI', 'art' => 'stackit', 'extern' => true, 'modell' => 'text', 'modell_ton' => '', 'bereit' => true]]], 't2med_zugang' => $zugang + ['ordner' => "$dir/gdt"]] + $mehr));
+    return new PraxisherzModul('doku', ['PRAXISHERZ_BENUTZER' => 'arzt', 'PRAXISHERZ_NAME' => 'Dr.%20Erika%20Beispiel', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => PLATZ, 'name' => 'Zimmer 1', 'online' => true]))], "$dir/verbindungen", "$dir/schluessel");
+};
+$nurGdt = ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => false];
+$k = $verbinden($nurGdt);
+$GLOBALS['doku_test_modul'] = $k;
+
+// ---- Entwurf: strenge Form -----------------------------------------------------------------------------------------------------
+$gut = '{"anamnese":"Husten seit 3 Tagen","befund":null,"therapie":"Ibuprofen 400 mg","prozedere":""}';
+check(Entwurf::ausAntwort($gut) === ['anamnese' => 'Husten seit 3 Tagen', 'befund' => '', 'therapie' => 'Ibuprofen 400 mg', 'prozedere' => ''], 'Antwort gelesen');
+$zaun = str_repeat(chr(96), 3);
+check(Entwurf::ausAntwort($zaun . "json\n$gut\n$zaun")['anamnese'] === 'Husten seit 3 Tagen', 'mit Zaun');
+foreach (['kein JSON' => 'Hier ist der Entwurf: ' . $gut, 'Liste' => '["a"]', 'Feld fehlt' => '{"anamnese":"","befund":"","therapie":""}', 'Feld zu viel' => substr($gut, 0, -1) . ',"diagnose":"x"}', 'kein Text' => str_replace('null', '["x"]', $gut),
+    'doppelt' => substr($gut, 0, -1) . ',"therapie":"anderes"}', 'doppelt, anders geschrieben' => substr($gut, 0, -1) . ',"therapie" : "anderes"}'] as $was => $a) wirft(fn() => Entwurf::ausAntwort($a), "Antwort abgelehnt: $was", 'nicht die erwartete Form', RuntimeException::class);
+check(Entwurf::ausAntwort('{"anamnese":"sagt: \"Kopf: ja\": nein","befund":"","therapie":"","prozedere":""}')['anamnese'] === 'sagt: "Kopf: ja": nein', 'Doppelpunkt und Anführungszeichen im Text sind kein Feld');
+check(Entwurf::block(['anamnese' => 'A', 'befund' => '', 'therapie' => 'T', 'prozedere' => ' ']) === "ANAMNESE\nA\n\nTHERAPIE\nT", 'Block nur mit gefüllten Feldern');
+
+// Zahlen, die im Gespräch nicht vorkommen
+$z = static fn(string $t, string $g): array => Entwurf::neueZahlen(['therapie' => $t] + Entwurf::leer(), $g)['therapie'] ?? [];
+check($z('Ramipril 5 mg 1-0-0', 'Ramipril fünf Milligramm, eins null null') === [], 'gesprochene Zahlen erkannt: ' . json_encode($z('Ramipril 5 mg 1-0-0', 'Ramipril fünf Milligramm, eins null null')));
+check($z('Ramipril 50 mg', 'Ramipril fünf Milligramm') === ['50 mg'], 'falsche Wirkstärke fällt auf');
+check($z('Metoprolol 47,5 mg', 'siebenundvierzig Komma fünf') === [] && $z('2,5 mg', '2.50 mg') === [] && $z('0,5 Tablette', 'eine halbe Tablette') === [], 'Kommazahlen');
+check($z('Fieber 38,5 °C', 'gestern achtunddreißig fünf.') === [] && $z('Ibuprofen 60,5 mg', 'sechzig fünf') === ['60,5 mg'], 'Fieber ohne Komma gesprochen, sonst nicht');
+check($z('L-Thyroxin 125 µg, 1000 mg', 'hundertfünfundzwanzig Mikrogramm und eintausend') === [] && $z('RR 140/90', '140 zu 90') === ['140/90'], 'große Zahlen, Schreibweise wird lieber einmal zu oft gemeldet');
+check($z('Vitamin B12 geben', 'nichts') === [], 'Ziffer im Namen ist keine Zahl');
+
+// ---- Anweisung: ohne ärztliche Freigabe kein Entwurf ------------------------------------------------------------------------------
+check(mb_strlen(Anweisung::text()) <= 8000 && Anweisung::MAX + mb_strlen(Anweisung::FEST) < 8000, 'Anweisung passt in den Auftrag');
+check(Anweisung::freigabe() === null, 'ab Werk nicht freigegeben');
+check(Ki::zustand($k, 'ton')['grund'] !== '' && Auskunft::sammeln()['ki'][0]['an'] === false, 'KI ab Werk aus');
+Ki::speichern($k, ['ton_anbieter' => LOKAL, 'text_anbieter' => LOKAL, 'sprecher' => '1']);
+check(Ki::zustand($k, 'ton')['an'] && !Ki::zustand($k, 'text')['an'] && str_contains(Ki::zustand($k, 'text')['grund'], 'ärztlich freigegeben'), 'Aufnahme geht, Entwurf erst nach Freigabe');
+Anweisung::speichern(Anweisung::VORGABE, true, 'Dr. Erika Beispiel', null, Anweisung::pruefwert());
+check(Ki::zustand($k, 'text')['an'] && Anweisung::freigabe()['name'] === 'Dr. Erika Beispiel' && Anweisung::eigene() === '', 'freigegeben; Vorgabe bleibt Vorgabe');
+Anweisung::speichern('Schreiben Sie kurz.', false, 'x');
+check(!Ki::zustand($k, 'text')['an'] && Anweisung::verfallen() && str_ends_with(Anweisung::text(), Anweisung::FEST), 'Änderung hebt die Freigabe auf, der feste Teil bleibt');
+wirft(fn() => Anweisung::speichern(str_repeat('x', Anweisung::MAX + 1), false, 'x'), 'zu lang');
+Anweisung::speichern(Anweisung::VORGABE, true, 'Dr. Erika Beispiel');
+// Externer Dienst nur mit Zustimmung; ohne Tonmodell keine Aufnahme
+wirft(fn() => Ki::speichern($k, ['ton_anbieter' => LOKAL, 'text_anbieter' => EXTERN]), 'extern ohne Zustimmung', 'externer Dienst');
+check(str_contains(Ki::speichern($k, ['ton_anbieter' => LOKAL, 'text_anbieter' => EXTERN, 'text_ja' => '1', 'sprecher' => '1']), 'Zustimmung') && Ki::laden()['text']['zugestimmt']['name'] === 'Dr. Erika Beispiel' && Ki::zustand($k, 'text')['an'], 'mit Zustimmung, Name vermerkt');
+Ki::speichern($k, ['ton_anbieter' => EXTERN, 'ton_ja' => '1', 'text_anbieter' => LOKAL]);
+check(str_contains(Ki::zustand($k, 'ton')['grund'], 'kein Modell für Aufnahmen'), 'Anbieter ohne Tonmodell');
+Ki::speichern($k, ['ton_anbieter' => LOKAL, 'text_anbieter' => LOKAL, 'sprecher' => '1']);
+check(Ki::laden()['text']['zugestimmt'] === null, 'Zustimmung endet mit dem Anbieter');
+
+// ---- Start: GDT ist der übliche Weg ----------------------------------------------------------------------------------------------
+$satz = static function (array $felder): string {
+    $o = ''; foreach ($felder as [$f, $w]) $o .= sprintf('%03d', strlen($w) + 9) . $f . $w . "\r\n"; return base64_encode($o);
+};
+$auftrag = $satz([['8000', '6302'], ['9206', '3'], ['3000', '4711'], ['3101', 'Beispiel'], ['3102', 'Erika'], ['3103', '01011970'], ['3110', '2'], ['8402', 'ALLG00']]);
+$ein = ['aktion' => 'doku', 'arbeitsplatz' => PLATZ, 'gdt' => $auftrag];
+check(PraxisherzGdt::istAufruf($k, $ein) === true, 'GDT-Auftrag erkannt');
+wirft(fn() => PraxisherzGdt::istAufruf($k, ['aktion' => 'doku', 'context_id' => 'x']), 'FHIR-Link bei „nur GDT“', 'ausgeschaltet');
+$url = Start::ausGdt($k, $ein, 'praxis.example.org')['url'];
+check(preg_match('~^https://praxis\.example\.org/doku/#launch=([0-9a-f]{64})&m=doku$~D', $url, $m) === 1, "Adresse ohne Patientenangaben: $url");
+$p = Start::einloesen($k, $m[1]);
+check($p['nachname'] === 'Beispiel' && $p['nummer'] === '4711' && $p['geburtsdatum'] === '1970-01-01' && PraxisherzGdt::istKontext($p['kontext']), 'Patient aus dem GDT-Auftrag');
+check(Start::einloesen($k, $m[1]) === null && Start::token($k, $p['kontext']) === '', 'Code nur einmal, kein Token');
+$rohdatei = (string)file_get_contents("$dir/daten/doku.db") . (string)@file_get_contents("$dir/daten/doku.db-wal");
+check(!str_contains($rohdatei, '1970') && !str_contains($rohdatei, 'nachname') && !str_contains($rohdatei, '4711'), 'Patient nur verschlüsselt in der Datenbank');
+$id = Sitzungen::fuerAufruf($k, $p, 'Dr. Beispiel');
+check(Sitzungen::fuerAufruf($k, $p, 'Dr. Beispiel') === $id, 'zweiter Aufruf am selben Tag: dasselbe Gespräch');
+$morgen = time() + 86400;
+check(Sitzungen::fuerAufruf($k, $p, 'Dr. Beispiel', $morgen) !== $id && Sitzungen::fuerAufruf($k, ['nummer' => '4712'] + $p, 'Dr. Beispiel') !== $id && Sitzungen::fuerAufruf($k, ['geburtsdatum' => ''] + $p, 'Dr. Beispiel') !== $id, 'anderer Tag, andere Nummer oder fehlendes Geburtsdatum: neues Gespräch');
+
+// ---- Aufnahme in Teilen --------------------------------------------------------------------------------------------------------------
+$f1 = '1111111111111111'; $f2 = '2222222222222222';
+$ton = "\x1A\x45\xDF\xA3" . random_bytes(5000);
+wirft(fn() => Aufnahmen::beginnen($k, $id, $f1, false, 'Dr. Beispiel'), 'ohne Einverständnis', 'Einverständnis');
+$nr = Aufnahmen::beginnen($k, $id, $f1, true, 'Dr. Beispiel');
+check($nr === 1 && Aufnahmen::einverstanden(Sitzungen::eins($k, $id)) && !Aufnahmen::einverstanden(Sitzungen::eins($k, $id), $morgen), 'Einverständnis gilt für heute');
+wirft(fn() => Aufnahmen::beginnen($k, $id, $f2, false, 'x'), 'zweites Fenster', 'anderen Fenster', Konflikt::class);
+wirft(fn() => Aufnahmen::teil($id, 1, 0, 'kein Ton'), 'fremdes Format', 'Tonformat');
+check(Aufnahmen::teil($id, 1, 0, substr($ton, 0, 2000)) === 2000 && Aufnahmen::teil($id, 1, 0, substr($ton, 0, 2000)) === 2000, 'Teil doppelt geschickt schadet nicht');
+check(Aufnahmen::teil($id, 1, 3000, 'xx') === 2000, 'Lücke: Server nennt, was fehlt');
+check(Aufnahmen::teil($id, 1, 1500, substr($ton, 1500, 1500)) === 3000, 'überlappender Teil');
+check(wirft(fn() => Aufnahmen::beenden($id, 1, strlen($ton)), 'zu früh beendet', '', Unvollstaendig::class)->da === 3000, 'Rest wird nachgefordert');
+Aufnahmen::teil($id, 1, 3000, substr($ton, 3000));
+$a = Aufnahmen::eine($id, 1);
+check(file_get_contents(Aufnahmen::datei($a)) === $ton && str_starts_with(Aufnahmen::datei($a), "$dir/fluechtig/") && (fileperms(Aufnahmen::datei($a)) & 0777) === 0600, 'Ton vollständig, flüchtig, nur für das Modul lesbar');
+check(Aufnahmen::beschaeftigt(), 'kein Update während der Aufnahme');
+wirft(fn() => Sitzungen::gespraechSpeichern($k, $id, 'von Hand', 1), 'Text während der Aufnahme', '', Konflikt::class);
+// nahtlos zweite Aufnahme aus demselben Fenster
+check(Aufnahmen::beginnen($k, $id, $f1, false, 'x') === 2, 'zweiter Abschnitt ohne neue Bestätigung');
+Aufnahmen::teil($id, 2, 0, $ton);
+
+// ---- KI: Reihenfolge, Fehlversuche, Entwurf ----------------------------------------------------------------------------------------
+$rufe = []; $wartet = ['-']; $antwort = $gut;
+PraxisherzModul::$kiNachbau = static function (array $x, ?string $datei) use (&$rufe, &$wartet, &$antwort): string {
+    $rufe[] = $x;
+    if ($x['art'] === 'ton') {
+        if (in_array(basename((string)$datei), $wartet, true)) throw new RuntimeException('Die KI ist gerade beschäftigt.');
+        return count(array_filter($rufe, static fn($r) => $r['art'] === 'ton')) > 90 ? '' : "[Sprecher 1] Husten seit drei Tagen.\n[Sprecher 2] Ibuprofen 400 Milligramm.";
+    }
+    if ($antwort instanceof Throwable) throw $antwort;
+    return $antwort;
+};
+$t1 = basename(Aufnahmen::datei($a)); $wartet = [$t1];
+Aufnahmen::beenden($id, 1, strlen($ton)); Aufnahmen::beenden($id, 1, strlen($ton)); Aufnahmen::beenden($id, 2, strlen($ton));
+check(Ki::lauf($k, $id) === true && Sitzungen::eins($k, $id)['gespraech'] === '' && is_file(Ki::marke()), 'zweite fertig, erste noch nicht: Reihenfolge bleibt, Dienst eingeschaltet');
+check($rufe[0]['sprecher'] === true && $rufe[0]['sprache'] === 'de' && $rufe[0]['anbieter'] === LOKAL, 'Auftrag mit Sprechertrennung');
+$wartet = ['-'];
+check(Ki::lauf($k, $id) === false, 'alles fertig');
+$s = Sitzungen::eins($k, $id);
+check(strpos($s['gespraech'], '--- Aufnahme 1, ') === 0 && strpos($s['gespraech'], '--- Aufnahme 2, ') > 0 && str_contains($s['gespraech'], '[Sprecher 2]'), 'Text mit Abschnitten');
+check($s['entwurf']['therapie'] === 'Ibuprofen 400 mg' && (int)$s['hand'] === 0 && !is_file(Ki::marke()), 'Entwurf von selbst, Dienst wieder aus');
+check(!glob("$dir/fluechtig/daten/ton/*") && !Aufnahmen::beschaeftigt(), 'Ton nach der Erkennung gelöscht');
+$letzter = end($rufe);
+check(!str_contains($letzter['text'] . $letzter['anweisung'], 'Erika') && !str_contains($letzter['text'], '4711') && $letzter['json'] === true, 'keine Felder mit Personenangaben im Auftrag');
+$zahl = count($rufe); Ki::lauf($k); check(count($rufe) === $zahl, 'nichts doppelt an die KI');
+
+// Von Hand Geändertes überschreibt die KI nie
+$e = (int)$s['e_nr'];
+$e = Sitzungen::entwurfSpeichern($k, $id, ['befund' => 'Lunge frei'] + $s['entwurf'], $e);
+wirft(fn() => Sitzungen::entwurfSpeichern($k, $id, ['befund' => 'anderes'] + $s['entwurf'], $e - 1), 'zweites Fenster am Entwurf', '', Konflikt::class);
+$g = Sitzungen::gespraechSpeichern($k, $id, $s['gespraech'] . "\nZusatz", (int)$s['g_nr']);
+wirft(fn() => Sitzungen::gespraechSpeichern($k, $id, 'anderes', $g - 1), 'zweites Fenster am Gespräch', '', Konflikt::class);
+check(Sitzungen::entwurfBestellen($k, $id, false) === false && Sitzungen::eins($k, $id)['entwurf']['befund'] === 'Lunge frei', 'nach Änderung von Hand kein neuer Entwurf von selbst');
+check(Sitzungen::entwurfBestellen($k, $id, true, $e), 'mit Knopf schon');
+$quelle = Sitzungen::eins($k, $id)['e_quelle'];
+Sitzungen::entwurfSpeichern($k, $id, ['befund' => 'doch selbst'] + $s['entwurf'], $e); $e++;
+check(Sitzungen::entwurfVonKi($k, $id, $quelle, Entwurf::leer()) === false && Sitzungen::eins($k, $id)['entwurf']['befund'] === 'doch selbst', 'inzwischen selbst geschrieben: Antwort der KI verfällt');
+// Fehlversuche
+$antwort = new RuntimeException('Die KI hat nicht geantwortet.');
+Sitzungen::entwurfBestellen($k, $id, true, $e);
+$t = time() + 5;
+for ($i = 1; $i <= 3; $i++) { Ki::lauf($k, $id, $t); $x = Sitzungen::eins($k, $id); check((int)$x['e_versuche'] === $i && $x['e_stand'] === ($i < 3 ? 'wartet' : 'fehler'), "Versuch $i"); Ki::lauf($k, $id, $t + 5); check((int)Sitzungen::eins($k, $id)['e_versuche'] === $i, 'Pause zwischen Versuchen'); $t += Ki::PAUSE + 1; }
+check(Sitzungen::eins($k, $id)['entwurf']['befund'] === 'doch selbst', 'alter Text bleibt bei Fehlern stehen');
+$antwort = substr($gut, 0, -1) . ',"diagnose":"x"}';
+Sitzungen::entwurfBestellen($k, $id, true, $e); Ki::lauf($k, $id);
+check(str_contains(Sitzungen::eins($k, $id)['e_fehler'], 'unbekanntes Feld'), 'falsche Form ist ein Fehlversuch');
+$antwort = $gut;
+Ki::lauf($k, $id, time() + Ki::PAUSE + 60);
+check(Sitzungen::eins($k, $id)['entwurf']['befund'] === '' && Sitzungen::eins($k, $id)['e_stand'] === '', 'danach der neue Entwurf');
+
+// Verlorener Ton, abgerissene Aufnahme, Frist
+$pid = Sitzungen::anlegen($k, null, '', 'Dr. Beispiel');
+Aufnahmen::beginnen($k, $pid, $f1, true, 'x'); Aufnahmen::teil($pid, 1, 0, $ton);
+$pa = Aufnahmen::eine($pid, 1);
+check(!Aufnahmen::still($pa) && Aufnahmen::still($pa, time() + Aufnahmen::STILL + 5), 'abgerissen nach einer Weile');
+check(Aufnahmen::beginnen($k, $pid, $f2, false, 'x', time() + 200) === 2, 'abgerissene Aufnahme hält niemanden auf');
+Aufnahmen::teil($pid, 2, 0, $ton);
+unlink(Aufnahmen::datei($pa));
+wirft(fn() => Aufnahmen::beenden($pid, 1, null), 'Ton verloren', 'nicht mehr da');
+check(Aufnahmen::eine($pid, 1)['stand'] === 'fehler', 'Verlust bleibt sichtbar');
+Aufnahmen::altesWeg(time() + Aufnahmen::TON_STUNDEN * 3600 + 300);
+check(Aufnahmen::eine($pid, 2)['fehler'] === Aufnahmen::VERLOREN && !glob("$dir/fluechtig/daten/ton/*"), 'Ton nach der Frist gelöscht');
+Aufnahmen::beginnen($k, $pid, $f1, false, 'x'); Aufnahmen::beenden($pid, 3, 0);
+check(Aufnahmen::eine($pid, 3)['stand'] === 'verworfen', 'sofort beendet: nichts aufgenommen');
+Aufnahmen::beginnen($k, $pid, $f1, false, 'x'); Aufnahmen::teil($pid, 4, 0, $ton);
+Aufnahmen::verwerfen($pid, 4);
+check(!glob("$dir/fluechtig/daten/ton/*"), 'verworfen heißt gelöscht');
+
+// ---- Rückweg: GDT ------------------------------------------------------------------------------------------------------------------
+$fhir = static function (): PraxisherzFhir { throw new RuntimeException('FHIR darf hier nicht benutzt werden'); };
+$s = Sitzungen::eins($k, $id); $e = (int)$s['e_nr'];
+check(str_contains(Akte::hindernis($k, Sitzungen::eins($k, $pid)), 'Probeaufnahme'), 'Probe geht nie in die Akte');
+wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e, false, 'Dr. Beispiel'), 'ohne Haken', 'verglichen');
+wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e - 1, true, 'Dr. Beispiel'), 'alter Stand', 'inzwischen geändert', Konflikt::class);
+$lang = Sitzungen::entwurfSpeichern($k, $id, ['befund' => implode("\n", array_fill(0, 120, 'Zeile'))] + $s['entwurf'], $e);
+wirft(fn() => Akte::uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu viele Zeilen für GDT', 'zu viele Zeilen');
+$lang = Sitzungen::entwurfSpeichern($k, $id, ['befund' => str_repeat('x', Entwurf::MAX + 1)] + $s['entwurf'], $lang);
+wirft(fn() => Akte::uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu lang', 'zu lang');
+check(Akte::gdtZeilen("a\n\n" . str_repeat('b', 201)) === 4, 'Zeilen wie in der GDT-Datei');
+$e = Sitzungen::entwurfSpeichern($k, $id, $s['entwurf'], $lang);
+$satzA = Akte::uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
+$dateien = glob("$dir/gdt/gdt-*.json");
+$j = json_decode((string)file_get_contents($dateien[0]), true);
+check(count($dateien) === 1 && $j['aktion'] === 'doku' && $j['platz'] === PLATZ && $j['patient']['nummer'] === '4711' && $j['text'] === Entwurf::block($s['entwurf']) && $j['quittung'] === true && $j['pdf'] === '', 'eine GDT-Datei an den PC des Auftrags');
+check(str_contains($satzA, 'An den PC') && !str_contains($satzA, 'In die Akte übertragen'), 'keine falsche Erfolgsmeldung vor der Quittung');
+wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e, true, 'x'), 'zweiter Klick', 'schon übertragen');
+check(count(glob("$dir/gdt/gdt-*.json")) === 1, 'nichts doppelt');
+wirft(fn() => Sitzungen::entwurfSpeichern($k, $id, Entwurf::leer(), $e), 'übertragen ist fest', 'schon übertragen');
+check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'warn', 'wartet auf den PC');
+wirft(fn() => Akte::wiederOeffnen($k, $id), 'ohne Fehler kein zweites Mal', 'doppelt');
+$kennung = Sitzungen::eins($k, $id)['gdt'];
+$quittieren = static function (string $stand, string $text = '') use ($dir, &$kennung): void { @unlink("$dir/gdt/gdt-$kennung.json"); file_put_contents("$dir/gdt/quittung-$kennung.json", json_encode(['stand' => $stand, 'text' => $text, 'zeit' => time()])); };
+$quittieren('fehler', 'Ordner nicht beschreibbar');
+Akte::quittungen($k);
+check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'err' && Sitzungen::zahlen()['gdt'] === 1 && !glob("$dir/gdt/quittung-*"), 'nicht geschrieben wird gemeldet');
+Akte::wiederOeffnen($k, $id);
+Akte::uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
+$kennung = Sitzungen::eins($k, $id)['gdt']; $quittieren('ok'); Akte::quittungen($k, $id);
+check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'ok' && Sitzungen::zahlen()['gdt'] === 0, 'am PC geschrieben');
+
+// ---- Rückweg: T2med-API (vorbereitet) – Link mit FHIR-Kontext, Device Flow ------------------------------------------------------------
+$t2 = ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []];
+$kf = $verbinden(['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false], ['t2med' => $t2]);
+$FhirNachbau = new class($t2) extends PraxisherzFhir {
+    public array $gesendet = []; public ?Throwable $fehler = null; public string $geb = '1970-01-01';
+    public function patient(string $kontext, string $token): array { if ($token !== 'geheim') throw new RuntimeException('Token abgelehnt'); return ['id' => 'pat-1', 'nummer' => '4711', 'name' => 'Erika Beispiel', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburtsdatum' => $this->geb, 'geschlecht' => 'female', 'telefon' => '0170 0000000', 'email' => '']; }
+    public function transaktionSenden(string $token, array $bundle): void { $this->gesendet[] = [$token, $bundle]; if ($this->fehler) throw $this->fehler; }
+    public function kontextOhneAkte(array $zugang, array $patient): array { return ['kontext' => 'dev-1', 'patient' => ['id' => 'pat-1'] + $patient]; }
+};
+$f = static fn(): PraxisherzFhir => $FhirNachbau;
+$link = ['aktion' => 'doku', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim', 'fhir_base_url' => $t2['base_url']];
+check(PraxisherzGdt::istAufruf($kf, $link) === false, 'Link wird erkannt');
+wirft(fn() => Start::anlegen($kf, ['fhir_base_url' => 'https://boese.example.org'] + $link, $FhirNachbau, 'praxis.example.org'), 'fremde Adresse', 'nicht freigegeben');
+wirft(fn() => Start::anlegen($kf, ['context_id' => 'gdt-' . str_repeat('a', 32)] + $link, $FhirNachbau, 'praxis.example.org'), 'GDT-Kontext über FHIR', 'Ungültiger');
+preg_match('/launch=([0-9a-f]{64})/', Start::anlegen($kf, $link, $FhirNachbau, 'praxis.example.org')['url'], $m);
+$p = Start::einloesen($kf, $m[1]);
+check($p['pid'] === 'pat-1' && !isset($p['telefon']) && Start::token($kf, 'ctx-1') === 'geheim' && !str_contains((string)Speicher::pdo()->query("SELECT token FROM kontexte WHERE kontext = 'ctx-1'")->fetchColumn(), 'geheim'), 'Link eingelöst, Token verschlüsselt');
+$neu = static function (PraxisherzModul $k, array $p): array { $id = Sitzungen::anlegen($k, $p, $p['kontext'], 'x'); $e = Sitzungen::entwurfSpeichern($k, $id, ['anamnese' => 'Husten', 'befund' => '', 'therapie' => 'Ruhe', 'prozedere' => ''], 1); return [$id, $e]; };
+Akte::einstellen(['art' => 'getrennt', 'kuerzel' => ['anamnese' => 'a', 'befund' => 'b', 'therapie' => 't', 'prozedere' => 'p']]);
+wirft(fn() => Akte::einstellen(['kuerzel' => ['anamnese' => '<b>']]), 'Kürzel geprüft', 'Kürzel');
+[$fi, $e] = $neu($kf, $p);
+$anzahl = count(glob("$dir/gdt/gdt-*.json"));
+check(str_contains(Akte::uebertragen($kf, $f, $fi, $e, true, 'x'), 'In die Akte übertragen'), 'über FHIR');
+$b = $FhirNachbau->gesendet[0][1];
+$obs = array_column($b['entry'], 'resource');
+check(count($FhirNachbau->gesendet) === 1 && $b['type'] === 'transaction' && array_column($obs, 'valueString') === ["Anamnese\nHusten", "Therapie\nRuhe"] && $obs[1]['extension'][0]['valueString'] === 't' && $obs[0]['identifier'][0]['value'] === 'ctx-1', 'eine Transaktion, je Feld ein Eintrag mit Kürzel');
+check(count(glob("$dir/gdt/gdt-*.json")) === $anzahl, 'nicht zusätzlich per GDT');
+Akte::einstellen(['art' => 'eins'] + ['kuerzel' => Akte::einstellung()['kuerzel']]);
+check(count(Akte::bundle('ctx-1', ['anamnese' => 'A', 'befund' => 'B'] + Entwurf::leer(), time())['entry']) === 1, 'ein gemeinsamer Eintrag');
+// Ausgang ungeklärt: fragen, nie von selbst wiederholen und nie auf GDT ausweichen
+[$ui, $e] = $neu($kf, $p);
+$FhirNachbau->fehler = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG);
+wirft(fn() => Akte::uebertragen($kf, $f, $ui, $e, true, 'x'), 'ungeklärt', 'nicht sicher');
+$x = Sitzungen::eins($kf, $ui); $marke = Akte::marke($x);
+check($x['stand'] === 'offen' && $marke->unklar() === [Akte::TEIL] && count(glob("$dir/gdt/gdt-*.json")) === $anzahl, 'steht als offen da, nichts per GDT');
+$FhirNachbau->fehler = null; $n = count($FhirNachbau->gesendet);
+wirft(fn() => Akte::uebertragen($kf, $f, $ui, $e, true, 'x'), 'ohne Antwort geht nichts', 'nicht sicher');
+check(count($FhirNachbau->gesendet) === $n, 'nicht wiederholt');
+wirft(fn() => Akte::nachgesehen($kf, $f, $ui, true, 'falsch', 'x'), 'alte Frage', 'geändert');
+Akte::nachgesehen($kf, $f, $ui, true, Akte::marke(Sitzungen::eins($kf, $ui))->kennung(), 'x');
+check(Sitzungen::eins($kf, $ui)['stand'] === 'uebertragen' && count($FhirNachbau->gesendet) === $n, '„Ja“: fertig ohne zweites Schreiben');
+// API lehnt ab: der Ersatzweg GDT schreibt genau einmal
+[$gi, $e] = $neu($kf, $p);
+$FhirNachbau->fehler = new RuntimeException('Zugang abgelehnt', 401);
+Akte::uebertragen($kf, $f, $gi, $e, true, 'x');
+check(Sitzungen::eins($kf, $gi)['gdt'] !== '' && count(glob("$dir/gdt/gdt-*.json")) === $anzahl + 1 && str_contains(Sitzungen::eins($kf, $gi)['akte_weg'], 'per GDT, weil'), 'abgelehnt: per GDT, mit Grund');
+$FhirNachbau->fehler = null;
+// Device Flow: Aufruf abgelaufen, Freigabe eingetragen
+mkdir("$dir/zugang", 0700);
+file_put_contents("$dir/zugang/doku.json", json_encode(['token' => 'geraet', 'bis' => time() + 3000]));
+$kd = $verbinden(['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => true], ['t2med' => $t2, 't2med_geraet' => ['datei' => "$dir/zugang/doku.json", 'client_id' => 'c', 'lanr' => '', 'bsnr' => '']]);
+[$di, $e] = $neu($kd, $p);
+Speicher::pdo()->exec("DELETE FROM kontexte");
+if ($kd->ohneAufrufBereit()) {
+    Akte::uebertragen($kd, $f, $di, $e, true, 'x');
+    $l = end($FhirNachbau->gesendet);
+    check($l[0] === 'geraet' && $l[1]['entry'][0]['resource']['identifier'][0]['value'] === 'dev-1', 'Device Flow mit neuem Kontext');
+} else check(false, 'Device Flow im Test nicht bereit');
+$ko = $verbinden(['gdt' => false, 'aufruf' => false, 'ohne' => false]);
+[$oi, $e] = $neu($ko, $p);
+wirft(fn() => Akte::uebertragen($ko, $f, $oi, $e, true, 'x'), 'kein Weg', 'Kein Weg in die Akte');
+
+// ---- Löschfristen ------------------------------------------------------------------------------------------------------------------
+$jetzt = time();
+$da = static fn(string $id): bool => Sitzungen::eins($k, $id) !== null;
+$leer = Sitzungen::anlegen($k, $p, '', 'x', $jetzt - 90000);
+$alt = Sitzungen::anlegen($k, $p, '', 'x', $jetzt - 31 * 86400); Sitzungen::entwurfSpeichern($k, $alt, ['befund' => 'x'], 1, $jetzt - 31 * 86400);
+$bald = Sitzungen::anlegen($k, $p, '', 'x', $jetzt - 28 * 86400); Sitzungen::entwurfSpeichern($k, $bald, ['befund' => 'x'], 1, $jetzt - 28 * 86400);
+Speicher::pdo()->prepare('UPDATE sitzungen SET uebertragen = ? WHERE id = ?')->execute([$jetzt - 8 * 86400, $id]);
+check(Sitzungen::zahlen()['bald'] === 2, 'Hinweis vor dem Löschen');
+Sitzungen::aufraeumen($k);
+check(!$da($leer) && !$da($alt) && !$da($id) && $da($bald) && $da($fi), 'Leeres nach 1, Übertragenes nach 7, Offenes nach 30 Tagen');
+Sitzungen::loeschen($k, $bald);
+check(!$da($bald), 'gelöscht');
+foreach (Speicher::pdo()->query('SELECT id FROM sitzungen')->fetchAll(PDO::FETCH_COLUMN) as $x) Sitzungen::loeschen($k, $x);
+Sitzungen::aufraeumen($k);
+check(!is_file(Sitzungen::markePflege()) && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM aufnahmen')->fetchColumn() === 0, 'ohne Gespräche ruht die Pflege');
+echo "Doku: alle Tests bestanden\n";

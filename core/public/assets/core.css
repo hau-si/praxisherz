@@ -235,6 +235,16 @@ aside.side .menu-ansicht a { padding: 4px 10px; }
   aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { box-sizing: border-box; height: clamp(23px, calc((100vh - var(--fest) - var(--mehr, 0px) - var(--rest, 0px)) / var(--zn, 20)), 44px); padding-top: 0; padding-bottom: 0; font-size: 15px; }
   aside.side .menu-ansicht .ico { width: 20px; height: 20px; }
 }
+/* Niedriger Bildschirm (Laptop, große Anzeige) mit allen Modulen: Kopf, Fuß und Abstände geben zuerst nach, damit keine Bildlaufleiste erscheint (Wunsch des Nutzers 29.12.2026) */
+@media (min-width: 761px) and (max-height: 760px) and (pointer: fine) {
+  aside.side:not(.schmal) { --fest: 178px; padding-top: 8px; padding-bottom: 4px; gap: 6px; } aside.side:not(.schmal):has(> .nf-knoepfe) { --fest: 226px; }
+  aside.side:not(.schmal) nav.menu { gap: 6px; } aside.side:not(.schmal) .menu-ansicht { gap: 3px; }
+  aside.side:not(.schmal) .menu-ansicht a, aside.side:not(.schmal) .menu-ansicht a.menu-zurueck { height: clamp(19px, calc((100vh - var(--fest) - var(--mehr, 0px) - var(--rest, 0px)) / var(--zn, 20)), 44px); font-size: 14px; }
+  aside.side:not(.schmal) .menu-ansicht .ico { width: 18px; height: 18px; }
+  aside.side:not(.schmal) .menu-ansicht .menu-ende { padding-top: 4px; }
+  aside.side:not(.schmal) .side-person strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  aside.side:not(.schmal) .side-foot { padding-top: 4px; } aside.side:not(.schmal) .side-foot small { display: none; }
+}
 @media (min-width: 761px) and (pointer: coarse) { aside.side .menu-ansicht a, aside.side .menu-ansicht a.menu-zurueck { min-height: 38px; } }
 aside.side .menu-ansicht a.menu-zurueck { padding-top: 7px; padding-bottom: 7px; border: 1px solid var(--line); color: var(--teal); font-weight: 700; }
 .menu-rechts { display: inline-flex; align-items: center; gap: 6px; } .menu-rechts > .todo-dot { margin: 0; }

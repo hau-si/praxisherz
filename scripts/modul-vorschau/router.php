@@ -69,7 +69,7 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
     $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = $daten . '/patienten';
     if (($j = (int)getenv('PRAXISHERZ_AUSWERTUNG_JETZT')) > 0) Praxisherz\Core\Verzeichnis::$quartal = date('Y', $j) . '-' . intdiv((int)date('n', $j) + 2, 3);
     $seite = new Praxisherz\Core\PatientenSeite('x', true, true, true); $seite->land = 'BY'; $seite->teilnahme = static fn(int $rid): array => (string)($v::eintrag($rid)['nummer'] ?? '') === '62801' ? ['hzv_stand' => 'vertretung', 'hzv_name' => 'AOK_BY_HZV', 'hzv_quartal' => $v::quartal()] : [];
-    $namen = ['dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kalender' => 'Kalender', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
+    $namen = ['doku' => 'Doku', 'dokumente' => 'Dokumente', 'fragebogen' => 'Fragebogen', 'homepage' => 'Homepage', 'kalender' => 'Kalender', 'kasse' => 'Kasse', 'personal' => 'Personal', 'qm' => 'QM', 'signatur' => 'Signatur',
         'sono' => 'Sono', 'tasks' => 'Aufgaben', 'telefon' => 'Telefon', 'terminzettel' => 'Terminzettel'];
     $leiste = [[], []];
     foreach (getenv('VORSCHAU_BILDER') ? $namen : ['telefon' => 'Telefon', 'sono' => 'Sono'] as $id => $name) { $leiste[0]["/$id/"] = $name; $leiste[1]["/$id/"] = ['id' => $id]; }
@@ -121,13 +121,13 @@ if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '')
     putenv('VORSCHAU_KASSE_KALENDER=' . $daten . '/austausch/kalender_kasse');
     return require $root . '/scripts/kasse-vorschau/router.php';
 }
-if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|dokumente|kalender|auswertung)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
+if (!preg_match('#^/(terminzettel|signatur|qm|tasks|telefon|homepage|fragebogen|personal|sono|doku|dokumente|kalender|auswertung)(/|$)#', $path, $m)) { http_response_code(404); echo 'nur /terminzettel, /signatur, /qm, /tasks, /telefon, /homepage, /fragebogen und /personal'; return true; }
 // Browsertests: ?als=… auch als Cookie, damit die Person über Weiterleitungen hinweg bleibt
 if (!isset($_GET['als']) && is_string($_COOKIE['vorschau_als'] ?? null)) $_GET['als'] = $_COOKIE['vorschau_als'];
 $modul = $m[1];
 $druckerliste = is_file($daten . '/drucker.json') ? $daten . '/drucker.json' : '/var/lib/praxisherz/drucker/status.json';   // init-bilder.php
-$menu = rawurlencode(json_encode(['apps' => ['/kalender/' => 'Kalender', '/auswertung/' => 'Auswertung', '/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente'],
-    'ids' => ['/kalender/' => 'kalender', '/auswertung/' => 'auswertung', '/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/sono/' => 'sono', '/dokumente/' => 'dokumente'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
+$menu = rawurlencode(json_encode(['apps' => ['/kalender/' => 'Kalender', '/auswertung/' => 'Auswertung', '/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel', '/signatur/' => 'Signatur', '/qm/' => 'QM', '/tasks/' => 'Aufgaben', '/telefon/' => 'Telefon', '/homepage/' => 'Homepage', '/fragebogen/' => 'Fragebogen', '/personal/' => 'Personal', '/sono/' => 'Sono', '/dokumente/' => 'Dokumente', '/doku/' => 'Doku'],
+    'ids' => ['/kalender/' => 'kalender', '/auswertung/' => 'auswertung', '/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel', '/signatur/' => 'signatur', '/qm/' => 'qm', '/tasks/' => 'tasks', '/telefon/' => 'telefon', '/homepage/' => 'homepage', '/fragebogen/' => 'fragebogen', '/personal/' => 'personal', '/sono/' => 'sono', '/dokumente/' => 'dokumente', '/doku/' => 'doku'], 'admin' => true, 'login' => 'anna', 'farbe' => ($_GET['als'] ?? '') === 'carla' ? 4 : 3]));
 // Erfundene Personen für „Vorlegen“ (QM); Anmeldung als „anna“ bzw. mit ?als=carla als MFA ohne Schreibrechte.
 $_SERVER['PRAXISHERZ_PERSONEN'] = rawurlencode(json_encode([['l' => 'anna', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => [], 'f' => 3],
     ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen', 'schreiben'], 'f' => 2], ['l' => 'carla', 'n' => 'Carla Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen'], 'f' => 4],
@@ -290,6 +290,18 @@ if ($modul === 'sono') {
     if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'auftrag'] + $_SERVER;
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
     $GLOBALS['sono_test_modul'] = new PraxisherzModul('sono', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
+}
+if ($modul === 'doku') {
+    // ?als=carla = darf aufnehmen, aber nicht übertragen; sonst Ärztin mit allen Rechten. Die KI antwortet sofort mit erfundenem Text.
+    date_default_timezone_set('Europe/Berlin');
+    require_once $root . '/core/php/modul/Praxisherz.php';
+    putenv('PRAXISHERZ_FLUECHTIG=' . $daten . '/doku-ram');
+    $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode((string)json_encode(['id' => '0123456789abcdef', 'name' => 'Zimmer 1', 'online' => true]));
+    if (($_GET['als'] ?? '') === 'carla') $_SERVER = ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'aufnehmen'] + $_SERVER;
+    else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
+    $GLOBALS['doku_test_modul'] = new PraxisherzModul('doku', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
+    PraxisherzModul::$kiNachbau = static fn(array $x, ?string $datei): string => $x['art'] === 'ton' ? "[Sprecher 1] Was führt Sie her?\n[Sprecher 2] Seit drei Tagen Husten.\n[Sprecher 1] Bitte Ibuprofen 400 bei Bedarf."
+        : (string)json_encode(['anamnese' => 'Husten seit 3 Tagen.', 'befund' => '', 'therapie' => 'Ibuprofen 400 mg bei Bedarf.', 'prozedere' => ''], JSON_UNESCAPED_UNICODE);
 }
 // Die Terminzettel-Hilfe nimmt den Pfad von Praxisherz-Hilfe nur in der CLI aus der Umgebung: hier (php -S) von Hand setzen.
 require_once $root . '/modules/' . $modul . '/src/bootstrap.php';

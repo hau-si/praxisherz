@@ -24,7 +24,7 @@ final class T2medZugang {
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'fragebogen-geri' => 'FG', 'sono' => 'SO', 'sono-archiv' => 'SA',
-        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK', 'auswertung-offen' => 'AO'];
+        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK', 'auswertung-offen' => 'AO', 'doku' => 'GD'];
 
     /** Einstiege, die nur einen Patienten öffnen: nie Ersatzgerät für ein Ergebnis (Praxen haben dafür womöglich kein Gerät in T2med eingerichtet). */
     public const NUR_HIN = ['telefon-patient', 'auswertung-offen'];
@@ -37,9 +37,10 @@ final class T2medZugang {
     public const INFOTYP_VORGABE = 2;
     /**
      * „Anzahl der Zeilen“ in der Gerätedatei: so viele Befundzeilen (6220) übernimmt T2med in den Eintrag. Sono-Befunde haben je Organ eine Zeile
-     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten), das Telefon schreibt die Dokumentation der Hausbesuche. Höchstwert in T2med nicht bekannt.
+     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten), das Telefon schreibt die Dokumentation der Hausbesuche, Doku den
+     * Entwurf zum Gespräch (gleich Akte::GDT_ZEILEN dort). Höchstwert in T2med nicht bekannt.
      */
-    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99, 'telefon' => 99];
+    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99, 'telefon' => 99, 'doku' => 99];
     public const ZEILEN_VORGABE = 5;
 
 

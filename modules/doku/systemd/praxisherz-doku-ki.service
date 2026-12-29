@@ -1,0 +1,35 @@
+# Praxisherz, Modul doku: Aufnahmen an die KI geben, Text und Entwurf übernehmen, liegengebliebenen Ton löschen (auch wenn die Seite zu ist).
+[Unit]
+Description=Praxisherz Modul doku (Aufnahmen und Entwürfe über die KI)
+# Marke, die das Modul nur setzt, solange aufgenommen wird oder etwas auf die KI wartet
+ConditionPathExists=/var/lib/praxisherz/doku/ki.an
+
+[Service]
+Type=oneshot
+# Läuft jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+User=ph-doku
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/doku
+ExecStart=/usr/bin/php /opt/praxisherz/doku/current/lib/haken.php ki
+UMask=0077
+TimeoutStartSec=5min
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/doku -/run/praxisherz/doku -/var/spool/praxisherz/ki/doku

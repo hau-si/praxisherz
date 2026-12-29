@@ -11,7 +11,7 @@ einmal, in der Basis.
 Module: Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon (mit Telefonanlage), Dokumente (mit Fax), QM, Aufgaben, Personal, Homepage,
 Kalender und Auswertung.
 
-Telefon und Fax beruhen zum Teil auf MIT-lizenziertem Code von Dr. Thomas Kienzle (`THIRD_PARTY_NOTICES.md`, `modules/telefon/kienzlefon/HERKUNFT.md`).
+Telefon und Fax beruhen zum Teil auf MIT-lizenziertem Code von Dr. Thomas Kienzle (`THIRD_PARTY_NOTICES.md`, `modules/telefon/kienzlefon/HERKUNFT.md`), das Modul Doku auf Ideen daraus (`modules/doku/HERKUNFT.md`).
 Sie werden hier eigenständig weiterentwickelt; die Lizenzhinweise der übernommenen Teile bleiben bestehen.
 
 ## Plattform
@@ -37,6 +37,7 @@ praxisherz/
     signatur/           Unterschriften am signotec-Pad
     fragebogen/         Fragebögen am Handy des Patienten (über den Briefkasten), Scores, Tablet, Praxisbewertung
     sono/               Ultraschall: DICOM-Warteliste, Bilder, Befund aus Bausteinen
+    doku/               Gespräch aufnehmen, in Text umwandeln, Entwurf für die Akte
     telefon/            Telefonanlage (Asterisk, Sprachmenü aus Kienzlefon), Anliegen, SMS
     dokumente/          Posteingang (Scan, Fax, Hochladen) und Fax senden über die Leitung des Moduls Telefon
     qm/                 Qualitätsmanagement
@@ -518,5 +519,5 @@ Löschen der Sicherung durch einen Angreifer wird durch die NAS-Schnappschüsse 
 
 ## Lizenz
 
-MIT (`LICENSE`, gleichlautend in `core`, `modules/kasse`, `modules/telefon`, `modules/terminzettel`). Kein Lizenzschlüssel, keine Sperre.
+MIT (`LICENSE`, gleichlautend in `core`, `modules/kasse`, `modules/telefon`, `modules/terminzettel`, `modules/doku`). Kein Lizenzschlüssel, keine Sperre.
 Fremde Teile und Inhalte, die nicht unter MIT stehen: `THIRD_PARTY_NOTICES.md` (gleiche Kopien).

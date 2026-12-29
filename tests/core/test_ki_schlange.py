@@ -43,13 +43,13 @@ class Schlange(unittest.TestCase):
         self.pakete = []
         self.gefragt = []
         self.antwort = lambda text: (200, 'ok')
-        for m in ('dokumente', 'telefon'):
+        for m in ('dokumente', 'telefon', 'doku'):
             (self.t / 'spool' / m).mkdir(parents=True)
         (self.t / 'state').mkdir()
         self.konfig()
 
     def konfig(self, **mehr):
-        (self.t / 'ki.json').write_text(json.dumps({'anbieter': [A, B], 'vorrang': [], 'module': ['dokumente', 'telefon'], 'rechner': {}, **mehr}))
+        (self.t / 'ki.json').write_text(json.dumps({'anbieter': [A, B], 'vorrang': [], 'module': ['dokumente', 'telefon', 'doku'], 'rechner': {}, **mehr}))
         return json.loads((self.t / 'ki.json').read_text())
 
     def http(self, url, kopf, koerper, zeit):
@@ -129,6 +129,90 @@ class Schlange(unittest.TestCase):
         self.assertEqual(self.gefragt, ['Anruf', 'Dokument Knopf', 'Dokument alt', 'Dokument neu'])
         self.assertEqual(self.ergebnis(d1)['text'], 'ok')
         self.assertEqual(sorted(p.suffix for p in (self.t / 'spool/dokumente').iterdir()), ['.ergebnis'] * 3)
+
+    def test_gespraech_vor_dokumenten_und_telefon(self):
+        """Wunsch des Nutzers 29.12.2026: Am eigenen Rechner geht das Gespräch im Sprechzimmer (doku) allen anderen vor, egal was eingestellt ist."""
+        self.konfig(vorrang=['dokumente', 'telefon', 'doku'])
+        self.auftrag(1, 'Brief', alter=3600)
+        self.auftrag(2, 'Anruf', 'telefon', alter=1800)
+        self.auftrag(4, 'Gespräch', 'doku')
+        self.auftrag(0, 'Anrufer am Apparat', 'telefon', name='eil-20261221-0900-anruf')
+        v = self.lauf()
+        self.assertEqual(self.gefragt, ['Anrufer am Apparat'])         # jemand ist in der Leitung: Der einzige Platz bleibt noch kurz für ihn frei
+        self.lauf(30, v=v)
+        self.assertEqual(self.gefragt[1:], ['Gespräch'])               # danach ist der Platz kurz für den Entwurf frei
+        self.lauf(45, v=v)
+        self.assertEqual(len(self.gefragt), 2)
+        self.auftrag(5, 'Entwurf', 'doku')
+        self.lauf(45, v=v)
+        self.assertEqual(self.gefragt[2:], ['Entwurf'])
+        self.lauf(90, v=v)
+        self.assertEqual(self.gefragt[3:], ['Brief', 'Anruf'])
+
+    def test_gespraech_beim_externen_dienst_nach_einstellung(self):
+        self.konfig(vorrang=['dokumente', 'telefon', 'doku'])
+        for n, (text, modul) in enumerate((('Gespräch', 'doku'), ('Anruf', 'telefon'), ('Brief', 'dokumente'))):
+            self.auftrag(n, text, modul, alter=1000 - n, anbieter=B)
+        self.lauf()
+        self.assertEqual(self.gefragt, ['Brief', 'Anruf', 'Gespräch'])
+
+    def halten(self, *texte):
+        """Anfragen mit diesen Texten antworten erst nach halt.set()."""
+        halt = threading.Event()
+        self.addCleanup(halt.set)
+
+        def http(*x):
+            if json.loads(x[2])['messages'][1]['content'] in texte:
+                halt.wait(20)
+            return self.http(*x)
+        return halt, ki.Verteiler(http=http)
+
+    def test_gespraech_unterbricht_nichts(self):
+        halt, v = self.halten('Brief')
+        now = time.time()
+        self.auftrag(1, 'Brief', alter=60)
+        self.assertEqual(v.schritt(now), 1)
+        self.auftrag(2, 'Brief 2', alter=50)
+        self.auftrag(3, 'Gespräch', 'doku')
+        self.assertEqual(v.schritt(now), 0)                            # der laufende Auftrag wird zu Ende gebracht
+        halt.set()
+        v.warten(20)
+        self.assertEqual(v.schritt(now), 1)
+        v.warten(20)
+        self.assertEqual(self.gefragt, ['Brief', 'Gespräch'])
+
+    def test_gespraech_zwei_plaetze(self):
+        """Läuft das Gespräch schon, darf der zweite Platz arbeiten. Danach bleibt einer kurz für den Entwurf frei."""
+        self.konfig(anbieter=[{**A, 'plaetze': 2}])
+        halt, v = self.halten('Gespräch', 'Brief 1')
+        now = time.time()
+        for n in (1, 2):
+            self.auftrag(n, f'Brief {n}', alter=60 - n)
+        g = self.auftrag(3, 'Gespräch', 'doku')
+        self.assertEqual(v.schritt(now), 2)
+        self.assertEqual({k for k in v.laufend}, {('doku', g), ('dokumente', w(1))})
+        halt.set()
+        v.warten(20)
+        self.assertEqual(v.schritt(now), 1)
+
+    def test_gespraech_haelt_den_ganzen_rechner(self):
+        """Ein Anbieter für Ton, einer für Text, derselbe Rechner: Solange die Aufnahme läuft, soll dort kein Brief den Platz des Entwurfs nehmen."""
+        text = {**A, 'id': 'c0c0c0c0', 'name': 'Text', 'url': 'http://192.0.2.20:8000/v1'}
+        anderer = {**A, 'id': 'd0d0d0d0', 'name': 'Anderer', 'url': 'http://192.0.2.21:8000/v1'}
+        self.konfig(anbieter=[A, text, anderer])
+        halt, v = self.halten('Gespräch')
+        now = time.time()
+        self.auftrag(1, 'Brief', alter=60, anbieter=text)
+        self.auftrag(2, 'Brief anderswo', alter=60, anbieter=anderer)
+        self.auftrag(3, 'Gespräch', 'doku')
+        self.assertEqual(v.schritt(now), 2)
+        self.assertEqual(sorted(a for a, _ in v.laufend.values()), [A['id'], anderer['id']])
+        self.assertEqual(v.schritt(now + 60), 0)                       # auch bei einer langen Aufnahme
+        halt.set()
+        v.warten(20)
+        self.assertEqual(v.schritt(now + 61), 0)
+        self.assertEqual(v.schritt(now + 62 + ki.VORN_RESERVE), 1)
+        v.warten(20)
 
     def test_eilig_und_gewoehnlich_warten_nie(self):
         """Gespräche am Telefon und Knöpfe mit kurzer Frist: sofort oder gar nicht, wie bisher."""

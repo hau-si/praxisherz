@@ -1,7 +1,8 @@
 """Test: Der frühere Programmname taucht nirgends mehr auf (Wunsch des Nutzers 12.12.2026: „alles kienzle entfernen“) – weder nach außen
 (Kennung beim SIP-Anbieter, User-Agent) noch intern (Dienste, Benutzer, Ordner, Namensräume, Kopfzeilen).
 
-Ausgenommen sind nur: die mitgenutzte Bibliothek Kienzlefon (eigener Ordner, MIT; ihr Name darf stehen), die Lizenzhinweise, die
+Ausgenommen sind nur: die mitgenutzte Bibliothek Kienzlefon (eigener Ordner, MIT; ihr Name darf stehen), die Lizenzhinweise, die Angaben
+zur Herkunft des Moduls Doku (nur in HERKUNFT.md und THIRD_PARTY_NOTICES.md), die
 Release-Notizen (Geschichte) und das Aufräumen alter Agents unter Windows.
 """
 import re
@@ -16,6 +17,8 @@ AUSNAHMEN = {'LICENSE', 'core/LICENSE', 'modules/kasse/LICENSE',
              'tests/core/test_aussen_namen.py'}
 # Wörter, die den alten Namen enthalten und bleiben: fremde Produkte, Personen, das frühere Repository des Nutzers.
 ERLAUBT = re.compile(r'kienzlefon|kienzlefax|kienzlezeit|thomas kienzle|kienzle-suite-beta', re.I)
+QUELLE = re.compile(r'kienzledoku', re.I)      # Vorbild des Moduls Doku (MIT): nur dort, wo die Herkunft steht
+QUELLE_IN = ('HERKUNFT.md', 'THIRD_PARTY_NOTICES.md')
 ENDUNGEN = ('.py', '.php', '.go', '.ps1', '.js', '.sh', '.css', '.html', '.md', '.toml', '.json', '.conf', '.service', '.timer', '.path',
             '.yml', '.yaml', '.txt', '.command', '.cfg', '.sql', '.nft', '.lock', '.pem', '.example', '.issue')
 
@@ -40,6 +43,8 @@ class AussenNamen(unittest.TestCase):
                 text = pfad.read_text(encoding='utf-8')
             except (UnicodeDecodeError, OSError):
                 continue
+            if name.endswith(QUELLE_IN):
+                text = QUELLE.sub('', text)
             for nr, zeile in enumerate(text.splitlines(), 1):
                 if 'kienzle' in ERLAUBT.sub('', zeile).lower():
                     treffer.append(f'{name}:{nr}: {zeile.strip()[:100]}')

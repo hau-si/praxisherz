@@ -114,7 +114,8 @@ final class KiSeite {
             . self::liste('ki-lokal-text', self::LOKAL_TEXT) . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-lokal-ton', self::LOKAL_TON) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
-                . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.</p><ol class="ki-folge">';
+                . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.' . (isset($module['doku']) ? ' Am eigenen KI-Rechner kommt danach immer das Modul Doku, weil im Sprechzimmer jemand auf den Text wartet; '
+                . 'seine Stelle in dieser Liste gilt nur bei externen Diensten.' : '') . '</p><ol class="ki-folge">';
             foreach (self::folge((array)($ki['vorrang'] ?? []), array_keys($module)) as $i => $mid) {
                 $o .= '<li>' . V::h($module[$mid]) . ($i > 0 ? ' <form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-vorrang', ['modul' => $mid])
                     . '<button class="secondary">An die erste Stelle</button></form>' : ' <span class="tag ok">zuerst</span>') . '</li>';

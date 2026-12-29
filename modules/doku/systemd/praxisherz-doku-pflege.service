@@ -1,0 +1,32 @@
+# Praxisherz, Modul doku: einmal am Tag Gespräche nach Ablauf der Fristen löschen.
+[Unit]
+Description=Praxisherz Modul doku (Löschfristen)
+# Marke, die das Modul anlegt, solange es Gespräche gibt
+ConditionPathExists=/var/lib/praxisherz/doku/pflege.an
+
+[Service]
+Type=oneshot
+User=ph-doku
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/doku
+ExecStart=/usr/bin/php /opt/praxisherz/doku/current/lib/haken.php pflege
+UMask=0077
+TimeoutStartSec=5min
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/doku -/run/praxisherz/doku -/var/spool/praxisherz/ki/doku -/var/spool/praxisherz/arbeitsplatz/doku

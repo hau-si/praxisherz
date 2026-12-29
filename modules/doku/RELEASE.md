@@ -1,0 +1,13 @@
+# Release-Notizen Doku (Modul `doku`)
+
+## 0.1.0-beta.1
+
+- **Neues Modul:** Gespräch mit dem Patienten nach Einverständnis im Browser aufnehmen, von der eingestellten KI in Text umwandeln lassen (mit Sprechern, wenn der Anbieter es kann) und daraus einen Entwurf für die Akte schreiben lassen: Anamnese, Befund, Therapie, Prozedere. In die Akte kommt nur, was jemand geprüft und mit einem Klick übertragen hat.
+- **Start und Rückweg über GDT:** T2med ruft „Gespräch dokumentieren“ auf, der geprüfte Entwurf geht als ein Eintrag an denselben PC zurück. Ob der PC ihn geschrieben hat, steht am Gespräch.
+- **Vorbereitet, aber gesperrt:** Aufruf über den Link mit FHIR-Kontext, Einträge je Feld mit eigenem Kürzel und der Device Flow. Sie gehen erst, wenn die T2med-API freigeschaltet und unter Einrichtung → T2med → Zugang je Modul eingeschaltet ist.
+- **Ab Werk aus:** Keine KI ist gewählt, und die Anweisung für den Entwurf gilt erst nach ärztlicher Freigabe. Externe KI-Dienste brauchen eine eigene Zustimmung im Modul.
+- **Vorrang am eigenen KI-Rechner:** Gespräche aus Doku kommen vor Dokumenten und Telefon dran; nur laufende Gespräche der KI mit Anrufern gehen vor.
+- **Zahlen prüfen:** Zahlen im Entwurf, die so nicht im Gespräch stehen, sind markiert.
+- **Aufbewahrung:** Ton wird gelöscht, sobald der Text da ist; Übertragenes nach 7 Tagen, Offenes nach 30 Tagen mit Hinweis vorher.
+- Braucht die Basis ab 0.22.1-beta.2 (`core_api = "24"`).
+- Nur mit Tests geprüft: nicht mit einem echten T2med, nicht mit einem echten KI-Anbieter, nicht unter Ubuntu 26.04 und nicht an einem echten Mikrofon. Die Anweisung für den Entwurf ist noch nicht ärztlich durchgesehen.

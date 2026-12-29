@@ -3,8 +3,13 @@
 ## 0.22.1-beta.2
 
 - **Mitarbeiterkarte nach Feierabend gesperrt:** Nach dem Ausstempeln verlangt die Karte wieder das Passwort, für Praxisherz und für T2med. Vergisst es jemand, geschieht das zwei Stunden nach dem letzten Dienst im veröffentlichten Dienstplan, ohne Dienst an dem Tag nach zwei Stunden ohne Aktivität. Dann wird auch abgemeldet; wer noch arbeitet, erst nach zehn Minuten Ruhe. Geräte mit „Angemeldet bleiben“ bleiben angemeldet. Ab Werk an, auszuschalten unter Einrichtung → Sicherheit → Karten.
-- **Agent 2.40.0:** vergisst die Zugangsdaten für T2med auch, wenn die Karte beim Ausstempeln noch liegt. Ein schon geöffnetes T2med wird nicht abgemeldet.
-- Nur mit Tests geprüft, nicht mit einem echten Kartenleser und nicht mit einem echten T2med.
+- **KI, Aufnahmen nach Sprechern getrennt:** Module können den Text einer Aufnahme je Sprecher getrennt verlangen (`core_api = "24"`). Kann der eingestellte Anbieter das nicht, kommt der Text wie bisher.
+- **KI, Aufnahmen aus dem Browser:** Neben WAV gehen auch WebM, Ogg und MP4 mit dem richtigen Dateityp an den Anbieter.
+- **Neues Modul Doku:** in der Suche, unter Einrichtung → T2med → Zugang je Modul und als Gerät „Gespräch dokumentieren“ unter Einrichtung → T2med → GDT. Anleitung: Hilfe → „Gespräch aufnehmen, prüfen und in die Akte bringen“.
+- **KI, Reihenfolge am eigenen Rechner:** Gespräche aus Doku kommen immer vor Dokumenten, Telefon und allen anderen Modulen dran, unabhängig von der eingestellten Reihenfolge. Danach hält der Rechner kurz einen Platz für den Entwurf frei. Nur Anrufer, die gerade mit der KI sprechen, gehen vor. Was schon läuft, wird nicht abgebrochen. Bei externen Diensten gilt die eingestellte Reihenfolge.
+- **Seitenleiste:** Auch mit allen Modulen erscheint auf niedrigen Bildschirmen (ab 620 Punkten Höhe) keine Bildlaufleiste mehr; dort sind Kopf, Zeilen und Fuß enger, die Symbole im Fuß stehen ohne Wort.
+- **Agent 2.40.0:** Doku öffnet sich in einem eigenen Fenster, wenn Chrome, Edge oder Chromium der Standardbrowser ist; sonst wie bisher als Reiter. Er vergisst die Zugangsdaten für T2med auch, wenn die Karte beim Ausstempeln noch liegt. Ein schon geöffnetes T2med wird nicht abgemeldet.
+- Nur mit Tests geprüft: nicht mit echtem Kartenleser, echtem T2med oder echtem KI-Anbieter, Doku nicht unter Windows oder macOS.
 
 ## 0.22.1-beta.1
 
