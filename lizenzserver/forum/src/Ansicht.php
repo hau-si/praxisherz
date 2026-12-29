@@ -30,7 +30,7 @@ final class Ansicht {
     private function form(string $aktion, string $inhalt, array $versteckt = [], array $ziel = [], string $klasse = '', string $anker = ''): string {
         $v = '';
         foreach ($versteckt as $k => $w) $v .= '<input type="hidden" name="' . $k . '" value="' . self::h($w) . '">';
-        return '<form method="post" action="' . $this->u($ziel) . ($anker !== '' ? '#' . $anker . '" id="' . $anker : '') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '><input type="hidden" name="csrf" value="' . $this->zugang->marke() . '"><input type="hidden" name="aktion" value="' . $aktion . '">' . $v . $inhalt . '</form>';
+        return '<form method="post"' . (str_contains($inhalt, 'type="file"') ? ' enctype="multipart/form-data"' : '') . ' action="' . $this->u($ziel) . ($anker !== '' ? '#' . $anker . '" id="' . $anker : '') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '><input type="hidden" name="csrf" value="' . $this->zugang->marke() . '"><input type="hidden" name="aktion" value="' . $aktion . '">' . $v . $inhalt . '</form>';
     }
 
     // ---- Zeit und Personen
@@ -85,8 +85,8 @@ final class Ansicht {
         $imp = (string)($this->einst['impressum'] ?? '');
         return self::kopf($this->basis, $klasse) . ($sprung !== '' ? '<a class="sprung" href="#' . $sprung . '">' . ($sprung === 'gespraech' ? 'Zum Gespräch' : 'Zu den Themen') . '</a>' : '')
             . '<header class="kopf"><a class="marke" href="' . $this->adr([]) . '" aria-label="Alle Themen">' . self::HERZ . '</a><div><h1>Praxisherz Forum</h1><p>nur für freigeschaltete Praxen</p></div>' . $nav . '</header>'
-            . '<p class="achtung">Bitte keine Patientendaten schreiben, auch nicht abgekürzt.</p>'
-            . ($this->frage ? '<p class="fehler" role="alert">Noch nicht gesendet. <a href="#pruefen">Bitte prüfen Sie Ihren Text.</a></p>' : '')
+            . '<p class="achtung">Bitte keine Patientendaten schreiben oder hochladen, auch nicht abgekürzt.</p>'
+            . ($this->frage ? '<p class="fehler" role="alert">Noch nicht gesendet. <a href="#pruefen">Bitte prüfen Sie Ihren Beitrag.</a></p>' : '')
             . ($this->fehler !== '' ? '<p class="fehler" role="alert">' . self::h($this->fehler) . '</p>' : '') . $this->rettung() . ($this->meldung !== '' ? '<p class="ok" role="status">' . self::h($this->meldung) . '</p>' : '')
             . $inhalt . '<footer>' . ($w && !$w['herausgeber'] ? '<a href="' . $this->u(['s' => 'regeln']) . '">Regeln</a>' : '') . '<a href="' . $this->u(['s' => 'datenschutz']) . '">Datenschutz</a><a href="' . $this->u(['s' => 'kontakt']) . '">Kontakt</a>'
             . ($imp !== '' ? '<a href="' . self::h($imp) . '" rel="noreferrer">Impressum</a>' : '') . '</footer></body></html>';
@@ -98,7 +98,7 @@ final class Ansicht {
         // Nur aus einem Formular des Forums, nicht von einer fremden Seite
         if ($this->fehler === '' || $this->textDa || $text === '' || !in_array(self::alt('aktion'), Eingang::SCHREIBEN, true) || ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin') !== 'same-origin') return '';
         $titel = trim(self::alt('titel'));
-        return '<section class="karte rettung"><label>Ihr Text (noch nicht gesendet), bitte kopieren<textarea rows="8" readonly>' . "\n" . self::h(($titel !== '' ? $titel . "\n\n" : '') . $text) . '</textarea></label></section>';
+        return '<section class="karte rettung"><label>Ihr Text (noch nicht gesendet), bitte kopieren<textarea rows="8" readonly>' . "\n" . self::h(($titel !== '' ? $titel . "\n\n" : '') . $text) . '</textarea></label>' . (Dateien::anfrage()[0] ? '<p class="leise">Ihre Dateien wählen Sie danach bitte noch einmal aus.</p>' : '') . '</section>';
     }
 
     // ---- Ohne Anmeldung
@@ -210,6 +210,7 @@ final class Ansicht {
 
     private function marken(array $t): string {
         $aus = $t['oben'] ? '<span class="tag grau">angeheftet</span> ' : '';
+        if ($t['datei'] ?? 0) $aus .= '<span class="tag grau">mit Datei</span> ';
         if ($t['loesung']) $aus .= '<span class="tag gruen">gelöst</span> ';
         elseif (in_array($t['bereich'], Themen::FRAGEN, true) && !$t['zu'] && $t['such'] !== '') $aus .= '<span class="tag gelb">offen</span> ';
         return $aus . ($t['zu'] ? '<span class="tag grau">geschlossen</span> ' : '');
@@ -218,16 +219,42 @@ final class Ansicht {
     /** Hinweis mit Rückfrage; die Knöpfe gehören in dasselbe Formular */
     private function senden(string $knopf): string {
         if (!$this->frage) return ($this->fehler !== '' ? '<p class="fehler">' . self::h($this->fehler) . '</p>' : '') . '<div class="reihe"><button>' . $knopf . '</button></div>';
-        $funde = $this->frage->funde;
-        $letzter = array_pop($funde);
-        return '<div class="frage" id="pruefen"><p><strong>Stehen hier Patientendaten?</strong> Ihr Text sieht nach ' . self::h(($funde ? implode(', ', $funde) . ' und ' : '') . $letzter)
-            . ' aus. Bitte prüfen Sie ihn. Es ist noch nichts gesendet.</p><div class="reihe"><button>Text geändert, noch einmal prüfen</button><button name="geprueft" value="' . $this->frage->wert . '" class="hell">Es sind keine Patientendaten, senden</button></div>'
+        $saetze = [...($this->frage->funde ? ['Ihr Text sieht nach ' . Text::reihe($this->frage->funde) . ' aus.'] : []), ...$this->frage->dateien];
+        return '<div class="frage" id="pruefen"><p><strong>Stehen hier Patientendaten?</strong> ' . self::h(implode(' ', $saetze))
+            . ' Bitte prüfen Sie das. Es ist noch nichts gesendet.</p><div class="reihe"><button>Geändert, noch einmal prüfen</button><button name="geprueft" value="' . $this->frage->wert . '" class="hell">Es sind keine Patientendaten, senden</button></div>'
             . '<p class="leise">Diese Prüfung findet nicht alles. Bitte lesen Sie selbst noch einmal nach.</p></div>';
     }
 
     private function textfeld(string $titel, string $wert, string $platz = '', int $max = Themen::TEXT_MAX, bool $pflicht = true): string {
         $this->textDa = true;
         return '<label>' . $titel . '<textarea name="text" rows="5" maxlength="' . $max . '" placeholder="' . $platz . '"' . ($pflicht ? ' required' : '') . '>' . "\n" . self::h($wert) . '</textarea></label>';
+    }
+
+    /** Dateien wählen; nach einem Fehler oder einer Rückfrage stehen die schon gewählten darüber, denn ein Dateifeld lässt sich nicht wieder füllen. @param list<array> $da schon am Beitrag */
+    private function dateifeld(string $aktion, array $da = []): string {
+        $erlaubt = Dateien::erlaubt($this->einst);
+        $aus = '';
+        $weg = is_array($_POST['weg'] ?? null) ? $_POST['weg'] : [];
+        foreach ($da as $x) $aus .= '<label class="haken"><input type="checkbox" name="weg[]" value="' . $x['id'] . '"' . (in_array((string)$x['id'], $weg, true) ? ' checked' : '') . '><span>„' . self::h($x['name']) . '“ löschen</span></label>';
+        if ($erlaubt === 'aus') return $aus;
+        // Nur aus einem Formular des Forums, nicht von einer fremden Seite
+        if (self::alt('aktion') === $aktion && ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin') === 'same-origin') {
+            $da = Dateien::anfrage()[0];
+            if (!Dateien::tragbar($da)) { $aus .= '<p class="fehler">Bitte wählen Sie die Dateien noch einmal aus.</p>'; $da = []; }
+            foreach ($da as $i => $x) $aus .= '<label class="haken"><input type="checkbox" name="mitan[' . $i . ']" value="1" checked><span>„' . self::h($x['name']) . '“ mitsenden</span></label><input type="hidden" name="mitname[' . $i . ']" value="' . self::h($x['name']) . '"><input type="hidden" name="mitinhalt[' . $i . ']" value="' . base64_encode($x['inhalt']) . '">';
+        }
+        $alle = $erlaubt === 'alle';
+        return $aus . '<label>' . ($alle ? 'Dateien anhängen' : 'Vorlagen anhängen') . ' <span class="leise">(freiwillig)</span><input type="file" name="dateien[]" multiple accept=".' . implode(',.', Dateien::endungen($erlaubt)) . '" data-je="' . Dateien::MAX . '" data-zusammen="' . Dateien::ZUSAMMEN . '" data-zahl="' . Dateien::JE_BEITRAG . '">'
+            . '<small>' . ($alle ? 'Vorlagen aus Praxisherz (JSON), Bilder (PNG, JPG) oder PDF' : 'Vorlagen aus Praxisherz (JSON), zum Beispiel Fragebögen') . '. Höchstens ' . Dateien::JE_BEITRAG . ' Dateien mit je 2 MB. Alle angemeldeten Praxen können sie herunterladen.</small></label>'
+            . '<p class="fehler" data-dateifehler role="alert" hidden></p>'
+            . ($alle ? '<label class="haken" data-ungesehen><input type="checkbox" name="ungesehen" value="1"' . (self::alt('ungesehen') === '1' ? ' checked' : '') . '><span>In meinen Bildern und PDF stehen keine Patientendaten.<small>Nur nötig, wenn Sie Bilder oder PDF anhängen. Das Forum kann nicht hineinsehen.</small></span></label>' : '');
+    }
+
+    /** @param list<array> $l */
+    private function dateiliste(array $l): string {
+        $aus = '';
+        foreach ($l as $x) $aus .= '<li><a href="' . $this->adr(['datei' => $x['id']]) . '"' . (Dateien::istBild($x) ? ' target="_blank" rel="noopener"' : '') . '>' . self::h($x['name']) . '</a> <small>' . self::h(Dateien::anzeige($x)) . '</small></li>';
+        return $aus !== '' ? '<ul class="dateien" aria-label="Dateien">' . $aus . '</ul>' : '';
     }
 
     private function thema(int $id): string {
@@ -260,21 +287,24 @@ final class Ansicht {
         $aus .= ($wege !== '' ? '<p class="wege">' . $wege . '</p>' : '') . $blaettern;
         $letzter = 0;
         $strich = false;
-        foreach ($this->themen->beitraege($id, $p) as $b) {
+        $alle = $this->themen->beitraege($id, $p);
+        $dateien = (new Dateien($this->d))->zu(array_map('intval', array_column($alle, 'id')));
+        foreach ($alle as $b) {
             if (!$strich && $b['id'] > $bis && $b['konto'] !== $ich && $b['id'] !== $t['erster']) { $aus .= '<p class="abneu"><span>Neu</span></p>'; $strich = true; }
-            $aus .= $this->beitrag($b, $t);
+            $aus .= $this->beitrag($b, $t, $dateien[(int)$b['id']] ?? []);
             $letzter = (int)$b['id'];
         }
         if ($letzter > $bis) $this->themen->gelesen($id, $letzter, $ich);
         $aus .= $blaettern;
         if ($t['zu'] && !$w['herausgeber']) return $aus . '<p class="leise">Dieses Thema ist geschlossen.</p>';
         if (!Themen::darfSchreiben($w, $t['bereich'])) return $aus . '<p class="leise">Neuigkeiten schreibt nur der Herausgeber. Fragen dazu gern unter „Hilfe“.</p>';
-        return $aus . $this->form('antwort', $this->textfeld('Antworten', self::alt('text'), 'Antwort schreiben')
+        return $aus . $this->form('antwort', $this->textfeld('Antworten', self::alt('text'), 'Antwort schreiben') . $this->dateifeld('antwort')
             . (!$folgt && !$w['herausgeber'] ? '<label class="haken"><input type="checkbox" name="folgen" value="1"' . (self::alt('folgen') === '1' ? ' checked' : '') . '><span>Bei neuen Antworten E-Mail an mich</span></label>' : '')
             . $this->senden('Senden'), ['id' => $id], ['t' => $id, 'p' => $p], 'stapel antwort', 'antwort');
     }
 
-    private function beitrag(array $b, array $t): string {
+    /** @param list<array> $dateien */
+    private function beitrag(array $b, array $t, array $dateien): string {
         $w = $this->wer;
         [$name, $praxis] = self::person($b['name'], $b['kstand'], $b['herausgeber'], $b['praxis']);
         $loesung = $t['loesung'] === $b['id'];
@@ -291,7 +321,7 @@ final class Ansicht {
             $m .= $this->form('loesung', '<button class="hell">' . ($loesung ? 'Doch nicht die Lösung' : 'Das war die Lösung') . '</button>', ['id' => $b['id']], ['t' => $t['id']]);
         if (!$eigen && !$w['herausgeber']) $m .= '<a class="knopf hell" href="' . $this->u(['s' => 'melden', 'id' => $b['id']]) . '">Melden</a>';
         if ($w['herausgeber'] && !$eigen) $m .= $this->modBeitrag($b, $t);
-        return $aus . Text::html($b['text']) . ($m !== '' ? '<details class="mehr"><summary>Mehr<span class="versteckt"> zum Beitrag von ' . $name . '</span></summary><div class="reihe">' . $m . '</div></details>' : '') . '</div></article>';
+        return $aus . Text::html($b['text']) . $this->dateiliste($dateien) . ($m !== '' ? '<details class="mehr"><summary>Mehr<span class="versteckt"> zum Beitrag von ' . $name . '</span></summary><div class="reihe">' . $m . '</div></details>' : '') . '</div></article>';
     }
 
     private function neu(): string {
@@ -303,14 +333,14 @@ final class Ansicht {
         $treffer = '';
         foreach ($da as $x) $treffer .= '<li><a href="' . $this->adr(['t' => $x['nr']]) . '" target="_blank" rel="noopener">' . self::h($x['titel']) . '</a>' . ($x['geloest'] ? ' <span class="tag gruen">gelöst</span>' : '') . ' <small>' . $x['antworten'] . ($x['antworten'] === 1 ? ' Antwort' : ' Antworten') . '</small></li>';
         $i = '<label>Bereich<select name="bereich" required>' . $wahl . '</select></label>'
-            . '<label>Titel<input name="titel" maxlength="' . Themen::TITEL_MAX . '" required autocomplete="off" value="' . self::h($titel) . '" data-aehnlich></label>'
+            . '<label>Titel<input name="titel" maxlength="' . Themen::TITEL_MAX . '" required value="' . self::h($titel) . '" data-aehnlich></label>'
             . '<div class="aehnlich" aria-live="polite" data-treffer' . ($da ? '' : ' hidden') . '><h3>Gibt es das schon?</h3><ul>' . $treffer . '</ul></div>'
             . (self::alt('suchen') !== '' && !$da ? '<p class="leise" role="status">Kein passendes Thema gefunden.</p>' : '')
             . '<button name="suchen" value="1" class="hell klein" formnovalidate data-ohne-skript>Passende Themen suchen</button>'
-            . $this->textfeld('Text', self::alt('text'), 'Was möchten Sie wissen oder mitteilen?')
+            . $this->textfeld('Text', self::alt('text'), 'Was möchten Sie wissen oder mitteilen?') . $this->dateifeld('thema')
             . (!$this->wer['herausgeber'] ? '<label class="haken"><input type="checkbox" name="folgen" value="1"' . (self::alt('folgen') === '1' ? ' checked' : '') . '><span>Bei neuen Antworten E-Mail an mich</span></label>' : '');
         return '<h2>Neues Thema</h2>' . $this->form('thema', $i . $this->senden('Thema senden'), [], ['s' => 'neu'], 'stapel', 'thema')
-            . '<p class="leise">Nur Text. Absätze, Listen (Zeilen mit „- “ oder „1. “) und Internetadressen werden erkannt. Bilder und Dateien sind nicht möglich.</p>';
+            . '<p class="leise">Absätze, Listen (Zeilen mit „- “ oder „1. “) und Internetadressen werden erkannt.</p>';
     }
 
     private function beitragAendern(int $id): string {
@@ -318,8 +348,8 @@ final class Ansicht {
         if (!$b || $b['konto'] !== $this->wer['id'] || $b['weg'] !== '' || ($b['zu'] && !$this->wer['herausgeber'])) return '<h2>Diesen Beitrag können Sie nicht ändern.</h2>';
         $erster = $b['id'] === $b['erster'];
         return '<h2>Beitrag bearbeiten</h2>' . $this->form('aendern', ($erster ? '<label>Titel<input name="titel" maxlength="' . Themen::TITEL_MAX . '" required value="' . self::h(self::alt('titel', $b['titel'])) . '"></label>' : '')
-                . $this->textfeld('Text', self::alt('text', $b['text'])) . $this->senden('Speichern'), ['id' => $id, 'stand' => self::alt('stand', (string)$b['geaendert'])], ['s' => 'beitrag', 'id' => $id], 'stapel', 'aendern')
-            . '<details class="mehr"><summary>Löschen</summary><p>' . ($erster ? 'Gibt es schon Antworten, bleiben sie unter „Gelöschtes Thema“ stehen.' : 'Der Text wird wirklich gelöscht.') . '</p>'
+                . $this->textfeld('Text', self::alt('text', $b['text'])) . $this->dateifeld('aendern', (new Dateien($this->d))->zu([$id])[$id] ?? []) . $this->senden('Speichern'), ['id' => $id, 'stand' => self::alt('stand', (string)$b['geaendert'])], ['s' => 'beitrag', 'id' => $id], 'stapel', 'aendern')
+            . '<details class="mehr"><summary>Löschen</summary><p>' . ($erster ? 'Gibt es schon Antworten, bleiben sie unter „Gelöschtes Thema“ stehen.' : 'Text und Dateien werden wirklich gelöscht.') . '</p>'
             . $this->form('loeschen', '<button class="rot">Ja, löschen</button>', ['id' => $id], ['s' => 'beitrag', 'id' => $id]) . '</details><p><a href="' . $this->u(['t' => $b['thema']]) . '#b' . $id . '">Zurück zum Thema</a></p>';
     }
 
@@ -336,7 +366,7 @@ final class Ansicht {
     private function kontoWeg(): string {
         return '<details class="mehr"><summary>Konto löschen</summary><p>Das lässt sich nicht zurücknehmen.' . (!empty($this->wer['leitung']) ? ' Solange Ihre Praxis freigeschaltet ist, können Sie sich mit derselben Adresse wieder anmelden. Sie beginnen dann neu.' : '') . '</p>'
             . $this->form('konto-weg', '<fieldset><legend>Was soll mit Ihren Beiträgen geschehen?</legend><label class="haken"><input type="radio" name="beitraege" value="behalten" required><span>Behalten, ohne Namen und Praxis („ehemaliges Mitglied“)</span></label>'
-                . '<label class="haken"><input type="radio" name="beitraege" value="entfernen" required><span>Alle Texte entfernen</span></label></fieldset><button class="rot">Konto löschen</button>', [], ['s' => 'konto'], 'stapel') . '</details>';
+                . '<label class="haken"><input type="radio" name="beitraege" value="entfernen" required><span>Alle Texte und Dateien entfernen</span></label></fieldset><button class="rot">Konto löschen</button>', [], ['s' => 'konto'], 'stapel') . '</details>';
     }
 
     private function konto(): string {
@@ -384,7 +414,7 @@ final class Ansicht {
     private function modBeitrag(array $b, array $t): string {
         $z = ['t' => $t['id']];
         $grund = '<label>Grund<input name="grund" maxlength="' . Themen::GRUND_MAX . '" required></label>';
-        return $this->form('mod-loeschen', '<h4>Beitrag entfernen</h4>' . $grund . '<button class="rot">Entfernen</button><small>Der Grund steht dann am Beitrag. Den Text heben wir 30 Tage für Sie auf.</small>', ['id' => $b['id']], $z, 'stapel')
+        return $this->form('mod-loeschen', '<h4>Beitrag entfernen</h4>' . $grund . '<button class="rot">Entfernen</button><small>Der Grund steht dann am Beitrag. Den Text heben wir 30 Tage für Sie auf, Dateien löschen wir sofort.</small>', ['id' => $b['id']], $z, 'stapel')
             . $this->form('mod-loeschen', '<button class="rot">Wegen Patientendaten entfernen</button><small>Sofort und endgültig.</small>', ['id' => $b['id'], 'patient' => 1], $z, 'stapel')
             . ($b['kstand'] === 'aktiv' ? $this->form('mod-sperren', '<h4>Person sperren</h4>' . $grund . '<button class="rot">Sperren</button><small>Aufheben: Verwaltung → Forum.</small>', ['id' => $b['konto']], $z, 'stapel') : '');
     }

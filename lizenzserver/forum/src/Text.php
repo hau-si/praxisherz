@@ -114,6 +114,12 @@ final class Text {
         }, $s, -1, $n, PREG_OFFSET_CAPTURE);
     }
 
+    /** „a, b und c“ @param list<string> $l */
+    public static function reihe(array $l): string {
+        $letzter = (string)array_pop($l);
+        return ($l ? implode(', ', $l) . ' und ' : '') . $letzter;
+    }
+
     /** Was nach Patientendaten aussieht; leer = nichts gefunden (nicht: nichts enthalten). @return list<string> */
     public static function funde(string $s): array {
         $aus = [];

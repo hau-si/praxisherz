@@ -47,6 +47,34 @@
     });
   }
 
+  // Dateien vor dem Senden prüfen: Zu Großes nimmt der Webspace nicht an, und dann wäre auch der Text weg
+  document.querySelectorAll('input[type=file]').forEach((f) => {
+    const wo = f.form.querySelector('[data-dateifehler]');
+    const haken = f.form.elements.ungesehen;
+    const bild = (n) => !/\.json$/i.test(n);
+    const pruefen = () => {
+      const l = [...f.files];
+      // Abgewähltes gar nicht erst mitschicken, sonst wird die Anfrage zu groß
+      f.form.querySelectorAll('[name^="mitan"]').forEach((x) => { ['mitname', 'mitinhalt'].forEach((n) => { f.form.elements[x.name.replace('mitan', n)].disabled = !x.checked; }); });
+      const mit = [...f.form.querySelectorAll('[name^="mitan"]:checked')].map((x) => f.form.elements[x.name.replace('mitan', 'mitname')].value);
+      const mitGross = [...f.form.querySelectorAll('[name^="mitan"]:checked')].reduce((n, x) => n + f.form.elements[x.name.replace('mitan', 'mitinhalt')].value.length * 0.75, 0);
+      const falsch = l.find((d) => !f.accept.split(',').some((e) => d.name.toLowerCase().endsWith(e)));
+      const gross = l.find((d) => d.size > Number(f.dataset.je));
+      let t = '';
+      if (falsch) t = '„' + falsch.name + '“ geht nicht. Erlaubt: ' + f.accept.replaceAll(',', ', ') + '.';
+      else if (gross) t = '„' + gross.name + '“ ist zu groß. Erlaubt sind 2 MB je Datei.';
+      else if (l.length + mit.length > Number(f.dataset.zahl)) t = 'Höchstens ' + f.dataset.zahl + ' Dateien je Beitrag.';
+      else if (mitGross + l.reduce((n, d) => n + d.size, 0) > Number(f.dataset.zusammen)) t = 'Die Dateien sind zusammen zu groß. Erlaubt sind 4,5 MB.';
+      wo.textContent = t;
+      wo.hidden = t === '';
+      if (haken) haken.required = l.some((d) => bild(d.name)) || mit.some(bild);
+      return t === '';
+    };
+    f.form.addEventListener('change', pruefen);
+    f.form.addEventListener('submit', (e) => { if (!pruefen()) { e.preventDefault(); e.stopImmediatePropagation(); f.focus(); } });
+    pruefen();
+  });
+
   // Doppelt gedrückt ist einmal gesendet
   document.addEventListener('submit', (e) => {
     if (e.target.method !== 'post') return;

@@ -104,6 +104,11 @@ blockquote{margin:0 0 12px;padding:10px 16px;border-left:4px solid #dce5e2;color
 .wege{display:flex;flex-wrap:wrap;gap:0 20px;margin:0}.wege a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 form[id]{scroll-margin-top:12px}.zeilen .reihe{margin:0}.frage+.zeilen{margin-top:12px}
 
+input[type=file]{padding:8px 12px}
+input[type=file]::file-selector-button{min-height:28px;margin-right:12px;padding:2px 14px;font:inherit;font-size:14px;font-weight:600;color:#315f53;background:#eef4f1;border:1px solid #b9c9c4;border-radius:999px;cursor:pointer}
+.stapel>label .leise{font-weight:400}
+.beitrag .dateien{list-style:none;padding:0}.dateien a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+
 /* Handy: erst die Liste, dann das Gespräch */
 @media(max-width:800px){
 body{padding:12px 12px 32px}

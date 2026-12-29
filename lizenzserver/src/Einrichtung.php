@@ -87,13 +87,13 @@ final class Einrichtung {
         return $this->schreiben($config);
     }
 
-    /** Einstellungen des Forums: an, Adresse (Quelle aller Links in E-Mails) und Impressum. Im Test auch http. */
+    /** Einstellungen des Forums: an, Adresse (Quelle aller Links in E-Mails) und Impressum, Dateien in Beiträgen (forum/src/Dateien.php). Im Test auch http. */
     private static function forum(mixed $v): array {
-        if (!is_array($v) || array_diff(array_keys($v), ['an', 'adresse', 'impressum'])) throw new Fehler('Unbekannte Einstellung des Forums.');
+        if (!is_array($v) || array_diff(array_keys($v), ['an', 'adresse', 'impressum', 'dateien'])) throw new Fehler('Unbekannte Einstellung des Forums.');
         $form = '#^https' . (getenv('LIZENZSERVER_TEST') ? '?' : '') . '://[A-Za-z0-9.-]+(:\d{2,5})?(/[A-Za-z0-9._/-]*)?$#D';
         foreach (['adresse' => 'Adresse des Forums', 'impressum' => 'Adresse des Impressums'] as $k => $titel)
             if (($v[$k] ?? '') !== '' && !preg_match($form, (string)$v[$k])) throw new Fehler($titel . ' ungültig (muss mit https:// beginnen, ohne ? und #).');
-        return ['an' => !empty($v['an']), 'adresse' => rtrim((string)($v['adresse'] ?? ''), '/'), 'impressum' => (string)($v['impressum'] ?? '')];
+        return ['an' => !empty($v['an']), 'adresse' => rtrim((string)($v['adresse'] ?? ''), '/'), 'impressum' => (string)($v['impressum'] ?? ''), 'dateien' => in_array($v['dateien'] ?? '', ['aus', 'vorlagen', 'alle'], true) ? $v['dateien'] : 'vorlagen'];
     }
 
     private function schreiben(array $config): array {

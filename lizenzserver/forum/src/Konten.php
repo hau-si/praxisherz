@@ -155,6 +155,9 @@ final class Konten {
         $this->d->tun('UPDATE konten SET name=? WHERE id=?', $name, $id);
     }
 
+    /** So viel Inhalt von Dateien passt in eine Auskunft (Bytes) */
+    private const AUSKUNFT = 10_000_000;
+
     /** Alles, was zu einer Person gespeichert ist */
     public function daten(int $id): string {
         $k = $this->eins($id) ?? throw new Fehler('Dieses Konto gibt es nicht.');
@@ -163,6 +166,12 @@ final class Konten {
             'stand' => $k['stand'], 'grund_der_sperre' => $k['grund'], 'regeln_bestaetigt' => $zeit((int)$k['regeln_zeit']), 'zuletzt_angemeldet' => $k['angemeldet'], 'neuigkeiten_per_email' => (bool)$k['news_mail']]];
         $aus['themen'] = $this->d->alle('SELECT id AS nr, bereich, titel, zeit FROM themen WHERE konto=? ORDER BY id', $id);
         $aus['beitraege'] = $this->d->alle('SELECT id AS nr, thema, text, zeit, geaendert, weg AS entfernt, vermerk FROM beitraege WHERE konto=? ORDER BY id', $id);
+        $aus['dateien'] = [];
+        $platz = self::AUSKUNFT;
+        foreach ($this->d->alle('SELECT d.id AS nr, d.beitrag, d.name, d.groesse, d.zeit FROM dateien d JOIN beitraege b ON b.id=d.beitrag WHERE b.konto=? ORDER BY d.id', $id) as $x) {
+            $platz -= (int)$x['groesse'];
+            $aus['dateien'][] = $x + ($platz >= 0 ? ['inhalt_base64' => base64_encode((string)$this->d->eins('SELECT inhalt FROM dateien WHERE id=?', (int)$x['nr'])['inhalt'])] : ['hinweis' => 'Zu groß für diese Datei. Bitte am Beitrag herunterladen.']);
+        }
         $aus['stimmen'] = $this->d->alle('SELECT thema FROM stimmen WHERE konto=?', $id);
         $aus['gefolgt'] = $this->d->alle('SELECT thema FROM folgen WHERE konto=?', $id);
         $aus['gelesen'] = $this->d->alle('SELECT thema, bis AS bis_beitrag FROM gelesen WHERE konto=?', $id);

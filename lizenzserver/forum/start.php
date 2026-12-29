@@ -13,7 +13,7 @@ use Praxisherz\Lizenzserver\{Lizenzen, Post};
 ini_set('display_errors', '0');
 $wurzel = dirname(__DIR__);
 require_once $wurzel . '/src/Lizenzen.php';
-foreach (['Daten', 'Praxen', 'Text', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Ansicht', 'Eingang'] as $k) require_once __DIR__ . '/src/' . $k . '.php';
+foreach (['Daten', 'Praxen', 'Text', 'Dateien', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Ansicht', 'Eingang'] as $k) require_once __DIR__ . '/src/' . $k . '.php';
 
 date_default_timezone_set('Europe/Berlin');
 $basis = PHP_SAPI === 'cli' ? '' : rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/index.php'))), '/');

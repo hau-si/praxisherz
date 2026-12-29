@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Gemeinsames für freischaltung.php und regelpakete.php: ein eigener Lizenzserver mit leerer Datenbank über den echten Eingang.
 namespace Praxisherz\Lizenzserver;
 
+date_default_timezone_set('Europe/Berlin');      // wie der Lizenzserver, sonst weicht das Datum um Mitternacht ab
+
 foreach (['Lizenzen', 'Einrichtung', 'Schema', 'Zuordnung', 'Freischaltungen', 'Zugang', 'Regelpakete', 'Post', 'Totp'] as $k) require __DIR__ . '/../src/' . $k . '.php';
 const PASSWORT = 'Testpasswort-für-die-Verwaltung';
 $fehler = 0;

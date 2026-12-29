@@ -5,7 +5,7 @@ namespace Praxisherz\Forum;
 use Praxisherz\Lizenzserver\Lizenzen;
 
 /**
- * Daten des Forums: eigene Datei daten/forum.sqlite, getrennt von den Lizenzen. Dazu Bremse, Geheimnisse (alles aus dem Salz des Lizenzservers), Fristen und Ausgaben.
+ * Daten des Forums: eigene Datei daten/forum.sqlite, getrennt von den Lizenzen. Dateien an Beiträgen liegen mit darin. Dazu Bremse, Geheimnisse (alles aus dem Salz des Lizenzservers), Fristen und Ausgaben.
  * Gelöschte Texte werden überschrieben (secure_delete). IP-Adressen und E-Mail-Adressen stehen in der Bremse nur als Prüfwert, bis zum nächsten Aufräumen nach 24 Stunden.
  */
 final class Daten {
@@ -21,6 +21,7 @@ final class Daten {
         @chmod($datei, 0600);
         $this->db->exec('PRAGMA secure_delete=ON');
         if ($this->fassung() < 1) $this->schreibend(function (): void { if ($this->fassung() < 1) $this->anlegen(); });
+        if ($this->fassung() < 2) $this->schreibend(function (): void { if ($this->fassung() < 2) $this->dateienDazu(); });
     }
 
     private function fassung(): int { return (int)$this->db->query('PRAGMA user_version')->fetchColumn(); }
@@ -60,6 +61,20 @@ final class Daten {
         ] as $t) $this->db->exec('CREATE TABLE ' . $t);
         foreach (['beitraege (thema, id)', 'beitraege (konto)', 'themen (letzte_zeit)', 'konten (email)', 'bremse (wer, zeit)', 'sitzungen (konto)'] as $i => $x) $this->db->exec("CREATE INDEX i$i ON $x");
         $this->db->exec('PRAGMA user_version=1');
+    }
+
+    /** Fassung 2: Dateien an Beiträgen. pruef = Prüfwert der hochgeladenen Datei, vorlage = Name der erkannten Vorlagenart */
+    private function dateienDazu(): void {
+        $this->db->exec("CREATE TABLE dateien (id INTEGER PRIMARY KEY AUTOINCREMENT, beitrag INTEGER NOT NULL, name TEXT NOT NULL, art TEXT NOT NULL, vorlage TEXT NOT NULL DEFAULT '', groesse INTEGER NOT NULL, pruef TEXT NOT NULL, zeit INTEGER NOT NULL, inhalt BLOB NOT NULL)");
+        $this->db->exec('CREATE INDEX dateien_beitrag ON dateien (beitrag)');
+        $this->db->exec('PRAGMA user_version=2');
+    }
+
+    public function dateiAnlegen(int $beitrag, string $name, string $art, string $vorlage, string $pruef, string $inhalt): void {
+        $q = $this->db->prepare('INSERT INTO dateien (beitrag, name, art, vorlage, groesse, pruef, zeit, inhalt) VALUES (?,?,?,?,?,?,?,?)');
+        foreach ([$beitrag, $name, $art, $vorlage, strlen($inhalt), $pruef, time()] as $i => $x) $q->bindValue($i + 1, $x, is_int($x) ? \PDO::PARAM_INT : \PDO::PARAM_STR);
+        $q->bindValue(8, $inhalt, \PDO::PARAM_LOB);
+        $q->execute();
     }
 
     // ---- Abfragen (Zahlen werden als Zahlen gebunden, sonst vergleicht SQLite Ausdrücke falsch)
@@ -183,15 +198,16 @@ final class Daten {
 
     // ---- Ausgaben für den Herausgeber
 
-    /** Alles außer Codes, Sitzungen, Warteschlange und Bremse */
+    /** Alles außer Codes, Sitzungen, Warteschlange und Bremse; von Dateien nur Name und Größe, der Inhalt steht in der Sicherung */
     public function export(): string {
         $aus = ['format' => 'praxisherz-forum', 'version' => 1, 'erstellt' => date('c')];
         foreach (['praxen', 'konten', 'themen', 'beitraege', 'stimmen', 'folgen', 'meldungen', 'moderation', 'sperren', 'texte'] as $t) $aus[$t] = $this->alle("SELECT * FROM $t");
+        $aus['dateien'] = $this->alle('SELECT id, beitrag, name, art, vorlage, groesse, pruef, zeit FROM dateien');
         return json_encode($aus, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
     }
 
-    /** Eine vollständige Kopie der Datei (ohne laufende Anmeldungen); liefert den Inhalt. */
-    public function sicherung(): string {
+    /** Eine vollständige Kopie der Datei (ohne laufende Anmeldungen); $f bekommt sie geöffnet. Der Name ist da schon gelöscht: Auch ein abgebrochener Download lässt nichts liegen. Nie als Ganzes in den Speicher: Mit Dateien kann sie groß werden. */
+    public function sicherung(\Closure $f): void {
         $ziel = dirname($this->datei) . '/forum-sicherung-' . bin2hex(random_bytes(8)) . '.sqlite';
         try {
             $this->tun('VACUUM INTO ?', $ziel);
@@ -201,7 +217,10 @@ final class Daten {
             foreach (['anmeldungen', 'sitzungen', 'eintritte', 'post', 'bremse'] as $t) $k->exec('DELETE FROM ' . $t);
             $k->exec('PRAGMA journal_mode=DELETE');
             $k = null;
-            return (string)file_get_contents($ziel);
+            $h = fopen($ziel, 'rb');
+            if (!$h) throw new \RuntimeException('Forum: Sicherung nicht lesbar.');
+            unlink($ziel);
+            $f($h);
         } finally {
             @unlink($ziel);
         }

@@ -116,6 +116,9 @@ Vorher: Freischaltungen, Zwei-Faktor-Anmeldung und E-Mail sind eingerichtet.
 Zurück: im Reiter „Forum“ **Sofort ausschalten**. Ganz weg: Ordner `httpdocs/forum` löschen.
 Eine eigene Subdomain geht auch: Zielordner `lizenzserver/forum-start` und in der Verwaltung die Adresse ohne Unterordner eintragen.
 
+**Dateien in Beiträgen:** Vorgabe sind nur Vorlagen (JSON). Unter „Einstellungen“ im Reiter „Forum“ lassen sich auch Bilder und PDF erlauben oder alle Dateien abschalten. Höchstens 3 je Beitrag, je 2 MB, zusammen 4,5 MB, im ganzen Forum 150 MB.
+Sie liegen in `daten/forum.sqlite`. PHP braucht dafür `upload_max_filesize` ab 2M, `post_max_size` ab 8M und `file_uploads` an (übliche Vorgaben), für Bilder die Erweiterung `gd`.
+
 **Sicherung zurückspielen:** Forum ausschalten, `daten/forum.sqlite` ersetzen, `forum.sqlite-wal` und `forum.sqlite-shm` löschen, einschalten. Danach gelöschte Konten noch einmal entfernen.
 **Löschfristen:** Aufgeräumt wird bei der Benutzung und beim Öffnen des Reiters „Forum“, auch wenn das Forum aus ist. Damit die Fristen immer laufen, empfohlen: Plesk → Geplante Aufgaben → PHP-Skript `lizenzserver/forum/start.php`, einmal täglich.
 **Mitglieder ohne Zugang:** Wer entfernt wurde, bekommt per E-Mail eine Kennung. Damit finden Sie unter „Praxen und Personen“ → „Ehemaliges Mitglied“ die Beiträge zum Herunterladen oder Löschen.
@@ -135,7 +138,7 @@ Eine eigene Subdomain geht auch: Zielordner `lizenzserver/forum-start` und in de
 ## Tests
 
 ```bash
-for t in lizenzserver download zuordnung freischaltung regelpakete verwaltung forum forum-schutz forum-verwaltung; do php lizenzserver/tests/$t.php; done
+for t in lizenzserver download zuordnung freischaltung regelpakete verwaltung forum forum-schutz forum-dateien forum-verwaltung; do php lizenzserver/tests/$t.php; done
 python3 tests/browser/test_forum.py     # Forum im Browser
 python3 tests/core/test_lizenz.py       # mit dem Prüfdienst der Basis
 ```

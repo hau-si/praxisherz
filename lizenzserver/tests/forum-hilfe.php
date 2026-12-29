@@ -6,7 +6,7 @@ namespace Praxisherz\Forum;
 use Praxisherz\Lizenzserver\Einrichtung;
 
 foreach (['Lizenzen', 'Einrichtung'] as $k) require_once __DIR__ . '/../src/' . $k . '.php';
-foreach (['Daten', 'Praxen', 'Text', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Ansicht', 'Eingang'] as $k) require_once __DIR__ . '/../forum/src/' . $k . '.php';
+foreach (['Daten', 'Praxen', 'Text', 'Dateien', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Ansicht', 'Eingang'] as $k) require_once __DIR__ . '/../forum/src/' . $k . '.php';
 require_once __DIR__ . '/ports.php';
 date_default_timezone_set('Europe/Berlin');
 
@@ -95,6 +95,8 @@ final class Browser {
     public int $code = 0;
     public string $html = '';
     public string $kopf = '';
+    /** Dateien fürs nächste Absenden: [Name, Inhalt] @var list<array{0:string,1:string}> */
+    public array $dateien = [];
     private string $keks;
 
     public function __construct(private Webspace $w) { $this->keks = $w->ordner . '/keks-' . bin2hex(random_bytes(4)); }
@@ -105,11 +107,19 @@ final class Browser {
         $this->kopf = '';
         curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $this->keks, CURLOPT_COOKIEFILE => $this->keks, CURLOPT_HTTPHEADER => $kopf, CURLOPT_TIMEOUT => 20, CURLOPT_PROXY => '', CURLOPT_FOLLOWLOCATION => $folgen,
             CURLOPT_HEADERFUNCTION => function ($c, string $z): int { $this->kopf .= $z; return strlen($z); }]);
-        if ($post !== null) curl_setopt($c, CURLOPT_POSTFIELDS, http_build_query($post));
+        if ($post !== null) curl_setopt($c, CURLOPT_POSTFIELDS, $this->dateien ? self::teile($post, $this->dateien) : http_build_query($post));
+        $this->dateien = [];
         $this->html = (string)curl_exec($c);
         $this->code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         curl_close($c);
         return $this->html;
+    }
+
+    private static function teile(array $felder, array $dateien): array {
+        $aus = [];
+        foreach ($felder as $k => $v) foreach (is_array($v) ? $v : ['' => $v] as $i => $x) $aus[is_array($v) ? $k . '[' . $i . ']' : $k] = $x;
+        foreach ($dateien as $i => [$name, $inhalt]) $aus['dateien[' . $i . ']'] = new \CURLStringFile($inhalt, $name);
+        return $aus;
     }
 
     public function marke(): string { return preg_match('/name="csrf" value="([0-9a-f]{32})"/', $this->html, $m) ? $m[1] : ''; }

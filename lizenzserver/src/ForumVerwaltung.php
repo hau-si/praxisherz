@@ -2,9 +2,9 @@
 declare(strict_types=1);
 namespace Praxisherz\Lizenzserver;
 
-use Praxisherz\Forum\{Boten, Daten, Eingang, Konten, Praxenquelle, Text, Texte, Themen, Zugang};
+use Praxisherz\Forum\{Boten, Daten, Dateien, Eingang, Konten, Praxenquelle, Text, Texte, Themen, Zugang};
 
-foreach (['Daten', 'Praxen', 'Text', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Eingang'] as $k) require_once __DIR__ . '/../forum/src/' . $k . '.php';
+foreach (['Daten', 'Praxen', 'Text', 'Dateien', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Eingang'] as $k) require_once __DIR__ . '/../forum/src/' . $k . '.php';
 
 /**
  * Reiter „Forum“ der Verwaltung: ein- und ausschalten, Eintritt als Herausgeber, Personen, Texte, Export und Sicherung.
@@ -63,7 +63,7 @@ final class ForumVerwaltung {
     public function aktion(string $aktion, int $id, \Closure $speichern, \Closure $passwort, \Closure $log): string {
         $feld = static fn(string $k, int $max = 500): string => mb_substr(trim(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''), 0, $max);
         $this->alt = ['aktion' => $aktion];
-        foreach (['name', 'text', 'neu', 'adresse', 'impressum', 'an', 'kennung'] as $k) $this->alt[$k] = $feld($k, Texte::MAX + 1);
+        foreach (['name', 'text', 'neu', 'adresse', 'impressum', 'an', 'dateien', 'kennung'] as $k) $this->alt[$k] = $feld($k, Texte::MAX + 1);
         if (!in_array($aktion, self::OHNE_ZWEITEN, true) && !$this->zweiter()) throw new Fehler('Bitte zuerst unter Einstellungen die Zwei-Faktor-Anmeldung einrichten. Ohne sie geht das nicht.');
         $meldung = $this->tun($aktion, $id, $feld, $speichern, $passwort, $log);
         $this->alt = [];
@@ -87,7 +87,7 @@ final class ForumVerwaltung {
             case 'forum-einstellen':
                 $passwort();
                 $alt = $this->config['forum'] ?? null;
-                $werte = ['an' => $feld('an') === '1', 'adresse' => rtrim($feld('adresse', 200), '/'), 'impressum' => $feld('impressum', 200)];
+                $werte = ['an' => $feld('an') === '1', 'adresse' => rtrim($feld('adresse', 200), '/'), 'impressum' => $feld('impressum', 200), 'dateien' => Dateien::erlaubt(['dateien' => $feld('dateien', 20)])];
                 $this->config['forum'] = $werte;
                 if ($werte['an'] && ($f = $this->fehlt())) {
                     $this->config['forum'] = $alt;
@@ -146,9 +146,19 @@ final class ForumVerwaltung {
                 return 'Zugeordnet.';
             case 'forum-export': case 'forum-sicherung':
                 $passwort();
-                $inhalt = $aktion === 'forum-export' ? $this->d->export() : $this->d->sicherung();
-                $log('Forum: ' . ($aktion === 'forum-export' ? 'Export' : 'Sicherung') . ' heruntergeladen.');
-                self::ausgeben($inhalt, 'application/' . ($aktion === 'forum-export' ? 'json; charset=utf-8' : 'vnd.sqlite3'), 'praxisherz-forum-' . date('Y-m-d') . ($aktion === 'forum-export' ? '.json' : '.sqlite'));
+                if ($aktion === 'forum-sicherung') {
+                    $log('Forum: Sicherung heruntergeladen.');
+                    $this->d->sicherung(static function ($h): void {
+                        header('Content-Type: application/vnd.sqlite3');
+                        header('Content-Disposition: attachment; filename="praxisherz-forum-' . date('Y-m-d') . '.sqlite"');
+                        header('Content-Length: ' . fstat($h)['size']);
+                        while (ob_get_level()) ob_end_clean();
+                        fpassthru($h);
+                    });
+                    exit;
+                }
+                $log('Forum: Export heruntergeladen.');
+                self::ausgeben($this->d->export(), 'application/json; charset=utf-8', 'praxisherz-forum-' . date('Y-m-d') . '.json');
         }
         throw new Fehler('Unbekannte Aktion.');
     }
@@ -174,6 +184,8 @@ final class ForumVerwaltung {
         $offen = (new Themen($this->d))->offeneMeldungen();
         $id = static fn(mixed $n): string => '<input type="hidden" name="id" value="' . (int)$n . '">';
         $pw = '<label>Passwort <input type="password" name="passwort" autocomplete="current-password" required></label>';
+        $wahl = '';
+        foreach (Dateien::ERLAUBT as $w => $t) $wahl .= '<option value="' . $w . '"' . ($w === $this->alt('forum-einstellen', 'dateien', Dateien::erlaubt($f)) ? ' selected' : '') . '>' . $t . '</option>';
         $aus = '<section class="karte"><h2>Forum <span class="marke ' . ($this->an() ? 'gruen">eingeschaltet' : 'gelb">ausgeschaltet') . '</span></h2>'
             . ($fehlt ? '<p>' . ($this->an() ? 'Es fehlt noch:' : 'Vor dem Einschalten fehlt noch:') . '</p><ul><li>' . implode('</li><li>', array_map(self::h(...), $fehlt)) . '</li></ul>' : '')
             . ($gescheitert ? '<p class="fehler">E-Mails gehen seit ' . date('d.m.Y H:i', $this->d->wert('post_seit')) . ' nicht heraus (' . $gescheitert . ($gescheitert === 1 ? ' Versuch' : ' Versuche') . '). Ohne E-Mail kann sich niemand anmelden. Bitte Einstellungen → E-Mail prüfen.</p>' : '')
@@ -181,6 +193,7 @@ final class ForumVerwaltung {
             . '<div class="knoepfe">' . ($this->zweiter() ? $form('forum-eintritt', '<button>Forum als Herausgeber öffnen</button>', 'knoepfe') : '') . ($this->an() ? $form('forum-aus', '<button class="klein warn">Sofort ausschalten</button>', 'knoepfe') : '') . '</div>'
             . '<details' . (!$f || ($this->alt['aktion'] ?? '') === 'forum-einstellen' ? ' open' : '') . '><summary>Einstellungen</summary>' . $form('forum-einstellen', '<label>Adresse des Forums <input name="adresse" required value="' . self::h($this->alt('forum-einstellen', 'adresse', (string)($f['adresse'] ?? 'https://praxisherz.de/forum'))) . '"></label>'
                 . '<label>Adresse des Impressums <input name="impressum" required value="' . self::h($this->alt('forum-einstellen', 'impressum', (string)($f['impressum'] ?? ''))) . '" placeholder="https://praxisherz.de/impressum"></label>'
+                . '<label>Dateien in Beiträgen <select name="dateien">' . $wahl . '</select><small>Vorlagen (JSON) prüft das Forum wie Texte auf mögliche Patientendaten. In Bilder und PDF kann es nicht hineinsehen, dort bestätigt jede Person selbst.</small></label>'
                 . '<label><input type="checkbox" name="an" value="1"' . ($this->alt('forum-einstellen', 'an', $this->an() ? '1' : '') === '1' ? ' checked' : '') . '>Forum eingeschaltet</label>' . $pw . '<button>Speichern</button>', 'raster') . '</details></section>';
 
         return $aus . ($this->zweiter() ? $this->personen($form, $id) : '') . $this->texteKarte($form) . ($this->zweiter() ? $this->sicherungKarte($form, $pw) : '');
@@ -231,7 +244,7 @@ final class ForumVerwaltung {
 
     private function sicherungKarte(\Closure $form, string $pw): string {
         return '<section class="karte"><h2>Export und Sicherung</h2><p>Alles liegt in <code>daten/forum.sqlite</code>. Der Backup-Manager des Webspace nimmt die Datei mit. '
-            . 'Die Sicherung ist eine vollständige Kopie dieser Datei, der Export eine lesbare Textdatei. Beide enthalten Namen, E-Mail-Adressen und alle Beiträge. Bitte sicher aufbewahren.</p>'
+            . 'Die Sicherung ist eine vollständige Kopie dieser Datei, der Export eine lesbare Textdatei. Dateien an Beiträgen sind nur in der Sicherung vollständig, im Export stehen Name und Größe. Beide enthalten Namen, E-Mail-Adressen und alle Beiträge. Bitte sicher aufbewahren.</p>'
             . $form('forum-sicherung', $pw . '<button>Sicherung herunterladen</button>', 'raster') . $form('forum-export', $pw . '<button>Export herunterladen</button>', 'raster')
             . '<details><summary>Sicherung zurückspielen</summary><ol><li>Forum hier ausschalten.</li><li>Im Datei-Manager des Webspace <code>daten/forum.sqlite</code> durch die Sicherung ersetzen (gleicher Name).</li><li><code>forum.sqlite-wal</code> und <code>forum.sqlite-shm</code> löschen, falls vorhanden.</li>'
             . '<li>Forum wieder einschalten.</li><li>Konten, die nach der Sicherung gelöscht wurden, noch einmal entfernen. Die Sicherung kennt sie noch.</li></ol></details>'

@@ -44,7 +44,8 @@ final class Themen {
         }
         array_push($w, self::JE_SEITE + 1, max(0, $seite - 1) * self::JE_SEITE);
         $z = $this->d->alle('SELECT t.*, k.stand AS kstand, k.herausgeber AS khg, k.name AS kname, p.name AS praxis,
-                (SELECT COUNT(*) FROM beitraege b WHERE b.thema=t.id) - 1 AS antworten, (SELECT COUNT(*) FROM stimmen s WHERE s.thema=t.id) AS stimmen
+                (SELECT COUNT(*) FROM beitraege b WHERE b.thema=t.id) - 1 AS antworten, (SELECT COUNT(*) FROM stimmen s WHERE s.thema=t.id) AS stimmen,
+                EXISTS (SELECT 1 FROM dateien d JOIN beitraege b ON b.id=d.beitrag WHERE b.thema=t.id) AS datei
             FROM (SELECT t.*, CASE WHEN t.letzter > MAX(COALESCE((SELECT bis FROM gelesen g WHERE g.thema=t.id AND g.konto=?), 0), ?) THEN 1 ELSE 0 END AS neu FROM themen t) t
             JOIN konten k ON k.id=t.konto LEFT JOIN praxen p ON p.nr=k.praxis' . ($wo ? ' WHERE ' . implode(' AND ', $wo) : '')
             . ' ORDER BY t.oben DESC, ' . ($bereich === 'wuensche' ? 'stimmen DESC, ' : '') . 't.letzte_zeit DESC, t.id DESC LIMIT ? OFFSET ?', ...$w);
@@ -129,40 +130,41 @@ final class Themen {
         return $id;
     }
 
-    /** @return int Nummer des Themas */
-    public function anlegen(array $wer, string $bereich, string $titel, string $text, bool $folgen): int {
+    /** @param list<array> $dateien aus Dateien::pruefen @return int Nummer des Themas */
+    public function anlegen(array $wer, string $bereich, string $titel, string $text, bool $folgen, array $dateien = []): int {
         if (!isset(self::BEREICHE[$bereich])) throw new Fehler('Bitte einen Bereich wählen.');
         if (!self::darfSchreiben($wer, $bereich)) throw new Fehler('Neuigkeiten schreibt nur der Herausgeber.', 403);
         $titel = self::titelPruefen($titel);
         $text = self::textPruefen($text);
         $konto = (int)$wer['id'];
-        return $this->d->schreibend(function () use ($wer, $konto, $bereich, $titel, $text, $folgen): int {
-            $da = $this->d->eins('SELECT t.id FROM themen t JOIN beitraege b ON b.thema=t.id WHERE t.konto=? AND t.titel=? AND b.text=? AND t.zeit>? ORDER BY t.id DESC', $konto, $titel, $text, time() - 60);
-            if ($da) return (int)$da['id'];
+        return $this->d->schreibend(function () use ($wer, $konto, $bereich, $titel, $text, $folgen, $dateien): int {
+            $da = $this->d->eins('SELECT t.id, b.id AS beitrag FROM themen t JOIN beitraege b ON b.thema=t.id WHERE t.konto=? AND t.titel=? AND b.text=? AND t.zeit>? ORDER BY t.id DESC', $konto, $titel, $text, time() - 60);
+            if ($da && (new Dateien($this->d))->gleich((int)$da['beitrag'], $dateien)) return (int)$da['id'];
             // Je Praxis zusätzlich: Wer sein Konto löscht und neu beginnt, bekommt keine neue Grenze
             if (!$this->d->versuch('thema:' . $konto, 10, 86400) || !$this->d->versuch('thema:p' . $wer['praxis'], 30, 86400)) throw new Fehler('Heute sind keine weiteren Themen möglich. Bitte morgen wieder.');
             $this->d->tun('INSERT INTO themen (bereich, titel, such, konto, zeit, letzte_zeit) VALUES (?,?,?,?,?,?)', $bereich, $titel, Text::norm($titel), $konto, time(), time());
             $id = $this->d->neu();
-            $this->beitragAnlegen($id, $konto, $text);
+            (new Dateien($this->d))->anhaengen($wer, $this->beitragAnlegen($id, $konto, $text), $dateien);
             if ($folgen) $this->folgen($id, $konto, true);
             if ($bereich === 'neuigkeiten') foreach ($this->d->alle("SELECT id FROM konten WHERE news_mail=1 AND stand='aktiv' AND id<>?", $konto) as $k) $this->boten?->legen('neuigkeit', (int)$k['id'], ['thema' => $id]);
             return $id;
         });
     }
 
-    /** @return int Nummer des Beitrags */
-    public function antworten(array $wer, int $thema, string $text, bool $folgen): int {
+    /** @param list<array> $dateien aus Dateien::pruefen @return int Nummer des Beitrags */
+    public function antworten(array $wer, int $thema, string $text, bool $folgen, array $dateien = []): int {
         $text = self::textPruefen($text);
         $konto = (int)$wer['id'];
-        return $this->d->schreibend(function () use ($wer, $konto, $thema, $text, $folgen): int {
+        return $this->d->schreibend(function () use ($wer, $konto, $thema, $text, $folgen, $dateien): int {
             $t = $this->thema($thema) ?? throw new Fehler('Dieses Thema gibt es nicht mehr.', 404);
             if (!self::darfSchreiben($wer, $t['bereich'])) throw new Fehler('Neuigkeiten schreibt nur der Herausgeber.', 403);
             if ($t['zu'] && !$wer['herausgeber']) throw new Fehler('Dieses Thema ist geschlossen.');
-            $da = $this->d->eins('SELECT id FROM beitraege WHERE thema=? AND konto=? AND text=? AND zeit>?', $thema, $konto, $text, time() - 60);
-            if ($da) return (int)$da['id'];
+            $da = $this->d->eins('SELECT id FROM beitraege WHERE thema=? AND konto=? AND text=? AND zeit>? ORDER BY id DESC', $thema, $konto, $text, time() - 60);
+            if ($da && (new Dateien($this->d))->gleich((int)$da['id'], $dateien)) return (int)$da['id'];
             if (!$this->d->versuch('antwort:' . $konto, 30, 3600) || !$this->d->versuch('antwort:p' . $wer['praxis'], 120, 3600)) throw new Fehler('Gerade sind keine weiteren Antworten möglich. Bitte in einer Stunde wieder.');
             // Hat inzwischen jemand anderes geschrieben, bleibt das ungelesen
             $id = $this->beitragAnlegen($thema, $konto, $text, $this->ersterNeue($thema, $wer) === 0);
+            (new Dateien($this->d))->anhaengen($wer, $id, $dateien);
             if ($folgen) $this->folgen($thema, $konto, true);
             foreach ($this->d->alle('SELECT konto FROM folgen WHERE thema=? AND konto<>? AND gemeldet=0', $thema, $konto) as $f) {
                 $this->d->tun('UPDATE folgen SET gemeldet=1 WHERE thema=? AND konto=?', $thema, (int)$f['konto']);
@@ -180,16 +182,20 @@ final class Themen {
         return $b;
     }
 
-    /** $stand: Zeit der letzten Änderung, die beim Öffnen galt. $titel null = nur Text */
-    public function aendern(array $wer, int $beitrag, ?string $titel, string $text, int $stand): array {
+    /** $stand: Zeit der letzten Änderung, die beim Öffnen galt. $titel null = nur Text; $weg = Nummern der Dateien, die gehen sollen */
+    public function aendern(array $wer, int $beitrag, ?string $titel, string $text, int $stand, array $dateien = [], array $weg = []): array {
         $b = $this->eigener($wer, $beitrag);
         $text = self::textPruefen($text);
         $titel = $b['id'] === $b['erster'] ? self::titelPruefen((string)$titel) : null;
-        $this->d->schreibend(function () use ($b, $titel, $text, $stand): void {
+        $n = 0;
+        $this->d->schreibend(function () use ($wer, $b, $titel, $text, $stand, $dateien, $weg, &$n): void {
             if ($this->d->tun("UPDATE beitraege SET text=?, such=?, geaendert=MAX(?, geaendert+1) WHERE id=? AND geaendert=? AND weg=''", $text, Text::norm($text), time(), (int)$b['id'], $stand) === 0)
                 throw new Fehler('Der Beitrag wurde inzwischen an anderer Stelle geändert. Ihr Text steht noch im Feld. Bitte kopieren Sie ihn und öffnen Sie den Beitrag neu.');
             if ($titel !== null) $this->d->tun('UPDATE themen SET titel=?, such=? WHERE id=?', $titel, Text::norm($titel), (int)$b['thema']);
+            $n = (new Dateien($this->d))->weg((int)$b['id'], $weg);
+            (new Dateien($this->d))->anhaengen($wer, (int)$b['id'], $dateien);
         });
+        if ($n) $this->d->leeren();
         return $b;
     }
 
@@ -202,7 +208,7 @@ final class Themen {
         return $this->thema((int)$b['thema']) !== null;
     }
 
-    /** Text wirklich entfernen. $art selbst | moderation. Eigene letzte Beiträge verschwinden ganz, sonst bleibt eine leere Zeile, damit das Gespräch verständlich bleibt. */
+    /** Text und Dateien wirklich entfernen. $art selbst | moderation. Eigene letzte Beiträge verschwinden ganz, sonst bleibt eine leere Zeile, damit das Gespräch verständlich bleibt. */
     public function leeren(int $beitrag, string $art, string $vermerk = ''): void {
         $this->d->schreibend(function () use ($beitrag, $art, $vermerk): void {
             $b = $this->beitrag($beitrag);
@@ -211,6 +217,7 @@ final class Themen {
             $erster = $b['id'] === $b['erster'];
             $letzter = (int)$this->thema($t)['letzter'];
             $this->d->tun('UPDATE themen SET loesung=0 WHERE id=? AND loesung=?', $t, $beitrag);
+            $this->d->tun('DELETE FROM dateien WHERE beitrag=?', $beitrag);
             if ($erster && $letzter === $beitrag && $art === 'selbst') {
                 $this->themaWeg($t);
                 return;
@@ -232,6 +239,7 @@ final class Themen {
     }
 
     private function themaWeg(int $t): void {
+        $this->d->tun('DELETE FROM dateien WHERE beitrag IN (SELECT id FROM beitraege WHERE thema=?)', $t);
         foreach (['stimmen', 'folgen', 'gelesen', 'beitraege'] as $x) $this->d->tun("DELETE FROM $x WHERE thema=?", $t);
         $this->d->tun('DELETE FROM themen WHERE id=?', $t);
     }
@@ -306,7 +314,7 @@ final class Themen {
         return $g;
     }
 
-    /** Beitrag entfernen. $patient: endgültig, sonst bleibt der Text 30 Tage nur für den Herausgeber */
+    /** Beitrag entfernen. $patient: endgültig, sonst bleibt der Text 30 Tage nur für den Herausgeber; Dateien gehen immer sofort */
     public function modLoeschen(array $wer, int $beitrag, string $grund, bool $patient): void {
         self::hg($wer);
         $grund = $patient ? 'Patientendaten' : $this->grund($grund, 'Bitte einen Grund angeben. Er steht dann am Beitrag.');
@@ -314,6 +322,8 @@ final class Themen {
             $b = $this->beitrag($beitrag);
             if (!$b || $b['weg'] !== '') throw new Fehler('Diesen Beitrag gibt es nicht mehr.', 404);
             $auf = $patient ? '' : ($b['id'] === $b['erster'] ? $b['titel'] . "\n\n" : '') . $b['text'];
+            $namen = array_column((new Dateien($this->d))->zu([$beitrag])[$beitrag] ?? [], 'name');
+            if ($auf !== '' && $namen) $auf .= "\n\nDateien (gelöscht): " . implode(', ', $namen);
             $this->leeren($beitrag, 'moderation', $grund);
             $this->d->tun("INSERT INTO moderation (zeit, was, thema, beitrag, konto, grund, aufgehoben) VALUES (?,'entfernt',?,?,?,?,?)", time(), (int)$b['thema'], $beitrag, (int)$b['konto'], $grund, $auf);
             $this->boten?->legen('entfernt', (int)$b['konto'], ['grund' => $grund]);

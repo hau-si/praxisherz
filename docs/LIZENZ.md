@@ -64,6 +64,8 @@ offen ─ freischalten ─▶ code ─ Code richtig ─▶ aktiv ─ beenden ─
 
 Das Forum (`lizenzserver/forum`, erreichbar unter `praxisherz.de/forum`) läuft auf dem Webspace des Lizenzservers und liest von dort nur Nummer, Praxisname, E-Mail-Adresse und Beginn der Freischaltung.
 Endet oder ruht sie, endet der Zugang beim nächsten Klick. Der Praxisserver hat mit dem Forum nichts zu tun. Einrichten: `lizenzserver/README.md`, „Forum“.
+Dateien an Beiträgen (`forum/src/Dateien.php`) kommen als gewöhnliches Formular, weil das Forum ohne Skript gehen muss. JSON wird geprüft und wie Text nach Patientendaten durchsucht, Bilder werden neu gezeichnet.
+Vor dem Senden bleibt nichts auf dem Server liegen: Nach einer Rückfrage reisen die Dateien im Formular mit.
 
 ## Zuordnungsdatei für „Zahlen aus T2med“
 

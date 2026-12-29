@@ -6,8 +6,8 @@ use Praxisherz\Lizenzserver\Fehler;
 
 /** Der Text sieht nach Patientendaten aus: nichts speichern, erst fragen. */
 final class Rueckfrage extends \RuntimeException {
-    /** @param list<string> $funde */
-    public function __construct(public readonly array $funde, public readonly string $wert) { parent::__construct('Rückfrage'); }
+    /** @param list<string> $funde im Text @param list<string> $dateien ganze Sätze zu Dateien */
+    public function __construct(public readonly array $funde, public readonly string $wert, public readonly array $dateien = []) { parent::__construct('Rückfrage'); }
 }
 
 /** Eine Anfrage: Kopfzeilen, Rechte, Aktionen, Seiten, Arbeit nach der Antwort. */
@@ -179,6 +179,7 @@ final class Eingang {
     private function seite(string $fehler = '', ?Rueckfrage $frage = null): void {
         header('Content-Type: text/html; charset=utf-8');
         $s = self::get('s');
+        if (self::get('datei') !== '' && $this->wer && !$this->regelnOffen() && $fehler === '' && !$frage && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { $this->herunterladen((int)self::get('datei')); return; }
         $a = $this->ansicht($fehler, $frage);
         if (in_array($s, self::OFFEN, true)) { echo $a->offen($s); return; }
         if (!$this->wer) { echo $a->anmeldung($s); return; }
@@ -187,12 +188,22 @@ final class Eingang {
         echo $a->mitglied($s);
     }
 
+    /** Datei an einem Beitrag. Ohne Anmeldung erscheint wie überall die Anmeldeseite. */
+    private function herunterladen(int $nr): void {
+        $x = (new Dateien($this->d))->eins($nr);
+        if ($x) { Dateien::ausgeben($x); return; }
+        http_response_code(404);
+        echo $this->ansicht('Diese Datei gibt es nicht mehr.')->mitglied('');
+    }
+
     // ---- Aktionen
 
     private function post(): void {
         $aktion = self::feld('aktion');
         $recht = self::AKTIONEN[$aktion] ?? '';
         try {
+            // Größer als das Formular sein darf: PHP verwirft dann alles, auch den Text
+            if (!$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) throw new Fehler('Die Dateien waren zu groß, es ist nichts angekommen. Gehen Sie im Browser auf „Zurück“, meist steht Ihr Text dort noch. Erlaubt sind 2 MB je Datei und 4,5 MB zusammen.', 413);
             if ($recht === '') throw new Fehler('Diese Aktion gibt es nicht.', 400);
             if ($recht !== 'marke' && !hash_equals($this->zugang->marke(), self::feld('csrf')))
                 throw new Fehler($this->wer || in_array($recht, ['offen', 'marke'], true) ? 'Die Seite war zu lange offen. Bitte noch einmal absenden.' : 'Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.', 403);
@@ -215,12 +226,22 @@ final class Eingang {
         }
     }
 
-    /** Text auf mögliche Patientendaten prüfen; bestätigt gilt genau dieser Wortlaut. */
-    private function pruefen(string ...$texte): void {
+    /** Dateien dieser Anfrage, geprüft. $schon = so viele hängen schon am Beitrag */
+    private function dateien(int $schon = 0): array {
+        [$da, $fehler] = Dateien::anfrage();
+        if ($fehler !== '') throw new Fehler($fehler);
+        $geprueft = Dateien::pruefen($da, Dateien::erlaubt($this->einst['forum']), $schon);
+        if (Dateien::ungesehen($geprueft) && self::feld('ungesehen') !== '1') throw new Fehler('In Bilder und PDF kann das Forum nicht hineinsehen. Bitte prüfen Sie selbst, dass keine Patientendaten darin stehen, und setzen Sie den Haken.');
+        return $geprueft;
+    }
+
+    /** Text und Dateien auf mögliche Patientendaten prüfen; bestätigt gilt genau dieser Wortlaut mit genau diesen Dateien. */
+    private function pruefen(array $dateien, string ...$texte): void {
         $funde = array_values(array_unique(array_merge(...array_map(Text::funde(...), $texte))));
-        if (!$funde) return;
-        $wert = substr($this->d->pruefwert('geprueft', $this->wer['id'] . '|' . implode("\n\0", array_map(Text::sauber(...), $texte))), 0, 32);
-        if (!hash_equals($wert, self::feld('geprueft'))) throw new Rueckfrage($funde, $wert);
+        $in = Dateien::funde($dateien);
+        if (!$funde && !$in) return;
+        $wert = substr($this->d->pruefwert('geprueft', $this->wer['id'] . '|' . implode("\n\0", [...array_map(Text::sauber(...), $texte), ...array_map(static fn(array $x): string => $x['name'] . '|' . $x['pruef'], $dateien)])), 0, 32);
+        if (!hash_equals($wert, self::feld('geprueft'))) throw new Rueckfrage($funde, $wert, $in);
     }
 
     /** Zustand der Liste links behalten */
@@ -302,26 +323,31 @@ final class Eingang {
             case 'thema':
                 if (self::feld('suchen') !== '') {        // ohne Skript: nur passende Themen zeigen
                     if (!$this->d->versuch('aehnlich:' . $ich, 120, 60)) throw new Fehler('Bitte einen Moment warten und dann noch einmal suchen.');
-                    $this->seite();
+                    $this->seite(Dateien::anfrage()[1]);
                     return;
                 }
                 Themen::titelPruefen(self::feld('titel'));
                 Themen::textPruefen(self::feld('text'));
-                $this->pruefen(self::feld('titel'), self::feld('text'));
-                $t = $this->themen->anlegen($w, self::feld('bereich'), self::feld('titel'), self::feld('text'), self::feld('folgen') === '1');
+                $dateien = $this->dateien();
+                $this->pruefen($dateien, self::feld('titel'), self::feld('text'));
+                $t = $this->themen->anlegen($w, self::feld('bereich'), self::feld('titel'), self::feld('text'), self::feld('folgen') === '1', $dateien);
                 $this->weiter(['t' => $t], 'gesendet');
                 return;
             case 'antwort':
                 Themen::textPruefen(self::feld('text'));
-                $this->pruefen(self::feld('text'));
+                $dateien = $this->dateien();
+                $this->pruefen($dateien, self::feld('text'));
                 $neu = $this->themen->ersterNeue($nr, $w);        // beim Schreiben dazugekommen: dorthin statt zum eigenen Beitrag
-                $id = $this->themen->antworten($w, $nr, self::feld('text'), self::feld('folgen') === '1');
+                $id = $this->themen->antworten($w, $nr, self::feld('text'), self::feld('folgen') === '1', $dateien);
                 $this->weiter(['t' => $nr, 'p' => $this->themen->seiteVon($nr, $neu ?: $id)] + self::liste(), $neu ? 'inzwischen' : 'gesendet', '#b' . ($neu ?: $id));
                 return;
             case 'aendern':
                 $this->themen->eigener($w, $nr);
-                $this->pruefen(self::feld('titel'), self::feld('text'));
-                $b = $this->themen->aendern($w, $nr, self::feld('titel'), self::feld('text'), (int)self::feld('stand'));
+                $weg = array_values(array_unique(array_map('intval', array_filter(is_array($_POST['weg'] ?? null) ? $_POST['weg'] : [], 'is_string'))));
+                $bleibt = array_filter((new Dateien($this->d))->zu([$nr])[$nr] ?? [], static fn(array $x): bool => !in_array((int)$x['id'], $weg, true));
+                $dateien = $this->dateien(count($bleibt));
+                $this->pruefen($dateien, self::feld('titel'), self::feld('text'));
+                $b = $this->themen->aendern($w, $nr, self::feld('titel'), self::feld('text'), (int)self::feld('stand'), $dateien, $weg);
                 $this->weiter(['t' => $b['thema'], 'p' => $this->themen->seiteVon((int)$b['thema'], $nr)], 'geaendert', '#b' . $nr);
                 return;
             case 'loeschen':
@@ -335,7 +361,7 @@ final class Eingang {
             case 'gelesen': $this->themen->allesGelesen($ich); $this->weiter(self::liste(), 'gelesen'); return;
             case 'melden':
                 $b = $this->themen->beitrag($nr);
-                $this->pruefen(self::feld('text'));
+                $this->pruefen([], self::feld('text'));
                 $this->themen->melden($w, $nr, self::feld('grund'), self::feld('text'));
                 $this->weiter(['t' => (int)$b['thema'], 'p' => $this->themen->seiteVon((int)$b['thema'], $nr)], 'gemeldet');
                 return;
