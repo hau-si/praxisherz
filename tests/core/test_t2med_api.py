@@ -26,7 +26,8 @@ class Sperre(unittest.TestCase):
         self.zugang = d / 'zugang'
         self.zugang.mkdir()
         for p in (mock.patch.object(v, 'registry', return_value=MODS), mock.patch.object(v, 'ETC', d / 'etc'), mock.patch.object(v, 'STATE', d / 'stand'),
-                  mock.patch.object(v, 'ZUGANG', self.zugang), mock.patch.object(v, 'ABLAGE_PUB', d / 'fehlt.pub'), mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'distribute', return_value=[]),
+                  mock.patch.object(v, 'ZUGANG', self.zugang), mock.patch.object(v, 'ABLAGE_PUB', d / 'fehlt.pub'),
+                  mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'distribute', return_value=[]),
                   mock.patch.object(v, '_group_exists', return_value=True), mock.patch.object(t2med_api, 'PRUEFWERT', t2med_api.pruefwert(CODE))):
             p.start()
             self.addCleanup(p.stop)
