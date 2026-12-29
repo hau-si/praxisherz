@@ -297,7 +297,12 @@ class Doku(unittest.TestCase):
         self.text(s, '#gd-wahl .patient-karte', 'Mustermann')
         s.locator('#gd-liste a', has_text='Beispiel, Tom').click()
         s.locator('.pk-platz .patient-karte', has_text='Beispiel').wait_for()
-        self.assertEqual(s.evaluate("JSON.parse(sessionStorage.getItem('ph-patient')).nummer"), '1310')
+        # Die Karte kommt vom Server, gemerkt wird der Patient erst, wenn core.js gelaufen ist
+        for _ in range(100):
+            if (nummer := s.evaluate("JSON.parse(sessionStorage.getItem('ph-patient')).nummer")) == '1310':
+                break
+            s.wait_for_timeout(50)
+        self.assertEqual(nummer, '1310')
 
     def test_liste_filtern(self):
         s = self.seite()
