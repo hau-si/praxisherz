@@ -185,7 +185,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Urlaub | `reise` | `urlaub` |
 | Verpasste Termine | `flagge` | `verpasst` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
-| Anlässe für Termine | `liste` | `anlässe`, `ziffergruppen` |
+| Anlässe für Termine | `liste` | `anlässe`, `ziffergruppen`, `^wörterliste ` |
 | TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner`, `beträge` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `zuständigkeit`, `bewerbung`, `rufgruppen` |
@@ -210,6 +210,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Anzeige (was mit angezeigt wird) | `ansehen` | `^anzeige ` |
 | Verbandbuch | `pflaster` | `verbandbuch`, `unfall` |
 | Behandlungsprogramme (DMP) | `puls` | `^dmp ` |
+| Aufnahme (Doku) | `mikrofon` | `^aufnahme starten ` |
 | Alles andere | `einstellungen` | `einrichten` |
 
 ### Knöpfe, Reiter, Abstände (Basis, seit 22.12.2026)

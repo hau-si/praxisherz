@@ -218,7 +218,7 @@ final class Ansicht {
     }
 
     public static function einstellungen(\PraxisherzModul $k): string {
-        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstAkte($k) . self::einstVonSelbst($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
+        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstWoerter() . self::einstAkte($k) . self::einstVonSelbst($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
     }
 
     private static function einstKi(\PraxisherzModul $k): string {
@@ -257,6 +257,13 @@ final class Ansicht {
                 . '<p class="gd-klein">Immer angehängt wird: „' . doku_h(Anweisung::FEST) . '“</p>' . ($eigen ? self::haken('vorgabe', 'Vorgabe wiederherstellen', false) : '')
                 . self::haken('freigeben', 'Ich bin Ärztin oder Arzt, habe die Anweisung gelesen und gebe sie für die Praxis frei.', false) . '<button class="button primary">Speichern</button>')
             . ($f ? self::einstForm('anweisung-sperren', '<button class="button secondary" data-frage="Freigabe zurücknehmen?">Freigabe zurücknehmen</button>') : '') . '</div></details>';
+    }
+
+    private static function einstWoerter(): string {
+        return '<details class="fold" id="woerter" data-symbol="liste"><summary><h2>Wörterliste</h2></summary><div class="fold-body">'
+            . '<p>Namen, die die Spracherkennung oft falsch schreibt: Medikamente, Kliniken, Kollegen, Orte. Je Zeile ein Wort. Wissen Sie, was stattdessen im Text steht, schreiben Sie es nach einem Doppelpunkt dazu.</p>'
+            . self::einstForm('woerter', '<input type="hidden" name="gesehen" value="' . Woerter::pruefwert() . '"><label class="gd-feld"><span>Wörter</span><textarea name="text" rows="12" spellcheck="false" placeholder="Apixaban: a pixaban, api xaban&#10;Klinikum Beispielstadt">' . doku_h(Woerter::text()) . '</textarea></label>'
+                . '<ul class="gd-klein"><li>Was nach dem Doppelpunkt steht, ersetzt Doku in jeder neuen Aufnahme selbst, aber nur als ganzes Wort.</li><li>Alle Wörter gehen mit an die KI, die den Entwurf schreibt. Bitte keine Namen von Patienten eintragen.</li></ul><button class="button primary">Speichern</button>') . '</div></details>';
     }
 
     private static function einstAkte(\PraxisherzModul $k): string {

@@ -197,7 +197,7 @@ $pl = $brief('Plan', ['datum' => $tag(-3)]);
 Dokumente::aufgabeNeu($pl, 'Kontrolle in 6 Monaten', 'anna', '', $erika, $personen);
 $v = $auf($erika);
 check(array_column($v['offen'], 'text') === ['Patient anrufen', 'Bitte EKG', 'Kontrolle in 6 Monaten'], 'an sich selbst nicht, Geplantes zuletzt');
-$pdo->exec("UPDATE aufgaben SET erstellt = erstellt - 2 * 86400 WHERE dokument = $g");
+$pdo->exec('UPDATE aufgaben SET erstellt = ' . (new DateTimeImmutable('-2 days noon'))->getTimestamp() . " WHERE dokument = $g");      // mittags: kurz nach Mitternacht wären es sonst drei Tage
 $pdo->exec("UPDATE dokumente SET vidiert_zeit = vidiert_zeit - 3 * 86400 WHERE id = $verm");
 $lange = static fn(): array => array_column(array_filter($auf($erika)['offen'], fn($x) => $x['lange']), 'text');
 check($lange() === ['Bitte EKG'], 'nach drei Praxistagen „lange offen“, nach zweien nicht');

@@ -161,7 +161,7 @@ final class Ki {
                     'sprecher' => $e['sprecher'], 'modell' => self::modell($z['anbieter'], $e['ton'], 'ton'), 'ersatz' => self::ersatz($k, 'ton')], '', $nur !== null);
                 if ($t === null) { $haengt[$id] = true; continue; }
                 if (isset($haengt[$id])) continue;
-                Sitzungen::anhaengen($k, $a, $t, $jetzt);          // erst speichern, dann abholen und den Ton löschen
+                Sitzungen::anhaengen($k, $a, Woerter::ersetzen($t), $jetzt);          // erst speichern, dann abholen und den Ton löschen
                 $k->kiSchlangeWeg(self::BEREICH, self::vorgangTon($a));
                 Aufnahmen::tonWeg($a);
             } catch (\RuntimeException | \InvalidArgumentException $x) {
@@ -190,7 +190,7 @@ final class Ki {
                 $quelle = Sitzungen::quelle($s['gespraech']);
                 if ($s['e_quelle'] !== $quelle) Speicher::pdo()->prepare("UPDATE sitzungen SET e_quelle = ? WHERE id = ? AND e_stand = 'wartet'")->execute([$quelle, $id]);
                 $t = $k->kiSchlange(self::BEREICH, self::vorgangText($s['id']), ['art' => 'text', 'anbieter' => $e['text']['anbieter'], 'anweisung' => Anweisung::text(),
-                    'text' => "Text des Gesprächs:\n" . $s['gespraech'], 'modell' => self::modell($z['anbieter'], $e['text'], 'text'), 'json' => true, 'ersatz' => self::ersatz($k, 'text')], '', $nur !== null);
+                    'text' => Woerter::fuerKi() . "Text des Gesprächs:\n" . $s['gespraech'], 'modell' => self::modell($z['anbieter'], $e['text'], 'text'), 'json' => true, 'ersatz' => self::ersatz($k, 'text')], '', $nur !== null);
                 if ($t === null) continue;
                 Sitzungen::entwurfVonKi($k, $s['id'], $quelle, Entwurf::ausAntwort($t), $jetzt);
                 $k->kiSchlangeWeg(self::BEREICH, self::vorgangText($s['id']));

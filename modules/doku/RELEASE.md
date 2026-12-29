@@ -1,5 +1,10 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.0-beta.4
+
+- **Wörterliste (Einstellungen → Wörterliste):** Namen, die die Spracherkennung oft falsch schreibt. Was Sie dazu als „gehört“ eintragen, ersetzt Doku in jeder neuen Aufnahme als ganzes Wort; Zahlen fasst es nie an. Alle Wörter gehen als Schreibhilfe mit an die KI, die den Entwurf schreibt.
+- Nur mit Tests geprüft, nicht mit einer echten KI.
+
 ## 0.1.0-beta.3
 
 - **Gleich aufnehmen (ab Werk aus):** Ein Admin kann unter Einstellungen → Aufnahme starten festlegen, dass die Aufnahme nach „Gespräch dokumentieren“ in T2med von selbst beginnt, sobald der Haken zum Einverständnis gesetzt ist. Ist dieser Haken ausgeschaltet, beginnt sie sofort. Nur, solange zum Patienten an diesem Tag noch nichts da ist.

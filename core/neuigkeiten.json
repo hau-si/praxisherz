@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.10",
+    "punkte": [
+      {
+        "titel": "Doku: Wörterliste",
+        "text": "Schreibt die Spracherkennung Medikamente oder Kliniken immer wieder falsch, tragen Sie die richtige Schreibweise einmal ein. Doku berichtigt sie in jeder neuen Aufnahme.",
+        "link": "/doku/einstellungen#woerter",
+        "modul": "doku"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.9",
     "punkte": [
       {

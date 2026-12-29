@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.10
+
+- Anleitung und Suche: Wörterliste in Doku (Doku 0.1.0-beta.4).
+- Einstellungen der Module: Symbole für „Aufnahme starten“ und „Wörterliste“.
+
 ## 0.22.1-beta.9
 
 - Anleitung und Suche: Doku nimmt auf Wunsch gleich beim Aufruf aus T2med auf (Doku 0.1.0-beta.3).

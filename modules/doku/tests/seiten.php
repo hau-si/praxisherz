@@ -100,6 +100,14 @@ $vs = ['aktion' => 'von-selbst', 'an' => '1'];
 check(str_contains(ort(aufruf($dir, '/doku/einstellungen', 'einstellungen', $post($vs))), 'fehler='), 'einschalten darf nur ein Admin');
 check(str_contains(ort(aufruf($dir, '/doku/einstellungen', '', $post($vs), [], null, 'admin')), 'ok='), 'eingeschaltet');
 check(($nochmal()['aufnehmen'] ?? '') === $s, 'eingeschaltet: leeres Gespräch gleich aufnehmen');
+// Wörterliste: Formular steht da, speichern mit Recht „einstellungen“, ein veraltetes Formular überschreibt nichts
+$o = aufruf($dir, '/doku/einstellungen', 'einstellungen');
+check(preg_match('/value="woerter">.*?name="gesehen" value="([0-9a-f]{64})".*?name="text"/s', $o, $m) === 1, 'Formular der Wörterliste');
+$wl = ['aktion' => 'woerter', 'gesehen' => $m[1] ?? '', 'text' => 'Apixaban: a pixaban'];
+check(!str_contains(ort(aufruf($dir, '/doku/einstellungen', 'aufnehmen', $post($wl))), 'ok='), 'Wörterliste nicht ohne Recht');
+check(str_contains(ort(aufruf($dir, '/doku/einstellungen', 'einstellungen', $post($wl))), 'ok='), 'Wörterliste gespeichert');
+aufruf($dir, '/doku/einstellungen', 'einstellungen', $post(['text' => ''] + $wl));
+check(str_contains(aufruf($dir, '/doku/einstellungen', 'einstellungen'), '>Apixaban: a pixaban</textarea>'), 'veraltetes Formular ändert nichts');
 $o = aufruf($dir, $ziel, ALLE);
 check(str_contains($o, 'Beispiel') && str_contains($o, '01.01.1970') && str_contains($o, 'id="gd-start"') && str_contains($o, 'id="gd-senden"') && preg_match('/id="gd-ja"[^>]*checked/', $o) === 0 && !str_contains($o, 'style="'), 'Gespräch mit Patient, Einverständnis nicht vorangekreuzt');
 check(!str_contains(aufruf($dir, $ziel, 'aufnehmen'), 'id="gd-senden"'), 'ohne Recht kein Knopf zum Übertragen');

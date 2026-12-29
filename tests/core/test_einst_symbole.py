@@ -13,7 +13,7 @@ BEREICHE = {
     'dokumente': ['eingaenge', 'post', 'aufbereitung', 'ki', 'benennung', 'emails', 'mail-regeln', 'regeln', 'rechnungen', 'vidierknoepfe', 'ablauf', 'vertretung', 't2med',
                   'fax', 'faxdrucker', 'antworten',
                   'patientenpost', 'aufbewahrung', 'auswertung'],
-    'doku': ['ki', 'anweisung', 'akte', 'aufbewahrung'],
+    'doku': ['ki', 'anweisung', 'woerter', 'akte', 'von-selbst', 'bestaetigungen', 'aufbewahrung'],
     'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
     'kalender': ['zeiten', 'online', 'telefonmenue', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'personen', 'zaehler', 'aufbewahrung'],
     'homepage': ['verbindung', 'wordpress', 'anfrage', 'akuttermin', 'stellen', 'bewertung', 'google'],

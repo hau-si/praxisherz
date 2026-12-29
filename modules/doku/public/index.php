@@ -5,7 +5,7 @@ declare(strict_types=1);
  * als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/doku (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Ansicht, Anweisung, Aufnahmen, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Start, Unvollstaendig, Zuordnung};
+use PraxisherzDoku\{Akte, Ansicht, Anweisung, Aufnahmen, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Start, Unvollstaendig, Woerter, Zuordnung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -231,6 +231,9 @@ try {
                 case '/einstellungen anweisung-sperren':
                     Anweisung::sperren();
                     doku_weiter($einst . '#anweisung', 'Freigabe zurückgenommen. Die KI schreibt keine Entwürfe mehr.');
+                case '/einstellungen woerter':
+                    $n = Woerter::speichern($text('text'), $text('gesehen'));
+                    doku_weiter($einst . '#woerter', $n === 0 ? 'Gespeichert. Die Liste ist leer.' : 'Gespeichert: ' . ($n === 1 ? '1 Wort' : $n . ' Wörter') . '. Gilt ab der nächsten Aufnahme.');
                 case '/einstellungen von-selbst':
                     Bestaetigung::vonSelbstSchalten($k, $text('an') === '1');
                     doku_weiter($einst . '#von-selbst', $text('an') === '1' ? 'Eingeschaltet. Gilt ab dem nächsten Aufruf aus T2med.' : 'Die Aufnahme beginnt nur noch mit „Aufnahme starten“.');
@@ -243,7 +246,7 @@ try {
         } catch (PDOException $e) {
             throw $e;
         } catch (InvalidArgumentException | RuntimeException $e) {
-            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'von-selbst' => 'von-selbst', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : $hier, '', $e->getMessage());
+            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'woerter' => 'woerter', 'von-selbst' => 'von-selbst', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : $hier, '', $e->getMessage());
         }
     }
 

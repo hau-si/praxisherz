@@ -3,7 +3,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Zuordnung};
+use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Woerter, Zuordnung};
 // Modul Doku ohne Webseite: Entwurf, Start (GDT, FHIR), Aufnahme in Teilen, KI, zwei Fenster, Rückweg (GDT, FHIR, Device Flow), Löschfristen. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $teil = '', string $klasse = \Throwable::class): \Throwable {
@@ -131,6 +131,23 @@ check(!glob("$dir/fluechtig/daten/ton/*") && !Aufnahmen::beschaeftigt(), 'Ton na
 $letzter = end($rufe);
 check(!str_contains($letzter['text'] . $letzter['anweisung'], 'Erika') && !str_contains($letzter['text'], '4711') && $letzter['json'] === true, 'keine Felder mit Personenangaben im Auftrag');
 $zahl = count($rufe); Ki::lauf($k); check(count($rufe) === $zahl, 'nichts doppelt an die KI');
+
+// Wörterliste: Gehörtes ersetzt das Programm selbst, die richtigen Schreibweisen gehen mit an die KI
+check(Woerter::fuerKi() === '' && Woerter::ersetzen('Husten') === 'Husten', 'leere Liste ändert nichts');
+check(Woerter::speichern("Apixaban: a pixaban,  Apixa Bahn\r\n\r\nKlinikum Beispielstadt\nIbuprofen: ibu profen", Woerter::pruefwert()) === 3, 'drei Wörter');
+check(Woerter::text() === "Apixaban: a pixaban, Apixa Bahn\nKlinikum Beispielstadt\nIbuprofen: ibu profen", 'aufgeräumt gespeichert');
+check(Woerter::ersetzen("[Sprecher 1] Nehmen Sie A  Pixaban 5 mg, ibu profen nicht. Sie habe a pixabans?") === "[Sprecher 1] Nehmen Sie Apixaban 5 mg, Ibuprofen nicht. Sie habe a pixabans?", 'nur ganze Wörter, Groß- und Kleinschreibung egal, Zahlen bleiben');
+wirft(fn() => Woerter::speichern('xy', str_repeat('0', 64)), 'zweites Gerät', 'inzwischen', Konflikt::class);
+foreach (["Apixaban: 5 mg" => 'keine Zahlen', "Apixaban: api\nRivaroxaban: API" => 'steht schon', "Apixaban: Rivaroxaban\nRivaroxaban" => 'selbst als richtiges Wort', '[x]' => 'Sonderzeichen',
+    implode("\n", array_map(static fn(int $i): string => "Wort $i", range(1, 201))) => 'höchstens 200'] as $roh => $grund) wirft(fn() => Woerter::speichern((string)$roh, Woerter::pruefwert()), "abgelehnt: $grund", $grund);
+Woerter::speichern("Sprech: sprecher", Woerter::pruefwert());
+check(Woerter::ersetzen('[Sprecher 1] der Sprecher') === '[Sprecher 1] der Sprech', 'Sprecherzeichen bleiben');
+Woerter::speichern("Hustensaft: husten\nApixaban", Woerter::pruefwert());
+$wi = Sitzungen::anlegen($k, null, '', 'x');
+$nr = Aufnahmen::beginnen($k, $wi, $f1, true, 'x'); Aufnahmen::teil($wi, $nr, 0, $ton); Aufnahmen::beenden($wi, $nr, strlen($ton)); Ki::lauf($k, $wi);
+$letzter = end($rufe);
+check(str_contains(Sitzungen::eins($k, $wi)['gespraech'], '[Sprecher 1] Hustensaft seit') && str_contains($letzter['text'], "Hustensaft\nApixaban\n\nText des Gesprächs:") && !str_contains($letzter['anweisung'], 'Apixaban'), 'im Text ersetzt, Liste steht vor dem Gespräch');
+Sitzungen::loeschen($k, $wi); Woerter::speichern('', Woerter::pruefwert());
 
 // Von Hand Geändertes überschreibt die KI nie
 $e = (int)$s['e_nr'];

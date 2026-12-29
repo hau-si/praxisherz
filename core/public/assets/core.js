@@ -2653,7 +2653,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['reise', ['urlaub']],
     ['flagge', ['verpasst']],
     ['kalender', ['plan ', 'termin']],
-    ['liste', ['anlässe', 'ziffergruppen']],
+    ['liste', ['anlässe', 'ziffergruppen', '^wörterliste ']],
     ['sono-schilddruese', ['tirads']],
     ['tabelle', ['buchhaltung', 'messwert', 'rechner', 'beträge']],
     ['team', ['benutzer', 'personen', 'funktionen', 'zuständigkeit', 'bewerbung', 'rufgruppen']],
@@ -2678,6 +2678,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['ansehen', ['^anzeige ']],
     ['pflaster', ['verbandbuch', 'unfall']],
     ['puls', ['^dmp ']],
+    ['mikrofon', ['^aufnahme starten ']],
     ['einstellungen', ['einrichten']]
   ];
   var symbolZu = function (z, wort) {
