@@ -276,7 +276,7 @@ Gibt es die Einträge schon, ändern Sie beim Eintrag für Aufnahmen nur Adresse
 
 Öffnen Sie **Doku → Einstellungen → KI**. Wählen Sie für die Aufnahme „KI-Rechner Aufnahmen“ und für den Entwurf „KI-Rechner Texte“. Der Haken „Sprecher trennen, wenn die KI es kann“ muss gesetzt sein.
 
-Machen Sie dann in Doku eine Probeaufnahme ohne Patient: zu zweit, ein erfundenes Gespräch von etwa fünf Minuten. Im Gespräch steht danach „[Sprecher 1]“ und „[Sprecher 2]“.
+Nehmen Sie dann in Doku ohne Patient auf: zu zweit, ein erfundenes Gespräch von etwa fünf Minuten. Im Gespräch steht danach „[Sprecher 1]“ und „[Sprecher 2]“.
 
 ## Gut zu wissen
 

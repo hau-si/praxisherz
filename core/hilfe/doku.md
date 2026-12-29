@@ -3,7 +3,7 @@ titel: Gespräch aufnehmen, prüfen und in die Akte bringen
 kurz: Gespräch nach Einverständnis aufnehmen, den Entwurf prüfen und mit einem Klick in die T2med-Akte übertragen.
 gruppe: Im Praxisalltag
 reihe: 105
-suche: doku gespräch aufnehmen aufnahme mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript probeaufnahme
+suche: doku gespräch aufnehmen aufnahme zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
 programm: /doku/
 symbol: mikrofon
 seiten: /doku/einstellungen#einrichten
@@ -14,7 +14,7 @@ Doku nimmt das Gespräch mit dem Patienten auf und schreibt daraus einen Entwurf
 ## Gespräch dokumentieren {#aufnehmen}
 
 #### Aus T2med starten
-Klicken Sie in T2med beim Patienten auf „Gespräch dokumentieren“. Doku öffnet sich mit dem Patienten.
+Klicken Sie in T2med beim Patienten auf „Gespräch dokumentieren“. Doku öffnet sich mit dem Patienten oben in der Leiste. Oder wählen Sie den Patienten in Doku oben selbst.
 
 #### Einverständnis einholen
 Fragen Sie alle im Raum, ob sie mit der Aufnahme einverstanden sind. Danach setzen Sie den Haken.
@@ -36,8 +36,19 @@ Setzen Sie den Haken „Ich habe den Entwurf mit dem Gespräch verglichen.“ un
 
 > Klappt nicht: Steht am Gespräch „Am PC nicht geschrieben“, klicken Sie auf [[Noch einmal übertragen]]. Der Praxisherz-Agent muss an diesem PC laufen.
 
+## Patient erst später zuordnen {#zuordnen}
+
+#### Ohne Patient aufnehmen
+Klicken Sie links bei „Aufnahmen“ auf das [[+]] und nehmen Sie auf. Die Aufnahme steht danach links als „Ohne Patient“.
+
+#### Patient wählen
+Klicken Sie links auf die Aufnahme und suchen Sie oben den Patienten. Erst danach lässt sich der Entwurf übertragen.
+
+#### Falscher Patient
+Klicken Sie oben in der Leiste auf die Mülltonne und wählen Sie den richtigen Patienten. Gespräch und Entwurf bleiben erhalten. Nach dem Übertragen geht das nicht mehr.
+
 ## Später weitermachen {#offen}
-Was noch nicht übertragen ist, steht unter [[Offene Entwürfe]]. Alle, die aufnehmen dürfen, sehen diese Liste. Offenes wird 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen.
+Links stehen alle Aufnahmen: unter [[Offen]], was noch nicht übertragen ist, daneben das Übertragene. Alle, die aufnehmen dürfen, sehen diese Liste. Offenes wird 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen.
 
 ## Ohne KI {#ohne-ki}
 Gespräch und Entwurf können Sie auch selbst schreiben und übertragen. Hat die KI keinen Entwurf geliefert, klicken Sie auf [[Entwurf schreiben lassen]].
@@ -57,7 +68,12 @@ Unter „Anweisung für den Entwurf“ steht, wie die KI schreiben soll. Eine Ä
 #### Rechte vergeben
 Unter **Einrichtung → Benutzer und Gruppen** legen Sie fest, wer aufnehmen und wer übertragen darf.
 
+#### Haken ausschalten (freiwillig)
+Unter **Doku → Einstellungen → Bestätigungen** kann ein Admin den Haken vor der Aufnahme und den vor dem Übertragen für die ganze Praxis ausschalten. Ab Werk sind beide an.
+
+> Achtung: Das Einverständnis aller Anwesenden brauchen Sie auch ohne Haken, und auch dann muss jemand den Entwurf prüfen.
+
 #### Ausprobieren
-Klicken Sie in Doku auf [[Probeaufnahme ohne Patient]]. Sie geht nie in die Akte.
+Nehmen Sie ohne Patient auf und löschen Sie die Aufnahme danach links mit der Mülltonne. Ohne Patient geht nichts in die Akte.
 
 > Tipp: Am eigenen KI-Rechner kommen Gespräche aus Doku vor Dokumenten und Telefon an die Reihe. Nur Anrufer, die gerade mit der KI sprechen, gehen vor.

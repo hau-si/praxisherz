@@ -28,6 +28,29 @@ final class Sitzungen {
         return $id;
     }
 
+    /** Noch nicht angelegtes Gespräch für die Seite „neu“: Angelegt wird es erst mit der ersten Aufnahme oder dem ersten Buchstaben. */
+    public static function neu(): array {
+        return ['id' => '', 'stand' => 'offen', 'probe' => 1, 'kontext' => '', 'patient' => [], 'gespraech' => '', 'g_nr' => 1, 'entwurf' => Entwurf::leer(), 'e_nr' => 1, 'e_stand' => '', 'e_quelle' => '', 'e_fehler' => '', 'hand' => 0,
+            'marke' => '', 'fehler' => '', 'einverstanden' => 0, 'erstellt' => time(), 'erstellt_von' => '', 'geaendert' => time(), 'gdt' => '', 'gdt_stand' => '', 'aufnahmen' => []];
+    }
+
+    /**
+     * Gespräch einem Patienten zuordnen ($p aus Zuordnung::pruefen) oder den Patienten herausnehmen (null). $vorher = Prüfwert des Patienten, den die Seite
+     * gezeigt hat. Der Zugang aus T2med gehört zum bisherigen Patienten und wird vergessen, sonst ginge der Eintrag an dessen Auftrag zurück.
+     */
+    public static function zuordnen(\PraxisherzModul $k, string $id, ?array $p, string $vorher, ?int $jetzt = null): void {
+        Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $p, $vorher, $jetzt): void {
+            $s = self::offen(self::eins($k, $id));
+            $ist = Zuordnung::marke($s);
+            if (Zuordnung::marke(['probe' => $p === null ? 1 : 0, 'patient' => $p ?? []]) === $ist) return;                 // zweiter Klick
+            if (!hash_equals($ist, $vorher)) throw new Konflikt(Zuordnung::VERALTET);
+            if ((new \PraxisherzMarke((string)$s['marke']))->unklar()) throw new \InvalidArgumentException('Bitte zuerst unten klären, ob der Eintrag in T2med steht.');
+            // Neue Marke: Eine Übertragung, die den alten Patienten schon gelesen hat, kann danach nichts mehr anmelden
+            $pdo->prepare("UPDATE sitzungen SET probe = ?, patient = ?, kontext = '', marke = ?, fehler = '', geaendert = ? WHERE id = ?")
+                ->execute([$p === null ? 1 : 0, $p === null ? '' : $k->verschluesseln((string)json_encode($p, JSON_UNESCAPED_UNICODE), 'patient'), json_encode(['n' => bin2hex(random_bytes(6))]), $jetzt ?? time(), $id]);
+        });
+    }
+
     /** Aufruf aus T2med: offene Sitzung desselben Patienten von heute weiterführen (neuer Zugang zur Akte), sonst eine neue. */
     public static function fuerAufruf(\PraxisherzModul $k, array $patient, string $wer, ?int $jetzt = null): string {
         $jetzt ??= time();
@@ -174,8 +197,8 @@ final class Sitzungen {
     /** Zahlen für Seitenleiste und Startseite (nur Zahlen, ohne Namen). @return array{offen:int,bald:int,gdt:int} */
     public static function zahlen(?int $jetzt = null): array {
         $jetzt ??= time();
-        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FILTER (WHERE stand = 'offen' AND probe = 0 AND (gespraech != '' OR entwurf != '')) AS offen,
-            COUNT(*) FILTER (WHERE stand = 'offen' AND probe = 0 AND (gespraech != '' OR entwurf != '') AND geaendert < CAST(? AS INTEGER)) AS bald, COUNT(*) FILTER (WHERE gdt_stand = 'fehler') AS gdt FROM sitzungen");
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FILTER (WHERE stand = 'offen' AND (gespraech != '' OR entwurf != '')) AS offen,
+            COUNT(*) FILTER (WHERE stand = 'offen' AND (gespraech != '' OR entwurf != '') AND geaendert < CAST(? AS INTEGER)) AS bald, COUNT(*) FILTER (WHERE gdt_stand = 'fehler') AS gdt FROM sitzungen");
         $s->execute([$jetzt - (self::TAGE_OFFEN - self::TAGE_HINWEIS) * 86400]);
         return array_map('intval', $s->fetch());
     }

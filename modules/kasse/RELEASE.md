@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.5-beta.1
+
+- **Patient auch an Doku weitergeben:** Beim Wechsel zwischen den Modulen bleibt der Patient samt Zugang zu T2med jetzt auch in Doku erhalten, in beide Richtungen.
+
 ## 2.3.4
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 2.3.4-beta.178. Auch Server im stabilen Kanal bekommen sie.

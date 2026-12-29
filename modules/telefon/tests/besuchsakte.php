@@ -59,7 +59,7 @@ check($ruf(['geb' => '1950-01-01'] + $paket($id(1), $max))['stand'] === 'offen' 
 $r = $ruf($paket($id(1), $max));
 check($r['stand'] === 'fertig' && count($t->post) === 1 && $t->post[0][0] === 'token-1', 'geschrieben: ' . json_encode($r));
 $art = array_map(static fn(array $e): string => $e['resource']['resourceType'] . ' ' . preg_replace('#^.*/|\|.*$#', '', $e['resource']['meta']['profile'][0]), $t->post[0][1]['entry']);
-check($art === ['Observation FhirApiObservationAnamnese', 'Observation FhirApiObservationBefund', 'Procedure FhirApiProcedureProcedere', 'Observation FhirApiObservationFreitext'], 'Arten: ' . json_encode($art));
+check($art === ['Observation FhirApiObservationAnamnese', 'Observation FhirApiObservationBefund', 'Procedure FhirApiProcedureTherapie', 'Observation FhirApiObservationFreitext'], 'Arten: ' . json_encode($art));
 [$a, $b, $c, $n] = array_column($t->post[0][1]['entry'], 'resource');
 check($a['valueString'] === "Hausbesuch 24.12.2026 10:30\nSchmerzen" && $b['valueString'] === "RR 135/80 mmHg\nHerz: rhythmisch." && $c['code']['text'] === 'Medikation unverändert.' && $n['extension'][0]['valueString'] === 'n' && $a['identifier'][0]['value'] === 'ctx-1', 'Inhalt');
 check($ruf($paket($id(1), $max))['stand'] === 'fertig' && $ruf(['befehl' => 'stand', 'kennung' => $id(1)])['stand'] === 'fertig' && count($t->post) === 1, 'zweiter Klick schreibt nicht noch einmal');

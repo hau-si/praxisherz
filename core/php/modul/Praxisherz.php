@@ -2345,8 +2345,11 @@ class PraxisherzPatientUnpassend extends RuntimeException {}
 final class PraxisherzRueckweg {
     /** So viele Sekunden vor Ablauf gilt ein Kontext als „läuft gleich ab“. */
     public const PUFFER = 180;
-    /** Freitext-Kürzel, wenn das Modul kein eigenes hat (Karteikartentyp Befund in T2med, wie Feld 6220 beim GDT-Ergebnis). */
-    public const KUERZEL = 'b';
+    /**
+     * Eigene Eintragsarten von T2med (Profile des Leitfadens): fest, ohne Kürzel und nirgends zur Wahl. Ein Freitext mit dem Kürzel einer solchen Art wird es
+     * nie: T2med verwirft das Kürzel dann. Freitext mit Kürzel nur für alles andere.
+     */
+    public const EINTRAGSARTEN = ['anamnese' => 'ObservationAnamnese', 'befund' => 'ObservationBefund', 'therapie' => 'ProcedureTherapie', 'procedere' => 'ProcedureProcedere'];
     public const ABGELAUFEN = 'Der Zugang aus T2med ist abgelaufen (höchstens 4 Stunden). Bitte den Patienten frisch aus T2med öffnen und erneut ablegen.';
     public const KEIN_WEG = 'Kein Weg in die Akte: Bitte den Patienten aus T2med öffnen oder GDT für dieses Modul einschalten (Einrichtung → T2med → Zugang je Modul).';
     /** Tests: Ersatz für den allgemeinen FHIR-Zugang (bekommt die Verbindung „t2med“). */
@@ -2600,16 +2603,32 @@ final class PraxisherzRueckweg {
         };
     }
 
-    /** Allgemeine Teile für Text und PDF: PDF als Anhang, Text als Freitext mit $kuerzel. */
-    public static function teile(string $text, string $pdf, string $titel, int $zeit, string $kuerzel = self::KUERZEL): array {
+    /** Allgemeine Teile für Text und PDF: PDF als Anhang, Text als Befund, mit $kuerzel als Freitext. */
+    public static function teile(string $text, string $pdf, string $titel, int $zeit, string $kuerzel = ''): array {
         $titel = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $titel));
         $o = [];
         if ($pdf !== '') $o[] = ['name' => 'Dokument', 'gdt' => ['pdf' => $pdf],
             'fhir' => static fn($f, string $kontext, string $token) => $f->dokumentAblegen($kontext, $token, $pdf, $titel !== '' ? $titel : 'Ergebnis', $zeit)];
-        if ($text !== '') $o[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
-            'fhir' => static fn($f, string $kontext, string $token) => $f->transaktionSenden($token, self::freitext($kontext, $kuerzel, ($titel !== '' ? $titel . "\n" : '') . $text, $zeit))];
+        $ganz = ($titel !== '' ? $titel . "\n" : '') . $text;
+        if ($text !== '') $o[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) =>
+            $f->transaktionSenden($token, $kuerzel !== '' ? self::freitext($kontext, $kuerzel, $ganz, $zeit) : self::transaktion([self::eintrag($kontext, 'befund', $ganz, $zeit)]))];
         return $o;
     }
+
+    /** Ein Eintrag einer eigenen Art von T2med ($art aus EINTRAGSARTEN) für transaktion(); höchstens 4000 Zeichen, längere vorher teilen oder ablehnen. */
+    public static function eintrag(string $kontext, string $art, string $text, int $zeit): array {
+        $profil = self::EINTRAGSARTEN[$art] ?? throw new InvalidArgumentException('Unbekannte Eintragsart.');
+        $sd = 'https://fhir.t2med.de/StructureDefinition/';
+        $was = str_starts_with($profil, 'Procedure') ? 'Procedure' : 'Observation';
+        $wann = date(DATE_ATOM, $zeit);
+        $r = ['resourceType' => $was, 'meta' => ['profile' => [$sd . 'FhirApi' . $profil . '|1.0.0']], 'identifier' => [['system' => PraxisherzFhir::KONTEXT, 'value' => $kontext]]]
+            + ($was === 'Procedure' ? ['code' => ['text' => mb_substr($text, 0, 4000)], 'extension' => [['url' => $sd . 'FhirApiFeststellungszeitpunkt', 'valueDateTime' => $wann]]]
+                : ['status' => 'final', 'effectiveDateTime' => $wann, 'valueString' => mb_substr($text, 0, 4000)]);
+        return ['request' => ['method' => 'POST', 'url' => $was], 'resource' => $r];
+    }
+
+    /** Einträge als eine Transaktion: alle oder keiner. */
+    public static function transaktion(array $eintraege): array { return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => array_values($eintraege)]; }
 
     /** Freitext-Eintrag (Transaktion mit einer Observation, Profil „Freitext“). */
     public static function freitext(string $kontext, string $kuerzel, string $text, int $zeit): array {
@@ -2725,7 +2744,7 @@ final class PraxisherzUebergabe {
     public const GUELTIG = 120;
     public const FASSUNG = 2;
     /** Module, die einen Patienten aus T2med untereinander weitergeben (je Paar ein Austauschordner). */
-    public const MODULE = ['kasse', 'signatur', 'sono', 'fragebogen', 'telefon'];
+    public const MODULE = ['kasse', 'signatur', 'sono', 'fragebogen', 'telefon', 'doku'];
     /** Wurzel der Austauschordner (Tests setzen einen eigenen Ordner). */
     public static string $basis = '/var/spool/praxisherz/austausch';
 

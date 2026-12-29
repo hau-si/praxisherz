@@ -788,7 +788,7 @@ $sb = Bausteine::baustein('!Harnstau | N13.3 | Harnstauungsniere | akut | r');
 check(($sb['d']['seite'] ?? '') === 'R' && (Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | beidseits')['d']['seite'] ?? '') === 'B' && (Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | links')['d']['seite'] ?? '') === 'L', 'Seite gelesen');
 check(!isset(Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer')['d']['seite']) && !isset(Bausteine::baustein('!Zyste | N28.1 | Nierenzyste | dauer | x')['d']['seite']) && !isset(Bausteine::baustein('!Zyste | | | | R')['d']), 'ohne oder mit unbekannter Seite: keine Angabe');
 check(Bausteine::alsText(['bausteine' => [$sb]]) === '!Harnstau | N13.3 | Harnstauungsniere | akut | R' && Bausteine::baustein(Bausteine::alsText(['bausteine' => [$sb]])) === $sb, 'Seite bleibt beim Bearbeiten erhalten');
-$proc = Fhir::procedereRessource('ctx-1', 'Kontrolle Sono Abdomen in 6 Monaten', time());
+$proc = \PraxisherzRueckweg::eintrag('ctx-1', 'procedere', 'Kontrolle Sono Abdomen in 6 Monaten', time())['resource'];
 check($proc['resourceType'] === 'Procedure' && $proc['code']['text'] === 'Kontrolle Sono Abdomen in 6 Monaten', 'Procedure: ' . json_encode($proc));
 $bundle = Fhir::eintragRessource('ctx-1', 'SONO', 'Text', time(), [['icd' => 'K80.20', 'text' => 'Cholezystolithiasis', 'rel' => 'dauerhaft']], 'Kontrolle in 6 Monaten');
 check($bundle['type'] === 'transaction' && array_map(fn($e) => $e['resource']['resourceType'], $bundle['entry']) === ['Observation', 'Condition', 'Procedure'] && array_unique(array_map(fn($e) => $e['request']['method'], $bundle['entry'])) === ['POST'], 'eine Transaktion, nur POST');

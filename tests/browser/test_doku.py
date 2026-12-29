@@ -79,15 +79,15 @@ class Doku(unittest.TestCase):
         return s
 
     def probe(self):
+        """Neue Aufnahme, noch ohne Patient."""
         s = self.seite()
-        s.get_by_role('button', name='Probeaufnahme ohne Patient').click()
         s.locator('#gd-start').wait_for()
         return s
 
     def kennung(self, name):
         """Kennung des Gesprächs mit diesem Patienten aus der Liste (in der Datenbank steht er nur verschlüsselt)."""
-        s = self.seite('offen')
-        z = s.locator('.gd-liste a', has_text=name).first.get_attribute('href')
+        s = self.seite('?b=offen')
+        z = s.locator('#gd-liste a', has_text=name).first.get_attribute('href')
         s.close()
         return z.split('s=')[1]
 
@@ -102,9 +102,11 @@ class Doku(unittest.TestCase):
 
     def test_aufnahme_bis_entwurf(self):
         s = self.probe()
+        vorher = self.sql('SELECT COUNT(*) FROM sitzungen')
         s.locator('#gd-start').click()
         self.assertIn('einverstanden', s.locator('#gd-tonfehler').inner_text())
         self.assertFalse(s.locator('#gd-laeuft').is_visible(), 'ohne Einverständnis nimmt nichts auf')
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM sitzungen'), vorher, 'die Seite allein legt nichts an')
         s.locator('#gd-ja').check()
         s.locator('#gd-start').click()
         s.locator('#gd-laeuft').wait_for()
@@ -123,7 +125,7 @@ class Doku(unittest.TestCase):
         self.werte(s, '#gd-anamnese', 'Husten seit 3 Tagen.')
         self.assertIn('[Sprecher 2] Seit drei Tagen Husten.', s.locator('#gd-text').input_value())
         self.assertEqual(s.locator('#gd-befund').input_value(), '')
-        self.assertIn('Probeaufnahme ohne Patient', s.locator('#gd-grund').inner_text())
+        self.assertIn('Noch ohne Patient', s.locator('#gd-grund').inner_text())
         self.assertEqual(glob.glob(f'{self.tmp}/doku-ram/doku/ton/*'), [], 'Ton nach der Erkennung gelöscht')
         # zweite Aufnahme: ohne neue Bestätigung, eigener Abschnitt, von Hand Geändertes bleibt
         s.locator('#gd-befund').fill('Lunge frei')
@@ -196,27 +198,144 @@ class Doku(unittest.TestCase):
         pathlib.Path(f'{self.tmp}/doku-gdt/quittung-{n}.json').write_text(json.dumps({'stand': 'ok', 'text': '', 'zeit': 1}))
         s.locator('#gd-gdt.ok').wait_for()
 
+    def waehlen(self, s, name):
+        s.locator('#gd-wahl input[type=search], #gd-wahl input').first.fill(name)
+        s.locator('#gd-wahl').get_by_text(name).first.click()
+
+    def test_spaeter_zuordnen(self):
+        """Erst aufnehmen, dann oben den Patienten wählen: Die Zeile links zieht mit, danach geht der Eintrag an seine Nummer."""
+        s = self.probe()
+        s.locator('#gd-anamnese').fill('Rückenschmerz seit gestern')
+        self.text(s, '#gd-gesichert', 'Gespeichert')
+        self.assertRegex(s.url, r's=[0-9a-f]{32}$')
+        self.text(s, '#gd-liste .aktiv', 'Ohne Patient')
+        self.text(s, '#gd-grund', 'Noch ohne Patient')
+        s.reload()
+        s.wait_for_load_state('networkidle')
+        zwei = self.seite('?' + s.url.split('?')[1])
+        self.waehlen(s, 'Mustermann')
+        self.text(s, '#gd-liste .aktiv', 'Mustermann, Max')
+        s.locator('#gd-grund').wait_for(state='hidden')
+        # das zweite Fenster zeigte noch „ohne Patient“: seine Wahl überschreibt nichts
+        self.waehlen(zwei, 'Musterfrau')
+        zwei.wait_for_timeout(1500)
+        s.reload()
+        self.text(s, '.pk-platz .patient-karte', 'Mustermann, Max')
+        self.assertEqual(s.locator('#gd-anamnese').input_value(), 'Rückenschmerz seit gestern')
+        # Patient wieder heraus, der Text bleibt
+        s.get_by_role('button', name='Patient entfernen').click()
+        s.locator('.loeschen-frage').get_by_role('button', name='Ja, löschen').click()
+        s.locator('#gd-wahl').wait_for()
+        self.text(s, '#gd-liste .aktiv', 'Ohne Patient')
+        self.assertEqual(s.locator('#gd-anamnese').input_value(), 'Rückenschmerz seit gestern')
+
+    def test_erst_patient_dann_aufnahme(self):
+        s = self.probe()
+        self.waehlen(s, 'Mustermann')
+        s.locator('#gd-wahl .patient-karte').wait_for()
+        self.assertNotIn('?s=', s.url, 'Wählen allein legt nichts an')
+        self.aufnehmen(s)
+        self.text(s, '#gd-liste .aktiv', 'Mustermann, Max')
+        # „+“ führt zu einer neuen Aufnahme; der Patient des Tabs bleibt oben stehen
+        self.werte(s, '#gd-anamnese', 'Husten')
+        s.locator('#gd-plus').click()
+        s.wait_for_url(lambda u: 's=' not in u)
+        s.locator('#gd-wahl .patient-karte', has_text='Mustermann').wait_for()
+        self.assertEqual(s.locator('#gd-anamnese').input_value(), '')
+
+    def test_ohne_haken(self):
+        """Der Admin hat beide Haken ausgeschaltet: aufnehmen und übertragen gehen mit je einem Klick."""
+        s = self.seite('einstellungen#bestaetigungen')
+        for art in ('Haken vor der Aufnahme', 'Haken vor dem Übertragen'):
+            s.get_by_role('switch', name=art).click()
+            s.locator('#bestaetigungen [role=switch][aria-checked=false]').first.wait_for()
+            s.wait_for_load_state('networkidle')
+        if os.environ.get('DOKU_BILDER'):
+            s.screenshot(path=os.environ['DOKU_BILDER'] + '/haken.png')
+        try:
+            s = self.probe()
+            self.waehlen(s, 'Mustermann')
+            s.locator('#gd-wahl .patient-karte').wait_for()
+            self.aufnehmen(s)
+            self.werte(s, '#gd-anamnese', 'Husten')
+            s.locator('#gd-senden').click()
+            s.locator('.gd-fertig').wait_for()
+        finally:
+            self.sql("DELETE FROM einstellungen WHERE name = 'bestaetigungen'")
+            for d in glob.glob(f'{self.tmp}/doku-gdt/gdt-*'):
+                os.unlink(d)
+
+    TAB = '''{id: '0123456789abcdef', zeit: Date.now(), modul: 'sono', pfad: '/sono', ref: 'ctx-1', csrf: 'x', name: 'Max Mustermann',
+        geburtsdatum: '1970-04-01', nummer: '4711', geschlecht: 'male'}'''
+
+    def test_patient_aus_anderem_modul(self):
+        """In Sono aus T2med geöffnet: steht in Doku gleich oben, die neue Aufnahme bekommt seinen Zugang; vorhandene ohne Patient bekommen niemanden."""
+        s = self.seite()
+        s.evaluate(f"sessionStorage.setItem('ph-patient', JSON.stringify({self.TAB}))")
+        geholt = []
+        s.route('**/sono/patient-uebergabe', lambda r: (geholt.append(r.request.post_data), r.fulfill(json={'code': 'a' * 32})))
+        s.route('**/doku/uebergabe-einloesen', lambda r: r.fulfill(json={'patient': {'kontext': 'ctx-1', 'name': 'Max Mustermann'}}))
+        s.reload()
+        s.wait_for_load_state('networkidle')
+        s.locator('#gd-wahl .patient-karte', has_text='Mustermann').wait_for()
+        self.assertIn('ziel=doku', geholt[0])
+        with s.expect_request('**/doku/neu') as anfrage:
+            s.locator('#gd-anamnese').fill('Husten')
+        self.assertEqual(json.loads(anfrage.value.post_data)['kontext'], 'ctx-1')
+        self.text(s, '#gd-liste .aktiv', 'Mustermann, Max')
+        self.assertEqual(s.evaluate("JSON.parse(sessionStorage.getItem('ph-patient')).modul"), 'sono', 'der Zugang bleibt für die anderen Module')
+        s.locator('#gd-plus').click()
+        s.locator('#gd-wahl .patient-karte', has_text='Mustermann').wait_for()
+        self.assertEqual(len(geholt), 1, 'nur einmal geholt')
+
+    def test_patient_ohne_zugang_bleibt(self):
+        """Sono gibt den Zugang nicht mehr her: Der Patient bleibt trotzdem stehen, und ein in Doku geöffneter gilt danach im Tab."""
+        s = self.seite()
+        s.evaluate(f"sessionStorage.setItem('ph-patient', JSON.stringify({self.TAB}))")
+        s.route('**/sono/patient-uebergabe', lambda r: r.fulfill(status=409, json={'error': 'Der T2med-Zugang ist abgelaufen.'}))
+        s.reload()
+        self.text(s, '#gd-wahl .patient-karte', 'Mustermann')
+        s.locator('#gd-liste a', has_text='Beispiel, Tom').click()
+        s.locator('.pk-platz .patient-karte', has_text='Beispiel').wait_for()
+        self.assertEqual(s.evaluate("JSON.parse(sessionStorage.getItem('ph-patient')).nummer"), '1310')
+
+    def test_liste_filtern(self):
+        s = self.seite()
+        s.locator('#gd-suche').fill('beisp tom')
+        self.assertEqual(s.locator('#gd-liste .vg-zeile:visible').count(), 1)
+        s.locator('#gd-suche').fill('gibtesnicht')
+        self.assertEqual(s.locator('#gd-liste .vg-zeile:visible').count(), 0)
+
     def test_ohne_recht_zum_uebertragen(self):
         s = self.seite(f"?s={self.kennung('Mustermann')}&als=carla")
         self.assertEqual(s.locator('#gd-senden').count(), 0)
         self.assertTrue(s.locator('#gd-anamnese').is_visible())
 
     def test_zahl_und_breiten(self):
-        """Jede Breite: nichts schiebt waagrecht, der Hauptknopf ist zu sehen; ab 1000 px stehen Gespräch und Entwurf nebeneinander, darunter ist das Gespräch zu."""
-        k = self.kennung('Mustermann')
+        """Jede Breite: nichts schiebt waagrecht, der Hauptknopf ist zu sehen; über 1300 px stehen Gespräch und Entwurf nebeneinander, darunter ist das Gespräch zu."""
+        k = '00000000000000000000000000004711'       # feste Kennung der Vorschau
         bilder = os.environ.get('DOKU_BILDER')
-        for breite in (1400, 1024, 820, 390):
+        for breite in (1500, 1400, 1024, 820, 390):
             with self.subTest(breite=breite):
-                for name, pfad in (('gespraech', f'?s={k}'), ('offen', 'offen'), ('einstellungen', 'einstellungen'), ('leer', '')):
+                for name, pfad in (('gespraech', f'?s={k}'), ('offen', '?b=offen'), ('einstellungen', 'einstellungen'), ('leer', '')):
                     s = self.seite(pfad, breite)
                     self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, f'{name}: waagrecht zu breit')
                     if name == 'gespraech':
                         self.assertIn('600 mg', s.locator('#gd-z-therapie').inner_text())
                         self.assertFalse(s.locator('#gd-z-anamnese').is_visible(), s.locator('#gd-z-anamnese').inner_text())
                         g, e = s.locator('#gd-gespraech').bounding_box(), s.locator('.gd-entwurf').bounding_box()
-                        self.assertEqual(s.locator('#gd-text').is_visible(), breite > 1000)
-                        self.assertEqual(abs(g['y'] - e['y']) < 2, breite > 1000, 'nebeneinander')
+                        self.assertEqual(s.locator('#gd-text').is_visible(), breite > 1300)
+                        self.assertEqual(abs(g['y'] - e['y']) < 2, breite > 1300, 'nebeneinander')
                         self.assertTrue(s.locator('#gd-senden').is_visible())
+                    if name in ('gespraech', 'leer'):
+                        karte, mikro = s.locator('.gd-aufnahme').bounding_box(), s.locator('#gd-mikrowahl').bounding_box()
+                        self.assertLessEqual(mikro['x'] + mikro['width'], karte['x'] + karte['width'], 'Mikrofonwahl ragt hinaus')
+                    if name in ('gespraech', 'offen', 'leer'):
+                        liste, arbeit = s.locator('#gd-spalte').bounding_box(), s.locator('.gd-arbeit').bounding_box()
+                        if breite > 1000:
+                            self.assertLess(liste['x'], arbeit['x'], 'Liste links')
+                        else:
+                            self.assertEqual(liste['y'] < arbeit['y'], name == 'offen', 'schmal: erst die Arbeit, außer jemand will die Liste')
                     if bilder:
                         s.screenshot(path=f'{bilder}/{name}-{breite}.png', full_page=True)
                     s.close()

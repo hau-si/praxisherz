@@ -169,7 +169,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt`, `zuschläge` |
 | Eigene Rechnungen | `beleg` | `eigene rechnung` |
 | Rechnungen | `rechnung` | `rechnungen aus`, `hzv pauschale` |
-| Knöpfe (Gesehen mit einem Tipp) | `haken` | `^knöpfe ` |
+| Knöpfe (Gesehen mit einem Tipp), Bestätigungen | `haken` | `^knöpfe `, `^bestätigungen ` |
 | Arzt, Vidieren | `arzt` | `vidier`, `arzt und`, `ärzte und quali` |
 | T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
 | Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |

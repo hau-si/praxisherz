@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.1-beta.2
+
+- **Hausbesuche über die T2med-API:** Die Therapie wird in T2med ein Eintrag „Therapie“, bisher „Procedere“, und lange Texte werden nicht mehr nach 300 Zeichen geteilt. Braucht `core_api` 25.
+- **Patient auch an Doku weitergeben:** Beim Wechsel zwischen den Modulen bleibt der Patient samt Zugang zu T2med jetzt auch in Doku erhalten, in beide Richtungen.
+
 ## 0.1.1-beta.1
 
 - **Leitung meldet sich nach einer Störung von selbst wieder an.** Bisher gab die Anlage nach zehn Fehlversuchen (rund zehn Minuten ohne Internet) auf, bei einer Ablehnung durch den Anbieter sofort,

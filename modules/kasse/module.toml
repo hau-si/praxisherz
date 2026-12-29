@@ -5,7 +5,7 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4"
+version = "2.3.5-beta.1"
 core_api = "22"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
@@ -110,6 +110,10 @@ purpose = "Zusatzwerte zur Blutabnahme: Wunsch am Termin übernehmen (verschlüs
 [[exchange]]
 module = "auswertung"
 purpose = "Zahlungsstand der T2med-Rechnungen aus der Datensicherung lesen (Nummer, Betrag, Stand; ohne Namen), ab Werk aus"
+
+[[exchange]]
+module = "doku"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[connections]]
 id = "t2med"

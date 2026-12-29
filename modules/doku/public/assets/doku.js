@@ -1,5 +1,6 @@
 /*
  * Modul Doku: Start aus T2med (#launch=…), Aufnahme mit laufendem Hochladen in Teilen, Speichern von Gespräch und Entwurf, Nachsehen bei der KI.
+ * Oben der Patient (Patientenwahl der Basis, auch nachträglich zuzuordnen), links die Liste. Ein neues Gespräch legt erst die Aufnahme oder das erste Wort an.
  * Ton bleibt nur im Speicher dieser Seite, bis der Server jeden Teil bestätigt hat.
  */
 (function () {
@@ -19,6 +20,12 @@
     });
   }
 
+  /** Aufruf aus T2med für die anderen Module dieses Tabs merken (Praxisherz.patient): nur Kontext und Anzeige, nie ein Token. */
+  function tabMerken(p) {
+    if (!p || !p.kontext) return;
+    window.Praxisherz.patient.merken({modul: 'doku', pfad: basis, ref: p.kontext, csrf: csrf, name: p.name, vorname: p.vorname, nachname: p.nachname, geburtsdatum: p.geburtsdatum, nummer: p.nummer, geschlecht: p.geschlecht, gdt: p.gdt});
+  }
+
   // ---- Start aus T2med --------------------------------------------------------------------------------------------------------
   (function () {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
@@ -32,9 +39,20 @@
     daten.set('praxisherz-csrf', csrf);
     daten.set('code', m[1]);
     fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten}).then(function (r) { return r.json(); }).then(function (j) {
-      if (j.ziel) location.replace(j.ziel); else melden(j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.');
+      if (j.ziel) {
+        tabMerken(j.patient);
+        location.replace(j.ziel);
+      } else melden(j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.');
     }).catch(function () { melden('Der Start aus T2med hat nicht geklappt. Bitte erneut versuchen.'); });
   })();
+
+  // ---- Liste links: beim Tippen filtern, jedes Wort muss vorkommen ----------------------------------------------------------------
+  var suche = id('gd-suche');
+  function filtern() {
+    var w = suche.value.trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+    document.querySelectorAll('#gd-liste .vg-zeile').forEach(function (z) { var h = z.dataset.suche || ''; z.hidden = !w.every(function (x) { return h.indexOf(x) >= 0; }); });
+  }
+  if (suche) suche.addEventListener('input', filtern);
 
   // ---- Übertragener Eintrag: auf die Quittung des PCs warten ------------------------------------------------------------------------
   var fertig = document.querySelector('.gd-fertig');
@@ -59,8 +77,111 @@
   var fenster = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   var text = id('gd-text'), felder = [].slice.call(document.querySelectorAll('[data-feld]')), geprueft = id('gd-geprueft'), gesichert = id('gd-gesichert');
 
+  // ---- Gespräch anlegen und Patient zuordnen ----------------------------------------------------------------------------------------
+  var aufruf = null, holt = Promise.resolve();       // Aufruf aus T2med zum oben gezeigten Patienten; holt = er kommt gerade aus einem anderen Modul
+  var anlegt = null, wahl = null, zuordnet = 0, kette = Promise.resolve();
+  function wemSetzen(p) { seite.dataset.p = p; seite.querySelectorAll('input[name=p], input[name=vorher]').forEach(function (i) { i.value = p; }); }
+  function zeileSetzen(html) {
+    var liste = id('gd-liste');
+    if (!html || id('gd-spalte').dataset.b !== 'offen' || liste.dataset.h === html) return;
+    liste.dataset.h = html;
+    var da = liste.querySelector('[data-id="' + s + '"]');
+    if (da) da.outerHTML = html;           // vom eigenen Server, dort maskiert
+    else {
+      liste.insertAdjacentHTML('afterbegin', html);
+      liste.scrollTop = 0;
+      id('gd-leer').hidden = true;
+      var n = document.querySelector('#gd-spalte .vg-tab.on .n');
+      n.textContent = +n.textContent + 1;
+    }
+    filtern();
+  }
+  /** Kennung des Gesprächs; auf der Seite „neu“ wird es jetzt angelegt, mit dem oben gewählten Patienten. */
+  function sitzung() {
+    if (s) return Promise.resolve(s);
+    if (anlegt) return anlegt;
+    var mit = wahl;
+    // Auf den Zugang aus dem anderen Modul höchstens kurz warten: Aufnahme und Text gehen vor
+    anlegt = Promise.race([holt, new Promise(function (r) { setTimeout(r, 3000); })]).then(function () {
+      mit = wahl;
+      var k = mit ? {patient: mit} : {};
+      if (mit && aufruf && aufruf.wahl === mit) k.kontext = aufruf.kontext;
+      return senden('/neu', k);
+    }).then(function (j) {
+      if (!j.ok) throw new Error(j.error);
+      s = j.s; g = j.g; e = j.e;
+      seite.dataset.s = s;
+      seite.querySelectorAll('input[name=s]').forEach(function (i) { i.value = s; });
+      wemSetzen(j.p);
+      history.replaceState(null, '', basis + '/?s=' + s);
+      zeileSetzen(j.zeile);
+      anlegt = null;
+      if (wahl !== mit) zuordnen(wahl);       // inzwischen oben anders gewählt
+      return s;
+    }).catch(function (x) { anlegt = null; throw x; });
+    return anlegt;
+  }
+  function zuordnen(p) {
+    zuordnet++;
+    kette = kette.then(function () { return senden('/zuordnen', {s: s, vorher: seite.dataset.p, patient: p, g: g, e: e, fenster: fenster}); }).then(function (j) {
+      if (!j.ok) throw new Error(j.error);
+      wemSetzen(j.p);
+      if (geprueft) geprueft.checked = false;
+      zuordnet--;
+      uebernehmen(j);
+      if (p) melden('Patient zugeordnet.', true);
+    }).catch(function (x) {
+      zuordnet--;
+      // Die Leiste zeigt nie jemanden, der am Gespräch nicht steht
+      wahl = null;
+      if (p) { window.Praxisherz.patient.vergessen(); karte.neu(); }
+      melden(x instanceof TypeError ? 'Keine Verbindung zum Server. Der Patient ist nicht geändert.' : x.message);
+    });
+  }
+  var ziel = id('gd-wahl'), karte = null;
+  if (ziel) {
+    var neuHier = !s, PH = window.Praxisherz.patient;
+    var nurFelder = function (p) { return {nummer: String(p.nummer || ''), vorname: p.vorname || '', nachname: p.nachname || '', geburtsdatum: p.geburtsdatum || ''}; };
+    var heraus = function () { wahl = null; if (s) zuordnen(null); };
+    karte = window.Praxisherz.patientWahl(ziel, {
+      modul: 'doku', csrf: csrf,
+      auslassen: function () { return !neuHier || !!s || !!anlegt; },        // einem vorhandenen Gespräch ordnet nur ein Mensch zu, nie der Patient des Tabs
+      waehlen: function (p) { wahl = nurFelder(p); if (s) zuordnen(wahl); },
+      entfernen: heraus
+    });
+    // Patient dieses Tabs kam aus T2med (hier oder in einem anderen Modul): für eine neue Aufnahme gleich oben, mit seinem Zugang
+    var t = neuHier ? PH.lesen() : null;
+    if (t && !t.quelle && t.name && t.geburtsdatum) {
+      var worte = t.name.trim().split(/\s+/), nach = t.nachname || worte.pop(), GD_PH = 'gd-ph', gemerkt = null;
+      wahl = {nummer: t.nummer, vorname: t.nachname ? t.vorname : worte.join(' '), nachname: nach, geburtsdatum: t.geburtsdatum};
+      var weg = window.Praxisherz.patientWeg();
+      weg.addEventListener('click', function () { PH.vergessen(); heraus(); karte.neu(); });
+      ziel.replaceChildren(window.Praxisherz.patientKarte({name: t.name, nachname: wahl.nachname, vorname: wahl.vorname, info: 'geb. ' + t.geburtsdatum.split('-').reverse().join('.') + (t.nummer ? ' · Nr. ' + t.nummer : ''), t2med: true,
+        nummer: t.nummer, geburtsdatum: t.geburtsdatum, akte: !!t.nummer, modul: 'doku', csrf: csrf, klasse: 'ph-wahl-karte', knoepfe: [weg]}));
+      try { gemerkt = JSON.parse(sessionStorage.getItem(GD_PH) || 'null'); } catch (x) { /* ohne sessionStorage */ }
+      if (t.modul === 'doku') aufruf = {wahl: wahl, kontext: t.ref};
+      else if (gemerkt && gemerkt.id === t.id) aufruf = {wahl: wahl, kontext: gemerkt.kontext};
+      else {
+        var fuer = wahl;
+        holt = PH.holen('doku', '').then(function (h) {
+          if (!h) return;
+          if (h.fehler) { melden(h.fehler, !!h.ersatz); return; }          // die Karte zeigt dann denselben Patienten ohne Zugang
+          var daten = new URLSearchParams();
+          daten.set('praxisherz-csrf', csrf);
+          daten.set('code', h.code);
+          daten.set('von', h.von);
+          return fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten}).then(function (r) { return r.json(); }).then(function (j) {
+            if (!j.patient) { if (j.error) melden(j.error); return; }
+            aufruf = {wahl: fuer, kontext: j.patient.kontext};
+            try { sessionStorage.setItem(GD_PH, JSON.stringify({id: h.id, kontext: j.patient.kontext})); } catch (x) { /* ohne sessionStorage */ }
+          });
+        }).catch(function () { /* Netz: die Patientennummer genügt */ });
+      }
+    }
+  }
+
   // Schmal: Das Gespräch ist zu, sobald ein Entwurf da ist; breit steht es immer daneben.
-  var schmal = window.matchMedia('(max-width: 1000px)'), klappe = id('gd-gespraech');
+  var schmal = window.matchMedia('(max-width: 1300px)'), klappe = id('gd-gespraech');
   function klappen() { klappe.open = !schmal.matches || !felder.some(function (f) { return f.value.trim() !== ''; }); }
   klappen();
   if (schmal.addEventListener) schmal.addEventListener('change', klappen);
@@ -81,12 +202,12 @@
     clearTimeout(uhr);
     if (unterwegs) return unterwegs.then(speichern);
     if (konflikt || (!offenText && !offenFelder)) return Promise.resolve(!konflikt);
-    var k = {s: s, g: g, e: e, fenster: fenster}, mitText = offenText, mitFeldern = offenFelder;
+    var k = {fenster: fenster}, mitText = offenText, mitFeldern = offenFelder;
     if (mitText) k.gespraech = text.value;
     if (mitFeldern) { k.felder = {}; felder.forEach(function (f) { k.felder[f.dataset.feld] = f.value; }); }
     offenText = offenFelder = false;
     stand('Speichert …');
-    unterwegs = senden('/speichern', k).then(function (j) {
+    unterwegs = sitzung().then(function () { k.s = s; k.g = g; k.e = e; return senden('/speichern', k); }).then(function (j) {
       if (j.ok) { uebernehmen(j, mitText, mitFeldern); stand('Gespeichert'); return true; }
       offenText = offenText || mitText; offenFelder = offenFelder || mitFeldern;
       if (j.konflikt) konflikt = true;
@@ -110,6 +231,9 @@
   /** Stand vom Server in die Seite; was gerade getippt wird, bleibt. eigenText, eigeneFelder: Diese Fassung hat die Seite eben selbst gespeichert. */
   function uebernehmen(j, eigenText, eigeneFelder) {
     if (j.fertig) { location.reload(); return; }
+    // An anderer Stelle anders zugeordnet: neu laden, sobald hier nichts mehr offen ist
+    if (j.p !== seite.dataset.p && !zuordnet && !laeuft && !offeneAbschnitte && !offenText && !offenFelder) { location.reload(); return; }
+    if (j.p === seite.dataset.p) zeileSetzen(j.zeile);
     if (j.gespraech !== undefined && !offenText && !eigenText) text.value = j.gespraech;
     if (!offenText || eigenText) g = j.g;
     if (j.entwurf && !offenFelder && !eigeneFelder) {
@@ -145,11 +269,13 @@
   var darf = false;
   seite.addEventListener('submit', function (ev) {
     var f = ev.target;
+    if (!f.querySelector('[name=aktion]')) return;             // Formulare der Patientenleiste
+    if (zuordnet) { ev.preventDefault(); melden('Der Patient wird gerade zugeordnet. Bitte gleich noch einmal.'); return; }
     if (laeuft) { ev.preventDefault(); melden('Bitte zuerst die Aufnahme beenden.'); return; }
     if (f.id === 'gd-akte' && !darf) {
       var grund = id('gd-grund').textContent;
       if (grund && !offenFelder && !offenText) { ev.preventDefault(); melden(grund); return; }
-      if (!geprueft.checked) { ev.preventDefault(); melden('Bitte zuerst bestätigen, dass Sie den Entwurf mit dem Gespräch verglichen haben.'); geprueft.focus(); return; }
+      if (geprueft && !geprueft.checked) { ev.preventDefault(); melden('Bitte zuerst bestätigen, dass Sie den Entwurf mit dem Gespräch verglichen haben.'); geprueft.focus(); return; }
     }
     if (darf || (!offenText && !offenFelder && !unterwegs)) { darf = true; return; }
     ev.preventDefault();
@@ -162,6 +288,16 @@
       darf = true;
       if (f.requestSubmit) f.requestSubmit(); else f.submit();
     });
+  });
+
+  // Anderes Gespräch oder „+“: erst speichern, eine laufende Aufnahme nie verlassen
+  id('gd-spalte').addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[href]');
+    if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    if (laeuft || offeneAbschnitte > 0) { ev.preventDefault(); melden(laeuft ? 'Bitte zuerst die Aufnahme beenden.' : 'Die Aufnahme wird noch gespeichert. Bitte einen Augenblick.'); return; }
+    if (!offenText && !offenFelder && !unterwegs && !zuordnet) return;
+    ev.preventDefault();
+    kette.then(speichern).then(function (ok) { if (ok) location.href = a.href; });
   });
 
   // ---- Aufnahme ---------------------------------------------------------------------------------------------------------------------
@@ -256,7 +392,7 @@
       return navigator.mediaDevices.getUserMedia({audio: Object.assign({channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true}, wahl ? {deviceId: {ideal: wahl}} : {})});
     }).then(function (st) {
       strom = st;
-      return neuerAbschnitt();
+      return sitzung().then(neuerAbschnitt);
     }).then(function (a) {
       laeuft = {a: a, seit: Date.now(), vorher: 0, pause: false, abschnitt: Date.now(), still: Date.now()};
       strom.getAudioTracks()[0].onended = function () { if (laeuft) { tonfehler('Das Mikrofon wurde getrennt. Was bis dahin aufgenommen ist, wird gespeichert.'); beenden(); } };

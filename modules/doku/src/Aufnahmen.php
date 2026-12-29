@@ -27,7 +27,7 @@ final class Aufnahmen {
 
     public static function tonWeg(array $a): void { @unlink(self::datei($a)); }
 
-    /** Neue Aufnahme beginnen. Ohne das Einverständnis von heute nie. $fenster = Kennung der Seite: nur sie darf nahtlos eine zweite anfangen. */
+    /** Neue Aufnahme beginnen. Ohne das Einverständnis von heute nie, außer ein Admin hat den Haken ausgeschaltet (dann wird auch keines vermerkt). $fenster = Kennung der Seite: nur sie darf nahtlos eine zweite anfangen. */
     public static function beginnen(\PraxisherzModul $k, string $id, string $fenster, bool $einverstanden, string $wer, ?int $jetzt = null): int {
         $jetzt ??= time();
         if (!preg_match('/^[0-9a-f]{16}$/D', $fenster)) throw new \InvalidArgumentException('Ungültige Anfrage.');
@@ -41,8 +41,8 @@ final class Aufnahmen {
             $s = Sitzungen::eins($k, $id);
             if (!$s) throw new \InvalidArgumentException('Dieses Gespräch gibt es nicht mehr.');
             if ($s['stand'] !== 'offen') throw new \InvalidArgumentException('Der Eintrag ist schon übertragen. Bitte den Patienten neu aus T2med öffnen.');
-            if (!self::einverstanden($s, $jetzt)) {
-                if (!$einverstanden) throw new \InvalidArgumentException('Ohne Einverständnis keine Aufnahme: Bitte zuerst bestätigen, dass alle im Raum einverstanden sind.');
+            if (Bestaetigung::noetig('einverstanden') && !self::einverstanden($s, $jetzt)) {
+                if (!$einverstanden) throw new \InvalidArgumentException('Ohne Einverständnis keine Aufnahme: Bitte zuerst bestätigen, dass alle im Raum einverstanden sind. Fehlt der Haken, bitte die Seite neu laden.');
                 $pdo->prepare('UPDATE sitzungen SET einverstanden = ?, einverstanden_von = ? WHERE id = ?')->execute([$jetzt, mb_substr($wer, 0, 80), $id]);
             }
             foreach ($s['aufnahmen'] as $a) if ($a['stand'] === 'laeuft' && $a['fenster'] !== $fenster && !self::still($a, $jetzt)) throw new Konflikt('In einem anderen Fenster läuft gerade eine Aufnahme zu diesem Gespräch.');

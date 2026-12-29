@@ -126,6 +126,38 @@ final class Start {
         return self::patient($k, (string)$z['kontext'], $jetzt);
     }
 
+    /** Patient dieses Tabs an ein anderes Modul weitergeben, mit dem Zugang dieses Kontexts; liefert den Code der Übergabe (PraxisherzUebergabe der Basis). */
+    public static function uebergeben(\PraxisherzModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        \PraxisherzFhir::kontextPruefen($kontext);
+        if (\PraxisherzGdt::istKontext($kontext)) return \PraxisherzUebergabe::schreiben('doku', $ziel, $kontext, '', 0, '', $jetzt, Speicher::$data);
+        $p = self::patient($k, $kontext, $jetzt) ?? [];
+        return \PraxisherzUebergabe::schreiben('doku', $ziel, $kontext, self::token($k, $kontext, $jetzt), (int)($p['bis'] ?? 0), '', $jetzt, '', $p);
+    }
+
+    /**
+     * Patient aus einem anderen Modul dieses Tabs übernehmen (Patient mit „kontext“ und „bis“). Legt kein Gespräch an: Das entsteht erst mit der Aufnahme.
+     * Der Zugang endet wie beim ursprünglichen Aufruf aus T2med, nicht später.
+     */
+    public static function ausUebergabe(\PraxisherzModul $k, string $von, string $code, \Closure $fhir, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $d = \PraxisherzUebergabe::lesen($von, 'doku', $code, $jetzt);
+        self::altesWeg($jetzt);
+        if (\PraxisherzGdt::alsGdt($k, $d)) {
+            $g = \PraxisherzGdt::uebernehmen($k, Speicher::$data, $d, $jetzt);
+            self::merken($k, $g['kontext'], self::patientKurz($g['patient']), '', min($jetzt + \PraxisherzGdt::GUELTIG, (int)$d['bis']));
+            return self::patient($k, $g['kontext'], $jetzt) ?? throw new \RuntimeException('Übernahme nicht möglich.');
+        }
+        $p = $fhir()->patient((string)$d['kontext'], (string)$d['token']);
+        self::merken($k, (string)$d['kontext'], self::patientKurz($p), (string)$d['token'], min((int)$d['bis'], $jetzt + self::KONTEXT_DAUER));
+        return self::patient($k, (string)$d['kontext'], $jetzt) ?? throw new \RuntimeException('Übernahme nicht möglich.');
+    }
+
+    /** Was der Browser vom Patienten dieses Tabs merkt (Praxisherz.patient), nie ein Token. */
+    public static function fuersTab(array $p): array {
+        return array_intersect_key($p, array_flip(['kontext', 'name', 'vorname', 'nachname', 'geburtsdatum', 'nummer', 'geschlecht'])) + ['gdt' => \PraxisherzGdt::istKontext((string)$p['kontext'])];
+    }
+
     /** Patient eines gültigen Kontexts (mit „kontext“ und „bis“), sonst null. */
     public static function patient(\PraxisherzModul $k, string $kontext, ?int $jetzt = null): ?array {
         $z = self::zeile($kontext, $jetzt);

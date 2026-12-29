@@ -38,13 +38,6 @@ class Fhir extends \PraxisherzFhir {
             'onsetDateTime' => date(DATE_ATOM, $zeit)];
     }
 
-    /** Procedere (Procedure, Profil „Procedere“ des Leitfadens): freier Text. */
-    public static function procedereRessource(string $kontext, string $text, int $zeit): array {
-        return ['resourceType' => 'Procedure', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiProcedureProcedere|1.0.0']],
-            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]], 'code' => ['text' => mb_substr($text, 0, 300)],
-            'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFeststellungszeitpunkt', 'valueDateTime' => date(DATE_ATOM, $zeit)]]];
-    }
-
     /** Akteneintrag (Freitext mit Kürzel), dazu Diagnosen und Procedere, als eine Transaktion: alles oder nichts (nur dokumentierte Funktionen). */
     public static function eintragRessource(string $kontext, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): array {
         $e = [['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => [
@@ -53,16 +46,10 @@ class Fhir extends \PraxisherzFhir {
             'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]],
             'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]]];
         foreach ($weitere as $w) {   // weitere Zeilen: Freitext mit eigenem Kürzel (z. B. Leistung) oder Anamnese ('art' => 'anamnese', ohne Kürzel)
-            $z = $e[0];
-            if (($w['art'] ?? '') === 'anamnese') {
-                $z['resource']['meta']['profile'] = ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationAnamnese|1.0.0'];
-                unset($z['resource']['extension']);
-            } else $z['resource']['extension'][0]['valueString'] = (string)$w['kuerzel'];
-            $z['resource']['valueString'] = mb_substr((string)$w['text'], 0, 4000);
-            $e[] = $z;
+            $e[] = ($w['art'] ?? '') === 'anamnese' ? \PraxisherzRueckweg::eintrag($kontext, 'anamnese', (string)$w['text'], $zeit) : \PraxisherzRueckweg::freitext($kontext, (string)$w['kuerzel'], (string)$w['text'], $zeit)['entry'][0];
         }
         foreach ($diagnosen as $d) $e[] = ['request' => ['method' => 'POST', 'url' => 'Condition'], 'resource' => self::diagnoseRessource($kontext, $d, $zeit)];
-        if (trim($procedere) !== '') $e[] = ['request' => ['method' => 'POST', 'url' => 'Procedure'], 'resource' => self::procedereRessource($kontext, trim($procedere), $zeit)];
+        if (trim($procedere) !== '') $e[] = \PraxisherzRueckweg::eintrag($kontext, 'procedere', trim($procedere), $zeit);
         return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => $e];
     }
 

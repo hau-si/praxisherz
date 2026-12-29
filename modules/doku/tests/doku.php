@@ -3,7 +3,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig};
+use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Zuordnung};
 // Modul Doku ohne Webseite: Entwurf, Start (GDT, FHIR), Aufnahme in Teilen, KI, zwei Fenster, Rückweg (GDT, FHIR, Device Flow), Löschfristen. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $teil = '', string $klasse = \Throwable::class): \Throwable {
@@ -174,24 +174,31 @@ Aufnahmen::beginnen($k, $pid, $f1, false, 'x'); Aufnahmen::teil($pid, 4, 0, $ton
 Aufnahmen::verwerfen($pid, 4);
 check(!glob("$dir/fluechtig/daten/ton/*"), 'verworfen heißt gelöscht');
 
+/** Übertragen mit dem Patienten, der gerade am Gespräch steht (wie die Seite). */
+function uebertragen(PraxisherzModul $k, Closure $fhir, string $id, int $nr, bool $geprueft, string $wer): string {
+    return Akte::uebertragen($k, $fhir, $id, $nr, $geprueft, Zuordnung::marke(Sitzungen::eins($k, $id)), $wer);
+}
+
 // ---- Rückweg: GDT ------------------------------------------------------------------------------------------------------------------
 $fhir = static function (): PraxisherzFhir { throw new RuntimeException('FHIR darf hier nicht benutzt werden'); };
 $s = Sitzungen::eins($k, $id); $e = (int)$s['e_nr'];
-check(str_contains(Akte::hindernis($k, Sitzungen::eins($k, $pid)), 'Probeaufnahme'), 'Probe geht nie in die Akte');
-wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e, false, 'Dr. Beispiel'), 'ohne Haken', 'verglichen');
-wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e - 1, true, 'Dr. Beispiel'), 'alter Stand', 'inzwischen geändert', Konflikt::class);
+Sitzungen::entwurfSpeichern($k, $pid, ['befund' => 'Lunge frei'] + Entwurf::leer(), (int)Sitzungen::eins($k, $pid)['e_nr']);
+check(str_contains(Akte::hindernis($k, Sitzungen::eins($k, $pid)), 'Noch ohne Patient'), 'ohne Patient geht nichts in die Akte');
+wirft(fn() => uebertragen($k, $fhir, $pid, (int)Sitzungen::eins($k, $pid)['e_nr'], true, 'x'), 'ohne Patient auch nicht am Browser vorbei', 'Noch ohne Patient');
+wirft(fn() => uebertragen($k, $fhir, $id, $e, false, 'Dr. Beispiel'), 'ohne Haken', 'verglichen');
+wirft(fn() => uebertragen($k, $fhir, $id, $e - 1, true, 'Dr. Beispiel'), 'alter Stand', 'inzwischen geändert', Konflikt::class);
 $lang = Sitzungen::entwurfSpeichern($k, $id, ['befund' => implode("\n", array_fill(0, 120, 'Zeile'))] + $s['entwurf'], $e);
-wirft(fn() => Akte::uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu viele Zeilen für GDT', 'zu viele Zeilen');
+wirft(fn() => uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu viele Zeilen für GDT', 'zu viele Zeilen');
 $lang = Sitzungen::entwurfSpeichern($k, $id, ['befund' => str_repeat('x', Entwurf::MAX + 1)] + $s['entwurf'], $lang);
-wirft(fn() => Akte::uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu lang', 'zu lang');
+wirft(fn() => uebertragen($k, $fhir, $id, $lang, true, 'x'), 'zu lang', 'zu lang');
 check(Akte::gdtZeilen("a\n\n" . str_repeat('b', 201)) === 4, 'Zeilen wie in der GDT-Datei');
 $e = Sitzungen::entwurfSpeichern($k, $id, $s['entwurf'], $lang);
-$satzA = Akte::uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
+$satzA = uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
 $dateien = glob("$dir/gdt/gdt-*.json");
 $j = json_decode((string)file_get_contents($dateien[0]), true);
 check(count($dateien) === 1 && $j['aktion'] === 'doku' && $j['platz'] === PLATZ && $j['patient']['nummer'] === '4711' && $j['text'] === Entwurf::block($s['entwurf']) && $j['quittung'] === true && $j['pdf'] === '', 'eine GDT-Datei an den PC des Auftrags');
 check(str_contains($satzA, 'An den PC') && !str_contains($satzA, 'In die Akte übertragen'), 'keine falsche Erfolgsmeldung vor der Quittung');
-wirft(fn() => Akte::uebertragen($k, $fhir, $id, $e, true, 'x'), 'zweiter Klick', 'schon übertragen');
+wirft(fn() => uebertragen($k, $fhir, $id, $e, true, 'x'), 'zweiter Klick', 'schon übertragen');
 check(count(glob("$dir/gdt/gdt-*.json")) === 1, 'nichts doppelt');
 wirft(fn() => Sitzungen::entwurfSpeichern($k, $id, Entwurf::leer(), $e), 'übertragen ist fest', 'schon übertragen');
 check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'warn', 'wartet auf den PC');
@@ -202,7 +209,7 @@ $quittieren('fehler', 'Ordner nicht beschreibbar');
 Akte::quittungen($k);
 check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'err' && Sitzungen::zahlen()['gdt'] === 1 && !glob("$dir/gdt/quittung-*"), 'nicht geschrieben wird gemeldet');
 Akte::wiederOeffnen($k, $id);
-Akte::uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
+uebertragen($k, $fhir, $id, $e, true, 'Dr. Beispiel');
 $kennung = Sitzungen::eins($k, $id)['gdt']; $quittieren('ok'); Akte::quittungen($k, $id);
 check(Akte::gdtStand($k, Sitzungen::eins($k, $id))[1] === 'ok' && Sitzungen::zahlen()['gdt'] === 0, 'am PC geschrieben');
 
@@ -224,25 +231,23 @@ preg_match('/launch=([0-9a-f]{64})/', Start::anlegen($kf, $link, $FhirNachbau, '
 $p = Start::einloesen($kf, $m[1]);
 check($p['pid'] === 'pat-1' && !isset($p['telefon']) && Start::token($kf, 'ctx-1') === 'geheim' && !str_contains((string)Speicher::pdo()->query("SELECT token FROM kontexte WHERE kontext = 'ctx-1'")->fetchColumn(), 'geheim'), 'Link eingelöst, Token verschlüsselt');
 $neu = static function (PraxisherzModul $k, array $p): array { $id = Sitzungen::anlegen($k, $p, $p['kontext'], 'x'); $e = Sitzungen::entwurfSpeichern($k, $id, ['anamnese' => 'Husten', 'befund' => '', 'therapie' => 'Ruhe', 'prozedere' => ''], 1); return [$id, $e]; };
-Akte::einstellen(['art' => 'getrennt', 'kuerzel' => ['anamnese' => 'a', 'befund' => 'b', 'therapie' => 't', 'prozedere' => 'p']]);
-wirft(fn() => Akte::einstellen(['kuerzel' => ['anamnese' => '<b>']]), 'Kürzel geprüft', 'Kürzel');
 [$fi, $e] = $neu($kf, $p);
 $anzahl = count(glob("$dir/gdt/gdt-*.json"));
-check(str_contains(Akte::uebertragen($kf, $f, $fi, $e, true, 'x'), 'In die Akte übertragen'), 'über FHIR');
+check(str_contains(uebertragen($kf, $f, $fi, $e, true, 'x'), 'In die Akte übertragen'), 'über FHIR');
 $b = $FhirNachbau->gesendet[0][1];
 $obs = array_column($b['entry'], 'resource');
-check(count($FhirNachbau->gesendet) === 1 && $b['type'] === 'transaction' && array_column($obs, 'valueString') === ["Anamnese\nHusten", "Therapie\nRuhe"] && $obs[1]['extension'][0]['valueString'] === 't' && $obs[0]['identifier'][0]['value'] === 'ctx-1', 'eine Transaktion, je Feld ein Eintrag mit Kürzel');
+check(count($FhirNachbau->gesendet) === 1 && $b['type'] === 'transaction' && array_column($obs, 'valueString') === ['Husten'] && $obs[1]['code']['text'] === 'Ruhe' && $obs[0]['identifier'][0]['value'] === 'ctx-1', 'eine Transaktion, je Feld ein Eintrag');
 check(count(glob("$dir/gdt/gdt-*.json")) === $anzahl, 'nicht zusätzlich per GDT');
-Akte::einstellen(['art' => 'eins'] + ['kuerzel' => Akte::einstellung()['kuerzel']]);
-check(count(Akte::bundle('ctx-1', ['anamnese' => 'A', 'befund' => 'B'] + Entwurf::leer(), time())['entry']) === 1, 'ein gemeinsamer Eintrag');
+$b = Akte::bundle('ctx-1', ['anamnese' => 'A', 'befund' => 'B', 'therapie' => 'T', 'prozedere' => 'P'], time())['entry'];
+check(array_keys(Akte::ARTEN) === array_keys(Entwurf::FELDER) && array_map(static fn(array $x): string => $x['resource']['resourceType'] . ' ' . basename($x['resource']['meta']['profile'][0]), $b) === ['Observation FhirApiObservationAnamnese|1.0.0', 'Observation FhirApiObservationBefund|1.0.0', 'Procedure FhirApiProcedureTherapie|1.0.0', 'Procedure FhirApiProcedureProcedere|1.0.0'] && !str_contains((string)json_encode($b), 'Kuerzel'), 'eigene Eintragsarten von T2med, ohne Kürzel');
 // Ausgang ungeklärt: fragen, nie von selbst wiederholen und nie auf GDT ausweichen
 [$ui, $e] = $neu($kf, $p);
 $FhirNachbau->fehler = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG);
-wirft(fn() => Akte::uebertragen($kf, $f, $ui, $e, true, 'x'), 'ungeklärt', 'nicht sicher');
+wirft(fn() => uebertragen($kf, $f, $ui, $e, true, 'x'), 'ungeklärt', 'nicht sicher');
 $x = Sitzungen::eins($kf, $ui); $marke = Akte::marke($x);
 check($x['stand'] === 'offen' && $marke->unklar() === [Akte::TEIL] && count(glob("$dir/gdt/gdt-*.json")) === $anzahl, 'steht als offen da, nichts per GDT');
 $FhirNachbau->fehler = null; $n = count($FhirNachbau->gesendet);
-wirft(fn() => Akte::uebertragen($kf, $f, $ui, $e, true, 'x'), 'ohne Antwort geht nichts', 'nicht sicher');
+wirft(fn() => uebertragen($kf, $f, $ui, $e, true, 'x'), 'ohne Antwort geht nichts', 'nicht sicher');
 check(count($FhirNachbau->gesendet) === $n, 'nicht wiederholt');
 wirft(fn() => Akte::nachgesehen($kf, $f, $ui, true, 'falsch', 'x'), 'alte Frage', 'geändert');
 Akte::nachgesehen($kf, $f, $ui, true, Akte::marke(Sitzungen::eins($kf, $ui))->kennung(), 'x');
@@ -250,7 +255,7 @@ check(Sitzungen::eins($kf, $ui)['stand'] === 'uebertragen' && count($FhirNachbau
 // API lehnt ab: der Ersatzweg GDT schreibt genau einmal
 [$gi, $e] = $neu($kf, $p);
 $FhirNachbau->fehler = new RuntimeException('Zugang abgelehnt', 401);
-Akte::uebertragen($kf, $f, $gi, $e, true, 'x');
+uebertragen($kf, $f, $gi, $e, true, 'x');
 check(Sitzungen::eins($kf, $gi)['gdt'] !== '' && count(glob("$dir/gdt/gdt-*.json")) === $anzahl + 1 && str_contains(Sitzungen::eins($kf, $gi)['akte_weg'], 'per GDT, weil'), 'abgelehnt: per GDT, mit Grund');
 $FhirNachbau->fehler = null;
 // Device Flow: Aufruf abgelaufen, Freigabe eingetragen
@@ -260,13 +265,101 @@ $kd = $verbinden(['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => t
 [$di, $e] = $neu($kd, $p);
 Speicher::pdo()->exec("DELETE FROM kontexte");
 if ($kd->ohneAufrufBereit()) {
-    Akte::uebertragen($kd, $f, $di, $e, true, 'x');
+    uebertragen($kd, $f, $di, $e, true, 'x');
     $l = end($FhirNachbau->gesendet);
     check($l[0] === 'geraet' && $l[1]['entry'][0]['resource']['identifier'][0]['value'] === 'dev-1', 'Device Flow mit neuem Kontext');
 } else check(false, 'Device Flow im Test nicht bereit');
 $ko = $verbinden(['gdt' => false, 'aufruf' => false, 'ohne' => false]);
 [$oi, $e] = $neu($ko, $p);
-wirft(fn() => Akte::uebertragen($ko, $f, $oi, $e, true, 'x'), 'kein Weg', 'Kein Weg in die Akte');
+wirft(fn() => uebertragen($ko, $f, $oi, $e, true, 'x'), 'kein Weg', 'Kein Weg in die Akte');
+
+// ---- Bestätigungen: ab Werk verlangt, nur ein Admin schaltet sie aus -----------------------------------------------------------------
+$k = $verbinden($nurGdt);
+$admin = new PraxisherzModul('doku', ['PRAXISHERZ_BENUTZER' => 'chef', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
+wirft(fn() => Bestaetigung::schalten($k, 'geprueft', false, 'x'), 'nur Admins', 'nur ein Admin');
+wirft(fn() => Bestaetigung::schalten($admin, 'alles', false, 'x'), 'nur bekannte', 'Unbekannte');
+Speicher::setzen('bestaetigungen', 'kaputt');
+check(Bestaetigung::noetig('geprueft') && Bestaetigung::noetig('einverstanden'), 'Unlesbares heißt: wird verlangt');
+[$bi, $e] = $neu($k, $p);
+wirft(fn() => uebertragen($k, $fhir, $bi, $e, false, 'x'), 'an: Haken nötig', 'verglichen');
+wirft(fn() => Aufnahmen::beginnen($k, $bi, $f1, false, 'x'), 'an: Einverständnis nötig', 'Ohne Einverständnis');
+Bestaetigung::schalten($admin, 'einverstanden', false, 'Chef');
+check(Bestaetigung::aus('einverstanden')['name'] === 'Chef' && Bestaetigung::noetig('geprueft'), 'jeder Haken für sich');
+$nr = Aufnahmen::beginnen($k, $bi, $f1, false, 'x'); Aufnahmen::beenden($bi, $nr, 0);
+check((int)Sitzungen::eins($k, $bi)['einverstanden'] === 0, 'nicht bestätigt wird auch nicht als bestätigt vermerkt');
+Bestaetigung::schalten($admin, 'geprueft', false, 'Chef');
+wirft(fn() => uebertragen($k, $fhir, $bi, $e - 1, false, 'x'), 'alter Stand geht auch ohne Haken nicht', 'inzwischen geändert', Konflikt::class);
+uebertragen($k, $fhir, $bi, $e, false, 'x');
+check(Sitzungen::eins($k, $bi)['stand'] === 'uebertragen', 'ohne Haken übertragen');
+foreach (array_keys(Bestaetigung::ARTEN) as $x) Bestaetigung::schalten($admin, $x, true, 'Chef');
+check(Bestaetigung::noetig('geprueft') && Bestaetigung::noetig('einverstanden'), 'wieder an');
+Sitzungen::loeschen($k, $bi);
+
+// ---- Patient zuordnen --------------------------------------------------------------------------------------------------------------
+$hand = Zuordnung::pruefen(['nummer' => '0815', 'nachname' => ' Muster ', 'vorname' => 'Max', 'geburtsdatum' => '1980-02-03', 'pid' => 'untergeschoben', 'quelle' => 't2med']);
+check($hand['nummer'] === '815' && $hand['nachname'] === 'Muster' && $hand['pid'] === '' && $hand['quelle'] === 'hand', 'nur geprüfte Angaben, nie eine Kennung von T2med aus dem Browser');
+foreach ([null, 'x', [], ['nachname' => 'Muster'], ['nachname' => ['x'], 'geburtsdatum' => '1980-02-03'], ['nachname' => 'Muster', 'geburtsdatum' => '1980-02-30'], ['nachname' => 'Muster', 'geburtsdatum' => '1980-02-03', 'nummer' => 'A1']] as $x) wirft(fn() => Zuordnung::pruefen($x), 'unbrauchbare Angaben');
+$k = $verbinden($nurGdt);
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$v = Praxisherz\Core\Verzeichnis::class;
+$v::$ordner = "$dir/patienten"; $v::$nurLesen = false; $v::zuruecksetzen();
+$v::speichern(0, ['nummer' => '4712', 'vorname' => 'Lena', 'nachname' => 'Muster-Beispiel', 'geburt' => '20.02.1992', 'geschlecht' => 'female'], 'patient', 'Test');
+$v::zuruecksetzen(); $v::$nurLesen = true;
+$x = Zuordnung::pruefen(['nummer' => '4712', 'nachname' => 'Muster-Beispiel', 'vorname' => 'Lena', 'geburtsdatum' => '1992-02-20']);
+check($x['quelle'] === 'telefonbuch' && $x['geschlecht'] === 'female' && $x['name'] === 'Lena Muster-Beispiel', 'aus dem Verzeichnis');
+wirft(fn() => Zuordnung::pruefen(['nummer' => '4712', 'nachname' => 'Muster', 'vorname' => 'Max', 'geburtsdatum' => '1980-02-03']), 'fremde Nummer', 'jemand anderes');
+[$zi, $e] = $neu($k, $p);                       // aus T2med aufgerufen, gehört aber zu jemand anderem
+Speicher::pdo()->prepare("UPDATE sitzungen SET kontext = 'alt', fehler = 'x' WHERE id = ?")->execute([$zi]);
+$alt = Sitzungen::eins($k, $zi); $altMarke = Akte::marke($alt);
+wirft(fn() => Sitzungen::zuordnen($k, $zi, $hand, Zuordnung::OHNE), 'zweites Fenster', 'inzwischen', Konflikt::class);
+Sitzungen::zuordnen($k, $zi, $hand, Zuordnung::marke($alt));
+$x = Sitzungen::eins($k, $zi);
+check($x['patient']['nummer'] === '815' && (int)$x['probe'] === 0 && $x['kontext'] === '' && $x['fehler'] === '' && $x['entwurf'] === $alt['entwurf'], 'umgehängt: Text bleibt, Auftrag des bisherigen Patienten ist vergessen');
+wirft(fn() => $altMarke->anmelden([Akte::TEIL]), 'Übertragung mit dem alten Patienten kann nichts mehr anmelden', '', RuntimeException::class);
+wirft(fn() => Akte::uebertragen($k, $fhir, $zi, $e, true, Zuordnung::marke($alt), 'x'), 'Seite zeigt noch den alten Patienten', 'inzwischen geändert', Konflikt::class);
+Sitzungen::zuordnen($k, $zi, $hand, 'egal');
+check(Sitzungen::eins($k, $zi)['marke'] === $x['marke'], 'zweiter Klick ändert nichts');
+Sitzungen::zuordnen($k, $zi, null, Zuordnung::marke($x));
+check((int)Sitzungen::eins($k, $zi)['probe'] === 1 && Sitzungen::eins($k, $zi)['patient'] === [] && Akte::hindernis($k, Sitzungen::eins($k, $zi)) !== '', 'Patient entfernt');
+Sitzungen::zuordnen($k, $zi, ['nummer' => ''] + $hand, Zuordnung::OHNE);
+check(str_contains(Akte::hindernis($k, Sitzungen::eins($k, $zi)), 'Ohne Patientennummer'), 'ohne Nummer nie per GDT');
+Sitzungen::zuordnen($k, $zi, $hand, Zuordnung::marke(Sitzungen::eins($k, $zi)));
+uebertragen($k, $fhir, $zi, $e, true, 'x');
+$j = json_decode((string)file_get_contents("$dir/gdt/" . 'gdt-' . preg_replace('/^gdt-|\.json$/', '', basename((string)array_reduce(glob("$dir/gdt/gdt-*.json"), fn($a, $b) => $a === null || str_contains((string)file_get_contents($b), '"815"') ? $b : $a))) . '.json'), true);
+check($j['patient']['nummer'] === '815', 'geht an die Nummer des zugeordneten Patienten');
+wirft(fn() => Sitzungen::zuordnen($k, $zi, null, Zuordnung::marke(Sitzungen::eins($k, $zi))), 'Übertragenes wird nicht mehr umgehängt', '', Throwable::class);
+[$zu, $e] = $neu($k, $p);
+$z = Sitzungen::eins($k, $zu);
+Speicher::pdo()->prepare('UPDATE sitzungen SET marke = ? WHERE id = ?')->execute([json_encode(['t' => [Akte::TEIL => ['unklar', time() - 9999]]]), $zu]);
+wirft(fn() => Sitzungen::zuordnen($k, $zu, $hand, Zuordnung::marke($z)), 'Ausgang ungeklärt: erst nachsehen', 'zuerst unten klären');
+Sitzungen::loeschen($k, $zu); Sitzungen::loeschen($k, $zi);
+Sitzungen::loeschen($k, $pid);
+
+// ---- Patient beim Modulwechsel ------------------------------------------------------------------------------------------------------
+PraxisherzUebergabe::$basis = "$dir/austausch";
+mkdir("$dir/austausch/doku_sono", 0700, true);
+$k = $verbinden($nurGdt);
+$g = PraxisherzGdt::anlegen($k, Speicher::$data, $ein, time());
+$code = Start::uebergeben($k, 'sono', $g['kontext']);
+$d = PraxisherzUebergabe::lesen('doku', 'sono', $code);
+check($d['art'] === 'gdt' && $d['patient']['nummer'] === '4711' && $d['token'] === '', 'Doku → Sono über GDT, ohne Zugang');
+wirft(fn() => Start::uebergeben($k, 'kasse', $g['kontext']), 'Modul ohne gemeinsamen Ordner', 'gemeinsame Ordner');
+wirft(fn() => Start::uebergeben($k, 'sono', '../x'), 'Kontext geprüft');
+// Sono → Doku: der Aufruf kam per FHIR, Doku kann hier nur GDT
+$vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM sitzungen')->fetchColumn();
+$wer = ['nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'male'];
+$code = PraxisherzUebergabe::schreiben('sono', 'doku', 'ctx-sono', 'geheim', time() + 600, '', null, '', $wer);
+$x = Start::ausUebergabe($k, 'sono', $code, $fhir);
+check(PraxisherzGdt::istKontext($x['kontext']) && $x['nummer'] === '4711' && $x['bis'] <= time() + 600, 'Sono → Doku nur mit GDT, Frist bleibt');
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM sitzungen')->fetchColumn() === $vorher, 'Übernehmen legt kein Gespräch an');
+check(!str_contains((string)json_encode(Start::fuersTab($x)), 'token') && !isset(Start::fuersTab($x)['pid']) && Start::fuersTab($x)['gdt'] === true, 'im Browser nur Anzeige und Kontext');
+wirft(fn() => Start::ausUebergabe($k, 'sono', $code, $fhir), 'nur einmal', 'schon verwendet');
+check(Zuordnung::passt($x, ['nummer' => '04711', 'geburtsdatum' => '1970-04-01']) && !Zuordnung::passt($x, ['nummer' => '4712', 'geburtsdatum' => '1970-04-01']) && !Zuordnung::passt($x, null), 'Aufruf gilt nur für den gezeigten Patienten');
+// über FHIR: Zugang geht mit
+$code = PraxisherzUebergabe::schreiben('sono', 'doku', 'ctx-sono', 'geheim', time() + 600);
+$x = Start::ausUebergabe($kf, 'sono', $code, $f);
+check($x['kontext'] === 'ctx-sono' && Start::token($kf, 'ctx-sono') === 'geheim' && $x['bis'] <= time() + 600, 'Sono → Doku über FHIR');
+check(PraxisherzUebergabe::lesen('doku', 'sono', Start::uebergeben($kf, 'sono', 'ctx-sono'))['token'] === 'geheim', 'und weiter');
 
 // ---- Löschfristen ------------------------------------------------------------------------------------------------------------------
 $jetzt = time();

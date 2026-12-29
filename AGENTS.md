@@ -155,7 +155,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 | Patient wählen und anzeigen | `Praxisherz.patientWahl`, `Praxisherz.telefonbuchSuche`, `PraxisherzModul::patientKarte()`, `PraxisherzKarte` |
 | Patient im Tab, Übergabe an ein Modul | `Praxisherz.patient`, `PraxisherzUebergabe` |
 | T2med lesen | `PraxisherzFhir` (kein eigenes cURL; Ausnahme `FhirClient` der Kasse) |
-| In die Akte schreiben | `PraxisherzRueckweg::ablegen()` mit `PraxisherzMarke` |
+| In die Akte schreiben | `PraxisherzRueckweg::ablegen()` mit `PraxisherzMarke`; Anamnese, Befund, Therapie, Procedere nur mit `eintrag()` (feste Eintragsart, kein Kürzel, keine Auswahl) |
 | Telefon und E-Mail in T2med | `PraxisherzFhir::kontaktSchreiben`, `PraxisherzT2medKontakt`, `PraxisherzKontaktFrage` |
 | GDT | `PraxisherzGdt` |
 | SMS und E-Mail | `$k->smsSenden()`, `$k->mailSenden()`; Python `verbindungen.send_sms`, Systemmails `mail_system` |

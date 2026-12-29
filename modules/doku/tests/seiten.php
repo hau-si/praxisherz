@@ -52,9 +52,9 @@ $ruf = static fn(string $weg, array $d, string $rechte = ALLE): string => aufruf
 // Zugang
 check(code(aufruf($dir, '/doku/', '')) === 403, 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/doku/', ALLE);
-check(code($o) === 200 && str_contains($o, 'Patient in T2med öffnen und dort „Gespräch dokumentieren“ aufrufen.') && str_contains($o, 'Probeaufnahme ohne Patient') && !str_contains($o, 'style="'), 'leere Startseite');
+check(code($o) === 200 && str_contains($o, 'id="gd-wahl"') && str_contains($o, 'id="gd-plus"') && str_contains($o, 'Keine offene Aufnahme.') && str_contains($o, 'id="gd-start"') === false && !str_contains($o, 'style="'), 'leere Startseite');
 check(code(aufruf($dir, '/doku/einstellungen', ALLE)) === 403 && code(aufruf($dir, '/doku/einstellungen', '', null, [], null, 'admin')) === 200 && code(aufruf($dir, '/doku/einstellungen', 'einstellungen')) === 200, 'Einstellungen nur mit Recht');
-check(code(aufruf($dir, '/doku/', 'einstellungen')) === 303 && code(aufruf($dir, '/doku/offen', 'einstellungen')) === 403, 'wer nur einstellen darf, sieht keine Gespräche');
+check(code(aufruf($dir, '/doku/', 'einstellungen')) === 303 && code(aufruf($dir, '/doku/offen', 'einstellungen')) === 403 && code(aufruf($dir, '/doku/offen', ALLE)) === 303, 'wer nur einstellen darf, sieht keine Gespräche');
 check(code(aufruf($dir, '/doku/gibtsnicht', ALLE)) === 404 && code(aufruf($dir, '/doku/assets/doku.js', ALLE)) === 200 && code(aufruf($dir, '/doku/assets/..%2Fx', ALLE)) === 404, 'unbekannte Seite, Dateien');
 check(js(aufruf($dir, '/doku/hinweise', ALLE)) === ['hinweise' => []], 'Hinweise leer');
 
@@ -73,7 +73,7 @@ check(str_contains(ort($ein(['aktion' => 'anweisung', 'text' => 'x', 'vorgabe' =
 $z = ort($ein(['aktion' => 'anweisung', 'text' => 'x', 'vorgabe' => '1', 'freigeben' => '1', 'gesehen' => $m[1]]));
 check(str_contains($z, 'ok='), 'Vorgabe freigegeben: ' . $z);
 check(str_contains(aufruf($dir, '/doku/einstellungen', 'einstellungen'), 'Freigegeben von Dr. Tom Muster'), 'Freigabe mit Namen');
-check(str_contains(ort($ein(['aktion' => 'akte', 'art' => 'eins', 'kuerzel' => ['anamnese' => '<x>']])), 'fehler=') && str_contains(ort($ein(['aktion' => 'akte', 'art' => 'eins', 'kuerzel' => ['anamnese' => 'AN', 'befund' => 'B', 'therapie' => 'T', 'prozedere' => 'P']])), 'ok='), 'Kürzel');
+check(!str_contains(aufruf($dir, '/doku/einstellungen', 'einstellungen'), 'name="kuerzel') && str_contains(ort($ein(['aktion' => 'akte', 'art' => 'eins'])), 'fehler='), 'Eintragsarten sind fest, keine Auswahl');
 check(!str_contains(aufruf($dir, '/doku/?fehler=Gefaelscht&z=0', ALLE), 'Gefaelscht'), 'fremde Meldung in der Adresse wird nicht gezeigt');
 
 // Start aus T2med: GDT gilt, der Link mit FHIR-Kontext ist gesperrt
@@ -121,13 +121,15 @@ $o = aufruf($dir, $ziel, ALLE);
 check(str_contains($o, 'Husten &lt;b&gt;') && !str_contains($o, 'Husten <b>'), 'Text maskiert');
 $h = aufruf($dir, '/doku/hinweise', ALLE);
 check(js($h)['hinweise'][0]['zahl'] === 1 && !str_contains($h, 'Beispiel') && !str_contains($h, '4711') && js(aufruf($dir, '/doku/hinweise', 'einstellungen')) === ['hinweise' => []], 'Hinweis nur mit Zahl');
-$o = aufruf($dir, '/doku/offen', ALLE);
-check(str_contains($o, 'Beispiel, Erika') && str_contains($o, 'zu prüfen'), 'Liste der offenen Entwürfe');
-$tun = static fn(array $d, string $rechte = ALLE): string => aufruf($dir, '/doku/', $rechte, $post($d + ['s' => $s]));
+$o = aufruf($dir, '/doku/?b=offen', ALLE);
+check(str_contains($o, 'Beispiel, Erika') && str_contains($o, 'zu prüfen'), 'Liste der offenen Aufnahmen');
+preg_match('/name="p" value="([0-9a-f]{16})"/', aufruf($dir, $ziel, ALLE), $wem);
+$tun = static fn(array $d, string $rechte = ALLE): string => aufruf($dir, '/doku/', $rechte, $post($d + ['s' => $s, 'p' => $wem[1]]));
 $felder = ['anamnese' => 'Husten', 'befund' => '', 'therapie' => 'Ruhe', 'prozedere' => ''];
 check(str_contains(ort($tun(['aktion' => 'uebertragen', 'geprueft' => '1', 'e_nr' => (string)$n['e'], 'felder' => $felder], 'aufnehmen')), 'fehler='), 'Übertragen nur mit Recht');
 check(str_contains(ort($tun(['aktion' => 'uebertragen', 'e_nr' => (string)$n['e'], 'felder' => $felder])), 'fehler=') && !glob("$dir/gdt/gdt-*"), 'ohne Haken wird nichts übertragen');
 preg_match('/id="gd-enr" value="(\d+)"/', aufruf($dir, $ziel, ALLE), $m);
+check(str_contains(urldecode(ort($tun(['aktion' => 'uebertragen', 'geprueft' => '1', 'e_nr' => $m[1], 'felder' => $felder, 'p' => 'ohne']))), 'inzwischen geändert') && !glob("$dir/gdt/gdt-*"), 'anderer Patient als auf der Seite: nichts übertragen');
 $o = $tun(['aktion' => 'uebertragen', 'geprueft' => '1', 'e_nr' => $m[1], 'felder' => $felder]);
 $d = glob("$dir/gdt/gdt-*.json");
 check(str_contains(ort($o), 'ok=') && count($d) === 1 && json_decode((string)file_get_contents($d[0]), true)['text'] === "ANAMNESE\nHusten\n\nTHERAPIE\nRuhe", 'per GDT an den PC: ' . urldecode(ort($o)));
@@ -139,10 +141,40 @@ unlink($d[0]); file_put_contents("$dir/gdt/quittung-$kennung.json", json_encode(
 check(js($ruf('/nachsehen', ['s' => $s]))['gdt_art'] === 'err' && str_contains(aufruf($dir, $ziel, ALLE), 'Noch einmal übertragen'), 'am PC nicht geschrieben: gemeldet, neuer Versuch möglich');
 check(js(aufruf($dir, '/doku/hinweise', ALLE))['hinweise'][0]['stufe'] === 'err', 'Fehler auch auf der Startseite');
 
-// Probe und Löschen
-$o = aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'probe']));
-preg_match('/s=([0-9a-f]{32})/', ort($o), $m);
-check(isset($m[1]) && str_contains(aufruf($dir, ort($o), ALLE), 'Probeaufnahme ohne Patient: nichts zu übertragen') && str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'loeschen', 's' => $m[1]]))), 'ok='), 'Probe geht nie in die Akte, Löschen');
+// Patient beim Modulwechsel
+foreach (['/doku/patient-uebergabe', '/doku/uebergabe-einloesen'] as $x) check(code(aufruf($dir, $x, ALLE, ['ziel' => 'sono'])) === 403 && code(aufruf($dir, $x, 'einstellungen', $post([]))) === 403 && code(aufruf($dir, $x, ALLE, $post(['kontext' => 'x', 'ziel' => 'sono', 'von' => 'sono', 'code' => 'x']))) === 409, 'Weitergabe nur mit CSRF und Recht');
+
+// Bestätigungen: nur Admins schalten
+$adm = static fn(array $d): string => aufruf($dir, '/doku/einstellungen', '', $post($d), [], null, 'admin');
+$aus = ['aktion' => 'bestaetigung', 'art' => 'geprueft', 'an' => '0'];
+check(str_contains(ort($ein($aus)), 'fehler=') && !str_contains(aufruf($dir, '/doku/einstellungen', 'einstellungen'), 'value="bestaetigung"'), 'ohne Admin kein Schalter');
+$n = js($ruf('/neu', []))['s'];
+check(str_contains(aufruf($dir, '/doku/?s=' . $n, ALLE), 'id="gd-geprueft"'), 'Haken ab Werk da');
+check(str_contains(ort($adm($aus)), 'ok=') && str_contains(ort($adm(['art' => 'einverstanden'] + $aus)), 'ok='), 'Admin schaltet aus');
+$o = aufruf($dir, '/doku/?s=' . $n, ALLE);
+check(!str_contains($o, 'id="gd-geprueft"') && !str_contains($o, 'id="gd-ja"') && str_contains($o, 'id="gd-senden"'), 'beide Haken weg');
+check(str_contains(aufruf($dir, '/doku/einstellungen', '', null, [], null, 'admin'), 'Ausgeschaltet von'), 'steht da, wer ausgeschaltet hat');
+$adm(['an' => '1'] + $aus); $adm(['an' => '1', 'art' => 'einverstanden'] + $aus);
+aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'loeschen', 's' => $n]));
+
+// Aufnahme ohne Patient, später zuordnen
+check(code(aufruf($dir, '/doku/neu', ALLE, null, [], '{}')) === 403 && code($ruf('/neu', [], 'einstellungen')) === 403, 'neue Aufnahme nur mit CSRF und Recht');
+$j = js($ruf('/neu', []));
+$n = $j['s'];
+check(preg_match('/^[0-9a-f]{32}$/D', $n) === 1 && $j['p'] === 'ohne' && str_contains($j['zeile'], 'Ohne Patient') && str_contains($j['zeile'], 'zuordnen'), 'Aufnahme ohne Patient: ' . json_encode($j));
+$j = js($ruf('/speichern', ['s' => $n, 'g' => $j['g'], 'e' => $j['e'], 'fenster' => $f, 'felder' => ['anamnese' => 'Husten', 'befund' => '', 'therapie' => '', 'prozedere' => '']]));
+check(str_contains($j['grund'], 'Noch ohne Patient') && str_contains($j['zeile'], 'zu prüfen'), 'ohne Patient geht nichts in die Akte');
+$zu = static fn(array $p, string $vorher, string $rechte = ALLE): string => $ruf('/zuordnen', ['s' => $n, 'vorher' => $vorher, 'patient' => $p, 'g' => 1, 'e' => $j['e'], 'fenster' => $f], $rechte);
+$max = ['nummer' => '0815', 'nachname' => 'Muster', 'vorname' => 'Max', 'geburtsdatum' => '1980-02-03'];
+check(code($zu($max, 'ohne', 'einstellungen')) === 403 && code($zu(['geburtsdatum' => '1980-02-30'] + $max, 'ohne')) === 422 && code($zu(['nachname' => ''] + $max, 'ohne')) === 422 && code($zu(['nummer' => '1 or 1'] + $max, 'ohne')) === 422, 'Zuordnen geprüft');
+$z = js($zu($max, 'ohne'));
+check($z['ok'] === true && $z['p'] !== 'ohne' && $z['grund'] === '' && str_contains($z['zeile'], 'Muster, Max'), 'zugeordnet, darf übertragen werden: ' . json_encode($z));
+check(code($zu($max, 'ohne')) === 200 && code($zu(['nummer' => '99', 'nachname' => 'Anders'] + $max, 'ohne')) === 409, 'zweiter Klick schadet nicht, zweites Fenster überschreibt nicht');
+$o = aufruf($dir, '/doku/?s=' . $n, ALLE);
+check(str_contains($o, 'Nr. 815') && str_contains($o, 'data-ph-oeffnet=') && str_contains($o, 'value="patient-weg"') && !str_contains($o, 'id="gd-wahl"'), 'Patientenleiste mit Mülltonne');
+check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'patient-weg', 's' => $n, 'vorher' => 'falsch']))), 'fehler=') && str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'patient-weg', 's' => $n, 'vorher' => $z['p']]))), 'ok='), 'Patient entfernen');
+check(str_contains(aufruf($dir, '/doku/?s=' . $n, ALLE), 'id="gd-wahl"'), 'danach wieder zu wählen');
+check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'loeschen', 's' => $n]))), 'ok='), 'Löschen');
 check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'unsinn']))), 'fehler='), 'unbekannte Aktion');
 
 // Ohne Weg aus T2med steht der Grund da

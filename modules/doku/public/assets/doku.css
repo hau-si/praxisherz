@@ -1,17 +1,13 @@
 /* Modul Doku. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 #gd [hidden], .gd-fertig [hidden] { display: none; }
-#gd > .card, #gd > .pk-platz { margin-bottom: 16px; }
 .card h2 { margin: 0; font-size: 18px; }
 .gd-gitter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .gd-gitter > .card { margin: 0; }
 .gd-klein { margin: 6px 0 0; font-size: 13px; color: #5c6e69; }
 .gd-klein .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
 .gd-grund { margin: 8px 0 0; font-size: 14px; color: #6b4d00; }
-.gd-mitte { display: flex; justify-content: center; margin-top: 12px; }
 .gd-inline { display: inline-block; margin: 0; }
-.gd-probe { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.gd-probe p { margin: 4px 0 0; font-size: 14px; color: #5c6e69; }
 
 /* Haken mit Text: ganze Zeile zum Antippen */
 .gd-haken { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 0; font-size: 15px; font-weight: 500; cursor: pointer; }
@@ -23,8 +19,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .gd-aufnahme > h2 { grid-column: 1; grid-row: 1; }
 .gd-aufnahme .gd-haken, .gd-aufnahme .gd-klein, .gd-aufnahme .gd-grund { margin-top: 0; }
 .gd-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
-.gd-mikro { display: inline-flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; font-weight: 500; color: #5c6e69; }
-.gd-mikro select { width: auto; max-width: 260px; margin: 0; }
+.gd-mikro { min-width: 0; max-width: 100%; display: inline-flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; font-weight: 500; color: #5c6e69; }
+.gd-mikro select { width: auto; min-width: 0; max-width: 260px; margin: 0; }
 .gd-zeit { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 16px; }
 #gd-uhr { font-variant-numeric: tabular-nums; }
 .gd-punkt { width: 12px; height: 12px; border-radius: 50%; background: #c0392b; animation: gd-puls 1.6s ease-in-out infinite; }
@@ -67,27 +63,41 @@ p.gd-problem { margin: 12px 0 0; }
 .gd-gdt.ok { background: #f3faf7; color: #16503f; }
 .gd-gdt.err { background: #fff3ed; color: #993d2b; }
 
-/* Liste */
-.gd-liste { margin: 8px 0 0; padding: 0; list-style: none; }
-.gd-liste li + li { border-top: 1px solid #dce5e2; }
-.gd-liste a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 4px; color: inherit; text-decoration: none; }
-.gd-liste a:hover { background: #fbfcfb; }
-.gd-liste .gd-name { font-weight: 650; overflow-wrap: anywhere; }
-.gd-liste .gd-klein { grid-column: 1; margin: 0; }
-.gd-liste .tag { grid-column: 2; grid-row: 1 / span 2; }
+/* Liste links (Bauteil vg-* der Basis), rechts die Arbeit */
+.gd-raster { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.gd-arbeit { min-width: 0; }
+.gd-arbeit > .card { margin: 0 0 16px; }
+.gd-arbeit > .gd-grund { margin: 0 0 12px; }
+#gd-liste { max-height: 70vh; }
+#gd-liste .vg-zeile-kopf { text-decoration: none; }
+#gd-liste .vg-zeile-kopf .tag { flex: none; }
+/* Löschen neben dem Text statt in einer eigenen Reihe */
+#gd-liste .vg-fuss { margin-top: -34px; pointer-events: none; }
+#gd-liste .vg-aktionen { pointer-events: auto; }
+#gd-liste .aktiv small { padding-right: 44px; }
+.gd-seite .vg-zeile[hidden] { display: none; }
 
 /* Einstellungen */
+.gd-schalter form { display: flex; gap: 14px; align-items: flex-start; }
+.gd-schalter { margin: 14px 0; }
+.gd-schalter .schalter { flex: none; margin-top: 2px; }
+.gd-schalter p { margin: 2px 0; }
 .gd-warnung { margin-top: 20px; padding: 12px 14px; border-radius: 10px; background: #fff8e6; color: #6b4d00; font-size: 14px; }
-.gd-kuerzel { display: flex; flex-wrap: wrap; gap: 0 16px; }
 [data-einst] form > button { margin-top: 20px; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1300px) {
   /* Schmal: Entwurf zuerst, das Gespräch zum Aufklappen darüber */
   .gd-gitter { grid-template-columns: minmax(0, 1fr); }
   .gd-gespraech > summary { cursor: pointer; pointer-events: auto; display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
   .gd-gespraech > summary::after { content: ""; width: 9px; height: 9px; margin-right: 6px; border: solid #5c6e69; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   .gd-gespraech[open] > summary::after { transform: rotate(-135deg); }
   #gd-text { min-height: 260px; }
+}
+/* Tablet hochkant und Handy: erst die Arbeit, darunter die Liste; vom Hinweis der Startseite aus umgekehrt */
+@media (max-width: 1000px) {
+  .gd-raster { grid-template-columns: minmax(0, 1fr); }
+  .gd-raster:not(.gd-liste-vorn) > #gd-spalte { order: 1; }
+  #gd-liste { max-height: none; }
 }
 @media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
 @media (max-width: 600px) {

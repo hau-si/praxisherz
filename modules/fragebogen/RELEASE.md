@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.1-beta.1
+
+- **Anamnese und Befund über die T2med-API** nutzen jetzt die gemeinsame Stelle der Basis; am Eintrag ändert sich nichts. Braucht `core_api` 25.
+- **Patient auch an Doku weitergeben:** Beim Wechsel zwischen den Modulen bleibt der Patient samt Zugang zu T2med jetzt auch in Doku erhalten, in beide Richtungen.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.129. Auch Server im stabilen Kanal bekommen sie.

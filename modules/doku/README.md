@@ -6,20 +6,21 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Aus T2med starten:** „Gespräch dokumentieren“ öffnet Doku mit dem Patienten. Ruft man es am selben Tag noch einmal auf, geht dasselbe offene Gespräch weiter.
-- **Aufnehmen im Browser:** Start, Pause und Ende mit je einem Klick, dazu Mikrofonwahl und Pegel. Vor der ersten Aufnahme am Tag bestätigt jemand, dass alle im Raum einverstanden sind; dieser Haken ist nie vorgewählt. Der Ton geht laufend an den Praxisserver. Fällt die Verbindung kurz aus, läuft die Aufnahme weiter und wird nachgereicht, solange das Fenster offen bleibt. Nach 20 Minuten beginnt nahtlos ein neuer Abschnitt.
+- **Aus T2med starten:** „Gespräch dokumentieren“ öffnet Doku mit dem Patienten. Oder oben in der Patientenleiste suchen. Ruft man es am selben Tag noch einmal auf, geht dasselbe offene Gespräch weiter.
+- **Aufnehmen im Browser:** Start, Pause und Ende mit je einem Klick, dazu Mikrofonwahl und Pegel. Vor der ersten Aufnahme am Tag bestätigt jemand, dass alle im Raum einverstanden sind; dieser Haken ist nie vorgewählt. Ein Admin kann ihn und den Haken vor dem Übertragen unter Einstellungen → Bestätigungen für die Praxis ausschalten; das Einverständnis braucht es trotzdem. Der Ton geht laufend an den Praxisserver. Fällt die Verbindung kurz aus, läuft die Aufnahme weiter und wird nachgereicht, solange das Fenster offen bleibt. Nach 20 Minuten beginnt nahtlos ein neuer Abschnitt.
 - **Text mit Sprechern:** Kann der Anbieter Sprecher trennen, steht „[Sprecher 1]“, „[Sprecher 2]“ davor. Die Nummern gelten nur innerhalb einer Aufnahme. Der Text lässt sich ändern.
 - **Entwurf mit vier Feldern:** Anamnese, Befund, Therapie, Prozedere. Er kommt nach der Aufnahme von selbst. Haben Sie etwas von Hand geändert, überschreibt die KI es nicht; „Neu zusammenfassen“ fragt vorher.
 - **Zahlen prüfen:** Steht im Entwurf eine Zahl, die so nicht im Gespräch vorkommt (z. B. eine andere Wirkstärke), ist sie markiert. Das ersetzt das Vergleichen nicht.
 - **In die Akte übertragen:** erst nach dem Haken „Ich habe den Entwurf mit dem Gespräch verglichen“. Zweimal klicken überträgt nichts doppelt.
-- **Offene Entwürfe:** Liste aller Gespräche, die noch nicht übertragen sind. Alle mit dem Recht zum Aufnehmen sehen alle offenen Gespräche.
+- **Aufnahmen links:** alle offenen und die zuletzt übertragenen Gespräche, mit Suche. Alle mit dem Recht zum Aufnehmen sehen alle offenen Gespräche.
+- **Patient bleibt beim Modulwechsel:** Der gewählte Patient gilt im selben Browser-Tab auch in Kasse, Signatur, Sono, Fragebogen und Telefon, und umgekehrt.
 - **Ohne KI:** Gespräch und Entwurf lassen sich auch von Hand schreiben und übertragen.
-- **Probeaufnahme ohne Patient** zum Ausprobieren von Mikrofon und KI. Sie geht nie in die Akte.
+- **Patient später zuordnen:** Eine Aufnahme geht auch ohne Patient. Er lässt sich danach oben wählen, bis zum Übertragen auch noch ändern. Ohne Patient geht nichts in die Akte; so lassen sich auch Mikrofon und KI ausprobieren.
 
 ## Weg zu T2med
 
 - **GDT (ab Werk an):** Der Eintrag kommt als ein Text mit allen Feldern an, höchstens 99 Zeilen; ist er länger, sagt Doku es vorher. Er geht an den PC, an dem das Gespräch geöffnet wurde; dort muss der Praxisherz-Agent laufen.
-- **T2med-API (vorbereitet, gesperrt):** Link mit FHIR-Kontext, Eintrag je Feld mit eigenem Kürzel und Device Flow. Erst mit freigeschalteter API und nur, wenn sie unter **Einrichtung → T2med → Zugang je Modul** eingeschaltet ist.
+- **T2med-API (vorbereitet, gesperrt):** Link mit FHIR-Kontext, je Feld der passende Eintrag in T2med (Anamnese, Befund, Therapie, Prozedere) und Device Flow. Erst mit freigeschalteter API und nur, wenn sie unter **Einrichtung → T2med → Zugang je Modul** eingeschaltet ist.
 
 ## Was man braucht
 
@@ -35,7 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 3. **Doku → Einstellungen → Anweisung für den Entwurf:** Eine Ärztin oder ein Arzt liest die Anweisung, ändert sie bei Bedarf und gibt sie frei. Vorher schreibt die KI keinen Entwurf. Nach jeder Änderung ist eine neue Freigabe nötig, auch wenn ein Update die Vorgabe ändert.
 4. **Einrichtung → T2med → GDT:** Gerätedatei „Gespräch dokumentieren“ laden und in T2med importieren.
 5. **Einrichtung → Benutzer und Gruppen:** Rechte vergeben.
-6. Mit einer Probeaufnahme und danach mit einem Testpatienten ausprobieren.
+6. Mit einer Aufnahme ohne Patient und danach mit einem Testpatienten ausprobieren.
 
 ## Rechte
 

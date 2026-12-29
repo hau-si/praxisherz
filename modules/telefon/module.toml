@@ -5,8 +5,8 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.1-beta.1"
-core_api = "22"
+version = "0.1.1-beta.2"
+core_api = "25"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmen체 und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
 [system]
@@ -199,6 +199,10 @@ purpose = "R체ckfragen an die Vertretung geben und Anliegen fehlender Personen �
 [[exchange]]
 module = "kalender"
 purpose = "Termin am Anliegen vergeben und anzeigen, Patienten vor dem Termin anrufen (Angaben zum Patienten verschl체sselt)"
+
+[[exchange]]
+module = "doku"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschl체sselt)"
 
 [backup]
 # Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schl체ssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.

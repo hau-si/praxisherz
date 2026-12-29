@@ -78,6 +78,7 @@ final class Speicher {
             $pdo->exec("CREATE TABLE starts (hash TEXT PRIMARY KEY, kontext TEXT NOT NULL, bis INTEGER NOT NULL, laedt INTEGER NOT NULL DEFAULT 0, fehler TEXT NOT NULL DEFAULT '')");
             // stand: offen | uebertragen. g_nr und e_nr zählen die Fassungen von Gespräch und Entwurf (zwei Fenster). patient, gespraech, entwurf: verschlüsselt.
             // gdt = Kennung der Datei für T2med, gdt_stand = Quittung des PCs dazu ('' = noch keine, ok, fehler).
+            // probe = 1: noch ohne Patient (geht so nie in die Akte, Sitzungen::zuordnen).
             // e_stand: '' | wartet | fehler; e_quelle = Prüfwert des Gesprächs, aus dem der Entwurf stammt; hand = von Hand geändert.
             $pdo->exec("CREATE TABLE sitzungen (
                 id TEXT PRIMARY KEY,

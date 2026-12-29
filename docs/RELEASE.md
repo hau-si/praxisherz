@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.4
+
+- **Akteneinträge über die T2med-API:** Anamnese, Befund, Therapie und Procedere gehen überall mit der eigenen Eintragsart von T2med in die Akte, ohne Kürzel und ohne Auswahl. Bisher schrieb die Basis Texte ohne eigenes Kürzel als Freitext „b“, was in T2med kein Befund wird. Neu für Module: `PraxisherzRueckweg::eintrag()` und `transaktion()` (`core_api` 25). GDT bleibt unverändert. Nur mit Tests geprüft, nicht an einem echten T2med.
+- **Patient bleibt auch beim Wechsel zu Doku:** Doku gehört jetzt zu den Modulen, die den aus T2med geöffneten Patienten samt Zugang untereinander weitergeben (Kasse, Signatur, Sono, Fragebogen, Telefon). Dafür diese Module mit aktualisieren.
+- **Anleitung zu Doku** an die neue Ansicht angepasst: Aufnahmen links, Patient oben, später zuordnen, Haken ausschalten.
+
 ## 0.22.1-beta.3
 
 - **KI, Sprecher trennen am eigenen Rechner:** Läuft dort der Dienst WhisperX-ASR, bekommt Doku das Gespräch nach Sprechern getrennt. Einzustellen ist nichts Zusätzliches; andere Dienste arbeiten wie bisher.

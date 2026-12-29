@@ -45,6 +45,25 @@ $h['daten'] = base64_encode(strrev((string)base64_decode($h['daten'])));
 file_put_contents($datei, json_encode($h));
 pruefe(wirft(fn() => PraxisherzUebergabe::lesen('kasse', 'fragebogen', $neu, $jetzt), 'abgelaufen') && !is_file($datei), 'veränderte Datei abgelehnt und gelöscht');
 
+// Eigene Eintragsarten von T2med: festes Profil, nie ein Kürzel; Text ohne eigenes Kürzel ist ein Befund
+foreach (PraxisherzRueckweg::EINTRAGSARTEN as $art => $profil) {
+    $e = PraxisherzRueckweg::eintrag('ctx-1', $art, 'Text', $jetzt);
+    $r = $e['resource'];
+    pruefe($r['meta']['profile'] === ["https://fhir.t2med.de/StructureDefinition/FhirApi$profil|1.0.0"] && str_starts_with($profil, $r['resourceType']) && $e['request']['url'] === $r['resourceType']
+        && ($r['valueString'] ?? $r['code']['text']) === 'Text' && !str_contains((string)json_encode($e), 'Kuerzel'), "Eintragsart $art");
+}
+pruefe(wirft(fn() => PraxisherzRueckweg::eintrag('ctx-1', 'b', 'Text', $jetzt), 'Unbekannte Eintragsart'), 'nur diese vier');
+$nimmt = new class { public array $b = []; public function transaktionSenden(string $token, array $b): void { $this->b[] = $b['entry'][0]['resource']; } };
+PraxisherzRueckweg::teile('Text', '', 'Titel', $jetzt)[0]['fhir']($nimmt, 'ctx-1', 't');
+PraxisherzRueckweg::teile('Text', '', '', $jetzt, 'web')[0]['fhir']($nimmt, 'ctx-1', 't');
+pruefe(str_contains($nimmt->b[0]['meta']['profile'][0], 'ObservationBefund') && $nimmt->b[0]['valueString'] === "Titel\nText" && $nimmt->b[1]['extension'][0]['valueString'] === 'web', 'ohne Kürzel ein Befund, mit Kürzel Freitext');
+
+// Jedes Paar der Module meldet den gemeinsamen Ordner auf beiden Seiten an
+foreach (PraxisherzUebergabe::MODULE as $a) {
+    preg_match_all('/^\[\[exchange\]\]\s*\nmodule = "([a-z0-9_]+)"/m', (string)file_get_contents(dirname(__DIR__, 2) . "/modules/$a/module.toml"), $m);
+    pruefe(!array_diff(PraxisherzUebergabe::MODULE, $m[1], [$a]), "$a: Austauschordner mit allen Modulen, die einen Patienten weitergeben");
+}
+
 foreach (glob("$wurzel/*/*/*") ?: [] as $f) unlink($f);
 foreach (glob("$wurzel/*/*") ?: [] as $f) rmdir($f);
 foreach (glob("$wurzel/*") ?: [] as $f) rmdir($f);

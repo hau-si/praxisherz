@@ -2060,7 +2060,7 @@ Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Gesc
 ihn genauso (`PraxisherzGdt::alsGdt($k, $d)` entscheidet das für alle Module)
 (Sono, Fragebogen, Telefon und Kasse geben ihn mit). Dokumente bietet den Patienten des Tabs im Patientenfeld mit einem Klick an.
 
-Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
+Kasse, Signatur, Sono, Fragebogen, (seit 0.22.0-beta.257) Telefon und (seit 0.22.1-beta.4) Doku teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
 für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
 
 - **Browser:** `Praxisherz.patient` (`core.js`), gespeichert im `sessionStorage` `ph-patient` = `{id, zeit, modul, pfad, ref, csrf, name, geburtsdatum, nummer}`
@@ -2075,7 +2075,8 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   `basis` (FHIR-Adresse; leer = die der Basis). Gültig 120 s; der übernommene Zugang endet spätestens zu `bis`.
 - **Ziel:** Kasse `uebergabe_einloesen` {code, von}; Signatur, Sono, Fragebogen, Telefon `POST /<pfad>/uebergabe-einloesen` {praxisherz-csrf, code, von}: wie ein Aufruf
   aus T2med (Patient sofort per FHIR gelesen), Antwort wie `start-einloesen`. Ausnahme Telefon: Es hat kein `start-einloesen` und antwortet `{ok, name}`
-  (der Patient gilt dort für den Akteneintrag, je Browser oder je Person nach Einstellung).
+  (der Patient gilt dort für den Akteneintrag, je Browser oder je Person nach Einstellung). Ausnahme Doku: Es antwortet `{patient}` und legt kein Gespräch an;
+  der Kontext geht mit der ersten Aufnahme an `POST /doku/neu`. Einem vorhandenen Gespräch ohne Patient ordnet Doku den Patienten des Tabs nie von selbst zu.
 - Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `PraxisherzUebergabe::MODULE` aufnehmen
   und mit allen anderen anmelden.
 - **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.264):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
@@ -2330,8 +2331,8 @@ Die Basis liest beim Öffnen der Hausbesuche und der Übersicht, sonst jede Minu
 Die Seite Praxis → Hausbesuche (`core.js`, `data-hb-doku`) ruft `POST /telefon/besuch-akte` mit JSON und dem Kopf `X-Praxisherz-Csrf` des Moduls (Recht `vorgaenge`):
 
 - `{"befehl": "schreiben", "kennung": "<16 Hex>", "n": 3, "rid": 12, "geb": "1940-02-01", "zeit": 1798190000, "kopf": "Hausbesuch 24.12.2026 10:30", "texte": {"anamnese": "…", "befund": "…", "therapie": "…", "notiz": "…"}}`
-  – den Patienten liest das Modul mit `rid` selbst aus dem Verzeichnis und vergleicht `geb`. Anamnese und Befund gehen als Observation, Therapie als Procedure (Procedere, je höchstens 300 Zeichen,
-  sonst mehrere), Notiz als Freitext mit dem Kürzel „n“, alles in einer Transaktion; per GDT je Teil eine Zeile.
+  – den Patienten liest das Modul mit `rid` selbst aus dem Verzeichnis und vergleicht `geb`. Anamnese und Befund gehen als Observation, Therapie als Procedure (Therapie),
+  je mit der eigenen Eintragsart von T2med, Notiz als Freitext mit dem Kürzel „n“, alles in einer Transaktion; per GDT je Teil eine Zeile.
 - `{"befehl": "stand" | "ja" | "nein", "kennung": …}` – Stand abfragen bzw. „Steht der Eintrag in T2med?“ beantworten.
 - Antwort immer `{"stand": "fertig" | "unterwegs" | "schreibt" | "unklar" | "offen", "text": "…"}`; `offen` heißt: sicher nicht geschrieben, `text` nennt den Grund. HTTP 4xx mit `error` = nichts geschrieben.
 

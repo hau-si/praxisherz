@@ -5,8 +5,8 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0"
-core_api = "23"
+version = "0.1.1-beta.1"
+core_api = "25"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
 [system]
@@ -117,6 +117,10 @@ purpose = "Fragebogen zum Termin verschicken, Antworten am Termin zeigen (alles 
 [[exchange]]
 module = "auswertung"
 purpose = "Angaben zu Vorarzt und Vorsorge je Patientennummer an die Auswertung geben (ohne Namen und freien Text)"
+
+[[exchange]]
+module = "doku"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[connections]]
 id = "t2med"

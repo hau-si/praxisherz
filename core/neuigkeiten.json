@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.1-beta.4",
+    "punkte": [
+      {
+        "titel": "Doku: Patient oben, Aufnahmen links",
+        "text": "Doku sieht jetzt aus wie die anderen Module. Sie können auch ohne Patient aufnehmen und ihn später zuordnen. Beim Wechsel zwischen den Modulen bleibt der Patient erhalten.",
+        "link": "/hilfe/doku#zuordnen",
+        "modul": "doku"
+      },
+      {
+        "titel": "Doku: Haken ausschaltbar",
+        "text": "Ein Admin kann die Haken vor der Aufnahme und vor dem Übertragen für die ganze Praxis ausschalten. Ab Werk sind beide an. Das Einverständnis brauchen Sie trotzdem.",
+        "link": "/hilfe/doku#einrichten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.3",
     "punkte": [
       {

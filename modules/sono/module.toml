@@ -5,8 +5,8 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0"
-core_api = "22"
+version = "0.1.1-beta.1"
+core_api = "25"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
 [system]
@@ -43,6 +43,10 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 [[exchange]]
 module = "kasse"
 purpose = "Patient aus T2med im selben Browser-Tab weitergeben; Leistungsliste der Kasse (ohne Preise)"
+
+[[exchange]]
+module = "doku"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[rights]]
 id = "auftrag"

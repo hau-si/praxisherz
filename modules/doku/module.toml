@@ -4,8 +4,8 @@
 [module]
 id = "doku"
 name = "Doku"
-version = "0.1.0-beta.1"
-core_api = "24"
+version = "0.1.0-beta.2"
+core_api = "25"
 description = "Gespräch nach Einverständnis aufnehmen, als Text mit Sprechern anzeigen, Entwurf für die Akte prüfen und mit einem Klick an T2med übertragen."
 
 [system]
@@ -56,6 +56,32 @@ required = false
 [[connections]]
 id = "ki"
 purpose = "Aufnahme in Text umwandeln und den Entwurf schreiben (Anbieter aus Einrichtung → Verbindungen → KI)"
+
+[[connections]]
+id = "patienten"
+purpose = "Aufnahme einem Patienten aus dem Verzeichnis der Basis zuordnen; neue Patienten mit Patientennummer dorthin melden"
+required = false
+
+# Patient aus T2med beim Wechsel zwischen den Modulen weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 # Aufnahmen liegen im Arbeitsspeicher (/run); nur ohne ihn im Ordner „ton“. Beides gehört nie in eine Sicherung.
 [backup]

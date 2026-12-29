@@ -14,7 +14,6 @@ final class Besuchsakte {
     /** So lange bleibt der Merker (Tage): länger, als die Basis die Dokumentation behält. */
     private const BEHALTEN = 400;
     /** Procedere hat in T2med ein kurzes Textfeld: längere Therapie geht in mehreren Einträgen hinaus, nichts wird abgeschnitten. */
-    private const PROCEDERE_MAX = 300;
     private const TEXT_MAX = 4000;
     /** Karteikartentyp „Notiz“ in T2med. */
     private const KUERZEL = 'n';
@@ -159,22 +158,14 @@ final class Besuchsakte {
         return $o;
     }
 
-    /** Alle Einträge als eine Transaktion (alles oder nichts): Anamnese und Befund mit Werten als Observation, Therapie als Procedere, Notiz als Freitext – nur dokumentierte Profile. */
+    /** Alle Einträge als eine Transaktion (alles oder nichts): Anamnese, Befund mit Werten und Therapie als eigene Eintragsarten von T2med, Notiz als Freitext. */
     public static function ressource(string $kontext, array $texte, string $kopf, int $zeit): array {
-        $wann = date(DATE_ATOM, $zeit); $sd = 'https://fhir.t2med.de/StructureDefinition/';
-        $id = [['system' => \PraxisherzFhir::KONTEXT, 'value' => $kontext]];
         $e = [];
         foreach ($texte as $art => $t) {
-            if (!$e && $kopf !== '') $t = $kopf . ($art === 'therapie' ? ': ' : "\n") . $t;          // der erste Eintrag sagt, woher alles kommt
-            foreach (self::stuecke($t, $art === 'therapie' ? self::PROCEDERE_MAX : self::TEXT_MAX) as $stueck) {
-                if ($art === 'therapie') $r = ['resourceType' => 'Procedure', 'meta' => ['profile' => [$sd . 'FhirApiProcedureProcedere|1.0.0']], 'identifier' => $id, 'code' => ['text' => $stueck],
-                    'extension' => [['url' => $sd . 'FhirApiFeststellungszeitpunkt', 'valueDateTime' => $wann]]];
-                else $r = ['resourceType' => 'Observation', 'meta' => ['profile' => [$sd . ['anamnese' => 'FhirApiObservationAnamnese', 'befund' => 'FhirApiObservationBefund', 'notiz' => 'FhirApiObservationFreitext'][$art] . '|1.0.0']], 'identifier' => $id]
-                    + ($art === 'notiz' ? ['extension' => [['url' => $sd . 'FhirApiFreitextKuerzel', 'valueString' => self::KUERZEL]]] : []) + ['status' => 'final', 'effectiveDateTime' => $wann, 'valueString' => $stueck];
-                $e[] = ['request' => ['method' => 'POST', 'url' => $r['resourceType']], 'resource' => $r];
-            }
+            if (!$e && $kopf !== '') $t = $kopf . "\n" . $t;          // der erste Eintrag sagt, woher alles kommt
+            foreach (self::stuecke($t, self::TEXT_MAX) as $s) $e[] = $art === 'notiz' ? \PraxisherzRueckweg::freitext($kontext, self::KUERZEL, $s, $zeit)['entry'][0] : \PraxisherzRueckweg::eintrag($kontext, $art, $s, $zeit);
         }
-        return ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => $e];
+        return \PraxisherzRueckweg::transaktion($e);
     }
 
     /** Für GDT: je Teil eine Zeile, weil T2med je nach Gerät nur wenige Zeilen übernimmt. */

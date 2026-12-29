@@ -1,5 +1,14 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.0-beta.2
+
+- **Über die T2med-API** wird jedes Feld der passende Eintrag in T2med: Anamnese, Befund, Therapie, Prozedere. Die Einstellung für Kürzel und Art der Einträge entfällt. Braucht `core_api` 25.
+- **Gewohnter Aufbau:** oben die Patientenleiste mit Suche, links die Aufnahmen (offen und übertragen, mit Suche), rechts Aufnahme, Gespräch und Entwurf.
+- **Patient später zuordnen:** Aufnehmen geht auch ohne Patient. Der Patient lässt sich danach wählen und bis zum Übertragen ändern; mit Patientennummer muss das Geburtsdatum im Verzeichnis passen. Die bisherige „Probeaufnahme“ ist damit eine Aufnahme ohne Patient. Ohne Patient geht nichts in die Akte.
+- **Patient bleibt beim Modulwechsel:** Wer in Kasse, Signatur, Sono, Fragebogen oder Telefon aus T2med geöffnet wurde, steht in Doku bei einer neuen Aufnahme gleich oben, und umgekehrt. Braucht die Basis ab 0.22.1-beta.4 und die aktuellen Fassungen dieser Module. Einer vorhandenen Aufnahme ohne Patient wird nie von selbst jemand zugeordnet.
+- **Haken ausschaltbar:** Ein Admin kann den Haken zum Einverständnis und den Haken „mit dem Gespräch verglichen“ unter Einstellungen → Bestätigungen für die ganze Praxis ausschalten. Ab Werk sind beide an.
+- Nur mit Tests geprüft, nicht mit einem echten T2med, Mikrofon oder KI-Rechner.
+
 ## 0.1.0-beta.1
 
 - **Neues Modul:** Gespräch mit dem Patienten nach Einverständnis im Browser aufnehmen, von der eingestellten KI in Text umwandeln lassen (mit Sprechern, wenn der Anbieter es kann) und daraus einen Entwurf für die Akte schreiben lassen: Anamnese, Befund, Therapie, Prozedere. In die Akte kommt nur, was jemand geprüft und mit einem Klick übertragen hat.

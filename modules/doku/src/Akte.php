@@ -11,27 +11,8 @@ final class Akte {
     public const TEIL = 'Akteneintrag';
     /** So viele Zeilen übernimmt T2med aus der GDT-Datei (T2medZugang::ZEILEN der Basis, Test); der Rest fiele dort still weg. */
     public const GDT_ZEILEN = 99;
-    public const ARTEN = ['getrennt' => 'Je Feld ein eigener Eintrag', 'eins' => 'Ein Eintrag mit allen Feldern'];
-
-    /** @return array{art:string,kuerzel:array<string,string>} */
-    public static function einstellung(): array {
-        $d = json_decode(Speicher::wert('akte', ''), true);
-        $k = [];
-        foreach (Entwurf::FELDER as $f => $_) $k[$f] = self::kuerzelGueltig($d['kuerzel'][$f] ?? null) ? $d['kuerzel'][$f] : \PraxisherzRueckweg::KUERZEL;
-        return ['art' => isset(self::ARTEN[$d['art'] ?? '']) ? $d['art'] : 'getrennt', 'kuerzel' => $k];
-    }
-
-    private static function kuerzelGueltig(mixed $k): bool { return is_string($k) && preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,12}$/Du', $k) === 1; }
-
-    public static function einstellen(array $p): void {
-        $k = [];
-        foreach (Entwurf::FELDER as $f => $name) {
-            $w = trim(is_string($p['kuerzel'][$f] ?? null) ? $p['kuerzel'][$f] : '');
-            if (!self::kuerzelGueltig($w)) throw new \InvalidArgumentException('Kürzel für ' . $name . ': nur Buchstaben und Ziffern, höchstens 12.');
-            $k[$f] = $w;
-        }
-        Speicher::setzen('akte', (string)json_encode(['art' => isset(self::ARTEN[$p['art'] ?? '']) ? $p['art'] : 'getrennt', 'kuerzel' => $k], JSON_UNESCAPED_UNICODE));
-    }
+    /** Feld → Eintragsart von T2med über die API (fest, PraxisherzRueckweg::EINTRAGSARTEN). */
+    public const ARTEN = ['anamnese' => 'anamnese', 'befund' => 'befund', 'therapie' => 'therapie', 'prozedere' => 'procedere'];
 
     public static function marke(array $s): \PraxisherzMarke {
         $id = $s['id'];
@@ -49,14 +30,13 @@ final class Akte {
 
     /** Warum sich gerade nicht übertragen lässt (fertiger Satz), '' = geht. */
     public static function hindernis(\PraxisherzModul $k, array $s, ?int $jetzt = null): string {
-        if ((int)$s['probe'] === 1) return 'Probeaufnahme ohne Patient: nichts zu übertragen. Für einen Eintrag den Patienten aus T2med öffnen.';
         if (Sitzungen::hoertNoch($s)) return 'Erst die Aufnahme beenden und den Text abwarten.';
         if ($s['e_stand'] === 'wartet') return 'Die KI schreibt gerade den Entwurf.';
         if (Entwurf::istLeer($s['entwurf'])) return 'Der Entwurf ist noch leer.';
+        if ((int)$s['probe'] === 1) return 'Noch ohne Patient: Bitte oben den Patienten wählen, zu dem diese Aufnahme gehört.';
         foreach (Entwurf::FELDER as $f => $name) if (mb_strlen($s['entwurf'][$f]) > Entwurf::MAX) return $name . ' ist zu lang für die Akte (' . mb_strlen($s['entwurf'][$f]) . ' von höchstens ' . Entwurf::MAX . ' Zeichen). Bitte kürzen.';
-        if (self::einstellung()['art'] === 'eins' && mb_strlen(Entwurf::block($s['entwurf'])) > Entwurf::MAX) return 'Der Eintrag ist zusammen zu lang für die Akte (höchstens ' . Entwurf::MAX . ' Zeichen). Bitte kürzen oder unter Einstellungen → In die Akte „Je Feld ein eigener Eintrag“ wählen.';
         $wege = \PraxisherzRueckweg::moeglich($k, self::auftrag($k, $s, $jetzt ?? time()));
-        if (!$wege) return \PraxisherzRueckweg::KEIN_WEG;
+        if (!$wege) return (string)($s['patient']['nummer'] ?? '') === '' ? 'Ohne Patientennummer geht nichts in die Akte. Bitte den Patienten oben entfernen und im Verzeichnis wählen.' : \PraxisherzRueckweg::KEIN_WEG;
         if ($wege === ['gdt'] && ($n = self::gdtZeilen(Entwurf::block($s['entwurf']))) > self::GDT_ZEILEN) return 'Der Eintrag hat zu viele Zeilen für GDT (' . $n . ' von höchstens ' . self::GDT_ZEILEN . '). Bitte kürzen oder Zeilen zusammenziehen.';
         return '';
     }
@@ -68,22 +48,22 @@ final class Akte {
 
     /** Eine Transaktion für alles: alle Einträge oder keiner. */
     public static function bundle(string $kontext, array $e, int $zeit): array {
-        $o = self::einstellung();
-        if ($o['art'] === 'eins') return \PraxisherzRueckweg::freitext($kontext, (string)reset($o['kuerzel']), Entwurf::block($e), $zeit);
-        $b = ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => []];
-        foreach (Entwurf::FELDER as $f => $name) if ($e[$f] !== '') $b['entry'][] = \PraxisherzRueckweg::freitext($kontext, $o['kuerzel'][$f], $name . "\n" . $e[$f], $zeit)['entry'][0];
-        return $b;
+        $b = [];
+        foreach (self::ARTEN as $f => $art) if ($e[$f] !== '') $b[] = \PraxisherzRueckweg::eintrag($kontext, $art, $e[$f], $zeit);
+        return \PraxisherzRueckweg::transaktion($b);
     }
 
     /**
-     * Übertragen. $nr = Fassung des Entwurfs, die auf der Seite stand; $geprueft = Haken „mit dem Gespräch verglichen“. Liefert den Satz für die Anzeige.
+     * Übertragen. $nr = Fassung des Entwurfs, die auf der Seite stand; $geprueft = Haken „mit dem Gespräch verglichen“ (nur verlangt, wenn eingeschaltet), $wem = Prüfwert des
+     * Patienten, den die Seite gezeigt hat (Zuordnung::marke). Liefert den Satz für die Anzeige.
      */
-    public static function uebertragen(\PraxisherzModul $k, \Closure $fhir, string $id, int $nr, bool $geprueft, string $wer, ?int $jetzt = null): string {
+    public static function uebertragen(\PraxisherzModul $k, \Closure $fhir, string $id, int $nr, bool $geprueft, string $wem, string $wer, ?int $jetzt = null): string {
         $jetzt ??= time();
         $s = Sitzungen::eins($k, $id) ?? throw new \InvalidArgumentException('Dieses Gespräch gibt es nicht mehr.');
         if ($s['stand'] !== 'offen') throw new \InvalidArgumentException('Dieser Eintrag ist schon übertragen.');
+        if (!hash_equals(Zuordnung::marke($s), $wem)) throw new Konflikt(Zuordnung::ANDERER);
         if ((int)$s['e_nr'] !== $nr) throw new Konflikt('Nicht übertragen: Der Entwurf wurde inzwischen geändert. Hier steht der neue Stand, bitte ansehen.');
-        if (!$geprueft) throw new \InvalidArgumentException('Bitte zuerst bestätigen, dass Sie den Entwurf mit dem Gespräch verglichen haben.');
+        if (!$geprueft && Bestaetigung::noetig('geprueft')) throw new \InvalidArgumentException('Bitte zuerst bestätigen, dass Sie den Entwurf mit dem Gespräch verglichen haben.');
         if (($g = self::hindernis($k, $s, $jetzt)) !== '') throw new \InvalidArgumentException($g);
         return self::senden($k, $fhir, $s, $wer, $jetzt);
     }

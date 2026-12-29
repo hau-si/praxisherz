@@ -15,15 +15,9 @@ class Fhir extends \PraxisherzFhir {
         return self::anhangRessource($kontext, $pdf, $titel . ' (online ausgefüllt)', self::dateiname($titel, '.pdf'), $zeit);
     }
 
-    /** Akteneintrag (Freitext mit Kürzel) als Transaktion – wie die Kasse ihre Zahlungen dokumentiert (nur dokumentierte Funktionen). */
-    private const PROFILE = ['freitext' => 'FhirApiObservationFreitext', 'anamnese' => 'FhirApiObservationAnamnese', 'befund' => 'FhirApiObservationBefund'];
-
-    /** Ein Akteneintrag: Freitext mit Kürzel, Anamnese oder Befund (nur diese drei Arten sind dokumentiert). */
+    /** Ein Akteneintrag: Freitext mit Kürzel oder die Art Anamnese bzw. Befund von T2med. */
     private static function beobachtung(string $kontext, string $art, string $kuerzel, string $text, int $zeit): array {
-        $r = ['resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/' . (self::PROFILE[$art] ?? self::PROFILE['freitext']) . '|1.0.0']],
-            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]]];
-        if (!isset(self::PROFILE[$art]) || $art === 'freitext') $r['extension'] = [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => $kuerzel]];
-        return ['request' => ['method' => 'POST', 'url' => 'Observation'], 'resource' => $r + ['status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $zeit), 'valueString' => mb_substr($text, 0, 4000)]];
+        return in_array($art, ['anamnese', 'befund'], true) ? \PraxisherzRueckweg::eintrag($kontext, $art, $text, $zeit) : \PraxisherzRueckweg::freitext($kontext, $kuerzel, $text, $zeit)['entry'][0];
     }
 
     /** Akteneintrag des Fragebogens und – falls vorhanden – die eigenen Einträge einzelner Fragen ($weitere: art, titel, text) als eine Transaktion. */
