@@ -432,5 +432,9 @@ func arbeitsplatzLink(cfg *Config, link string, client *http.Client) string {
 // browserOeffnen: Seite von Praxisherz im Browser öffnen – mit Arbeitsplatz (arbeitsplatzLink) und, wenn der PC den Servernamen
 // nicht kennt, über die IP-Adresse (browserAdresse).
 func browserOeffnen(cfg *Config, link string) error {
-	return openBrowser(browserAdresse(arbeitsplatzLink(cfg, link, nil), cfg))
+	ziel := browserAdresse(arbeitsplatzLink(cfg, link, nil), cfg)
+	if eigenesFenster(link) {
+		return fensterOeffnen(ziel, dokuFensterGross)
+	}
+	return openBrowser(ziel)
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -161,11 +162,23 @@ func telFensterJetzt(ordner string) error {
 }
 
 func telFensterOeffnen(cfg *Config, link string) error {
-	link = browserAdresse(arbeitsplatzLink(cfg, link, nil), cfg)
-	if b := appBrowser(); len(b) > 0 && exec.Command(b[0], append(append([]string{}, b[1:]...), "--app="+link, telFensterGross)...).Start() == nil {
+	return fensterOeffnen(browserAdresse(arbeitsplatzLink(cfg, link, nil), cfg), telFensterGross)
+}
+
+// fensterOeffnen: Seite als eigenes Fenster ohne Adresszeile, wenn der Standardbrowser das kann; sonst wie jede andere Seite.
+func fensterOeffnen(link, gross string) error {
+	if b := appBrowser(); len(b) > 0 && exec.Command(b[0], append(append([]string{}, b[1:]...), "--app="+link, gross)...).Start() == nil {
 		return nil
 	}
 	return openBrowser(link)
+}
+
+const dokuFensterGross = "--window-size=1280,900"
+
+// eigenesFenster: Doku nimmt ein Gespräch auf und soll dabei nicht zwischen anderen Reitern verschwinden.
+func eigenesFenster(link string) bool {
+	u, err := url.Parse(link)
+	return err == nil && strings.HasPrefix(u.Path, "/doku/")
 }
 
 // ---- Standardbrowser erkennen (Texte aus dem System; die Abfragen selbst stehen in plattform_*.go) ----
