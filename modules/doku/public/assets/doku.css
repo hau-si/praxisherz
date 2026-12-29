@@ -1,0 +1,98 @@
+/* Modul Doku. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
+#gd [hidden], .gd-fertig [hidden] { display: none; }
+#gd > .card, #gd > .pk-platz { margin-bottom: 16px; }
+.card h2 { margin: 0; font-size: 18px; }
+.gd-gitter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.gd-gitter > .card { margin: 0; }
+.gd-klein { margin: 6px 0 0; font-size: 13px; color: #5c6e69; }
+.gd-klein .ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+.gd-grund { margin: 8px 0 0; font-size: 14px; color: #6b4d00; }
+.gd-mitte { display: flex; justify-content: center; margin-top: 12px; }
+.gd-inline { display: inline-block; margin: 0; }
+.gd-probe { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.gd-probe p { margin: 4px 0 0; font-size: 14px; color: #5c6e69; }
+
+/* Haken mit Text: ganze Zeile zum Antippen */
+.gd-haken { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 0; font-size: 15px; font-weight: 500; cursor: pointer; }
+.gd-haken input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: #12695d; }
+
+/* Aufnahme */
+.gd-aufnahme { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 24px; align-items: start; }
+.gd-aufnahme > * { grid-column: 2; }
+.gd-aufnahme > h2 { grid-column: 1; grid-row: 1; }
+.gd-aufnahme .gd-haken, .gd-aufnahme .gd-klein, .gd-aufnahme .gd-grund { margin-top: 0; }
+.gd-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.gd-mikro { display: inline-flex; gap: 8px; align-items: center; margin: 0; font-size: 14px; font-weight: 500; color: #5c6e69; }
+.gd-mikro select { width: auto; max-width: 260px; margin: 0; }
+.gd-zeit { display: flex; gap: 10px; align-items: center; margin: 0; font-size: 16px; }
+#gd-uhr { font-variant-numeric: tabular-nums; }
+.gd-punkt { width: 12px; height: 12px; border-radius: 50%; background: #c0392b; animation: gd-puls 1.6s ease-in-out infinite; }
+.gd-pausiert .gd-punkt { background: #8a9b96; animation: none; }
+@keyframes gd-puls { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gd-punkt { animation: none; } }
+#gd-pegel { width: 100%; max-width: 320px; height: 12px; margin-top: 8px; }
+#gd-lage:empty { display: none; }
+#gd-lage > * { margin: 10px 0 0; }
+.gd-wartet { font-size: 14px; color: #12695d; }
+.gd-problem { padding: 10px 12px; border-radius: 10px; background: #fff3ed; color: #993d2b; font-size: 14px; }
+.gd-problem p { margin: 0 0 8px; }
+.gd-problem .gd-inline { margin-right: 8px; }
+p.gd-problem { margin: 12px 0 0; }
+
+/* Gespräch */
+.gd-gespraech > summary { list-style: none; cursor: default; pointer-events: none; }
+.gd-gespraech > summary::-webkit-details-marker { display: none; }
+#gd-text { width: 100%; min-height: 460px; margin: 12px 0 0; font-size: 15px; line-height: 1.5; resize: vertical; }
+#gd-text[readonly] { background: #f1f5f4; }
+
+/* Entwurf */
+.gd-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.gd-stand { font-size: 13px; color: #5c6e69; }
+.gd-feld { display: block; margin-top: 12px; font-weight: 500; }
+.gd-feld label { margin: 0; font-size: 14px; font-weight: 650; }
+.gd-feld textarea { width: 100%; margin: 4px 0 0; font-size: 15px; line-height: 1.45; resize: vertical; }
+.gd-zahl { margin: 4px 0 0; padding: 5px 10px; border-radius: 8px; background: #fff8e6; color: #6b4d00; font-size: 13px; }
+.gd-abschluss { margin-top: 16px; padding-top: 12px; border-top: 1px solid #dce5e2; }
+.gd-abschluss .gd-haken { margin-top: 0; }
+.gd-abschluss button { margin-top: 12px; }
+#gd-neu:empty { display: none; }
+#gd-neu { margin-top: 12px; }
+#gd-neu .gd-inline { margin-top: 10px; }
+
+/* Übertragen */
+.gd-fertig h3 { margin: 16px 0 0; font-size: 14px; }
+.gd-lesen { margin: 4px 0 0; overflow-wrap: anywhere; }
+.gd-gdt { padding: 8px 12px; border-radius: 10px; background: #fff8e6; color: #6b4d00; }
+.gd-gdt.ok { background: #f3faf7; color: #16503f; }
+.gd-gdt.err { background: #fff3ed; color: #993d2b; }
+
+/* Liste */
+.gd-liste { margin: 8px 0 0; padding: 0; list-style: none; }
+.gd-liste li + li { border-top: 1px solid #dce5e2; }
+.gd-liste a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 4px; color: inherit; text-decoration: none; }
+.gd-liste a:hover { background: #fbfcfb; }
+.gd-liste .gd-name { font-weight: 650; overflow-wrap: anywhere; }
+.gd-liste .gd-klein { grid-column: 1; margin: 0; }
+.gd-liste .tag { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Einstellungen */
+.gd-warnung { margin-top: 20px; padding: 12px 14px; border-radius: 10px; background: #fff8e6; color: #6b4d00; font-size: 14px; }
+.gd-kuerzel { display: flex; flex-wrap: wrap; gap: 0 16px; }
+[data-einst] form > button { margin-top: 20px; }
+
+@media (max-width: 1000px) {
+  /* Schmal: Entwurf zuerst, das Gespräch zum Aufklappen darüber */
+  .gd-gitter { grid-template-columns: minmax(0, 1fr); }
+  .gd-gespraech > summary { cursor: pointer; pointer-events: auto; display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
+  .gd-gespraech > summary::after { content: ""; width: 9px; height: 9px; margin-right: 6px; border: solid #5c6e69; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .gd-gespraech[open] > summary::after { transform: rotate(-135deg); }
+  #gd-text { min-height: 260px; }
+}
+@media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
+@media (max-width: 600px) {
+  .gd-aufnahme { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .gd-aufnahme > *, .gd-aufnahme > h2 { grid-column: 1; grid-row: auto; }
+  .gd-knoepfe .button, .gd-abschluss .button { width: 100%; justify-content: center; min-height: 48px; }
+  .gd-mikro, .gd-mikro select { width: 100%; max-width: none; }
+}
