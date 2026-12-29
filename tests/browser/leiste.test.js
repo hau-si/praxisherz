@@ -74,12 +74,14 @@ const lies = (n) => fs.readFileSync(path.join(ordner, n + '.html'), 'utf8');
     assert(await page.getByRole('link', { name: 'Benutzer wechseln' }).isVisible());
     const zeile = async () => (await eintrag('Telefon').boundingBox()).height;
     assert(await zeile() >= 34, 'Zeilen bei 940 Punkten: ' + await zeile());
+    // Mit allen Modulen und Notfallknöpfen auch auf dem kleinen Laptop ohne Bildlaufleiste (Wunsch des Nutzers 29.12.2026)
+    for (const h of [600, 650, 720, 760]) { await page.setViewportSize({ width: 1280, height: h }); await page.waitForTimeout(80); await passt('Alltag bei ' + h); assert(await zeile() >= 19, 'Zeile bei ' + h + ': ' + await zeile()); }
     for (const h of [800, 1080, 1300]) { await page.setViewportSize({ width: 1280, height: h }); await passt('Alltag bei ' + h); assert(await zeile() >= 27 && await zeile() <= 44); }
     await page.setViewportSize({ width: 1280, height: 940 });
 
     // Langer Name in zwei Zeilen: Die Zeilen geben nach, statt dass gerollt werden muss
     await page.evaluate(() => { const n = document.querySelector('.side-person strong'); n.dataset.alt = n.textContent; n.textContent = 'Dr. med. Erika Beispiel-Mustermann'; });
-    for (const h of [720, 800, 940, 1080]) { await page.setViewportSize({ width: 1280, height: h }); await page.waitForTimeout(80); await passt('langer Name bei ' + h); }
+    for (const h of [600, 650, 720, 768, 800, 940, 1080]) { await page.setViewportSize({ width: 1280, height: h }); await page.waitForTimeout(80); await passt('langer Name bei ' + h); }
     await page.evaluate(() => { const n = document.querySelector('.side-person strong'); n.textContent = n.dataset.alt; });
     await page.setViewportSize({ width: 1280, height: 940 });
 
