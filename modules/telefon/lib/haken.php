@@ -46,6 +46,7 @@ try {
         $scheitert = false;
         foreach ([
             'Ausfall' => static fn() => PraxisherzTelefon\Stoerung::melden($k, Anlage::laden(), Anlage::status()),     // Beginn einer Störung merken; nach zwei Minuten auf Wunsch E-Mail oder SMS
+            'Leitung' => static fn() => PraxisherzTelefon\Stoerung::nachhelfen(Anlage::laden(), Anlage::status()),     // hängende verschlüsselte Leitung neu verbinden
             'Anrufe' => static fn() => PraxisherzTelefon\Anrufer::lauf($k),
             'Rückrufe' => static fn() => PraxisherzTelefon\Gerade::abgleichen(),                 // beendete Rückrufe am Anliegen vermerken, auch wenn die Seite schon zu ist
             'Ansagen' => static fn() => PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket($k), PraxisherzTelefon\Anrufe::basisOrdner()),     // zu Urlaub und Schließungen: Stand für die Basis

@@ -3,11 +3,11 @@ titel: Telefon: Anliegen und Ansagen
 kurz: Anliegen abarbeiten, zurückrufen, den Arzt fragen, Anrufe annehmen, mit Headset telefonieren und Ansagen ändern.
 gruppe: Im Praxisalltag
 reihe: 40
-suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
+suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen leitung nicht angemeldet neu verbinden anbieter störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
 programm: /telefon/
 symbol: telefon
-seiten: /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
-stand: 26.12.2026
+seiten: /telefon/anlage#leitung-weg /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
+stand: 29.12.2026
 ---
 Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
 
@@ -131,6 +131,17 @@ Stecken Sie das Telefon in den nächsten 30 Minuten an oder ziehen Sie kurz den 
 > Klappt nicht: Sind die 30 Minuten vorbei? Klicken Sie beim Telefon unter [[Technik]] auf [[Einrichten erlauben]] und starten Sie es noch einmal.
 
 > Tipp: Telefone, die schon laufen, brauchen das nie. Sie behalten ihre Einstellungen auch nach einem Neustart.
+
+## Leitung nicht angemeldet {#leitung-weg}
+War das Internet weg, meldet sich die Leitung von selbst wieder beim Telefonanbieter an, meist innerhalb von zwei Minuten. Sie müssen nichts tun. Schneller geht es so; das kann nur, wer Telefone einrichten darf.
+
+#### Zustand öffnen
+Klicken Sie auf [[Einstellungen]] und links auf [[Zustand der Anlage]]. Bei der Leitung steht, was los ist.
+
+#### Neu verbinden
+Klicken Sie neben der Leitung auf [[Neu verbinden]]. Nach einigen Sekunden steht oben, ob es geklappt hat.
+
+> Klappt nicht: Steht dort „Anbieter antwortet nicht“, prüfen Sie das Internet und den Router. Bei „abgelehnt“ prüft der Admin unter [[Einstellungen]] → [[Leitungen]] die Zugangsdaten.
 
 ## Bescheid bekommen, wenn das Telefon ausfällt {#ausfall}
 Fällt das Telefon aus, steht das nach zwei Minuten rot auf der Startseite. Auf Wunsch kommt zusätzlich eine E-Mail oder SMS. Das stellt der Admin ein.

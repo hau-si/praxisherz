@@ -230,6 +230,30 @@ final class Anlage {
         return $n === 0 ? 'Es waren keine Gespräche offen.' : ($n === 1 ? '1 offener Kanal wurde beendet.' : $n . ' offene Kanäle wurden beendet.');
     }
 
+    /** Eine Leitung neu beim Anbieter anmelden (Knopf „Neu verbinden“). Liefert die Meldung für die Seite; steht sie danach nicht, eine Ausnahme mit dem Grund. */
+    public static function leitungVerbinden(array $cfg, string $id): string {
+        $l = array_values(array_filter($cfg['leitungen'], static fn($x) => $x['id'] === $id))[0] ?? throw new \InvalidArgumentException('Leitung unbekannt.');
+        $name = 'Leitung „' . ($l['name'] ?: $l['id']) . '“: ';
+        // Ein zweiter Klick oder ein zweiter PC meldet nicht noch einmal ab
+        $sperre = @fopen(self::fluechtig() . '/leitung-verbinden.sperre', 'c');
+        if ($sperre !== false && !flock($sperre, LOCK_EX | LOCK_NB)) { fclose($sperre); return $name . 'Wird gerade schon neu verbunden. Bitte die Seite gleich neu laden.'; }
+        try { $d = self::python('leitung-verbinden', ['id' => $id]); } finally { if ($sperre !== false) fclose($sperre); }
+        if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
+        if ($d['angemeldet'] ?? false) return $name . 'Neu verbunden und beim Anbieter angemeldet.';
+        if ($d['neustart'] ?? false) return $name . 'Die alte Verbindung hängt. Die Anlage startet neu, sobald kein Gespräch mehr läuft; danach meldet sich die Leitung wieder an.';
+        throw new \RuntimeException($name . self::anmeldeText((string)($d['grund'] ?? '')));
+    }
+
+    /** Ein Satz zum Grund einer fehlenden Anmeldung (status()['gruende']): „still“, Antwort des Anbieters oder unbekannt. Abstände: ANMELDEN in lib/anlage.py. */
+    public static function anmeldeText(string $grund): string {
+        return match (true) {
+            $grund === 'still' => 'Der Anbieter antwortet nicht. Praxisherz versucht es etwa jede Minute von selbst. Bitte das Internet prüfen.',
+            in_array($grund, ['401', '403', '407'], true) => 'Der Anbieter lehnt die Anmeldung ab. Praxisherz versucht es alle fünf Minuten von selbst. Bitte die Zugangsdaten prüfen.',
+            $grund !== '' => 'Der Anbieter meldet einen Fehler (' . $grund . '). Praxisherz versucht es von selbst weiter. Hält es an, bitte beim Anbieter nachfragen.',
+            default => 'Beim Anbieter nicht angemeldet. Praxisherz versucht es von selbst weiter. Bitte Internet und Zugangsdaten prüfen.',
+        };
+    }
+
     /** So viele Sekunden gilt eine Auskunft der Anlage für alle Seiten und Leisten (jede frische Auskunft startet mehrere Prozesse). */
     public const STATUS_FRIST = 8;
     /** Seiten, die Leitungen und Telefone einzeln zeigen (Zustand, Einstellungen). */

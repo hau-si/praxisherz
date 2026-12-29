@@ -957,3 +957,8 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-akut-text { display: flex; gap: 8px; align-items: center; }
 .tf-akut-text textarea { flex: 1; min-width: 0; min-height: 0; field-sizing: content; }   /* so hoch wie der Text; sonst gelten die Zeilen aus dem HTML */
 [data-tf-akut] button[aria-pressed="true"] { background: #12695d; color: #ffffff; }
+/* „Neu verbinden“ an der Leitung: neben dem Zustand, am Handy darunter */
+.tf-verbinden { display: inline-block; margin: 4px 0; }
+.tf-zustandstab td:has(.tf-verbinden) .tag { margin-right: 12px; }
+.tf-offen > .tf-verbinden { margin: 0 0 14px; }
+@media (max-width: 760px) { .tf-zustandstab .tf-verbinden { display: block; margin: 8px 0 0; } .tf-zustandstab td:has(.tf-verbinden) .tag { margin-right: 0; } .tf-zustandstab td:last-child:has(.tf-verbinden) { text-align: right; } }

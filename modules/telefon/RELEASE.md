@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.1-beta.1
+
+- **Leitung meldet sich nach einer Störung von selbst wieder an.** Bisher gab die Anlage nach zehn Fehlversuchen (rund zehn Minuten ohne Internet) auf, bei einer Ablehnung durch den Anbieter sofort,
+  und blieb bis zum Neustart abgemeldet. Jetzt versucht sie es ohne Ende weiter: etwa jede Minute, nach einer Ablehnung alle fünf Minuten.
+- **Neue Internetadresse:** Die Anmeldung wird alle zwei statt fünf Minuten erneuert (Vorgabe, je Leitung einstellbar). Ein DynDNS-Name als öffentliche Adresse wird jede Minute neu aufgelöst.
+- **Knopf „Neu verbinden“** an jeder Leitung: unter „Zustand der Anlage“ und unter Einstellungen → Leitungen.
+- Verschlüsselte Leitung (1&1 mit TLS): Hängt sie an der alten Verbindung, startet die Anlage nach drei Minuten neu, wenn niemand telefoniert, höchstens alle 30 Minuten.
+- Startseite und Leitungen nennen den Grund: Anbieter antwortet nicht, lehnt ab oder meldet einen Fehler.
+- Geprüft mit echtem Asterisk 20 und nachgestelltem Anbieter ohne Verschlüsselung. Nicht geprüft an einer echten Leitung; der Neustart der verschlüsselten Leitung nur mit nachgestellten Antworten.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.231. Auch Server im stabilen Kanal bekommen sie.

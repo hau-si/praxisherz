@@ -65,6 +65,12 @@ AMI_ABHEBEN_USER = 'praxisherz-abheben'         # „Annehmen“ am PC für ein 
 AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen (call = Klingeln für „Akte öffnen“ am Arbeitsplatz), dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
+# Anmeldung beim Anbieter. Ohne max_retries hört Asterisk nach zehn Fehlversuchen für immer auf (bei einer Ablehnung sofort): Nach einer längeren Störung des
+# Internets blieb die Leitung dann bis zum Neustart weg. Antwortet niemand, kommt der nächste Versuch bald; lehnt der Anbieter ab (z. B. falsches Passwort),
+# nur selten, damit er die Praxis nicht sperrt. Die kurze Gültigkeit (ablauf, Vorgabe 120 s) bringt nach neuer Internetadresse Anrufe schnell zurück.
+ANMELDEN = 'retry_interval=30\nforbidden_retry_interval=300\nfatal_retry_interval=300\nmax_retries=1000000\n'
+VERBINDEN_WARTEN = 14        # Sekunden: so lange wartet „Neu verbinden“ auf den Anbieter (Asterisk meldet ab und nach etwa fünf Sekunden wieder an)
+
 # Anbietervorlagen (pjsip-provider.sh und telefonie-queue.sh von Kienzlefax).
 ANBIETER = {
     '1und1': {'name': '1&1 (UDP)', 'domain': 'sip.1und1.de', 'identify': '212.227.0.0/16'},
@@ -229,7 +235,7 @@ def check(cfg: dict) -> dict:
             'identify': _text(raw.get('identify'), f'{name}: Absender-Netz', 200),
             'client_uri': _pattern(raw.get('client_uri'), URI, f'{name}: Client-URI', 'sip:4930123456@sip.example.org'),
             'from_user': _pattern(raw.get('from_user'), SIP_USER, f'{name}: From-User', '4930123456'),
-            'ablauf': _int(raw.get('ablauf'), f'{name}: Registrierungsdauer', 60, 3600, 600 if vorlage.get('trunk') else 300),
+            'ablauf': _int(raw.get('ablauf'), f'{name}: Registrierungsdauer', 60, 3600, 600 if vorlage.get('trunk') else 120),
             'codecs': _codecs(raw.get('codecs'), name),
         }
         if not line['domain']:
@@ -630,7 +636,7 @@ def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
     trust = 'trust_id_inbound=yes\n' if v.get('trunk') else 'trust_id_outbound=yes\n'
     out = (f'\n; Leitung {line["id"]}: {line["name"]} ({v["name"]})\n'
            f'[{name}-registration]\ntype=registration\ntransport={transport}\noutbound_auth={name}-auth\nserver_uri={server_uri}\n'
-           f'client_uri={cfg_value(client_uri)}\ncontact_user={contact_user}\n{line_cfg}retry_interval=60\nforbidden_retry_interval=600\n'
+           f'client_uri={cfg_value(client_uri)}\ncontact_user={contact_user}\n{line_cfg}{ANMELDEN}'
            f'expiration={line["ablauf"]}\n' + (proxy + '\n' if proxy else '') +
            f'\n[{name}-auth]\ntype=auth\nauth_type=userpass\nusername={cfg_value(line["benutzer"])}\npassword={cfg_value(line["passwort"])}\n'
            f'\n[{name}-aor]\ntype=aor\ncontact={aor_contact}\n' + (proxy + '\n' if proxy else '') +
@@ -1329,7 +1335,10 @@ def render(c: dict) -> dict[str, str]:
     queues, rules = render_queues(c)
     pjsip, pjsip_phone = render_pjsip(c)
     ext, ext_phone = render_extensions(c)
-    return {'pjsip.conf': pjsip, 'pjsip-kfx-telefonie.conf': pjsip_phone, 'extensions.conf': ext, 'extensions-kfx-telefonie.conf': ext_phone,
+    # Öffentliche Adresse als Name (DynDNS): jede Minute neu auflösen, sonst nennt die Anlage nach einem Adresswechsel die alte und Anrufer hören nichts
+    dyn = bool(re.search('[A-Za-z]', c['netz']['extern']))
+    return {'dnsmgr.conf': f'[general]\nenable={"yes" if dyn else "no"}\nrefreshinterval=60\n',
+            'pjsip.conf': pjsip, 'pjsip-kfx-telefonie.conf': pjsip_phone, 'extensions.conf': ext, 'extensions-kfx-telefonie.conf': ext_phone,
             'queues.conf': '[general]\npersistentmembers=no\n\n#include "/etc/asterisk/queues-kfx.conf"\n', 'queues-kfx.conf': queues,
             'queuerules.conf': '; Erzeugt vom Modul telefon.\n#include "/etc/asterisk/queuerules-kfx.conf"\n', 'queuerules-kfx.conf': rules}
 
@@ -2212,7 +2221,8 @@ def anwenden(cfg: dict) -> dict:
         if 'modules.conf' in grund:
             module_nachladen()
     if result['laeuft'] and changed:
-        if transports(old) != transports(files['pjsip.conf'] + files.get('pjsip-kfx-telefonie.conf', '')):
+        dyndns_neu = 'dnsmgr.conf' in changed and 'enable=yes' in files['dnsmgr.conf']
+        if dyndns_neu or transports(old) != transports(files['pjsip.conf'] + files.get('pjsip-kfx-telefonie.conf', '')):
             # Wie Kienzlefax: Transportänderung braucht einen Neustart; erst wenn kein Gespräch mehr läuft.
             rx('core restart when convenient')
             result['neustart'] = True
@@ -2242,6 +2252,62 @@ def parse_registrations(text: str) -> dict[str, str]:
             lid = parts[0].split('-registration/')[0].removeprefix('kfx-leitung-')
             out[lid] = parts[2]
     return out
+
+
+ANMELDE_ZEILE = re.compile(r"(?:(No) response received|'(\d{3})'(?: fatal)?(?: response)? received|(403) Forbidden fatal response received)"
+                           r"[^\n]*? on registration attempt to '([^'\n]+)'")
+
+
+def anmelde_gruende(leitungen) -> dict[str, str]:
+    """Warum die Anmeldung einer Leitung zuletzt scheiterte: „still“ (keine Antwort, meist kein Internet) oder die Antwort des Anbieters („403“). Aus dem
+    Ende des Protokolls der Anlage; ohne Eintrag fehlt die Leitung."""
+    leitungen = set(leitungen)
+    if not leitungen:
+        return {}
+    try:
+        conf = (ETC / 'pjsip.conf').read_text(encoding='utf-8')
+        with open(AST / 'log' / 'messages.log', 'rb') as f:
+            f.seek(max(0, os.fstat(f.fileno()).st_size - 65536))
+            text = f.read().decode('utf-8', 'replace')
+    except OSError:
+        return {}
+    letzte = {m.group(4): 'still' if m.group(1) else m.group(2) or m.group(3) for m in ANMELDE_ZEILE.finditer(text)}
+    out = {}
+    for m in re.finditer(r'^\[kfx-leitung-([a-z0-9]{1,12})-registration\]\n(?:(?!\[).*\n)*?client_uri=(.+)$', conf, flags=re.M):
+        if m.group(1) in leitungen and m.group(2) in letzte:
+            out[m.group(1)] = letzte[m.group(2)]
+    return out
+
+
+def leitung_verbinden(job: dict) -> dict:
+    """Eine Leitung neu beim Anbieter anmelden (Knopf „Neu verbinden“). Hängt die verschlüsselte Verbindung (TLS), etwa nach neuer Internetadresse, sendet
+    Asterisk weiter über die tote Verbindung; dann startet die Anlage neu, sobald kein Gespräch mehr läuft. „automatisch“: nur dieser zweite Schritt
+    (Minutendienst, Stoerung::nachhelfen), denn neu anmelden versucht Asterisk von selbst."""
+    lid = str(job.get('id') or '')
+    try:
+        conf = (ETC / 'pjsip.conf').read_text(encoding='utf-8')
+    except OSError:
+        conf = ''
+    m = re.search(rf'^\[kfx-leitung-{lid}-registration\]\ntype=registration\ntransport=(\S+)', conf, flags=re.M) if ID.match(lid) else None
+    if not m:
+        raise Fehler('Leitung unbekannt.')
+    code, reg = rx('pjsip show registrations')
+    if code != 0:
+        raise Fehler('Die Telefonanlage läuft nicht.')
+    if not job.get('automatisch'):
+        rx(f'pjsip send register kfx-leitung-{lid}-registration')
+        beginn = time.monotonic()
+        while time.monotonic() - beginn < VERBINDEN_WARTEN:
+            time.sleep(1)
+            _, reg = rx('pjsip show registrations')
+            if parse_registrations(reg).get(lid) == 'Registered':
+                break
+    da = parse_registrations(reg).get(lid) == 'Registered'
+    grund = '' if da else anmelde_gruende([lid]).get(lid, '')
+    neustart = not da and grund in ('', 'still') and m.group(1) == 'transport-1und1-tls' and (not job.get('automatisch') or (grund == 'still' and not kanaele()))
+    if neustart:
+        rx('core restart when convenient')
+    return {'ok': True, 'angemeldet': da, 'grund': grund, 'neustart': neustart}
 
 
 KONTAKT_UA = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})[/ -](?:SIP )?([0-9]{1,3}(?:\.[0-9]{1,4}){1,4})')
@@ -2361,7 +2427,9 @@ def status() -> dict:
         (_, con), (_, chans), (_, queue) = gleichzeitig.map(rx, ('pjsip show contacts', 'core show channels count', 'queue show praxis'))
     m = re.search(r'(\d+) active call', chans)
     q = re.search(r'has (\d+) calls?', queue)
-    return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
+    leitungen = parse_registrations(reg)
+    return {'laeuft': True, 'leitungen': leitungen,
+            'gruende': anmelde_gruende(k for k, v in leitungen.items() if v != 'Registered'), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
             'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0, 'abgelehnt': anmeldung_gruende()}
 
 
@@ -2971,6 +3039,10 @@ def main(argv: list[str]) -> int:
             return 0
         if action in ('kanaele', 'kanaele-beenden'):
             print(json.dumps({'kanaele': kanaele()} if action == 'kanaele' else kanaele_beenden(), ensure_ascii=False))
+            return 0
+        if action == 'leitung-verbinden':
+            raw = sys.stdin.read(10_000)
+            print(json.dumps(leitung_verbinden(json.loads(raw) if raw.strip() else {}), ensure_ascii=False))
             return 0
         if action == 'termin-anruf':
             raw = sys.stdin.read(10_000)

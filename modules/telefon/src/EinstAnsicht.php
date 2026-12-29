@@ -647,7 +647,7 @@ final class EinstAnsicht extends Ansicht {
             $liste = '';
             foreach ($cfg['leitungen'] as $l) {
                 $z = self::zweckeVon($cfg, $l['id']);
-                $reg = !empty($status['laeuft']) ? self::regTag($status['leitungen'][$l['id']] ?? null) : '';
+                $reg = !empty($status['laeuft']) ? self::regTag($status['leitungen'][$l['id']] ?? null, (string)($status['gruende'][$l['id']] ?? '')) : '';
                 $liste .= '<a class="tf-eintrag' . ($l['id'] === $leitung ? ' an' : '') . '" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;leitung=' . $h($l['id']) . '"><span><strong>' . $h($l['name'] ?: $l['id']) . '</strong><small>'
                     . $h(implode(' · ', array_filter([Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter'], (string)$l['benutzer'], implode(', ', $z)]))) . '</small></span>' . $reg . '<span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
             }
@@ -666,7 +666,7 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('identify', 'Absender-Netz des Anbieters', (string)$e['identify'], 'Leer = Vorgabe; „-“ = keines.')
                 . self::feld('client_uri', 'Client-URI', (string)$e['client_uri'], 'Leer = sip:<Benutzer>@<Server>.')
                 . self::feld('from_user', 'From-User', (string)$e['from_user'], 'Leer = Benutzername.')
-                . self::feld('ablauf', 'Registrierung erneuern nach (Sekunden)', (string)($e['ablauf'] ?? ''), 'Leer = 300.', 'number', ' min="60" max="3600"')
+                . self::feld('ablauf', 'Registrierung erneuern nach (Sekunden)', (string)($e['ablauf'] ?? ''), 'Leer = 120 (sipgate trunking 600). Ein kürzerer Abstand bringt Anrufe nach einer neuen Internetadresse schneller zurück.', 'number', ' min="60" max="3600"')
                 . '</details>' . self::codecFelder((string)($e['codecs'] ?? ''), !$neu && (string)($cfg['fax']['leitung'] ?? '') === (string)$e['id'], (string)$e['anbieter']);
             // Liste; ein Klick öffnet eine Leitung, „+“ eine neue (ohne Leitung steht das Formular gleich da)
             $auf = !$neu || isset($_GET['neu']) || !$cfg['leitungen'];
@@ -674,7 +674,7 @@ final class EinstAnsicht extends Ansicht {
                 . '<button class="danger mit-icon" type="submit" data-loeschen="Leitung löschen?">' . self::sym('loeschen') . 'Leitung löschen</button></form>';
             $teile['leitungen'] = '<section class="card tf-bereich" id="leitungen"><div class="kartenkopf"><h2>Leitungen</h2><a class="ib haupt" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;neu=1" title="Leitung hinzufügen" aria-label="Leitung hinzufügen">' . self::sym('plus') . '</a></div>'
                 . ($liste !== '' ? '<div class="tf-eintraege">' . $liste . '</div>' : '<p class="leerstand">Noch keine Leitung. Tragen Sie die Zugangsdaten Ihres Telefonanbieters ein.</p>')
-                . ($auf ? '<div class="tf-offen"><h3>' . ($neu ? 'Neue Leitung' : $h($e['name'] ?: $e['id'])) . '</h3>' . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Speichern') . $weg . '</div>' : '') . '</section>';
+                . ($auf ? '<div class="tf-offen"><h3>' . ($neu ? 'Neue Leitung' : $h($e['name'] ?: $e['id'])) . '</h3>' . (!$neu && !empty($status['laeuft']) ? self::verbindenKnopf((string)$e['id'], $csrf, '/einstellungen?b=leitungen&leitung=' . $e['id']) : '') . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Speichern') . $weg . '</div>' : '') . '</section>';
 
             // Rufnummern und Zwecke
             $f = $cfg['fax'];

@@ -231,6 +231,15 @@ $raus = static function () use ($dir): array { $a = array_map(static fn($f) => j
 $di = (int)strtotime('2027-01-05 10:00:00');
 $dauer = static function (array $stand, int $ab) use ($melder, $cfg): bool { Stoerung::pruefen($cfg, $stand, $ab); Stoerung::pruefen($cfg, $stand, $ab + 100); return Stoerung::melden($melder, $cfg, $stand, $ab + 130); };
 check(!$dauer($aus, $di) && $raus() === [], 'ausgeschaltet geht nichts hinaus');
+// Verschlüsselte Leitung hängt an der alten Verbindung: nach drei Minuten einmal nachhelfen, höchstens alle 30 Minuten; andere Leitungen kommen von selbst wieder
+$nCfg = $cfg; $nCfg['leitungen'][0]['anbieter'] = '1und1-tls'; $nLauf = Anlage::$runner; $nRuf = 0; $n0 = $t + 400000;
+Anlage::$runner = static function (string $a, ?array $e) use (&$nRuf): array { $nRuf += $a === 'leitung-verbinden' && $e === ['id' => 'l1', 'automatisch' => true] ? 1 : 100; return ['ok' => true, 'neustart' => true]; };
+$hilft = static function (array $c, array $mehr, int $von) use ($ab): bool { for ($i = 0; $i <= 170; $i += 85) if (Stoerung::nachhelfen($c, $mehr + $ab, $von + $i)) throw new RuntimeException('zu früh'); return Stoerung::nachhelfen($c, $mehr + $ab, $von + 181); };
+$still = ['gruende' => ['l1' => 'still']];
+check(!$hilft($cfg, $still, $n0) && !$hilft($nCfg, ['gruende' => ['l1' => '403']], $n0 + 2000) && !$hilft($nCfg, $still + ['gespraeche' => 1], $n0 + 4000) && $nRuf === 0, 'ohne Verschlüsselung, abgelehnt oder im Gespräch: kein Neustart');
+check($hilft($nCfg, $still, $n0 + 6000) && $nRuf === 1 && !$hilft($nCfg, $still, $n0 + 7000) && $nRuf === 1 && $hilft($nCfg, $still, $n0 + 9000) && $nRuf === 2, 'hängt: einmal, dann erst nach 30 Minuten wieder');
+check(str_contains(Stoerung::hinweise($cfg, $still + $ab, true, '/telefon', $n0 + 9200)[0]['text'], 'Der Anbieter antwortet nicht.'), 'Startseite nennt den Grund');
+Anlage::$runner = $nLauf; Stoerung::pruefen($cfg, $gut, $n0 + 9300);
 try { Stoerung::einstellungSpeichern(['an' => '1']); check(false, 'ohne Ziel'); } catch (InvalidArgumentException) { check(true, 'ohne Ziel nicht einschaltbar'); }
 try { Stoerung::einstellungSpeichern(['an' => '1', 'handy' => '030 1234567']); check(false, 'Festnetz'); } catch (InvalidArgumentException) { check(true, 'Festnetz abgelehnt'); }
 Stoerung::einstellungSpeichern(['an' => '1', 'mail' => 'praxis@example.org', 'handy' => '0170 1234567', 'immer' => '0']);

@@ -100,12 +100,31 @@ $status = ['laeuft' => true, 'leitungen' => [$l['id'] => 'Registered'], 'telefon
 $cfg = Anlage::laden();
 $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
+check(!str_contains($html, 'leitung-verbinden'), 'ohne Formularschutz kein Knopf');
+$weg = ['leitungen' => [$l['id'] => 'Rejected']] + $status;
+foreach (['still' => 'Anbieter antwortet nicht', '403' => 'abgelehnt (Zugangsdaten?)', '' => 'nicht angemeldet', '503' => 'Fehler beim Anbieter (503)'] as $grund => $text) {
+    $html = Ansicht::uebersicht($cfg, $weg + ['gruende' => [$l['id'] => (string)$grund]], true, false, null, null, '/anlage', null, 'marke');
+    check(str_contains($html, $text) && preg_match('#<form method="post" action="/telefon/anlage" class="tf-verbinden">.*value="leitung-verbinden".*name="id" value="' . $l['id'] . '".*Neu verbinden</button></form>#', $html) === 1, "Leitung weg: $text");
+}
+check(!str_contains(Ansicht::uebersicht($cfg, $weg, false, false, null, null, '/anlage', null, 'marke'), 'leitung-verbinden'), 'nur ansehen: ohne Knopf');
+$alt = Anlage::$runner; $antwort = []; $auftrag = null;
+Anlage::$runner = static function (string $a, ?array $e) use (&$antwort, &$auftrag): array { $auftrag = [$a, $e]; return $antwort; };
+$antwort = ['ok' => true, 'angemeldet' => true]; check(str_contains(Anlage::leitungVerbinden($cfg, $l['id']), 'Neu verbunden') && $auftrag === ['leitung-verbinden', ['id' => $l['id']]], 'neu verbunden');
+$antwort = ['ok' => true, 'angemeldet' => false, 'grund' => 'still', 'neustart' => true]; check(str_contains(Anlage::leitungVerbinden($cfg, $l['id']), 'startet neu, sobald kein Gespräch'), 'hängende Verbindung');
+foreach (['still' => 'Bitte das Internet prüfen', '403' => 'Bitte die Zugangsdaten prüfen', '503' => 'Fehler (503)', '' => 'Internet und Zugangsdaten'] as $grund => $text) {
+    $antwort = ['ok' => true, 'angemeldet' => false, 'grund' => (string)$grund, 'neustart' => false];
+    try { Anlage::leitungVerbinden($cfg, $l['id']); check(false, 'nicht angemeldet ist kein Erfolg'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), $text), "Grund: $text"); }
+}
+$auftrag = null; try { Anlage::leitungVerbinden($cfg, 'fremd'); check(false, 'fremde Leitung'); } catch (InvalidArgumentException) { check($auftrag === null, 'fremde Leitung: nichts an die Anlage'); }
+$sperre = fopen(Anlage::fluechtig() . '/leitung-verbinden.sperre', 'c'); flock($sperre, LOCK_EX); check(str_contains(Anlage::leitungVerbinden($cfg, $l['id']), 'gerade schon') && $auftrag === null, 'zweiter Klick meldet nicht noch einmal ab'); fclose($sperre);
+Anlage::$runner = $alt;
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'praxisherz.praxis.example.org', null, 'Fehler <b>');
 // Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
 check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
 Ansicht::$admin = true;
 Ansicht::$einstellungen = true;
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'praxisherz.praxis.example.org', null, null);
+check(str_contains($html, 'action="/telefon/einstellungen?b=leitungen&amp;leitung=' . $l['id'] . '" class="tf-verbinden"'), 'Einstellungen: Neu verbinden an der Leitung');
 check(str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'class="einst-nav"') && str_contains($html, '>Anrufe von außen</a>')
     && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
 // Meldungen nennen den Weg: Admins mit Link, alle anderen „Bitte den Admin fragen.“ (einmal)

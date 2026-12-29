@@ -74,7 +74,7 @@ class Ansicht {
     public const MIT_LEISTE = ['/', '/vorgaenge', '/anrufe'];
 
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
-    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckruf-anbieten' => 'ws-rueckruf', 'rueckrufliste' => 'rueckruf', 'kurzverlauf' => 'verlauf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
+    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'leitung-verbinden' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckruf-anbieten' => 'ws-rueckruf', 'rueckrufliste' => 'rueckruf', 'kurzverlauf' => 'verlauf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'pc-selbst-weg' => 'telefone', 'annehmen-probe' => 'telefone', 'annehmen-aus' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'prov-erlauben' => 'telefone', 'prov-schliessen' => 'einrichtung', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
@@ -208,7 +208,7 @@ class Ansicht {
         if (!$cfg['leitungen']) $dazu('rot', 'leitungen', 'Es ist noch keine Telefonleitung eingetragen.', $b . 'leitungen&neu=1', 'Leitung eintragen');
         else {
             if ($laeuft) foreach ($cfg['leitungen'] as $l) if (($st['leitungen'][$l['id']] ?? '') !== 'Registered' && ($l['anbieter'] ?? '') !== 'andere') {
-                $dazu('rot', 'leitungen', 'Die Leitung „' . ($l['name'] ?: $l['id']) . '“ ist beim Anbieter nicht angemeldet.', $b . 'leitungen&leitung=' . $l['id'], 'Zugangsdaten prüfen');
+                $dazu('rot', 'leitungen', 'Die Leitung „' . ($l['name'] ?: $l['id']) . '“ ist beim Anbieter nicht angemeldet.', $b . 'leitungen&leitung=' . $l['id'], 'Leitung ansehen');
             }
             if (($cfg['telefon']['leitung_ein'] ?? '') === '' && ($cfg['fax']['leitung'] ?? '') === '') $dazu('rot', 'rufnummern', 'Es ist nicht festgelegt, über welche Leitung Anrufe ankommen.', $b . 'rufnummern', 'Leitung wählen');
         }
@@ -358,13 +358,19 @@ class Ansicht {
         return $z;
     }
 
-    protected static function regTag(?string $s): string {
+    protected static function regTag(?string $s, string $grund = ''): string {
         return match ($s) {
             'Registered' => self::tag('ok', 'angemeldet'),
             null, '' => self::tag('warn', 'unbekannt'),
-            'Rejected' => self::tag('err', 'abgelehnt (Zugangsdaten?)'),
+            'Rejected' => self::tag('err', match (true) { $grund === 'still' => 'Anbieter antwortet nicht', $grund === '' => 'nicht angemeldet', in_array($grund, ['401', '403', '407'], true) => 'abgelehnt (Zugangsdaten?)', default => 'Fehler beim Anbieter (' . $grund . ')' }),
             default => self::tag('err', 'nicht angemeldet'),
         };
+    }
+
+    /** Knopf „Neu verbinden“ an einer Leitung (Zustand der Anlage und Einstellungen → Leitungen). */
+    protected static function verbindenKnopf(string $id, string $csrf, string $ziel): string {
+        return '<form method="post" action="' . tf_h(tf_basis() . $ziel) . '" class="tf-verbinden"><input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="leitung-verbinden"><input type="hidden" name="id" value="' . tf_h($id) . '">'
+            . '<button class="secondary mit-icon" type="submit">' . self::sym('aktualisieren') . 'Neu verbinden</button></form>';
     }
 
     /** Offene Kanäle der Anlage mit Knopf zum Beenden (nur Admins, Seite „Telefonanlage“): räumt hängengebliebene Gespräche auf. */
@@ -403,7 +409,7 @@ class Ansicht {
             foreach ($cfg['leitungen'] as $l) {
                 $z = self::zweckeVon($cfg, $l['id']);
                 $o .= '<tr><td>' . $h($l['name'] ?: $l['id']) . '</td><td>' . $h(Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter']) . '</td><td>' . $h($z ? implode(', ', $z) : '–')
-                    . '</td><td>' . ($laeuft ? self::regTag($status['leitungen'][$l['id']] ?? null) : '–') . '</td></tr>';
+                    . '</td><td>' . ($laeuft ? self::regTag($status['leitungen'][$l['id']] ?? null, (string)($status['gruende'][$l['id']] ?? '')) . ($einstellungen && $csrf !== '' ? self::verbindenKnopf($l['id'], $csrf, '/anlage') : '') : '–') . '</td></tr>';
             }
             $o .= '</table>';
         }
