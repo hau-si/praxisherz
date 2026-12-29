@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.519
+
+- **T2med-API gesperrt:** FHIR mit Aufruf, Device Flow und das Lesen der Akte sind ausgegraut und auf dem Server gesperrt, bis T2med sie für Praxisherz freigegeben hat. Freigeschaltet wird mit einem Code des Herausgebers unter Einrichtung → T2med → FHIR-Verbindung.
+- **Bestehende Server:** Auch wer FHIR schon nutzt, arbeitet nach dem Update nur noch über GDT. Zugangsdaten und die Wahl je Modul bleiben gespeichert und gelten nach dem Freischalten wieder.
+- **GDT als Ersatz:** Module, die bisher nur FHIR hatten, arbeiten während der Sperre über GDT.
+- **Von Hand:** Wer bisher FHIR nutzt, importiert die Gerätedateien aus Einrichtung → T2med → GDT einmal in T2med, sonst öffnet ein Klick in T2med kein Modul.
+- **Startseite:** „T2med verbinden“ ist während der Sperre erst erledigt, wenn T2med ein Modul über GDT geöffnet hat.
+- GDT und „Zahlen aus T2med“ sind nicht betroffen.
+- Nur mit Tests geprüft, nicht an einem echten T2med.
+
 ## 0.22.0-beta.518
 
 - **GDT:** Der Weg über GDT ist im Praxisbetrieb mit T2med unter Windows erprobt. Der Hinweis „Noch nicht mit T2med unter Windows geprüft“ unter Einrichtung → T2med ist deshalb entfernt.

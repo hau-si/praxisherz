@@ -39,6 +39,7 @@ from . import ablage
 from . import akte_lesen
 from . import akte_probe
 from . import t2med_geheim
+from . import t2med_api
 from . import t2med_geraet
 from . import uebersetzung_lokal
 from . import virenschutz
@@ -130,7 +131,8 @@ def load() -> dict:
             'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {},
             't2med_akte': data.get('t2med_akte') if isinstance(data.get('t2med_akte'), dict) else {},
-            't2med_kontakt': data.get('t2med_kontakt') if isinstance(data.get('t2med_kontakt'), dict) else {}}
+            't2med_kontakt': data.get('t2med_kontakt') if isinstance(data.get('t2med_kontakt'), dict) else {},
+            't2med_api': t2med_api.normal(data.get('t2med_api'))}
 
 
 def save(config: dict) -> None:
@@ -936,15 +938,21 @@ def _zugang_haken(z: dict) -> tuple[bool, bool]:
 
 
 def zugang_von(config: dict, mid: str) -> dict:
-    """Gewählter Zugang eines Moduls: drei unabhängige Haken; „ohne“ ist nur mit eingetragener Freigabe wirksam."""
+    """Gewählter Zugang eines Moduls: drei unabhängige Haken; „ohne“ ist nur mit eingetragener Freigabe wirksam.
+    Solange die T2med-API gesperrt ist (t2med_api), bleibt davon nur GDT, auch für Module, die bisher nur FHIR hatten: Sonst stünden sie ohne jeden Weg da.
+    Die gespeicherte Wahl gilt nach dem Freischalten wieder. Gleich gerechnet in Connections::zugangGesperrt."""
     roh = (config.get('t2med_zugang') or {}).get(mid) or ({'gdt': False, 'aufruf': False} if mid in ZUGANG_AUS else ZUGANG_VORGABE)
     gdt, aufruf = _zugang_haken(roh)
     freigabe = roh.get('freigabe') or ''
+    if not t2med_api.frei(config):
+        gdt = gdt or aufruf or bool(roh.get('ohne') and freigabe)
+        return {'weg': 'gdt' if gdt else 'fhir', 'gdt': gdt, 'aufruf': False, 'ohne': False, 'freigabe': freigabe}
     return {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': bool(roh.get('ohne') and freigabe), 'freigabe': freigabe}
 
 
-def set_zugang(config: dict, d: dict) -> None:
-    """Wahl je Modul prüfen und übernehmen. Nur Module, die eine T2med-Verbindung anmelden; unbekannte Schlüssel werden abgelehnt."""
+def set_zugang(config: dict, d: dict, grau: bool = False) -> None:
+    """Wahl je Modul prüfen und übernehmen. Nur Module, die eine T2med-Verbindung anmelden; unbekannte Schlüssel werden abgelehnt.
+    grau = Das Formular zeigte FHIR gesperrt (die Haken fehlen dann im Auftrag), auch wenn inzwischen freigeschaltet ist."""
     if not isinstance(d, dict) or len(d) > 40:
         raise Fehler('Zugang je Modul: Aufbau ungültig.')
     erlaubt = {m['module']['id'] for m in registry() if any(c['id'] in ('t2med', 't2med_geraet') for c in m.get('connections', []))}
@@ -963,6 +971,12 @@ def set_zugang(config: dict, d: dict) -> None:
             raise Fehler(f'Zugang je Modul ({mid}): „Ohne Aufruf“ erst mit dem Datum der Freigabe durch T2med.')
         gdt, aufruf = _zugang_haken({'aufruf': False, **z})
         neu[mid] = {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
+    if grau or not t2med_api.frei(config):                # Nur GDT ändert sich, die frühere Wahl für FHIR bleibt gespeichert. GDT aus heißt hier: dieses Modul gar nicht.
+        for mid, z in neu.items():
+            alt = (config.get('t2med_zugang') or {}).get(mid)
+            alt = alt if isinstance(alt, dict) and z['gdt'] else ZUGANG_VORGABE
+            aufruf = _zugang_haken(alt)[1]
+            z.update(weg='gdt' if z['gdt'] and not aufruf else 'fhir', aufruf=aufruf, ohne=alt.get('ohne') is True, freigabe=alt.get('freigabe') or '')
     config['t2med_zugang'] = neu
 
 
@@ -1025,7 +1039,7 @@ def distribute(config: dict) -> list[str]:
                     out['t2med_zugang']['ordner'] = str(ARBEITSPLATZ_SPOOL / mid)
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
-        if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
+        if 't2med' in ids and config['t2med'] and t2med_api.frei(config) and (zugang['weg'] == 'fhir' or zugang['ohne']):
             out['t2med'] = {**config['t2med'], 'api_key': config['t2med'].get('api_key') or _bisheriger_schluessel(config, mid),
                             'kontakt_rueckfrage': kontakt_einstellung(config)['rueckfrage']}   # nur GDT: keine FHIR-Zugangsdaten
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
@@ -1159,7 +1173,7 @@ def geraet_verteilen(config: dict, token: str | None = None) -> None:
             token = alt['token'] if int(alt.get('bis', 0)) > time.time() and g.get('refresh_token') else None
         except (OSError, ValueError, KeyError, TypeError):
             token = None
-    if not (t2 and g.get('refresh_token')):
+    if not (t2 and g.get('refresh_token') and t2med_api.frei(config)):
         token = None
         datei.unlink(missing_ok=True)
     t2med_geraet.zugang_schreiben(ZUGANG, _geraet_module(config), token, int(g.get('zugang_bis') or 0), (t2 or {}).get('base_url', ''),
@@ -1185,6 +1199,18 @@ def _geheim_stand(config: dict) -> None:
     view(config, extra)
 
 
+def _module_mit_api() -> bool:
+    """Hat ein Modul noch Zugangsdaten der T2med-API?"""
+    for datei in (ETC / 'module').glob('*.json'):
+        try:
+            d = json.loads(datei.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if isinstance(d, dict) and ('t2med' in d or 't2med_geraet' in d):
+            return True
+    return False
+
+
 def geraet_lauf() -> None:
     """Minütlicher Lauf (praxisherz-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern.
     Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten) und verschlüsselt, was vom
@@ -1195,6 +1221,12 @@ def geraet_lauf() -> None:
         if t2med_geheim.stand(ETC, config)['klartext']:
             save(config)
         _geheim_stand(config)
+        if not t2med_api.frei(config):                   # gesperrt: nichts bei T2med fragen, ein noch gültiges Zugangstoken einziehen
+            if (ETC / 't2med-zugang.json').exists() or any(ZUGANG.glob('*.json')):
+                geraet_verteilen(config)
+            if _module_mit_api():                        # z. B. aus einem eingelesenen Export der Einstellungen
+                view(config, {'hinweise': distribute(config)})
+            return
         g, t2 = config.get('t2med_geraet'), config.get('t2med')
         if not g or not t2:
             return
@@ -1665,6 +1697,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            't2med_zugang': config.get('t2med_zugang') or {},
            't2med_akte': akte_lesen.einstellung(config),
            't2med_kontakt': kontakt_einstellung(config),
+           't2med_api': t2med_api.normal(config.get('t2med_api')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
            # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
            'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
@@ -1847,9 +1880,27 @@ def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
         raise Fehler(f'{text} {e}') from None
 
 
+# Aufträge, die es nur mit freigeschalteter T2med-API gibt. Entfernen und Abmelden gehen immer.
+NUR_API = ('t2med', 't2med-geraet', 't2med-geraet-starten', 't2med-geraet-pruefen', 't2med-geraet-zertifikat-holen', 't2med-geraet-zertifikat-uebernehmen',
+           't2med-akte', 't2med-kontakt', 'zertifikat-holen', 'zertifikat-uebernehmen')
+
+
 def dispatch(config: dict, req: dict) -> str:
     action = req.get('action')
     d = req.get('daten') if isinstance(req.get('daten'), dict) else {}
+    entfernen = action in ('t2med', 't2med-geraet') and req.get('loeschen') is True
+    if not t2med_api.frei(config) and not entfernen and (action in NUR_API or (action == 'pruefen' and req.get('art') == 't2med')):
+        raise Fehler(t2med_api.GESPERRT)
+    if action == 't2med-api':
+        if req.get('sperren') is True:
+            config['t2med_api'] = {}
+        elif not t2med_api.setzen(config, req.get('code')):
+            raise Fehler(t2med_api.FALSCH)
+        save(config)
+        notes = distribute(config)
+        geraet_verteilen(config)
+        view(config, {'hinweise': notes})
+        return 'Die T2med-API ist freigeschaltet. Jetzt die Verbindung eintragen und FHIR je Modul einschalten.' if t2med_api.frei(config) else 'Die T2med-API ist wieder gesperrt.'
     if action == 't2med':
         if req.get('loeschen') is True:
             config['t2med'] = None
@@ -1923,7 +1974,7 @@ def dispatch(config: dict, req: dict) -> str:
         geraet_verteilen(config)
         return 'Anmeldung bei T2med beendet; Module bekommen kein Zugangstoken mehr.'
     if action == 't2med-zugang':
-        set_zugang(config, d)
+        set_zugang(config, d, req.get('grau') is True)
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'

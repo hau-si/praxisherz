@@ -34,6 +34,18 @@ def ohne_speicher():
     return mock.patch.dict(os.environ, {'FAKE_CREDS_AUS': '1'})
 
 
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
+
+
 class Ablage(tg.ta.Umgebung):
     registry = tg.ta.Verbindungen.registry
     request = tg.ta.Verbindungen.request

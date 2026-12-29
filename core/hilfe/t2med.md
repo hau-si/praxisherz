@@ -16,14 +16,14 @@ Jede Karte in den Einstellungen nennt ihre Quelle. Eine Übersicht mit „an“ 
 
 - **aus der T2med-Sicherung:** Der Praxisherz-Agent am T2med-Server liest nachts die Datensicherung, er liest nur. Die Zahlen sind deshalb von gestern. Dazu gehört auch, welche DMP-Dokumentationen noch [nicht verschickt](/hilfe/auswertung#dmp) sind.
 - **per GDT:** Bei jedem Aufruf geht eine kleine Datei über den PC hin und her. So arbeitet Praxisherz ab Werk.
-- **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen. Sie kommt dazu, wenn T2med sie für Praxisherz freigegeben hat.
+- **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen. Sie ist gesperrt, bis T2med sie für Praxisherz freigegeben hat; dann schalten Sie sie [mit einem Code frei](/hilfe/installation#fhir).
 - **aus einer Datei:** Sie haben etwas aus T2med gespeichert oder gedruckt und hier eingelesen.
 - **von Hand:** Das hat jemand in Praxisherz eingetragen.
 
 > Tipp: Das „?“ neben der Quelle erklärt den Unterschied an Ort und Stelle.
 
 ## Knopf in T2med anlegen {#knopf}
-Ein Knopf in der Funktionsleiste öffnet zum Beispiel die Kasse gleich mit dem richtigen Patienten. Das geht erst mit der FHIR-Schnittstelle, wenn T2med sie freigegeben hat. Bis dahin öffnen Sie Praxisherz in der Akte über das [GDT-Gerät](/hilfe/installation#teil-5).
+Ein Knopf in der Funktionsleiste öffnet zum Beispiel die Kasse gleich mit dem richtigen Patienten. Das geht erst, wenn die FHIR-Schnittstelle [freigeschaltet](/hilfe/installation#fhir) ist. Bis dahin öffnen Sie Praxisherz in der Akte über das [GDT-Gerät](/hilfe/installation#teil-5).
 
 #### Funktionsleiste öffnen
 Suchen Sie in T2med nach „Funktionsleisten verwalten“ und bearbeiten Sie Ihre Leiste.

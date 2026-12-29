@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.519",
+    "punkte": [
+      {
+        "titel": "T2med-Schnittstelle gesperrt bis zur Freigabe",
+        "text": "FHIR ist ausgegraut, bis T2med die Schnittstelle freigegeben hat. Alle Module arbeiten so lange über GDT. Haben Sie bisher FHIR genutzt, importieren Sie bitte die Gerätedateien einmal in T2med. Freigeschaltet wird später mit einem Code.",
+        "link": "/verwaltung/t2med?reiter=gdt",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.518",
     "punkte": [
       {

@@ -212,6 +212,8 @@ final class Suite {
         $v['fhir']['ca_file'] = $t ? self::caFile((string)($t['ca_pem'] ?? '')) : '';
         $v['fhir']['pin_certificate'] = $t && !empty($t['pin']) && $v['fhir']['ca_file'] !== '';
         $v['fhir']['gdt'] = self::gdt();
+        $z = $k->verbindung('t2med_zugang');
+        $v['fhir']['aus'] = is_array($z) && ($z['aufruf'] ?? null) === false && ($z['ohne'] ?? null) === false;      // in der Basis abgewählt oder gesperrt
         $m = $k->verbindung('mail');
         $v['mail'] = $m && ($m['art'] ?? '') === 'gmail' ? ['enabled' => false, 'art' => 'gmail', 'client_id' => (string)($m['client_id'] ?? ''), 'client_secret' => (string)($m['client_secret'] ?? ''),
             'refresh_token' => (string)($m['refresh_token'] ?? ''), 'from_address' => (string)($m['absender'] ?? ''), 'from_name' => ''] : ($m ? ['enabled' => false, 'host' => (string)($m['host'] ?? ''), 'port' => (int)($m['port'] ?? 587),

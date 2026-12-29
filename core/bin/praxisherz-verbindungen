@@ -62,9 +62,10 @@ if __name__ == '__main__':
         from praxisherz import uebersetzung_lokal
         sys.exit(uebersetzung_lokal.ausfuehren())
     if sys.argv[1:] == ['verteilen']:
-        config = v.load()
-        notes = v.distribute(config)
-        v.view(config, {'hinweise': notes})
+        with v.sperre():
+            config = v.load()
+            notes = v.distribute(config)
+            v.view(config, {'hinweise': notes})
         for n in notes:
             print(n)
         sys.exit(0)

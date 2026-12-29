@@ -2575,3 +2575,7 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 @media (max-width: 760px) { .sp-liste li { grid-template-columns: minmax(0, 1fr); } .sp-knoepfe { justify-content: flex-start; max-width: none; } }
 .su-karte { border-color: var(--rot-4); background: var(--rot-1); margin-bottom: 14px; } .su-karte h2, .su-karte > p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rot-10); } .su-karte > p { font-weight: 650; } .su-karte .ico { color: var(--rot-9); width: 20px; height: 20px; flex: none; }
 .su-schalter { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 0; border-top: 1px solid var(--grau-4); } .su-schalter .schalter { flex: none; margin: 0; } .su-schalter small { display: block; }
+/* T2med-API gesperrt: ausgegraut, der Grund steht oben auf der Seite */
+main fieldset.api-zu { display: contents; }
+fieldset.api-zu > *, .api-grau { opacity: .5; }
+fieldset.api-zu * { cursor: not-allowed; }

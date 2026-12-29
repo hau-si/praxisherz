@@ -165,6 +165,8 @@ freigegeben hat.**
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
 - **Zugang je Modul (core_api 17):** Unter Einrichtung → T2med → Zugang je Modul setzt die Praxis je Modul drei **unabhängige** Haken: GDT (keine
   Freigabe nötig), FHIR mit Aufruf aus der Akte und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med für genau dieses Modul).
+  Seit Basis 0.22.0-beta.519 ist die T2med-API ab Werk gesperrt (`t2med_api.py`, Freischaltung mit Code des Herausgebers): Bis dahin sind `aufruf` und `ohne` für jedes Modul
+  falsch, `t2med` und `t2med_geraet` fehlen. Module brauchen dafür nichts Eigenes, sie arbeiten wie bei „nur GDT“.
   Ohne eigene Wahl gilt seit Basis 0.22.0-beta.518 nur GDT (`T2medZugang::VORGABE` = `ZUGANG_VORGABE`), für die Auswertung gar nichts. Jedes Modul
   mit `t2med` oder `t2med_geraet` bekommt `t2med_zugang` = `{gdt, aufruf, ohne, weg}` und bei GDT den Ergebnisordner `ordner`. `weg` ist nur noch
   abgeleitet (`gdt` = ausschließlich GDT) und für ältere Module da; Module fragen `PraxisherzGdt::haken|an` statt `weg`. Eine alte Einstellung

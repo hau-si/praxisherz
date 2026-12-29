@@ -34,7 +34,7 @@ import unicodedata
 import urllib.parse
 from pathlib import Path
 
-from . import t2med_geraet
+from . import t2med_api, t2med_geraet
 
 ORDNER = Path(os.environ.get('PRAXISHERZ_AKTE_PROBE', '/run/praxisherz/probelesen'))
 LEBEN = 480                       # Sekunden; mit dem Takt des Zeitgebers (1 min) und seiner Laufzeit sicher unter den zugesagten 10 Minuten
@@ -442,6 +442,8 @@ def _zugang(v) -> tuple[dict, str]:
     """Verbindung und gültiges Zugangstoken der Praxis (Device Flow); erneuert es, wenn es bald abläuft. Bleibt in diesem Dienst."""
     with v.sperre():
         config = v.load()
+        if not t2med_api.frei(config):
+            raise Fehler(t2med_api.GESPERRT)
         t2, g = config.get('t2med'), config.get('t2med_geraet')
         if not t2:
             raise Fehler('T2med ist noch nicht eingerichtet: Einrichtung → T2med → FHIR-Adresse.')

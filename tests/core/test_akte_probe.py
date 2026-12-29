@@ -45,6 +45,18 @@ def eintrag(titel, tag, text, **mehr):
             'section': [{'title': titel, 'text': {'status': 'generated', 'div': f'<div xmlns="http://www.w3.org/1999/xhtml">{text}</div>'}}], **mehr}
 
 
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
+
+
 class T2med(http.server.BaseHTTPRequestHandler):
     """GET = FHIR (antworten: Anfang des Pfads → (Status, Inhalt)), POST = Anmeldeserver."""
     antworten: dict = {}

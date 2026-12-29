@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'core' / 'lib'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_ablage  # noqa: E402
+from test_ablage import setUpModule, tearDownModule  # noqa: E402, F401  (T2med-API freigeschaltet, wie dort)
 
 
 class Virenschutz(test_ablage.Verbindungen):

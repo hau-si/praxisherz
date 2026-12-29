@@ -15,6 +15,18 @@ MODS = [{'module': {'id': 'kasse'}, 'connections': [{'id': 't2med'}, {'id': 't2m
 T2 = {'base_url': 'https://t2med.example.org:16567/aps/fhir/api/r4', 'api_key': 'erfunden'}
 
 
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
+
+
 class Pruefen(unittest.TestCase):
     def setUp(self):
         p = mock.patch.object(v, 'registry', return_value=MODS)

@@ -194,6 +194,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 ## T2med
 
 - **Nur dokumentierte FHIR-Funktionen:** kein `GET /metadata`, kein Suchen von Observation, kein `ifNoneExist`, kein Laden aller Patienten. Aufbau, Tabellen und Pfade der T2med-Datenbank nie ins Repository.
+- **Die T2med-API ist ab Werk gesperrt** (`t2med_api.py`), frei nur mit dem Code des Herausgebers. Der Code steht nirgends im Repository, nur sein Prüfwert. Neuer Weg über FHIR ⇒ `t2med_api.frei` prüfen, neuer Auftrag ⇒ `NUR_API`.
 - Drei unabhängige Wege je Modul (GDT, FHIR mit Aufruf, ohne Aufruf nur mit eingetragener Freigabe), geschaltet **nur** unter Einrichtung → T2med (`T2medZugang`). Kein Schalter in Modulen; fragen mit `$k->ohneAufrufBereit()`, `PraxisherzRueckweg::moeglich`.
 - Aufruf aus T2med: `praxisherz://?aktion=<modul-id>[-name]&…`. Neuer Einstieg ⇒ `[[starters]]` in `module.toml` und `T2medZugang::KUERZEL`.
 - Modulstarter prüfen immer zuerst `PraxisherzGdt::istAufruf`, dann FHIR. Bei „nur GDT“ gibt es keine Verbindung `t2med`: `basisUrl()` nie davor aufrufen.

@@ -346,7 +346,12 @@ Die Verbindung läuft über GDT. Dabei tauschen T2med und Praxisherz kleine Date
 > Klappt nicht: Passiert nichts, prüfen Sie, ob an diesem PC das Herz neben der Uhr zu sehen ist.
 
 ### Später: FHIR-Schnittstelle {#fhir}
-Diesen Abschnitt brauchen Sie nur, wenn T2med die FHIR-Schnittstelle für Praxisherz freigegeben hat. Sonst machen Sie mit Teil 6 weiter. FHIR verbindet die beiden Programme direkt, ohne Dateien.
+Die FHIR-Schnittstelle von T2med ist in Praxisherz gesperrt und ausgegraut, bis T2med sie freigegeben hat. Machen Sie bis dahin mit Teil 6 weiter. FHIR verbindet die beiden Programme direkt, ohne Dateien.
+
+#### Mit dem Code freischalten
+Nach der Freigabe bekommen Sie vom Herausgeber von Praxisherz einen Code. Öffnen Sie **Einrichtung → T2med**, tragen Sie ihn bei [[Code zum Freischalten]] ein und klicken Sie auf [[Freischalten]].
+> Danach: Hinter „T2med-API“ steht „freigeschaltet“, und die Felder darunter lassen sich ausfüllen.
+> Klappt nicht: „Der Code stimmt nicht“ heißt meist ein Tippfehler. Groß- und Kleinschreibung zählen.
 
 Sie brauchen von T2med oder Ihrer IT: die Adresse der Schnittstelle und den API-Schlüssel Ihrer Praxis. Der API-Schlüssel ist das Passwort dafür.
 

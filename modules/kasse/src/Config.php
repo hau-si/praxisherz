@@ -136,8 +136,9 @@ final class Config {
     }
 
     private function pruefeFhir(): void {
-        // Mit GDT (Einrichtung → T2med → Zugang je Modul) darf die FHIR-Adresse fehlen; live geht trotzdem.
-        if ($this->get('fhir', 'mode') === 'live' && $this->get('fhir', 'gdt', false) !== true) {
+        // Mit GDT oder ohne FHIR (Einrichtung → T2med → Zugang je Modul, dort auch gesperrt) darf die FHIR-Adresse fehlen. Sonst wären alle
+        // gespeicherten Einstellungen ungültig, und die Kasse liefe im Testmodus weiter.
+        if ($this->get('fhir', 'mode') === 'live' && $this->get('fhir', 'gdt', false) !== true && $this->get('fhir', 'aus', false) !== true) {
             $teile = parse_url((string)$this->get('fhir', 'base_url'));
             $ok = $teile && ($teile['scheme'] ?? '') === 'https' && !empty($teile['host'])
                 && !isset($teile['user']) && !isset($teile['query']) && !isset($teile['fragment']);

@@ -2778,7 +2778,7 @@ final class Web {
     private function startPunkteAdmin(): array {
         $st = $this->assistentStand();
         $t2med = false;
-        try { $t2med = $this->db->setting(self::GDT_GESEHEN) === '1' || ($this->con()->status()['t2med'] ?? null) !== null; } catch (\Throwable) { /* ohne Verbindungen offen */ }
+        try { $t2med = $this->db->setting(self::GDT_GESEHEN) === '1' || ($this->apiFrei() && ($this->con()->status()['t2med'] ?? null) !== null); } catch (\Throwable) { /* ohne Verbindungen offen */ }
         $braucht = false;
         try { $braucht = (bool)$this->modules->starters(); } catch (\Throwable) { /* ohne Module kein Punkt */ }
         $p = [
@@ -4983,8 +4983,10 @@ final class Web {
                     $c->saveT2med(['base_url' => $f('base_url'), 'launch_urls' => $f('launch_urls', 3000), 'api_key' => $f('api_key'), 'ca_pem' => $f('ca_pem', 20000),
                         'ca_entfernen' => $f('ca_entfernen') === '1', 'api_key_entfernen' => $f('api_key_entfernen') === '1', 'pin' => $f('pin') === '1']);
                     $what = 't2med'; break;
+                case 't2med-api': $c->t2medApiFrei($f('code', 120)); $what = 't2med-api'; break;      // der Code nie ins Protokoll
+                case 't2med-api-sperren': $c->t2medApiSperren(); $what = 't2med-api gesperrt'; break;
                 case 't2med-zugang':
-                    $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
+                    $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)), $f('grau') === '1');
                     $what = 't2med-zugang'; break;
                 case 't2med-akte':
                     $c->saveT2medAkte(AkteLesen::ausFormular($r->post));
@@ -5072,7 +5074,7 @@ final class Web {
                 default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
-        if ($f('zurueck', 10) !== 'server') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
+        if ($f('zurueck', 10) !== 'server') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', 't2med-api' => 'Der Code wird geprüft.', 't2med-api gesperrt' => 'Die T2med-API wird gesperrt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
         return Response::redirect(match ($f('zurueck', 10)) { 'server' => '/verwaltung/server?bereich=zustand', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
     }
@@ -5156,6 +5158,7 @@ final class Web {
 
     /** Knopfleiste der Seite T2med; $aktuell = Reiter. */
     private function t2medReiter(string $aktuell): string {
+        $zu = !$this->apiFrei();
         $symbole = ['fhir' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
             'zugang' => '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
@@ -5165,10 +5168,34 @@ final class Web {
         $links = '';
         foreach (self::T2MED_REITER as $id => $text) {
             $an = $id === $aktuell;
-            $links .= '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="/verwaltung/t2med' . ($id === 'fhir' ? '' : '?reiter=' . $id) . '"' . ($an ? ' aria-current="page"' : '') . '>'
+            $grau = $zu && in_array($id, ['drittanbieter', 'funktionsleiste'], true);
+            $links .= '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon' . ($grau ? ' api-grau" title="Gesperrt bis zur Freigabe durch T2med' : '') . '" href="/verwaltung/t2med' . ($id === 'fhir' ? '' : '?reiter=' . $id) . '"' . ($an ? ' aria-current="page"' : '') . '>'
                 . '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $symbole[$id] . '</svg>' . V::h($text) . '</a>';
         }
         return $links;
+    }
+
+    // ---- Sperre der T2med-API (root: t2med_api.py): alles über FHIR ist grau, bis der Code des Herausgebers eingetragen ist ----
+    private function apiFrei(): bool { return ($this->connections?->status()['t2med_api'] ?? false) === true; }
+
+    /** Oben auf den Reitern, die FHIR brauchen: gesperrt mit Grund und Codefeld (nur FHIR-Verbindung), sonst Stand und „Wieder sperren“. */
+    private function t2medApiTeil(array $st, bool $feld): string {
+        $kopf = '<h2>T2med-API</h2><div id="t2med-api">';
+        V::$status['T2med-API'] = [$st['t2med_api'], 'freigeschaltet', 'gesperrt'];
+        if ($st['t2med_api']) return !$feld ? '' : $kopf . '<p class="muted">Freigeschaltet' . ($st['t2med_api_wann'] > 0 ? ' am ' . date('d.m.Y', $st['t2med_api_wann']) : '') . '. Welche Module sie nutzen, steht unter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>.</p>'
+            . '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-api-sperren', ['zurueck' => 't2med'])
+            . '<button class="secondary" data-frage="T2med-API sperren? Alle Module arbeiten dann nur noch über GDT. Zum Freischalten ist wieder der Code nötig.">Wieder sperren</button></form></div>';
+        $o = $kopf . '<p>Gesperrt, bis T2med die Schnittstelle für Praxisherz freigegeben hat. Solange arbeiten alle Module über <a href="/verwaltung/t2med?reiter=zugang">GDT</a>. Eingetragene Zugangsdaten bleiben gespeichert, werden aber nicht benutzt.</p>';
+        if (!$feld) return $o . '<p><a class="button secondary" href="/verwaltung/t2med#t2med-api">Zum Code</a></p></div>';
+        return $o . '<form method="post" action="/verwaltung/verbindungen" data-nicht-merken>' . $this->hidden('t2med-api', ['zurueck' => 't2med'])
+            . V::input('code', 'Code zum Freischalten', 'password', '', 'id="t2-api-code" maxlength="100" autocomplete="off" required')
+            . '<p class="muted small">Den Code gibt der Herausgeber von Praxisherz nach der Freigabe durch T2med weiter.</p><button class="primary">Freischalten</button></form></div>';
+    }
+
+    /** Formulare ausgrauen und sperren; Entfernen und Abmelden bleiben möglich. */
+    private static function apiGrau(string $html): string {
+        return (string)preg_replace_callback('#(<form\b[^>]*>)(.*?)</form>#s', static fn(array $m): string => preg_match('/name="aktion" value="entfernen"|name="schritt" value="(entfernen|trennen)"/', $m[2]) ? $m[0]
+            : $m[1] . '<fieldset class="api-zu" disabled>' . $m[2] . '</fieldset></form>', $html);
     }
 
     /** Neue Kontaktdaten in T2med: eine Einstellung für alle Module (PraxisherzFhir::kontaktSchreiben), Vorgabe Rückfrage an. */
@@ -5189,12 +5216,14 @@ final class Web {
         $t2 = $st['t2med'] ?? []; $fhir = trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false); $geraet = (bool)($st['t2med_geraet']['verbunden'] ?? false);
         $je = ['aufruf' => 0, 'gdt' => 0, 'ohne' => 0]; $klick = array_column($this->modules->starters(), 'modul');
         foreach (T2medZugang::module($this->modules) as $mid => $_) { $z = T2medZugang::von($st['t2med_zugang'] ?? [], $mid); foreach ($je as $n => $_x) if ($z[$n] && ($n !== 'aufruf' || in_array($mid, $klick, true))) $je[$n]++; }
-        $module = static fn(int $n): string => $n === 1 ? 'ein Modul' : $n . ' Module';
+        $module = static fn(int $n): string => $n === 1 ? 'ein Modul' : $n . ' Module'; $zu = $st['t2med_api'] ? null : [$tag('opt', 'gesperrt'), '#t2med-api'];
         $frei = AkteLesen::frei($st['t2med_akte'] ?? []); $probe = AkteLesen::testpatienten($st['t2med_akte'] ?? []) !== [];
         $z = [['Patient beim Klick in T2med übernehmen, Dokumente und Einträge zurück in die Akte', 'fhir', !$je['aufruf'] ? $tag('opt', 'aus') : ($fhir ? $tag('ok', 'an, ' . $module($je['aufruf'])) : $tag('warn', 'Verbindung fehlt')), $fhir || !$je['aufruf'] ? '?reiter=zugang' : '#t2-adresse'],
             ['Dasselbe über Dateien am PC', 'gdt', $je['gdt'] ? $tag('ok', 'an, ' . $module($je['gdt'])) : $tag('opt', 'aus'), '?reiter=zugang'],
             ['In die Akte schreiben, ohne dass sie geöffnet ist (Device Flow)', 'fhir', !$je['ohne'] ? $tag('opt', 'aus') : ($geraet ? $tag('ok', 'an, ' . $module($je['ohne'])) : $tag('warn', 'Anmeldung fehlt')), $je['ohne'] && !$geraet ? '#t2med-geraet' : '?reiter=zugang'],
             ['Medikamente und Impfungen aus der Akte', 'fhir', $frei ? $tag('ok', 'an') : ($probe ? $tag('warn', 'nur Testpatienten') : $tag('opt', 'aus')), '#akte-lesen']];
+        if ($zu) foreach ($z as &$zeile) if ($zeile[1] === 'fhir') [$zeile[2], $zeile[3]] = $zu;
+        unset($zeile);
         $pcs = array_column($this->ap()->liste(), null, 'id'); $ls = $this->ls(); $anker = ['auswertung' => '#zahlen', 'verzeichnis' => '#verzeichnis', 'hinweise' => '#hinweise', 'rechnungen' => '#rechnungen'];
         foreach ($this->t2medWege() as $art => $w) {
             $c = $w->conf(); $l = $ls->lage($art, $c, $pcs[$c['pc']] ?? null, $c['pc'] === '' ? null : $this->ds()->bericht($c['pc']));
@@ -5213,11 +5242,12 @@ final class Web {
         $t2 = $st['t2med'] ?? [];
         $links = $this->t2medReiter($reiter);
         $geheim = Connections::t2medGeheimText($st);
-        $body = V::error($error) . ($reiter === 'fhir' && $geheim !== '' ? '<p class="error">' . V::h($geheim) . '</p>' : '') . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '') . $this->t2medWoher($st, $reiter === 'fhir');
+        $body = V::error($error) . ($reiter === 'fhir' && $geheim !== '' ? '<p class="error">' . V::h($geheim) . '</p>' : '') . ($reiter === 'fhir' && $st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '') . ($reiter === 'fhir' && !$st['t2med_api'] ? $this->t2medApiTeil($st, true) : '') . $this->t2medWoher($st, $reiter === 'fhir');
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
-            $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
+            $vorn = $body;
+            $body = (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
                 . '<h2>Verbindung zu T2med (FHIR)</h2>' . V::quellen('fhir') . '<p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück. '
                 . 'Nur nötig, wenn T2med die FHIR-Schnittstelle für Praxisherz freigegeben hat. Ohne sie läuft alles über GDT: Reiter <a href="/verwaltung/t2med?reiter=gdt">GDT</a>.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
@@ -5242,7 +5272,8 @@ final class Web {
             }
             $body .= $this->t2medKontaktTeil($st['t2med_kontakt'] ?? [], $zurueck) . $this->t2medGeraetTeil($st, $zurueck)
                 . AkteLesen::einstellung($st['t2med_akte'] ?? [], $this->hidden('t2med-akte', $zurueck), (bool)($st['t2med_geraet']['verbunden'] ?? false), static fn(string $n): string => ($e = Verzeichnis::nachPatientennummer($n)) ? Verzeichnis::name($e) : '')
-                . AkteProbe::karte($this->hidden('akte-probelesen'), (bool)($st['t2med_geraet']['verbunden'] ?? false));
+                . AkteProbe::karte($this->hidden('akte-probelesen'), !$st['t2med_api'] || (bool)($st['t2med_geraet']['verbunden'] ?? false));
+            $body = $vorn . ($st['t2med_api'] ? $body . $this->t2medApiTeil($st, true) : self::apiGrau($body));
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'zugang') {
             $body .= $this->t2medZugangTeil($st);
@@ -5267,7 +5298,7 @@ final class Web {
                 . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, erkennt Praxisherz, wenn der Agent die Seite öffnet (Mein Konto → Mein Arbeitsplatz).</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
-            $body .= '<h2>Drittanbieter</h2>' . V::quellen('fhir')
+            $body .= $this->t2medApiTeil($st, false) . '<h2>Drittanbieter</h2>' . V::quellen('fhir')
                 . '<p>Praxisherz ist in T2med ein Produkt mit einem Eintrag „Praxisherz“ und dem Schema <code>praxisherz://</code>. Welches Modul sich öffnet, sagt der Parameter <code>aktion</code>. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
                 . '<h3>Einträge in T2med</h3><ol class="steps">'
                 . '<li>Den Eintrag „Praxisherz“ und die zusätzlichen Einstiege (Tabelle unten) legt T2med in der Drittanbieter-Verwaltung an. Die Liste der Einstiege ist Teil der Anlage 2.</li>'
@@ -5287,7 +5318,7 @@ final class Web {
                 . (new HinweiseSeite($this->hw(), $pcs, fn(string $a): string => $this->hidden($a), (string)$mod, $this->agentVersion(), $this->oz()->wahl() + ['da' => $this->modules->has(self::KALENDER)], $stand['hinweise']))->html()
                 . (new RechnungenSeite($this->rw(), $pcs, fn(string $a): string => $this->hidden($a), $mod !== null, (string)$this->modules->webPath('kasse'), $this->agentVersion(), $stand['rechnungen']))->html();
         } else {
-            $body .= '<h2>Knopf in der Funktionsleiste</h2>' . V::quellen('fhir')
+            $body .= $this->t2medApiTeil($st, false) . '<h2>Knopf in der Funktionsleiste</h2>' . V::quellen('fhir')
                 . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kasse“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter</a>).</p>'
                 . '<h3>Knopf anlegen</h3><ol class="steps">'
                 . '<li><strong>„Funktionsleisten verwalten“</strong> öffnen, eine Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station).</li>'
@@ -5508,7 +5539,7 @@ final class Web {
     private function akteProbePage(?array $d = null, int $status = 200): Response {
         $d ??= $this->akteProbe()->abholen();
         $wartet = in_array($d['stand'], ['wartet', 'laeuft'], true);
-        $bereit = (bool)($this->con()->status()['t2med_geraet']['verbunden'] ?? false);
+        $bereit = !$this->apiFrei() || (bool)($this->con()->status()['t2med_geraet']['verbunden'] ?? false);
         $eingabe = is_array($d['eingabe'] ?? null) ? $d['eingabe'] : [];
         $body = match ($d['stand']) {
             'wartet', 'laeuft' => '<h2>Akte wird gelesen …</h2><p role="status">' . (($d['andere'] ?? false) === true ? 'Ein anderes Lesen läuft noch. Ihres kommt gleich danach an die Reihe.' : 'Das kann bis zu zwei Minuten dauern.')
@@ -5517,7 +5548,7 @@ final class Web {
             'fehler' => V::error((string)($d['meldung'] ?? '')),
             default => '<p class="notice">Kein Ergebnis da. Es wird nur einmal gezeigt und spätestens nach 10 Minuten gelöscht.</p>',
         };
-        if (!$wartet) $body .= '<h2>' . ($d['stand'] === 'fertig' ? 'Noch einmal lesen' : 'Akte probelesen') . '</h2>' . AkteProbe::formular($this->hidden('akte-probelesen'), $bereit, $eingabe);
+        if (!$wartet) $body .= '<h2>' . ($d['stand'] === 'fertig' ? 'Noch einmal lesen' : 'Akte probelesen') . '</h2>' . (($f = AkteProbe::formular($this->hidden('akte-probelesen'), $bereit, $eingabe)) && $this->apiFrei() ? $f : $this->t2medApiTeil($this->con()->status(), false) . self::apiGrau($f));
         $antwort = Response::html(V::page('Akte probelesen', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->t2medReiter('fhir')]), $status)
             ->with('Cache-Control', 'no-store');
         return $wartet ? $antwort->with('Refresh', '2') : $antwort;
@@ -6744,6 +6775,8 @@ final class Web {
             . 'Device Flow: Das Modul schreibt auch in die Akte, wenn sie nicht geöffnet ist – nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
             . 'Zurück in die Akte geht es über FHIR, solange der Aufruf gilt (4 Stunden), sonst über den Device Flow, sonst als GDT-Datei. '
             . 'Weiß Praxisherz nicht, ob T2med schon gespeichert hat, wechselt es den Weg nicht von selbst, damit nichts doppelt in der Akte steht.') . '</p>';
+        $api = $st['t2med_api'];
+        if (!$api) $o .= '<p class="notice">FHIR und Device Flow sind gesperrt, bis T2med sie für Praxisherz freigegeben hat. GDT können Sie frei wählen. <a href="/verwaltung/t2med#t2med-api">Code eingeben</a></p>';
         if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med. ' . V::ziel('module') . '</p>';
         $stand = $st['t2med_zugang'] ?? [];
         $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
@@ -6755,14 +6788,14 @@ final class Web {
             $klick = in_array($mid, $mitKlick, true);
             $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
             $id = V::h($mid);
-            $haken = static fn(string $feld, bool $an, string $was): string => '<label class="inline t2-stufe"><input type="checkbox" name="' . $feld . '_' . $id . '" value="1"' . ($an ? ' checked' : '')
+            $haken = static fn(string $feld, bool $an, string $was): string => '<label class="inline t2-stufe' . (($grau = !$api && $feld !== 'gdt') ? ' api-grau" title="Gesperrt bis zur Freigabe durch T2med' : '') . '"><input type="checkbox" name="' . $feld . '_' . $id . '" value="1"' . ($an ? ' checked' : '') . ($grau ? ' disabled' : '')
                 . ' aria-label="' . V::h($name . ': ' . $was) . '"> <span class="an">An</span><span class="aus">Aus</span></label>';
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe"><span>Freigabe am</span> <input title="Tag, an dem T2med den Device Flow für dieses Modul freigegeben hat" type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
             $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick, $hin = T2medZugang::nurHin($this->modules, $mid))) . '</span>'];
             if (!$klick) $teile[] = '<span class="small muted">Dieses Modul wird nicht aus T2med geöffnet.</span>';
-            if ($klick && !$z['gdt'] && !$z['aufruf'] && !in_array($mid, T2medZugang::AUS, true)) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
+            if ($klick && !$z['gdt'] && !$z['aufruf'] && !in_array($mid, T2medZugang::AUS, true)) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>' . ($api ? '' : ' <span class="small">Bitte GDT einschalten.</span>');
             if ($z['gdt']) {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
@@ -6779,7 +6812,7 @@ final class Web {
                 . '</td><td data-t="Device Flow">' . ($hin ? '<span class="muted" aria-hidden="true">–</span>' : $ohne) . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
-        $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
+        $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'] + ($api ? [] : ['grau' => '1']))
             . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>GDT<br><small>ohne Freigabe</small></th><th>FHIR mit Aufruf<br><small>nach Freigabe, auch neben GDT</small></th><th>Device Flow<br><small>nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'

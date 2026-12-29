@@ -12,6 +12,7 @@ import time
 import unittest
 import urllib.parse
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_ablage as ta  # noqa: E402  (als Modul, damit die Tests von dort hier nicht noch einmal laufen)
@@ -19,6 +20,18 @@ import test_ablage as ta  # noqa: E402  (als Modul, damit die Tests von dort hie
 make_cert = ta.make_cert
 
 CLIENT_ID, SECRET = 'praxisherz-test', 'Geheim:mit/Zeichen'
+
+
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
 
 
 class Anmeldeserver(http.server.BaseHTTPRequestHandler):

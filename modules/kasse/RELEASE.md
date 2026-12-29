@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.178
+
+- Sind FHIR und Device Flow für die Kasse abgewählt oder gesperrt, bleiben die gespeicherten Einstellungen gültig, auch ohne GDT. Vorher konnte die Kasse dann in den Testmodus fallen.
+
 ## 2.3.4-beta.177
 
 - README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.

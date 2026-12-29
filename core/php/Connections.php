@@ -43,8 +43,10 @@ final class Connections {
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             't2med_speicher' => ['verschlossen' => array_values(array_filter((array)($s['t2med_speicher']['verschlossen'] ?? []), 'is_string')),
                 'klartext' => array_values(array_filter((array)($s['t2med_speicher']['klartext'] ?? []), 'is_string'))],
-            't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
-            't2med_akte' => is_array($s['t2med_akte'] ?? null) ? $s['t2med_akte'] : [],
+            // Solange die T2med-API gesperrt ist (t2med_api.py), gilt überall nur GDT; der root-Dienst rechnet genauso
+            't2med_api' => $api = ($s['t2med_api']['frei'] ?? false) === true, 't2med_api_wann' => $api ? (int)($s['t2med_api']['wann'] ?? 0) : 0,
+            't2med_zugang' => self::zugangGesperrt($api, is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : []),
+            't2med_akte' => $api && is_array($s['t2med_akte'] ?? null) ? $s['t2med_akte'] : [],
             't2med_kontakt' => is_array($s['t2med_kontakt'] ?? null) ? $s['t2med_kontakt'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
@@ -53,8 +55,20 @@ final class Connections {
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
     }
 
+    /** Zugang je Modul bei gesperrter T2med-API: nur GDT, auch für Module, die bisher nur FHIR hatten (wie zugang_von in verbindungen.py). */
+    private static function zugangGesperrt(bool $api, array $stand): array {
+        if ($api) return $stand;
+        foreach (array_keys($stand) as $mid) {
+            $z = T2medZugang::von($stand, (string)$mid);
+            $gdt = $z['gdt'] || $z['aufruf'] || $z['ohne'];
+            $stand[$mid] = ['weg' => $gdt ? 'gdt' : 'fhir', 'gdt' => $gdt, 'aufruf' => false, 'ohne' => false, 'freigabe' => $z['freigabe']];
+        }
+        return $stand;
+    }
+
     /** Stimmt etwas mit den verschlüsselten Zugangsdaten für T2med nicht (t2med_geheim.py)? Liefert, was zu tun ist, sonst ''. */
     public static function t2medGeheimText(array $st): string {
+        if (($st['t2med_api'] ?? false) !== true) return '';           // gesperrt: Eintragen und Anmelden gehen erst nach dem Freischalten
         $zu = $st['t2med_speicher']['verschlossen'] ?? [];
         if ($zu) {
             $was = array_filter(['den API-Schlüssel' => in_array('t2med.api_key', $zu, true), 'das Client-Secret' => in_array('t2med_geraet.client_secret', $zu, true)]);
@@ -369,9 +383,17 @@ final class Connections {
     }
 
     /** Zugang je Modul zu T2med (FHIR mit/ohne Aufruf oder GDT); geprüft und verteilt im root-Dienst. */
-    public function saveT2medZugang(array $zugang): void { $this->write(['action' => 't2med-zugang', 'daten' => $zugang]); }
+    public function saveT2medZugang(array $zugang, bool $grau = false): void { $this->write(['action' => 't2med-zugang', 'daten' => $zugang] + ($grau ? ['grau' => true] : [])); }
 
     /** Medikationsplan und Impfungen aus der Akte (AkteLesen): Schalter, Datum der Freigabe, Testpatienten; geprüft im root-Dienst. */
+    /** T2med-API mit dem Code des Herausgebers freischalten. Geprüft wird im root-Dienst; der Code steht nur in der Auftragsdatei, die er sofort löscht. */
+    public function t2medApiFrei(string $code): void {
+        if (trim($code) === '' || strlen($code) > 100) throw new Problem('Bitte den Code eingeben.', 422);
+        $this->write(['action' => 't2med-api', 'code' => trim($code)]);
+    }
+
+    public function t2medApiSperren(): void { $this->write(['action' => 't2med-api', 'sperren' => true]); }
+
     public function saveT2medAkte(array $d): void { $this->write(['action' => 't2med-akte', 'daten' => $d]); }
 
     /** Rückfrage vor dem Ändern von Kontaktdaten in T2med (gilt für alle Module); vermerkt wird, wer sie wann aus- oder eingeschaltet hat. */

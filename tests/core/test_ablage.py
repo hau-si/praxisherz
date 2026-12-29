@@ -98,6 +98,18 @@ def namenssuche(host, *a, **kw):
     return _NAMENSSUCHE(host, *a, **kw)
 
 
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
+
+
 class Umgebung(unittest.TestCase):
     def setUp(self):
         sucher = mock.patch('socket.getaddrinfo', namenssuche)

@@ -37,6 +37,18 @@ def vor(jahre, tage=0):
     return h.replace(year=h.year - jahre, day=min(h.day, 28)).isoformat()
 
 
+# Hier ist die T2med-API freigeschaltet; die Sperre prüft test_t2med_api.py
+FREI = mock.patch('praxisherz.t2med_api.frei', return_value=True)
+
+
+def setUpModule():
+    FREI.start()
+
+
+def tearDownModule():
+    FREI.stop()
+
+
 class Akte(tp.Nachbau):
     def setUp(self):
         super().setUp()

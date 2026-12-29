@@ -159,6 +159,10 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - Modul-eigene Zugänge speichert das Modul mit demselben Verschlüsselungsverfahren der Basis, aber mit eigenem
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
+- **T2med-API freischalten:** Alles über FHIR (Aufruf aus der Akte, Device Flow, Lesen der Akte) ist ab Werk gesperrt, bis T2med es für Praxisherz freigegeben hat.
+  Ein Admin gibt dann unter Einrichtung → T2med den Code des Herausgebers ein. Geprüft und gespeichert wird im root-Dienst (`core/lib/praxisherz/t2med_api.py`); im Quelltext
+  steht nur ein Prüfwert (scrypt mit Salz). Gesperrt heißt: Module bekommen weder API-Schlüssel noch Zugangstoken, die Basis fragt T2med nichts über FHIR, `praxisherz://` öffnet
+  kein Modul. GDT und das Lesen der Datensicherung bleiben. Die Sperre verhindert die versehentliche oder zu frühe Nutzung; wer den offenen Quelltext selbst ändert, kann sie entfernen.
 - **Akte probelesen** (Einrichtung → T2med, nur Admin, nur Testpatient): Ein eigener root-Dienst liest die Akte einmal über die Anmeldung der
   Praxis. Auftrag und Ergebnis liegen nur im Arbeitsspeicher (`/run/praxisherz/probelesen`, nur für `ph-core`), nie in Datenbank, Sicherung oder
   Protokoll; das Ergebnis wird beim ersten Anzeigen gelöscht, sonst nach spätestens 10 Minuten. Module können die Akte nicht lesen.
