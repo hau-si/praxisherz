@@ -3,10 +3,10 @@
     "version": "0.22.1-beta.1",
     "punkte": [
       {
-        "titel": "Neues Modul: Doku",
-        "text": "Gespräch nach Einverständnis aufnehmen, die KI schreibt einen Entwurf, Sie prüfen und übertragen ihn in die Akte. Zu installieren unter Einrichtung → Module. KI, Anweisung und Rechte sind ab Werk nicht eingestellt.",
-        "link": "/hilfe/doku",
-        "modul": "admin"
+        "titel": "Telefonleitung kommt von selbst zurück",
+        "text": "War das Internet länger weg oder hat die Praxis eine neue Internetadresse, meldet sich die Leitung wieder von selbst beim Anbieter an. Mit „Neu verbinden“ versuchen Sie es sofort.",
+        "link": "/telefon/anlage",
+        "modul": "telefon"
       }
     ]
   },
