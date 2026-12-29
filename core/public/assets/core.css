@@ -1450,7 +1450,7 @@ a.card.pk.gew { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal) ins
 .sitzung-leiste .sl-text { flex: 1; }
 .sitzung-leiste button { margin: 0; flex: none; }
 .stempel-leiste { top: 64px; flex-wrap: wrap; }   /* Nachfrage der Zeiterfassung; unter der Sitzungswarnung, falls beide stehen */
-@media (max-width: 760px) { .stempel-leiste { top: auto; bottom: calc(132px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .sitzung-leiste { top: auto; flex-wrap: wrap; } .stempel-leiste { bottom: calc(132px + env(safe-area-inset-bottom)); } }
 /* Ankündigung für alle: Neustart des Servers oder Sicherheitsupdate (core.js, ServerNeustart::ankuendigung) */
 .ank-leiste { top: auto; bottom: 18px; background: var(--rot-2); border-color: var(--rot-4); color: var(--rot-10); }
 @media (max-width: 760px) { .sitzung-leiste.ank-leiste { top: 12px; bottom: auto; flex-wrap: wrap; } .ank-leiste .sl-text { flex: 1 0 100%; } }
@@ -2531,6 +2531,12 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
   body.menu-auf > .nf-knoepfe { display: none; }
   /* Nichts liegt je über den beiden Knöpfen: „Rückgängig“ endet davor, Karten stehen oben, das Seitenende lässt sich an ihnen vorbeirollen. */
   body:has(> .nf-knoepfe:not(.ruft)) .zieh-meldung { left: 12px; right: 96px; width: auto; transform: none; } body:has(> .nf-knoepfe) :is(main, main.breit, main.modul) { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
+  /* Genauso alles andere, was unten schwebt: Warnung vor dem Abmelden, kurze Meldungen und Leisten der Module enden davor; die Frage nach dem Stempeln steht über den Knöpfen. */
+  body:has(> .nf-knoepfe:not(.ruft)) .sitzung-leiste:not(.stempel-leiste, .ank-leiste) { left: 12px; right: 96px; width: auto; transform: none; bottom: calc(76px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  body:has(> .nf-knoepfe:not(.ruft)) .sitzung-leiste.stempel-leiste { bottom: calc(226px + env(safe-area-inset-bottom)); } .sitzung-leiste:not(.ank-leiste) .sl-text { flex: 1 0 100%; }
+  body:has(> .sitzung-leiste:not(.stempel-leiste, .ank-leiste)) .sitzung-leiste.stempel-leiste.stempel-leiste { top: 12px; bottom: auto; }   /* beide zugleich: die Frage weicht nach oben aus */
+  body:has(> .nf-knoepfe:not(.ruft)) :is(.notice.schwebt, .error.schwebt, .qm-toast, .tf-hinweis) { left: 12px; right: 96px; width: auto; max-width: none; transform: none; }
+  body:has(> .nf-knoepfe:not(.ruft)) :is(.ks-rueck-liste, .dk-lk-vermerk > .dk-aktfeld) { right: 96px; } body:has(> .nf-knoepfe:not(.ruft)) .ge-haupt.ge-haupt { padding-right: 96px; }
   .nf-lauf.schwebt { left: 12px; right: 12px; width: auto; bottom: calc(76px + env(safe-area-inset-bottom)); } .nf-lauf.leise.schwebt { right: 96px; }
   .nf-stapel { right: 12px; left: 12px; width: auto; max-width: none; top: 12px; bottom: auto; }
   dialog.nf-decke { padding: 12px; } .nf-oben { grid-template-columns: 52px minmax(0, 1fr); gap: 14px; padding: 18px 16px; } .nf-rund { width: 52px; height: 52px; box-shadow: 0 0 0 5px rgba(255,255,255,.25); } .nf-rund .ico { width: 28px; height: 28px; }

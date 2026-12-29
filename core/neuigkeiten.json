@@ -7,6 +7,11 @@
         "text": "Basis und alle Module tragen jetzt Endversionen. Am Programm ändert sich dadurch nichts. Wer Neues früher ausprobieren möchte, bleibt im Beta-Kanal.",
         "link": "/verwaltung/updates",
         "modul": "admin"
+      },
+      {
+        "titel": "Stempeln am Handy wieder frei",
+        "text": "Die Frage „Arbeitsbeginn jetzt stempeln?“ liegt am Handy nicht mehr unter den Notfall-Knöpfen.",
+        "modul": "personal"
       }
     ]
   },

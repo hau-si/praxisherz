@@ -2,8 +2,10 @@
 
 ## 0.22.0
 
-- **Erste Endversion ohne „beta“:** Basis und alle Module, gleicher Stand wie 0.22.0-beta.520. Auch Server im stabilen Kanal bekommen sie.
+- **Erste Endversion ohne „beta“:** Basis und alle Module, bis auf die Korrekturen unten gleicher Stand wie 0.22.0-beta.520. Auch Server im stabilen Kanal bekommen sie.
 - Wer auf neue Funktionen früher zugreifen möchte, bleibt im Beta-Kanal (Einrichtung → Updates → Kanal). Dort kommen auch die Endversionen an.
+- **Handy:** Die Frage „Arbeitsbeginn jetzt stempeln?“ liegt nicht mehr unter den Notfall-Knöpfen. Auch kurze Meldungen und „Rückgängig“-Leisten der Module enden davor.
+- **Handy:** Die Warnung vor dem Abmelden bedeckt nicht mehr fast den ganzen Bildschirm.
 - Endversionen aller Teile erscheinen jetzt mit einem gemeinsamen Lauf auf GitHub (`docs/RELEASE-ABLAUF.md`).
 
 ## 0.22.0-beta.520

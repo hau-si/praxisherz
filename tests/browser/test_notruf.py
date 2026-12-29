@@ -224,6 +224,40 @@ class NotrufBrowser(unittest.TestCase):
         self.halten(h, 'laut')
         expect(h.locator('.nf-raum.hier')).to_contain_text('Labor')
 
+    def test_handy_leisten_neben_den_knoepfen(self):
+        """„Arbeitsbeginn stempeln?“, die Warnung vor dem Abmelden und kurze Meldungen: am Handy ganz im Bild, keine liegt unter den Notfallknöpfen."""
+        self.starten()
+        antwort = {'hinweise': [], 'stempel': {'ziel': '/telefon/stempel', 'marke': 'a' * 64, 'stand': 'aus', 'seit': '', 'fragen_an': True, 'fragen_ab': True}}
+        for breite, hoehe in ((320, 568), (390, 844), (430, 932)):
+            with self.subTest(breite=breite):
+                h = self.geraet('ben', '/anleitungen', viewport={'width': breite, 'height': hoehe}, has_touch=True, is_mobile=True)
+                h.context.route('**/telefon/hinweise*', lambda r: r.fulfill(json=antwort))
+                h.evaluate('sessionStorage.clear()')
+                h.goto(self.url + '/')
+                expect(h.locator('.stempel-leiste')).to_contain_text('Arbeitsbeginn jetzt stempeln?')
+                # Warnung vor dem Abmelden und eine kurze Meldung dazu, gebaut wie in core.js
+                h.evaluate("""() => { for (const [k, x] of [['sitzung-leiste', '<span class="sl-text"><strong>In 2 Minuten werden Sie abgemeldet.</strong> '
+                    + 'Sie haben eine Weile nichts angeklickt.</span><button type="button" class="primary small">Angemeldet bleiben</button>'],
+                    ['notice schwebt', 'Gespeichert. Die Änderung gilt ab sofort für alle Arbeitsplätze.']]) {
+                    const d = document.createElement(k === 'sitzung-leiste' ? 'div' : 'p'); d.className = k + ' probe'; d.innerHTML = x; document.body.appendChild(d); } }""")
+                self.bild(h, f'handy-leisten-{breite}')
+                knoepfe = [h.locator(f'[data-notruf={a}]').bounding_box() for a in ('laut', 'leise')]
+                leisten = {n: h.locator(n).bounding_box() for n in ('.stempel-leiste', '.sitzung-leiste.probe', '.notice.probe')}
+                for n, r in leisten.items():
+                    self.assertTrue(r['x'] >= 0 and r['y'] >= 0 and r['x'] + r['width'] <= breite and r['y'] + r['height'] <= hoehe - 60 and r['height'] < 180, (n, r))
+                    for k in knoepfe:
+                        self.assertFalse(self.ueberdeckt(r, k), (n, r, k))
+                self.assertFalse(self.ueberdeckt(leisten['.stempel-leiste'], leisten['.sitzung-leiste.probe']), leisten)
+                h.locator('.probe').evaluate_all('x => x.forEach(e => e.remove())')
+                h.get_by_role('button', name='Kommen stempeln').tap(trial=True)
+                h.get_by_role('button', name='Nein').tap()
+                expect(h.locator('.stempel-leiste')).to_have_count(0)
+                h.context.close()
+
+    @staticmethod
+    def ueberdeckt(a, b):
+        return a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']
+
     def test_ohne_verbindung(self):
         self.starten()
         a = self.geraet('carla')
