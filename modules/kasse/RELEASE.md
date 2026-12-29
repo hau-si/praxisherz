@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.5-beta.2
+
+- Eine Prüfung im Selbsttest schlug selten zufällig an. Am Programm ist nichts geändert.
+
 ## 2.3.5-beta.1
 
 - **Patient auch an Doku weitergeben:** Beim Wechsel zwischen den Modulen bleibt der Patient samt Zugang zu T2med jetzt auch in Doku erhalten, in beide Richtungen.

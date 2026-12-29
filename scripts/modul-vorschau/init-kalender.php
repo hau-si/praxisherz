@@ -132,7 +132,7 @@ if (getenv('VORSCHAU_KALENDER_JAHR') === '1') {
     $verb = json_decode((string)file_get_contents("$ziel/verbindungen/kalender.json"), true);
     $verb['zeiten']['vertreten'] = [$z(['praxis' => 'Praxis Muster'], '01-13', '01-20'), $z(['praxis' => 'Praxis Nord'], '06-07', '06-18')];
     $verb['zeiten']['ereignisse'][] = $z(['art' => 'urlaub', 'titel' => 'Praxisurlaub', 'stunden' => []], '08-09', '08-27');
-    foreach (['01-01' => 'Neujahr', '01-06' => 'Heilige Drei Könige', '05-01' => 'Tag der Arbeit', '11-01' => 'Allerheiligen', '12-25' => '1. Weihnachtstag', '12-26' => '2. Weihnachtstag'] as $tag => $name) $verb['zeiten']['feiertage']['tage'][] = ['datum' => "$j-$tag", 'name' => $name];
+    foreach (['01-01' => 'Neujahr', '01-06' => 'Heilige Drei Könige', '05-01' => 'Tag der Arbeit', '03-26' => 'Karfreitag', '03-29' => 'Ostermontag', '05-06' => 'Christi Himmelfahrt', '05-17' => 'Pfingstmontag', '05-27' => 'Fronleichnam', '10-03' => 'Tag der Deutschen Einheit', '11-01' => 'Allerheiligen', '12-25' => '1. Weihnachtstag', '12-26' => '2. Weihnachtstag'] as $tag => $name) $verb['zeiten']['feiertage']['tage'][] = ['datum' => "$j-$tag", 'name' => $name];
     file_put_contents("$ziel/verbindungen/kalender.json", json_encode($verb, JSON_UNESCAPED_UNICODE));
 }
 // VORSCHAU_KALENDER_KLAEREN=1: Blutabnahme am Arbeitsplatz Labor; am nächsten Werktag ist das Labor ab 10 Uhr nicht mehr besetzt: ein Kasten „Termine klären“ mit vier Terminen (nicht zusammen mit VORSCHAU_KALENDER_DIENST)

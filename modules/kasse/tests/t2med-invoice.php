@@ -261,7 +261,10 @@ try {
     check($http->checkout['total_amount'] === ['currency' => 'EUR', 'minor_unit' => 2, 'value' => 4250], 'Falscher Betrag an SumUp');
     check($http->checkout['description'] === 'Rechnung RE2026-0042', 'Rechnungsnummer nicht als SumUp-Beschreibung');
     check($http->checkout['affiliate']['foreign_transaction_id'] === $payment['reference'], 'Neutrale Referenz fehlt');
-    check(!str_contains(json_encode($http->checkout, JSON_UNESCAPED_UNICODE), 'Musterfrau') && !str_contains(json_encode($http->checkout), '1980'), 'Patientendaten an SumUp gesendet');
+    // Die Referenz ist zufällig und kann jede Ziffernfolge enthalten, auch „1980“: erst ihre Form prüfen, dann alles andere nach Patientendaten durchsuchen.
+    check(preg_match('/^POS-[0-9A-F]{32}$/', $payment['reference']) === 1, 'Referenz ist nicht zufällig: ' . $payment['reference']);
+    $gesendet = str_replace($payment['reference'], '', json_encode($http->checkout, JSON_UNESCAPED_UNICODE));
+    check(!str_contains($gesendet, 'Musterfrau') && !str_contains($gesendet, '1980'), 'Patientendaten an SumUp gesendet');
     check($app->poll($v, $payment['id'])['payment_status'] === 'successful', 'Erfolg nicht übernommen');
 
     // 5. Original-PDF in den Netzwerkordner (Steuerberatung).
