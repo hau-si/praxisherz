@@ -305,8 +305,22 @@ $o = aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=tr', 'vorlagen
 check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb kommen Sie zu uns?') && str_contains($o, 'lang="tr"'), 'Seite der Sprachfassung');
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
-aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 25 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 25, 'Muster neu hinzugefügt');
+$neue = static fn(string $wo = ''): int => (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0$wo")->fetchColumn();
+check(!str_contains(aufruf($dir, '/fragebogen/vorlagen', 'vorlagen'), 'value="muster-weg"'), 'nichts aufzuräumen: kein Knopf');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
+check(str_contains(ort($o), 'ok=muster') && ($n = $neue()) > 0 && $n < 25 && (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + $n, "nur geänderte oder fehlende Muster kommen neu dazu: $n");
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
+check(str_contains(ort($o), 'ok=muster-da') && $neue() === $n, 'zweiter Klick legt nichts doppelt an');
+// Frühere Fassungen legten bei jedem Klick alles noch einmal an: Ein Knopf räumt auf, Benutztes bleibt
+db($dir)->exec("INSERT INTO boegen (titel, kurz, daten, aktiv, geaendert) SELECT titel, kurz, daten, 0, geaendert FROM boegen WHERE titel LIKE '%(neues Muster)'");
+$ids = db($dir)->query("SELECT id FROM boegen WHERE titel LIKE '%(neues Muster)' ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_COLUMN);
+db($dir)->exec('UPDATE boegen SET aktiv = 1 WHERE id = ' . (int)$ids[0]); if (isset($ids[1])) db($dir)->exec('UPDATE boegen SET version = 2 WHERE id = ' . (int)$ids[1]);
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
+check(str_contains($o, 'value="muster-weg"') && str_contains($o, 'Neue Muster löschen (' . (2 * $n - 2) . ')') && str_contains($o, 'data-loeschen="'), 'Knopf mit Anzahl');
+$o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-weg']));
+check(str_contains(ort($o), 'ok=muster-weg') && $neue() === 1 && (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 2, 'aufgeräumt; Eingeschaltetes, Geändertes und eigene Bögen bleiben');
+aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'muster-weg'])); check($neue() === 1, 'ohne Recht nicht');
+db($dir)->exec('DELETE FROM boegen WHERE id IN (' . implode(',', array_map('intval', $ids)) . ')');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');

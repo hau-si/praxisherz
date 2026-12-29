@@ -796,7 +796,10 @@ try {
                 case 'muster-neu':
                     $darf($r['vorlagen']);
                     $n = Boegen::musterHinzufuegen($wer);
-                    fb_weiter($base . '/vorlagen', $n > 0 ? 'muster' : '');
+                    fb_weiter($base . '/vorlagen', $n > 0 ? 'muster' : 'muster-da');
+                case 'muster-weg':
+                    $darf($r['vorlagen']);
+                    fb_weiter($base . '/vorlagen', Boegen::musterAufraeumen() > 0 ? 'muster-weg' : 'muster-keine');
                 case 'sprache-deepl':
                     $darf($r['vorlagen']);
                     $bid = (int)($_POST['id'] ?? 0);

@@ -11,7 +11,8 @@ final class Ansicht {
         'bogen' => 'Übernommen. Neue Einladungen verwenden ab jetzt diese Fassung.', 'entwurf-weg' => 'Entwurf verworfen.', 'bogen-kopie' => 'Kopie angelegt (noch ausgeschaltet).', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt. Dort liegt nichts mehr.', 'bk-weg-rest' => 'Verbindung getrennt. Der Briefkasten war nicht erreichbar, dort liegt vielleicht noch etwas. Bitte löschen Sie ihn auf dem Webspace.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.', 'bk-bestaetigt' => 'Bestätigt. Der Hinweis zur Veränderung ist beendet.',
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
-        'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
+        'muster' => 'Neue Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'muster-da' => 'Nichts Neues: Alle mitgelieferten Muster sind schon in der neuesten Fassung da.',
+        'muster-weg' => 'Unbenutzte neue Muster gelöscht.', 'muster-keine' => 'Es gibt keine unbenutzten neuen Muster mehr.', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
         'patient-gewaehlt' => 'Patient gewählt. Seine Angaben zu Vorarzt und Vorsorge gehen an die Auswertung.',
         'vorsorge-nein' => 'In Ordnung, der Hinweis kommt bei diesem Fragebogen nicht mehr. Die Fragen finden Sie beim Bearbeiten weiter unter „+“.',
         'vorsorge' => 'Die Fragen „Vorarzt und Vorsorge“ sind eingesetzt und gelten ab dem nächsten Verschicken. Bitte einmal ansehen; Sie können sie ändern wie jede andere Frage.',
@@ -835,8 +836,11 @@ final class Ansicht {
         $o .= ScoreAnsicht::reiter('') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(self::u('/vorlagen', ['neu' => '1'])) . '">' . self::ico('plus') . 'Neuer Fragebogen</a>'
             . self::kiKnopf('', 'Fragebogen', 'Was soll der Fragebogen abfragen? z. B. „Kurzer Bogen vor einer Reiseimpfung: Reiseziel, Dauer, Vorerkrankungen, Allergien“')
             . '<label class="button secondary mit-icon fb-import" data-ablage title="Datei wählen oder hierher ziehen">' . self::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-fb-import hidden></label>'
-            . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Alle mitgelieferten Muster in der neuesten Fassung zusätzlich anlegen (ausgeschaltet, mit dem Zusatz „neues Muster“)">'
-            . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card">';
+            . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Mitgelieferte Muster, die Sie noch nicht in der neuesten Fassung haben, ausgeschaltet anlegen (Zusatz „neues Muster“)">'
+            . self::ico('plus') . 'Muster neu hinzufügen</button></form>'
+            . (($n = count(Boegen::unbenutzteMuster())) ? self::form('muster-weg', [], 'inline') . '<button class="secondary mit-icon" title="Alle Bögen mit dem Zusatz „neues Muster“, die ausgeschaltet, nie geändert und nie verschickt sind" data-loeschen="'
+                . ($n === 1 ? 'Unbenutztes neues Muster löschen?' : $n . ' unbenutzte neue Muster löschen?') . '">' . self::ico('muell') . 'Neue Muster löschen (' . $n . ')</button></form>' : '')
+            . '</div><section class="card">';
         $alle = Boegen::alle();
         usort($alle, static fn($x, $y) => (int)$y['aktiv'] <=> (int)$x['aktiv']);   // eingeschaltete zuerst, sonst Reihenfolge wie bisher
         $entwuerfe = Entwurf::alle();

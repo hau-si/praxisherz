@@ -834,10 +834,14 @@ final class Boegen {
     }
 
     public static function loeschen(int $id): void {
+        self::weg($id);
+        Kurzbogen::auswertungMelden();
+    }
+
+    private static function weg(int $id): void {
         Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$id]);   // verschickte Einladungen behalten ihre eigene Kopie
         Auswahl::bogenWeg($id);
         Entwurf::bogenWeg($id);
-        Kurzbogen::auswertungMelden();
     }
 
     /** Fragebogen ein- oder ausschalten (Schalter in der Vorlagenliste); der Inhalt bleibt unverändert. */
@@ -856,14 +860,61 @@ final class Boegen {
         return self::speichern(0, mb_substr($b['titel'], 0, 72) . ' (Kopie)', $b['kurz'], false, $daten, $wer);
     }
 
-    /** Mitgelieferte Muster (aktuelle Fassung) noch einmal hinzufügen, z. B. nach einem Update; vorhandene Bögen bleiben. @return int Anzahl */
+    /** Zusatz im Titel der Muster aus „Muster neu hinzufügen“ */
+    private const NEU = ' (neues Muster)';
+
+    /**
+     * Mitgelieferte Muster in der aktuellen Fassung hinzufügen, z. B. nach einem Update; vorhandene Bögen bleiben. Nie doppelt: Was es mit gleichem Inhalt schon gibt,
+     * kommt nicht noch einmal, und ein früher hinzugefügtes, unbenutztes Muster wird durch die neue Fassung ersetzt. @return int Anzahl
+     */
     public static function musterHinzufuegen(string $wer): int {
+        $muster = Muster::alle();
+        self::alle();       // legt beim ersten Mal die Muster an, vor der Sperre
         $n = 0;
-        foreach (Muster::alle() as $m) {
-            self::speichern(0, $m['titel'] . ' (neues Muster)', $m['kurz'], false, $m, $wer);
-            $n++;
-        }
+        self::allein(static function () use ($muster, $wer, &$n): void {
+            $da = self::alle();
+            $frei = array_flip(self::unbenutzteMuster());
+            $rund = static fn(array $d): array => (array)json_decode((string)json_encode(self::pruefen($d), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), true);
+            foreach ($muster as $m) {
+                $fassungen = [$rund($m), $rund(Vorsorge::uebersetzen($m))];
+                foreach ($da as $b) if (in_array($b['daten'], $fassungen)) continue 2;
+                $titel = self::text($m['titel'] . self::NEU, 80);
+                foreach ($da as $b) if ($b['titel'] === $titel && isset($frei[$b['id']])) self::weg($b['id']);
+                self::speichern(0, $titel, $m['kurz'], false, $m, $wer);
+                $n++;
+            }
+        });
         return $n;
+    }
+
+    /**
+     * Hinzugefügte Muster, die niemand benutzt: ausgeschaltet, nie geändert, nie verschickt und nirgends hinterlegt. Sie lassen sich jederzeit neu hinzufügen.
+     * @return list<int>
+     */
+    public static function unbenutzteMuster(): array {
+        $pdo = Speicher::pdo();
+        $q = $pdo->prepare("SELECT id FROM boegen WHERE aktiv = 0 AND version = 1 AND muster = '' AND substr(titel, -length(?)) = ? AND id NOT IN (SELECT bogen_id FROM einladungen)
+            AND id NOT IN (SELECT bogen_id FROM feste_links) AND id NOT IN (SELECT bogen_id FROM entwuerfe) AND id NOT IN (SELECT bogen_id FROM bogen_wahl WHERE favorit = 1) ORDER BY id");
+        $q->execute([self::NEU, self::NEU]);
+        $fest = [(int)Speicher::wert('einw_bogen'), (int)Speicher::wert('pvs_bogen')];
+        foreach ($pdo->query('SELECT boegen FROM gruppen')->fetchAll(\PDO::FETCH_COLUMN) as $g) array_push($fest, ...array_map('intval', array_filter((array)json_decode((string)$g, true), 'is_scalar')));
+        return array_values(array_diff(array_map('intval', $q->fetchAll(\PDO::FETCH_COLUMN)), $fest));
+    }
+
+    /** Alle unbenutzten hinzugefügten Muster auf einmal löschen. @return int Anzahl */
+    public static function musterAufraeumen(): int {
+        $n = 0;
+        self::allein(static function () use (&$n): void { foreach (self::unbenutzteMuster() as $id) { self::weg($id); $n++; } });
+        if ($n) Kurzbogen::auswertungMelden();
+        return $n;
+    }
+
+    /** Nachsehen und Ändern in einem Schritt, auch wenn zwei PCs gleichzeitig klicken */
+    private static function allein(\Closure $tun): void {
+        Speicher::zusammen(static function () use ($tun): void {
+            Speicher::pdo()->exec('UPDATE boegen SET id = id WHERE 0');     // gleich zum Schreiben sperren
+            $tun();
+        });
     }
 
     private static function datenSetzen(int $id, array $daten, string $wer): void {

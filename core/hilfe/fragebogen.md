@@ -51,7 +51,7 @@ Klicken Sie auf [[In T2med ablegen]]. Oft ist das schon von selbst geschehen, da
 ## Fragen ändern oder einen Bogen einschalten {#vorlage}
 
 #### Vorlagen öffnen
-Klicken Sie oben auf [[Vorlagen]]. Hier stehen Ihre Bögen und viele fertige Muster.
+Klicken Sie oben auf [[Vorlagen]]. Hier stehen Ihre Bögen und viele fertige Muster. Nach einem Update holt [[Muster neu hinzufügen]] neue Fassungen dazu, nichts doppelt. Brauchen Sie sie nicht, klicken Sie auf [[Neue Muster löschen]]. Eingeschaltete, geänderte und schon verschickte Bögen bleiben.
 
 #### Bogen einschalten
 Mit dem Schalter in der Zeile schalten Sie einen Bogen ein oder aus. Nur Eingeschaltetes lässt sich schicken. Lesen Sie ein Muster vorher einmal ganz durch.

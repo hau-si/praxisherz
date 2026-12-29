@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.7",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Muster nicht mehr doppelt",
+        "text": "„Muster neu hinzufügen“ legt nur noch an, was fehlt oder neu ist. Überzählige Muster löschen Sie unter Vorlagen mit einem Klick. Eingeschaltete, geänderte und schon verschickte Bögen bleiben.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.5",
     "punkte": [
       {

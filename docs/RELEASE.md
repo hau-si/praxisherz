@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.7
+
+- „Was ist neu“ und Anleitung: Muster der Fragebögen nicht mehr doppelt, überzählige auf einmal löschen (Fragebogen 0.1.1-beta.2).
+
 ## 0.22.1-beta.6
 
 - **Freischaltung und Forum:** Wie oft Sie Ihre Angaben neu bestätigen, legt jetzt der Hersteller fest, auch „nie“. Die Karte nennt den nächsten Termin oder „gilt unbegrenzt“. Ältere Fassungen verstehen die neue Antwort auch.

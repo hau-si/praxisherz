@@ -112,6 +112,15 @@ $jn = ['bausteine' => [['id' => 'b', 'typ' => 'janein', 'frage' => 'Können Sie 
 check(!isset(Boegen::fuerBriefkasten(Boegen::pruefen($jn))['bausteine'][0]['stopp']) && Kurzfassung::warnzeichen(Boegen::pruefen($jn), ['antworten' => ['b' => 'nein']]) !== [], 'Ja/Nein ohne Stopp-Hinweis warnt nur die Praxis');
 // „Muster neu hinzufügen“ und die Datei (Export, Import) behalten die Stufen
 Boegen::musterHinzufuegen('erika');
+$anders = static fn(): array => array_values(array_filter(Boegen::alle(), static fn($x) => $x['titel'] === 'Kurzfragebogen: Anderes Anliegen (neues Muster)'));
+check($anders() === [], 'unverändert vorhanden: kommt nicht noch einmal');
+$anId = array_values(array_filter(Boegen::alle(), static fn($x) => $x['titel'] === 'Kurzfragebogen: Anderes Anliegen'))[0]['id'];
+$setz = static fn(int $id, array $d) => Speicher::pdo()->prepare('UPDATE boegen SET daten = ? WHERE id = ?')->execute([json_encode($d, JSON_UNESCAPED_UNICODE), $id]);
+$setz($anId, ['einleitung' => 'Von der Praxis geändert'] + $an);
+check(Boegen::musterHinzufuegen('erika') === 1 && count($anders()) === 1 && Boegen::musterHinzufuegen('erika') === 0, 'geändert: das Muster kommt genau einmal dazu');
+$setz($anders()[0]['id'], ['einleitung' => 'Ältere Fassung'] + $an);
+check(Boegen::musterHinzufuegen('erika') === 1 && count($anders()) === 1, 'ältere unbenutzte Fassung wird ersetzt');
+$setz($anId, $an);
 $kopie = array_values(array_filter(Boegen::alle(), static fn($x) => $x['titel'] === 'Kurzfragebogen: Anderes Anliegen (neues Muster)'))[0];
 check($kopie['daten'] == $an && !$kopie['aktiv'], 'neues Muster mit denselben Stufen');
 $datei = Boegen::speichern(0, 'Aus der Datei', '', false, json_decode((string)json_encode($an), true), 'erika');      // Export = die Daten des Bogens, Import = speichern

@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.1-beta.2
+
+- **„Muster neu hinzufügen“ legt nichts mehr doppelt an:** Es kommen nur Muster dazu, die es mit diesem Inhalt noch nicht gibt. Ein älteres, unbenutztes „neues Muster“ wird durch die neue Fassung ersetzt.
+- **Neuer Knopf „Neue Muster löschen“** unter Vorlagen → Fragebögen: entfernt alle hinzugefügten Muster auf einmal, die ausgeschaltet, nie geändert, nie verschickt und nirgends hinterlegt sind. Er erscheint nur, wenn es solche gibt.
+
 ## 0.1.1-beta.1
 
 - **Anamnese und Befund über die T2med-API** nutzen jetzt die gemeinsame Stelle der Basis; am Eintrag ändert sich nichts. Braucht `core_api` 25.
