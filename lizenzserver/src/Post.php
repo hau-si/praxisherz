@@ -111,9 +111,9 @@ final class Post {
             . Freischaltungen::LOESCHEN['beendet'] . " Tagen.\n");
     }
 
-    public function erinnerung(array $z): void {
-        $bis = Freischaltungen::fristBis($z);
-        $this->anPraxis($z['email'], 'Praxisherz: Bitte Ihre Angaben bestätigen', "Guten Tag,\n\neinmal im Jahr bitten wir Sie zu bestätigen, dass Ihre Angaben noch stimmen. Das ist ein Klick:\nEinrichtung → Verbindungen → Freischaltung und Forum → „Alles stimmt noch“.\n\n"
+    /** @param int $bis Ende der Frist @param string $abstand „einmal im Jahr“, „alle 3 Jahre“ */
+    public function erinnerung(array $z, int $bis, string $abstand): void {
+        $this->anPraxis($z['email'], 'Praxisherz: Bitte Ihre Angaben bestätigen', "Guten Tag,\n\n$abstand bitten wir Sie zu bestätigen, dass Ihre Angaben noch stimmen. Das ist ein Klick:\nEinrichtung → Verbindungen → Freischaltung und Forum → „Alles stimmt noch“.\n\n"
             . ($bis > time() ? 'Ohne Bestätigung bekommen Sie nach dem ' . self::tag($bis) . ' keine neuen Fassungen.' : 'Bis dahin bekommen Sie keine neuen Fassungen.') . " Was Sie geladen haben, läuft weiter.\nBleibt die Bestätigung danach ein Jahr aus, endet Ihre Freischaltung.\n");
     }
 }

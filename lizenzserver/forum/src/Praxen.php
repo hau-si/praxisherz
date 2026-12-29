@@ -31,7 +31,7 @@ interface Praxen {
     public function aktiv(int $nr): ?array;
 }
 
-/** Hülle um die Freischaltungen des Lizenzservers. Eine ruhende Freischaltung (jährliche Bestätigung fehlt) gilt hier als beendet. */
+/** Hülle um die Freischaltungen des Lizenzservers. Eine ruhende Freischaltung (Bestätigung der Angaben fehlt) gilt hier als beendet. */
 final class PraxenFreischaltung implements Praxen {
     public function __construct(private Freischaltungen $f) {}
 
@@ -41,6 +41,6 @@ final class PraxenFreischaltung implements Praxen {
 
     private function ruht(int $nr): bool {
         $z = $this->f->eine($nr);
-        return $z !== null && Freischaltungen::ruht($z);
+        return $z !== null && $this->f->ruht($z);
     }
 }

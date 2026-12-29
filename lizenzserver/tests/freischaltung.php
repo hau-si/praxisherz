@@ -120,7 +120,7 @@ $db->exec('UPDATE freischaltungen SET code_bis=' . (time() - 1) . ' WHERE nr=1')
 pruefe($frei('code', $z1, $s1, ['code' => $c2]) === [422, null, $falsch] && str_contains(anfrage('/verwaltung/freischaltungen')[1], 'Code abgelaufen'), 'abgelaufen');
 $db->exec('UPDATE freischaltungen SET code_bis=' . (time() + 99) . ' WHERE nr=1');
 $x = $frei('code', $z1, $s1, ['code' => ' ' . strtolower(str_replace('-', ' – ', $c2))])[1];
-pruefe($x['stand'] === 'aktiv' && $x['darf'] === true && $x['faellig'] > time() + 364 * 86400 && $x['frist_bis'] === $x['faellig'] + 60 * 86400 && $x['code_bis'] === 0 && $wert('code', 1) === '', 'Code eingelöst, Schreibweise egal');
+pruefe($x['stand'] === 'aktiv' && $x['darf'] === true && $x['faellig'] > time() + 1094 * 86400 && $x['frist_bis'] === $x['faellig'] + 60 * 86400 && $x['code_bis'] === 0 && $wert('code', 1) === '', 'Code eingelöst, Schreibweise egal');
 pruefe($frei('code', $z1, $s1, ['code' => $c2])[0] === 422 && $frei('stand', $z1, $s1)[1]['stand'] === 'aktiv', 'nur einmal');
 
 $db->exec("DELETE FROM bremse");
@@ -142,11 +142,11 @@ $lizenzen->sperren($lid, false);
 // Bestätigung: Die Frist beginnt erst, wenn der Lizenzserver sie bemerkt; zwei Erinnerungen, jede einmal; dann ruht sie
 $n = count(post());
 $tag = 86400;
-$db->exec('UPDATE freischaltungen SET bestaetigt=' . (time() - 500 * $tag) . ' WHERE nr=1');
+$db->exec('UPDATE freischaltungen SET bestaetigt=' . (time() - 1200 * $tag) . ' WHERE nr=1');
 $x = $frei('stand', $z2, $s2)[1];
 $frei('stand', $z2, $s2);
 $alle = post(); $x = $frei('stand', $z1, $s1)[1];
-pruefe(count($alle) === $n + 1 && str_contains(end($alle)['text'], 'einmal im Jahr') && str_contains(end($alle)['text'], date('d.m.Y', time() + 60 * $tag)) && $x['darf'] && $x['faellig'] < time() && abs($x['frist_bis'] - time() - 60 * $tag) < 20, 'erste Erinnerung, Frist ab jetzt');
+pruefe(count($alle) === $n + 1 && str_contains(end($alle)['text'], 'alle 3 Jahre bitten wir Sie') && str_contains(end($alle)['text'], date('d.m.Y', time() + 60 * $tag)) && $x['darf'] && $x['faellig'] < time() && abs($x['frist_bis'] - time() - 60 * $tag) < 20, 'erste Erinnerung, Frist ab jetzt');
 $db->exec('UPDATE freischaltungen SET frist_ab=' . (time() - 47 * $tag) . ' WHERE nr=1');
 $frei('stand', $z1, $s1); $frei('stand', $z1, $s1);
 pruefe(count(post()) === $n + 2 && $wert('erinnert', 1) === 2 && $wer('', $s1, $z1) === 'F1' && str_contains(anfrage('/verwaltung/freischaltungen')[1], 'Bestätigung fällig'), 'zweite Erinnerung');
@@ -154,7 +154,25 @@ $db->exec('UPDATE freischaltungen SET frist_ab=' . (time() - 61 * $tag) . ' WHER
 $x = $frei('stand', $z1, $s1)[1];
 pruefe($x['stand'] === 'aktiv' && !$x['darf'] && $wer('', $s1, $z1) === null && $wer($key, $s1, $z1) === 'L' . $lid && holen('/v1/zuordnung', $s1, $z1)[0] === 403 && str_contains(anfrage('/verwaltung/freischaltungen')[1], '>ruht<'), 'ruht: keine neuen Fassungen, Lizenz zählt weiter');
 $x = $frei('bestaetigen', $z1, $s1)[1];
-pruefe($x['darf'] && $x['faellig'] > time() + 364 * $tag && $wer('', $s1, $z1) === 'F1' && $wert('erinnert', 1) === 0 && $frei('bestaetigen', $z2, $s2)[0] === 422, 'bestätigt mit einem Klick');
+pruefe($x['darf'] && $x['faellig'] > time() + 1094 * $tag && $wer('', $s1, $z1) === 'F1' && $wert('erinnert', 1) === 0 && $frei('bestaetigen', $z2, $s2)[0] === 422, 'bestätigt mit einem Klick');
+
+// Abstand der Bestätigungen: einstellbar, auch „nie“, gilt sofort für alle
+$bremseLos();
+$einst = static fn(string $j): string => aktion('/freischaltungen', ['aktion' => 'frei-abstand', 'abstand' => $j]);
+pruefe(str_contains(anfrage('/verwaltung/freischaltungen')[1], '<option value="3" selected>alle 3 Jahre</option>'), 'Vorgabe drei Jahre');
+foreach (['4', '-1', '', 'x'] as $j) pruefe(str_contains($einst($j), 'aus der Liste') && $F->abstand() === 3, "Abstand „{$j}“ abgelehnt");
+$db->exec('UPDATE freischaltungen SET erinnert=2, bestaetigt=' . (time() - 1200 * $tag) . ', frist_ab=' . (time() - 61 * $tag) . ' WHERE nr=1');
+pruefe($wer('', $s1, $z1) === null && $F->aktiv(1)['ruht'], 'ruht vor der Umstellung');
+$n = count(post()); $einst('0');
+$x = $frei('stand', $z1, $s1)[1];
+pruefe(str_contains($seite, 'gelten unbegrenzt') && str_contains($seite, 'keine erneute Bestätigung nötig') && $x['darf'] && $x['faellig'] === Freischaltungen::NIE && $x['frist_bis'] === Freischaltungen::NIE && $wer('', $s1, $z1) === 'F1'
+    && !$F->aktiv(1)['ruht'] && $wert('frist_ab', 1) === 0 && $wert('erinnert', 1) === 0 && count(post()) === $n, 'nie: ruhende sofort wieder frei, keine Erinnerung');
+$einst('5');
+pruefe($frei('stand', $z1, $s1)[1]['faellig'] === $wert('bestaetigt', 1) + 1825 * $tag && $wert('frist_ab', 1) === 0, 'fünf Jahre');
+$einst('1');
+$x = $frei('stand', $z1, $s1)[1]; $alle = post();
+pruefe($x['darf'] && $x['faellig'] < time() && abs($x['frist_bis'] - time() - 60 * $tag) < 20 && $wer('', $s1, $z1) === 'F1' && str_contains(end($alle)['text'], 'einmal im Jahr bitten wir Sie'), 'kürzer: volle Frist ab jetzt, nie sofort gesperrt');
+$einst('3'); $frei('bestaetigen', $z1, $s1);
 
 // Neue Angaben einer aktiven Praxis: Der alte Zugang läuft weiter, die Nummer bleibt (Forum)
 $bremseLos();
@@ -201,14 +219,14 @@ pruefe(array_map(intval(...), $db->query('SELECT zugang FROM freischaltungen ORD
 
 // Ruht eine Freischaltung ein Jahr, endet sie, samt laufendem Code; danach gilt die Löschfrist
 $db->exec('DELETE FROM freischaltungen');
-$setz->execute(['r1', 'aktiv', time(), 0, time() - 800 * $tag]); $setz->execute(['r2', 'aktiv', time(), 0, time() - 800 * $tag]); $setz->execute(['r2', 'code', time(), time() + $tag, 0]);
+$setz->execute(['r1', 'aktiv', time(), 0, time() - 1200 * $tag]); $setz->execute(['r2', 'aktiv', time(), 0, time() - 1200 * $tag]); $setz->execute(['r2', 'code', time(), time() + $tag, 0]);
 $db->exec("UPDATE freischaltungen SET frist_ab=" . (time() - 424 * $tag) . " WHERE zugang='r1'"); $db->exec("UPDATE freischaltungen SET frist_ab=" . (time() - 426 * $tag) . " WHERE zugang='r2' AND stand='aktiv'");
 pruefe($F->aktive()[0]['ruht'] === true && str_contains(anfrage('/verwaltung/freischaltungen')[1], 'Sonst endet sie am ' . date('d.m.Y', time() + $tag)), 'ruht: Lesestelle und Verwaltung sagen es');
 pruefe($db->query('SELECT stand FROM freischaltungen ORDER BY nr')->fetchAll(\PDO::FETCH_COLUMN) === ['aktiv', 'beendet', 'beendet'], 'nach einem Jahr beendet');
 
 // Eine abgelehnte Adresse hält die anderen Erinnerungen nicht auf
 $db->exec('DELETE FROM freischaltungen');
-foreach ([1, 2, 3] as $i) { $setz->execute(["e$i", 'aktiv', time(), 0, time() - 400 * $tag]); $db->exec("UPDATE freischaltungen SET email='e$i@example.org', frist_ab=" . (time() - (10 - $i) * $tag) . " WHERE zugang='e$i'"); }
+foreach ([1, 2, 3] as $i) { $setz->execute(["e$i", 'aktiv', time(), 0, time() - 1200 * $tag]); $db->exec("UPDATE freischaltungen SET email='e$i@example.org', frist_ab=" . (time() - (10 - $i) * $tag) . " WHERE zugang='e$i'"); }
 $an = [];
 $schick = static function (array $x) use (&$an): void { $an[] = $x['email']; if ($x['email'] === 'e1@example.org') throw new Fehler('abgelehnt'); };
 for ($i = 0; $i < 6; $i++) try { $F->erinnern($schick); } catch (Fehler) {}

@@ -23,6 +23,11 @@ final class Freischaltungen {
     public const OFFEN_MAX = 200;
     private const TAG = 86400;
     private const CODE_TAGE = 14, JAHR = 365, FRIST = 60, ERINNERN = 14;
+    /** Nach so vielen Jahren soll eine Praxis ihre Angaben neu bestätigen. 0 = nie. Einstellbar in der Verwaltung, gilt für alle. */
+    public const ABSTAENDE = [1, 2, 3, 5, 10, 0];
+    public const ABSTAND = 3;
+    /** „Nie“ als Zeitpunkt (1. Januar 2100). Nie 0 senden: Ältere Fassungen der Basis hielten die Bestätigung dann für überfällig. */
+    public const NIE = 4102444800;
     /** So viele Tage darf eine Freischaltung ruhen, dann endet sie von selbst */
     public const RUHEN = 365;
     /** Löschen nach Tagen, gezählt ab dem letzten Wechsel des Stands (beim Code ab seinem Ablauf) */
@@ -40,23 +45,24 @@ final class Freischaltungen {
             code TEXT NOT NULL DEFAULT '', code_bis INTEGER NOT NULL DEFAULT 0, versuche INTEGER NOT NULL DEFAULT 0,
             impressum INTEGER NOT NULL DEFAULT 0, gesellschafter INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT '', gemeldet INTEGER NOT NULL DEFAULT 0,
             kennung TEXT NOT NULL DEFAULT '', post_ab INTEGER NOT NULL DEFAULT 0)");
+        $this->db->exec('CREATE TABLE IF NOT EXISTS werte (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL)');      // wie in Lizenzen; das Forum öffnet nur diese Klasse
         $this->db->exec("CREATE UNIQUE INDEX IF NOT EXISTS frei_laufend ON freischaltungen (zugang) WHERE stand IN ('offen','code')");
         $this->db->exec("CREATE UNIQUE INDEX IF NOT EXISTS frei_aktiv ON freischaltungen (zugang) WHERE stand='aktiv'");
     }
 
     // ---- Lesestelle für das Forum (praxisherz.de/forum auf demselben Webspace; bindet nur Lizenzen.php und diese Datei ein). Bewusst ohne Adresse im Internet.
 
-    /** Alle freigeschalteten Praxen. Die Nummer bleibt gleich, auch wenn die Praxis ihre Angaben ändert. „ruht“: Die jährliche Bestätigung fehlt; ob das im Forum zählt, entscheidet das Forum.
+    /** Alle freigeschalteten Praxen. Die Nummer bleibt gleich, auch wenn die Praxis ihre Angaben ändert. „ruht“: Die Bestätigung der Angaben fehlt; ob das im Forum zählt, entscheidet das Forum.
      *  @return list<array{nr:int,praxis:string,email:string,seit:int,ruht:bool}> */
-    public function aktive(): array { return array_map(self::fuerForum(...), $this->db->query("SELECT * FROM freischaltungen WHERE stand='aktiv' ORDER BY nr")->fetchAll()); }
+    public function aktive(): array { return array_map($this->fuerForum(...), $this->db->query("SELECT * FROM freischaltungen WHERE stand='aktiv' ORDER BY nr")->fetchAll()); }
 
     /** @return array{nr:int,praxis:string,email:string,seit:int,ruht:bool}|null */
     public function aktiv(int $nr): ?array {
         $z = $this->eine($nr);
-        return $z && $z['stand'] === 'aktiv' ? self::fuerForum($z) : null;
+        return $z && $z['stand'] === 'aktiv' ? $this->fuerForum($z) : null;
     }
 
-    private static function fuerForum(array $z): array { return ['nr' => (int)$z['nr'], 'praxis' => $z['praxis'], 'email' => $z['email'], 'seit' => (int)$z['seit'], 'ruht' => self::ruht($z)]; }
+    private function fuerForum(array $z): array { return ['nr' => (int)$z['nr'], 'praxis' => $z['praxis'], 'email' => $z['email'], 'seit' => (int)$z['seit'], 'ruht' => $this->ruht($z)]; }
 
     // ---- Anfragen der Praxisserver
 
@@ -151,7 +157,7 @@ final class Freischaltungen {
         return $nr;
     }
 
-    /** Die Praxis bestätigt ihre Angaben (einmal im Jahr). @return int Nummer @throws Fehler 422 */
+    /** Die Praxis bestätigt ihre Angaben. @return int Nummer @throws Fehler 422 */
     public function bestaetigen(string $zugang, string $server): int {
         $z = $this->zeile($zugang, "stand='aktiv' AND server=?", [$server]) ?? throw new Fehler('Gerade gibt es nichts zu bestätigen.', 422);
         $this->db->prepare("UPDATE freischaltungen SET bestaetigt=?, frist_ab=0, erinnert=0, post_ab=0 WHERE nr=? AND stand='aktiv'")->execute([time(), $z['nr']]);
@@ -184,7 +190,7 @@ final class Freischaltungen {
         $laeuft = $neu ?? $z;
         return ['stand' => $z['stand'] ?? 'keine', 'neu' => $neu['stand'] ?? '', 'angaben' => $z['kennung'] ?? '', 'neu_angaben' => $neu['kennung'] ?? '',
             'code_bis' => ($laeuft['stand'] ?? '') === 'code' && (int)$laeuft['versuche'] < self::VERSUCHE ? (int)$laeuft['code_bis'] : 0,
-            'faellig' => $aktiv ? self::faellig($aktiv) : 0, 'frist_bis' => $aktiv ? self::fristBis($aktiv) : 0, 'darf' => $aktiv !== null && !self::ruht($aktiv)];
+            'faellig' => $aktiv ? $this->faellig($aktiv) : 0, 'frist_bis' => $aktiv ? $this->fristBis($aktiv) : 0, 'darf' => $aktiv !== null && !$this->ruht($aktiv)];
     }
 
     /** Nummer der Freischaltung, die gerade Dateien bekommt, sonst 0. Nur für Zugang::fuer(). */
@@ -192,7 +198,7 @@ final class Freischaltungen {
         if ($zugang === '') return 0;
         $this->fristen();
         $z = $this->zeile($zugang, "stand='aktiv' AND server=?", [$server]);
-        return $z && !self::ruht($z) ? (int)$z['nr'] : 0;
+        return $z && !$this->ruht($z) ? (int)$z['nr'] : 0;
     }
 
     // ---- Verwaltung
@@ -303,18 +309,39 @@ final class Freischaltungen {
 
     // ---- Fristen
 
-    /** Tag, an dem die Praxis ihre Angaben wieder bestätigen soll */
-    public static function faellig(array $z): int { return (int)$z['bestaetigt'] + self::JAHR * self::TAG; }
+    /** Abstand der Bestätigungen in Jahren, 0 = nie */
+    public function abstand(): int {
+        $w = $this->db->query("SELECT wert FROM werte WHERE schluessel='frei:abstand'")->fetchColumn();
+        return is_string($w) && ctype_digit($w) && in_array((int)$w, self::ABSTAENDE, true) ? (int)$w : self::ABSTAND;
+    }
+
+    /** Gilt sofort für alle. Wer dadurch nicht mehr fällig ist, ist wieder frei; wer es dadurch wird, bekommt die volle Frist. @throws Fehler */
+    public function abstandSetzen(int $jahre): void {
+        if (!in_array($jahre, self::ABSTAENDE, true)) throw new Fehler('Bitte einen Abstand aus der Liste wählen.');
+        $this->db->prepare("INSERT INTO werte (schluessel, wert) VALUES ('frei:abstand',?) ON CONFLICT(schluessel) DO UPDATE SET wert=excluded.wert")->execute([(string)$jahre]);
+        $this->fristen();
+    }
+
+    public static function abstandText(int $jahre): string { return match ($jahre) { 0 => 'nie', 1 => 'einmal im Jahr', default => 'alle ' . $jahre . ' Jahre' }; }
+
+    /** Tag, an dem die Praxis ihre Angaben wieder bestätigen soll, oder NIE */
+    public function faellig(array $z): int { $j = $this->abstand(); return $j ? (int)$z['bestaetigt'] + $j * self::JAHR * self::TAG : self::NIE; }
     /** Bis dahin gibt es auch ohne Bestätigung neue Fassungen. Die Frist beginnt erst, wenn der Lizenzserver die Fälligkeit bemerkt und erinnert, nie rückwirkend. */
-    public static function fristBis(array $z): int { return ((int)$z['frist_ab'] ?: self::faellig($z)) + self::FRIST * self::TAG; }
-    public static function ruht(array $z): bool { return $z['stand'] === 'aktiv' && (int)$z['frist_ab'] > 0 && time() > self::fristBis($z); }
-    public static function endetAm(array $z): int { return self::fristBis($z) + self::RUHEN * self::TAG; }
+    public function fristBis(array $z): int {
+        $f = $this->faellig($z);
+        return $f >= self::NIE ? self::NIE : ($f <= time() && (int)$z['frist_ab'] ? (int)$z['frist_ab'] : $f) + self::FRIST * self::TAG;
+    }
+    public function ruht(array $z): bool { return $z['stand'] === 'aktiv' && (int)$z['frist_ab'] > 0 && $this->faellig($z) <= time() && time() > $this->fristBis($z); }
+    public function endetAm(array $z): int { return $this->fristBis($z) + self::RUHEN * self::TAG; }
     /** Kann der verschickte Code noch eingelöst werden? */
     public static function codeGilt(array $z): bool { return (int)$z['code_bis'] >= time() && (int)$z['versuche'] < self::VERSUCHE; }
     public static function loeschtAm(array $z): int { return ($z['stand'] === 'code' ? (int)$z['code_bis'] : (int)$z['geaendert']) + (self::LOESCHEN[$z['stand']] ?? 0) * self::TAG; }
 
     private function fristen(): void {
-        $this->db->prepare("UPDATE freischaltungen SET frist_ab=? WHERE stand='aktiv' AND frist_ab=0 AND bestaetigt<=CAST(? AS INTEGER)")->execute([time(), time() - self::JAHR * self::TAG]);
+        $j = $this->abstand(); $grenze = $j ? time() - $j * self::JAHR * self::TAG : -1;       // -1: niemand ist fällig
+        $this->db->prepare("UPDATE freischaltungen SET frist_ab=? WHERE stand='aktiv' AND frist_ab=0 AND bestaetigt<=CAST(? AS INTEGER)")->execute([time(), $grenze]);
+        // Nach einem längeren Abstand ist die Bestätigung nicht mehr fällig: Frist und Erinnerungen beginnen beim nächsten Mal von vorn
+        $this->db->prepare("UPDATE freischaltungen SET frist_ab=0, erinnert=0, post_ab=0 WHERE stand='aktiv' AND frist_ab>0 AND bestaetigt>CAST(? AS INTEGER)")->execute([$grenze]);
     }
 
     /** Fristen anstoßen, zu lange ruhende beenden und löschen, was nicht mehr gebraucht wird. @return list<string> fürs Protokoll */
@@ -323,7 +350,7 @@ final class Freischaltungen {
         $n = 0; $aus = [];
         $q = $this->db->prepare("SELECT nr FROM freischaltungen WHERE stand='aktiv' AND frist_ab>0 AND frist_ab<CAST(? AS INTEGER)");
         $q->execute([time() - (self::FRIST + self::RUHEN) * self::TAG]);
-        foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $nr) try { $this->beenden((int)$nr); $aus[] = 'Freischaltung Nr. ' . $nr . ': ein Jahr nicht bestätigt, beendet.'; } catch (Fehler) {}
+        foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $nr) try { $this->beenden((int)$nr); $aus[] = 'Freischaltung Nr. ' . $nr . ': Bestätigung ein Jahr überfällig, beendet.'; } catch (Fehler) {}
         foreach (self::LOESCHEN as $stand => $tage) {
             $q = $this->db->prepare('DELETE FROM freischaltungen WHERE stand=? AND ' . ($stand === 'code' ? 'code_bis' : 'geaendert') . '<CAST(? AS INTEGER)');
             $q->execute([$stand, time() - $tage * self::TAG]);
@@ -340,7 +367,7 @@ final class Freischaltungen {
         return $z !== null && $this->einmal($z, 'gemeldet', 1, 3600, $schicken);
     }
 
-    /** Höchstens eine Erinnerung an die jährliche Bestätigung: am Tag der Fälligkeit und noch einmal 14 Tage vor Ende der Frist. Scheitert sie, kommt diese Praxis erst morgen wieder dran; die anderen warten nicht darauf. */
+    /** Höchstens eine Erinnerung an die Bestätigung: am Tag der Fälligkeit und noch einmal 14 Tage vor Ende der Frist. Scheitert sie, kommt diese Praxis erst morgen wieder dran; die anderen warten nicht darauf. */
     public function erinnern(\Closure $schicken): bool {
         $q = $this->db->prepare("SELECT * FROM freischaltungen WHERE stand='aktiv' AND frist_ab>0 AND (erinnert=0 OR (erinnert=1 AND frist_ab<=CAST(? AS INTEGER))) AND post_ab<=CAST(? AS INTEGER) ORDER BY frist_ab LIMIT 1");
         $q->execute([time() - (self::FRIST - self::ERINNERN) * self::TAG, time()]);
