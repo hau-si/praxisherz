@@ -1,0 +1,11 @@
+# Takt: Nach dem Gespräch wartet jemand auf Text und Entwurf; ohne Marke am Dienst (Condition…) startet nichts.
+[Unit]
+Description=Praxisherz Modul doku (ki, jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

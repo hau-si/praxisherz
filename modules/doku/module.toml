@@ -1,0 +1,73 @@
+# Doku: Gespräch mit dem Patienten nach Einverständnis aufnehmen, von der KI in Text umwandeln und daraus einen Entwurf für die Akte schreiben
+# lassen (Anamnese, Befund, Therapie, Prozedere). In die Akte kommt nur, was ein Mensch geprüft und mit einem Klick übertragen hat.
+
+[module]
+id = "doku"
+name = "Doku"
+version = "0.1.0-beta.1"
+core_api = "24"
+description = "Gespräch nach Einverständnis aufnehmen, als Text mit Sprechern anzeigen, Entwurf für die Akte prüfen und mit einem Klick an T2med übertragen."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring"]
+user = "ph-doku"
+data = "/var/lib/praxisherz/doku"
+services = ["praxisherz-doku-ki.service", "praxisherz-doku-ki.timer", "praxisherz-doku-pflege.service", "praxisherz-doku-pflege.timer"]
+
+[web]
+path = "/doku"
+upstream = "unix:/run/praxisherz/doku/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+hinweise = true
+
+# Gespräche aufzeichnen und in die Akte schreiben ist ärztliche Aufgabe; deshalb ist keines der Rechte für die MFA vorgewählt.
+[[rights]]
+id = "aufnehmen"
+label = "Doku: Gespräche aufnehmen, Text und Entwurf ansehen und ändern"
+
+[[rights]]
+id = "uebertragen"
+label = "Doku: geprüften Entwurf in die T2med-Akte übertragen"
+
+[[rights]]
+id = "einstellungen"
+label = "Doku: KI, Anweisung und Ablage einstellen"
+
+# Einstieg aus T2med über den Arbeitsplatz-Starter der Basis (POST https://<server>/starter/doku): als GDT-Auftrag des Geräts „Doku“ oder,
+# wenn die T2med-API freigeschaltet ist, als Link praxisherz://?aktion=doku mit FHIR-Kontext.
+[[starters]]
+aktion = "doku"
+label = "Gespräch dokumentieren"
+
+# GDT braucht keine Verbindung (geschaltet unter Einrichtung → T2med → Zugang je Modul). FHIR mit Aufruf und Device Flow sind vorbereitet und
+# gelten erst, wenn die T2med-API freigeschaltet und dort eingeschaltet ist; deshalb freiwillig.
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen, geprüften Entwurf als Eintrag in die Akte legen (FHIR)"
+required = false
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Entwurf ohne Aufruf aus der Akte übertragen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Aufnahme in Text umwandeln und den Entwurf schreiben (Anbieter aus Einrichtung → Verbindungen → KI)"
+
+# Aufnahmen liegen im Arbeitsspeicher (/run); nur ohne ihn im Ordner „ton“. Beides gehört nie in eine Sicherung.
+[backup]
+paths = ["/var/lib/praxisherz/doku"]
+exclude = ["/var/lib/praxisherz/doku/ton"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
