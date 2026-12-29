@@ -4,7 +4,7 @@
 [module]
 id = "doku"
 name = "Doku"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 core_api = "25"
 description = "Gespräch nach Einverständnis aufnehmen, als Text mit Sprechern anzeigen, Entwurf für die Akte prüfen und mit einem Klick an T2med übertragen."
 

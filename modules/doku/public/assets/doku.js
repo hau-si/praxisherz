@@ -41,6 +41,7 @@
     fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten}).then(function (r) { return r.json(); }).then(function (j) {
       if (j.ziel) {
         tabMerken(j.patient);
+        try { if (j.aufnehmen) sessionStorage.setItem('doku-aufnehmen', j.aufnehmen); } catch (e) { /* dann eben mit „Aufnahme starten“ */ }
         location.replace(j.ziel);
       } else melden(j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.');
     }).catch(function () { melden('Der Start aus T2med hat nicht geklappt. Bitte erneut versuchen.'); });
@@ -438,13 +439,16 @@
     var k = new K(), q = k.createMediaStreamSource(strom), m = k.createAnalyser(), d = new Uint8Array(512);
     m.fftSize = 512; q.connect(m);
     var l = laeuft;
+    document.addEventListener('pointerdown', function () { if (k.state === 'suspended') k.resume(); }, {once: true});
     (function mess() {
       if (laeuft !== l) { k.close(); return; }
       m.getByteTimeDomainData(d);
       var h = 0;
       for (var i = 0; i < d.length; i++) h = Math.max(h, Math.abs(d[i] - 128));
       id('gd-pegel').value = l.pause ? 0 : Math.min(100, h * 1.6);
-      if (h > 2 || l.pause) { l.still = Date.now(); if (l.stumm) { l.stumm = false; tonfehler(''); } }
+      // Ohne Klick auf der Seite misst der Browser noch nicht; aufgenommen wird trotzdem
+      id('gd-pegel').hidden = k.state !== 'running';
+      if (h > 2 || l.pause || k.state !== 'running') { l.still = Date.now(); if (l.stumm) { l.stumm = false; tonfehler(''); } }
       else if (!l.stumm && Date.now() - l.still > 10000 && k.state === 'running') { l.stumm = true; tonfehler('Vom Mikrofon kommt kein Ton. Ist es stumm geschaltet?'); }
       setTimeout(mess, 120);
     })();
@@ -481,5 +485,16 @@
     id('gd-ende').addEventListener('click', beenden);
     id('gd-pause').addEventListener('click', pause);
   }
+  // Gerade aus T2med aufgerufen und so eingestellt: einmal von selbst aufnehmen, mit Haken erst, wenn er gesetzt ist. Neu laden beginnt nichts.
+  (function () {
+    var gleich = '';
+    try { gleich = sessionStorage.getItem('doku-aufnehmen') || ''; sessionStorage.removeItem('doku-aufnehmen'); } catch (x) { /* ohne sessionStorage */ }
+    if (!start || !s || gleich !== s) return;
+    var ja = id('gd-ja');
+    if (!ja) { beginnen(); return; }
+    ja.nextElementSibling.insertAdjacentHTML('beforeend', ' <strong id="gd-gleich">Mit dem Haken beginnt die Aufnahme.</strong>');
+    ja.focus();
+    ja.addEventListener('change', function () { if (!ja.checked || laeuft) return; id('gd-gleich').remove(); beginnen(); }, {once: true});
+  })();
   window.addEventListener('beforeunload', function (ev) { if (laeuft || offeneAbschnitte > 0 || (!darf && (offenText || offenFelder))) { ev.preventDefault(); ev.returnValue = ''; } });
 })();

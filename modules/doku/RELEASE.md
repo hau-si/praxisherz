@@ -1,5 +1,10 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.0-beta.3
+
+- **Gleich aufnehmen (ab Werk aus):** Ein Admin kann unter Einstellungen → Aufnahme starten festlegen, dass die Aufnahme nach „Gespräch dokumentieren“ in T2med von selbst beginnt, sobald der Haken zum Einverständnis gesetzt ist. Ist dieser Haken ausgeschaltet, beginnt sie sofort. Nur, solange zum Patienten an diesem Tag noch nichts da ist.
+- Nur mit Tests und nachgestelltem Mikrofon geprüft, nicht mit einem echten Aufruf aus T2med.
+
 ## 0.1.0-beta.2
 
 - **Über die T2med-API** wird jedes Feld der passende Eintrag in T2med: Anamnese, Befund, Therapie, Prozedere. Die Einstellung für Kürzel und Art der Einträge entfällt. Braucht `core_api` 25.

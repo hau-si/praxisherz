@@ -118,7 +118,8 @@ try {
         $p = Start::einloesen($k, is_string($_POST['code'] ?? null) ? $_POST['code'] : '');
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
         if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
-        $json(['ziel' => Ansicht::u('/', ['s' => Sitzungen::fuerAufruf($k, $p, $wer)]), 'patient' => Start::fuersTab($p)]);
+        $id = Sitzungen::fuerAufruf($k, $p, $wer);
+        $json(['ziel' => Ansicht::u('/', ['s' => $id]), 'patient' => Start::fuersTab($p)] + (Aufnahmen::vonSelbst($k, $id) ? ['aufnehmen' => $id] : []));
     }
     if (in_array($rel, ['/neu', '/zuordnen', '/nachsehen', '/speichern', '/aufnahme-start', '/aufnahme-teil', '/aufnahme-ende'], true)) {
         if ($methode !== 'POST' || !$r['aufnehmen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
@@ -230,6 +231,9 @@ try {
                 case '/einstellungen anweisung-sperren':
                     Anweisung::sperren();
                     doku_weiter($einst . '#anweisung', 'Freigabe zurückgenommen. Die KI schreibt keine Entwürfe mehr.');
+                case '/einstellungen von-selbst':
+                    Bestaetigung::vonSelbstSchalten($k, $text('an') === '1');
+                    doku_weiter($einst . '#von-selbst', $text('an') === '1' ? 'Eingeschaltet. Gilt ab dem nächsten Aufruf aus T2med.' : 'Die Aufnahme beginnt nur noch mit „Aufnahme starten“.');
                 case '/einstellungen bestaetigung':
                     Bestaetigung::schalten($k, $text('art'), $text('an') === '1', $wer);
                     doku_weiter($einst . '#bestaetigungen', $text('an') === '1' ? 'Der Haken wird wieder verlangt.' : 'Der Haken ist ausgeschaltet.');
@@ -239,7 +243,7 @@ try {
         } catch (PDOException $e) {
             throw $e;
         } catch (InvalidArgumentException | RuntimeException $e) {
-            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : $hier, '', $e->getMessage());
+            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'von-selbst' => 'von-selbst', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : $hier, '', $e->getMessage());
         }
     }
 

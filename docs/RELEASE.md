@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.9
+
+- Anleitung und Suche: Doku nimmt auf Wunsch gleich beim Aufruf aus T2med auf (Doku 0.1.0-beta.3).
+
 ## 0.22.1-beta.8
 
 - „Was ist neu“ und Anleitung: Beratung und Blutabnahme in der Vorschau der Zusatzwerte (Kasse 2.3.5-beta.3, Fragebogen 0.1.1-beta.3).

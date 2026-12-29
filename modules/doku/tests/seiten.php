@@ -90,6 +90,16 @@ $ziel = js(aufruf($dir, '/doku/start-einloesen', ALLE, $post(['code' => $m[1]]))
 check(preg_match('~^/doku/\?s=([0-9a-f]{32})$~D', $ziel, $x) === 1, 'Ziel nur mit Kennung: ' . $ziel);
 check(code(aufruf($dir, '/doku/start-einloesen', ALLE, $post(['code' => $m[1]]))) === 410, 'Startcode nur einmal');
 $s = $x[1];
+// Von selbst aufnehmen: ab Werk aus, nur beim leeren Gespräch
+$nochmal = static function () use ($starter, $gdt, $dir, $post): array {
+    preg_match('/#launch=([0-9a-f]{64})/', js($starter($gdt))['url'] ?? '', $m);
+    return js(aufruf($dir, '/doku/start-einloesen', ALLE, $post(['code' => $m[1] ?? ''])));
+};
+check(!isset($nochmal()['aufnehmen']), 'ab Werk nimmt der Aufruf nichts auf');
+$vs = ['aktion' => 'von-selbst', 'an' => '1'];
+check(str_contains(ort(aufruf($dir, '/doku/einstellungen', 'einstellungen', $post($vs))), 'fehler='), 'einschalten darf nur ein Admin');
+check(str_contains(ort(aufruf($dir, '/doku/einstellungen', '', $post($vs), [], null, 'admin')), 'ok='), 'eingeschaltet');
+check(($nochmal()['aufnehmen'] ?? '') === $s, 'eingeschaltet: leeres Gespräch gleich aufnehmen');
 $o = aufruf($dir, $ziel, ALLE);
 check(str_contains($o, 'Beispiel') && str_contains($o, '01.01.1970') && str_contains($o, 'id="gd-start"') && str_contains($o, 'id="gd-senden"') && preg_match('/id="gd-ja"[^>]*checked/', $o) === 0 && !str_contains($o, 'style="'), 'Gespräch mit Patient, Einverständnis nicht vorangekreuzt');
 check(!str_contains(aufruf($dir, $ziel, 'aufnehmen'), 'id="gd-senden"'), 'ohne Recht kein Knopf zum Übertragen');
@@ -119,6 +129,7 @@ $o = $ruf('/speichern', ['s' => $s, 'g' => $j['g'], 'e' => $j['e'], 'fenster' =>
 check(code($o) === 409 && js($o)['konflikt'] === true, 'zweites Fenster: 409');
 $o = aufruf($dir, $ziel, ALLE);
 check(str_contains($o, 'Husten &lt;b&gt;') && !str_contains($o, 'Husten <b>'), 'Text maskiert');
+check(!isset($nochmal()['aufnehmen']), 'steht schon etwas da, beginnt nichts von selbst');
 $h = aufruf($dir, '/doku/hinweise', ALLE);
 check(js($h)['hinweise'][0]['zahl'] === 1 && !str_contains($h, 'Beispiel') && !str_contains($h, '4711') && js(aufruf($dir, '/doku/hinweise', 'einstellungen')) === ['hinweise' => []], 'Hinweis nur mit Zahl');
 $o = aufruf($dir, '/doku/?b=offen', ALLE);

@@ -265,6 +265,48 @@ class Doku(unittest.TestCase):
             for d in glob.glob(f'{self.tmp}/doku-gdt/gdt-*'):
                 os.unlink(d)
 
+    def test_von_selbst_aus_t2med(self):
+        """Eingeschaltet: Nach dem Aufruf aus T2med beginnt die Aufnahme mit dem Haken, ohne Haken sofort; neu laden beginnt nichts."""
+        s = self.seite('einstellungen#von-selbst')
+        schalter = s.get_by_role('switch', name='Beim Aufruf aus T2med gleich aufnehmen')
+        self.assertEqual(schalter.get_attribute('aria-checked'), 'false', 'ab Werk aus')
+        schalter.click()
+        s.locator('#von-selbst [role=switch][aria-checked=true]').wait_for()
+        if os.environ.get('DOKU_BILDER'):
+            s.screenshot(path=os.environ['DOKU_BILDER'] + '/von-selbst.png')
+
+        def aufrufen():
+            s = self.seite()
+            s.locator('#gd-anamnese').fill('x')          # legt das Gespräch an
+            self.text(s, '#gd-gesichert', 'Gespeichert')
+            nr = s.url.split('s=')[1]
+            s.route('**/doku/start-einloesen', lambda r: r.fulfill(json={'ziel': '/doku/?s=' + nr, 'aufnehmen': nr}))
+            s.goto('about:blank')
+            s.goto(self.url + '#launch=' + 'b' * 64 + '&m=doku')
+            s.wait_for_url('**s=' + nr)
+            return s
+        try:
+            s = aufrufen()
+            s.locator('#gd-gleich').wait_for()
+            self.assertFalse(s.locator('#gd-ja').is_checked(), 'nie vorangekreuzt')
+            self.assertFalse(s.locator('#gd-laeuft').is_visible())
+            s.locator('#gd-ja').check()
+            s.locator('#gd-laeuft').wait_for()
+            s.wait_for_timeout(1500)
+            s.locator('#gd-ende').click()
+            self.werte(s, '#gd-text', 'Husten')
+            s.reload()
+            s.wait_for_load_state('networkidle')
+            self.assertFalse(s.locator('#gd-laeuft').is_visible(), 'neu laden beginnt nichts')
+            self.sql("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('bestaetigungen', ?)", json.dumps({'einverstanden': {'name': 'Chef', 'zeit': 1}}))
+            s = aufrufen()
+            s.locator('#gd-laeuft').wait_for()
+            s.wait_for_timeout(1500)
+            s.locator('#gd-ende').click()
+            self.werte(s, '#gd-text', 'Husten')
+        finally:
+            self.sql("DELETE FROM einstellungen WHERE name IN ('bestaetigungen', 'von_selbst')")
+
     TAB = '''{id: '0123456789abcdef', zeit: Date.now(), modul: 'sono', pfad: '/sono', ref: 'ctx-1', csrf: 'x', name: 'Max Mustermann',
         geburtsdatum: '1970-04-01', nummer: '4711', geschlecht: 'male'}'''
 

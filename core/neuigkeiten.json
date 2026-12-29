@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.9",
+    "punkte": [
+      {
+        "titel": "Doku: gleich aufnehmen",
+        "text": "Auf Wunsch beginnt die Aufnahme beim Aufruf aus T2med von selbst: mit dem Haken zum Einverständnis, ohne diesen Haken sofort. Ab Werk ist das aus.",
+        "link": "/hilfe/doku#einrichten",
+        "modul": "doku"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.8",
     "punkte": [
       {

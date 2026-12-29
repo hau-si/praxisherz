@@ -53,6 +53,13 @@ final class Aufnahmen {
         });
     }
 
+    /** Soll die Seite nach diesem Aufruf aus T2med gleich aufnehmen? Nur bei einem leeren Gespräch: Wer zum Nachlesen noch einmal aufruft, nimmt nichts auf. */
+    public static function vonSelbst(\PraxisherzModul $k, string $id): bool {
+        if (!Bestaetigung::vonSelbst() || !Ki::zustand($k, 'ton')['an']) return false;
+        $s = Sitzungen::eins($k, $id);
+        return $s !== null && $s['stand'] === 'offen' && $s['aufnahmen'] === [] && $s['gespraech'] === '' && Entwurf::istLeer($s['entwurf']);
+    }
+
     /** Gilt das Einverständnis noch (am selben Tag bestätigt)? */
     public static function einverstanden(array $s, ?int $jetzt = null): bool {
         return (int)$s['einverstanden'] > 0 && doku_uhr((int)$s['einverstanden'], 'Y-m-d') === doku_uhr($jetzt ?? time(), 'Y-m-d');

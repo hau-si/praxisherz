@@ -3,7 +3,7 @@ titel: Gespräch aufnehmen, prüfen und in die Akte bringen
 kurz: Gespräch nach Einverständnis aufnehmen, den Entwurf prüfen und mit einem Klick in die T2med-Akte übertragen.
 gruppe: Im Praxisalltag
 reihe: 105
-suche: doku gespräch aufnehmen aufnahme zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
+suche: doku gespräch aufnehmen aufnahme automatisch sofort starten zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
 programm: /doku/
 symbol: mikrofon
 seiten: /doku/einstellungen#einrichten
@@ -67,6 +67,11 @@ Unter „Anweisung für den Entwurf“ steht, wie die KI schreiben soll. Eine Ä
 
 #### Rechte vergeben
 Unter **Einrichtung → Benutzer und Gruppen** legen Sie fest, wer aufnehmen und wer übertragen darf.
+
+#### Gleich aufnehmen (freiwillig)
+Unter **Doku → Einstellungen → Aufnahme starten** kann ein Admin einschalten, dass nach „Gespräch dokumentieren“ in T2med die Aufnahme von selbst beginnt, sobald der Haken zum Einverständnis gesetzt ist. Ist dieser Haken ausgeschaltet, beginnt sie sofort. Erlauben Sie dem Browser das Mikrofon an jedem PC einmal dauerhaft.
+
+> Achtung: Ohne Haken holen Sie das Einverständnis ein, bevor Sie in T2med klicken.
 
 #### Haken ausschalten (freiwillig)
 Unter **Doku → Einstellungen → Bestätigungen** kann ein Admin den Haken vor der Aufnahme und den vor dem Übertragen für die ganze Praxis ausschalten. Ab Werk sind beide an.

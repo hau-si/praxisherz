@@ -218,7 +218,7 @@ final class Ansicht {
     }
 
     public static function einstellungen(\PraxisherzModul $k): string {
-        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstAkte($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
+        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstAkte($k) . self::einstVonSelbst($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
     }
 
     private static function einstKi(\PraxisherzModul $k): string {
@@ -262,6 +262,16 @@ final class Ansicht {
     private static function einstAkte(\PraxisherzModul $k): string {
         return '<details class="fold" id="akte" data-symbol="herz"><summary><h2>In die Akte</h2></summary><div class="fold-body">' . $k->akteQuellen() . '<ul><li>Per GDT kommt ein Eintrag mit allen Feldern an, als Befund des Geräts „Praxisherz Gespräch dokumentieren“.</li>'
             . '<li>Über die T2med-API wird jedes Feld ein eigener Eintrag: Anamnese, Befund, Therapie und Prozedere.</li></ul><p class="gd-klein">Welcher Weg gilt, steht unter Einrichtung → T2med → Zugang je Modul.</p></div></details>';
+    }
+
+    private static function einstVonSelbst(\PraxisherzModul $k): string {
+        $an = Bestaetigung::vonSelbst();
+        $titel = 'Beim Aufruf aus T2med gleich aufnehmen';
+        $innen = '<input type="hidden" name="an" value="' . ($an ? '0' : '1') . '">' . ($k->istAdmin() ? '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false') . '" aria-label="' . $titel . '"></button>' : '<span class="tag">' . ($an ? 'an' : 'aus') . '</span>')
+            . '<div><strong>' . $titel . '</strong><p>' . (Bestaetigung::noetig('einverstanden') ? 'Nach „Gespräch dokumentieren“ in T2med beginnt die Aufnahme, sobald Sie den Haken zum Einverständnis setzen.'
+                : 'Nach „Gespräch dokumentieren“ in T2med beginnt die Aufnahme <strong>sofort</strong>, weil der Haken zum Einverständnis ausgeschaltet ist. Holen Sie das Einverständnis deshalb ein, bevor Sie in T2med klicken. Heimliches Aufnehmen ist strafbar.') . '</p>'
+            . '<p class="gd-klein">Gilt für die ganze Praxis und nur, solange zum Patienten an diesem Tag noch nichts aufgenommen oder geschrieben ist. Der Browser muss das Mikrofon an jedem PC einmal dauerhaft erlaubt bekommen.' . ($k->istAdmin() ? '' : ' Ändern kann es nur ein Admin.') . '</p></div>';
+        return '<details class="fold" id="von-selbst" data-symbol="mikrofon"><summary><h2>Aufnahme starten</h2></summary><div class="fold-body"><div class="gd-schalter">' . ($k->istAdmin() ? self::einstForm('von-selbst', $innen) : $innen) . '</div></div></details>';
     }
 
     private static function einstBestaetigung(\PraxisherzModul $k): string {

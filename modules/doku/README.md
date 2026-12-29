@@ -7,6 +7,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was es kann
 
 - **Aus T2med starten:** „Gespräch dokumentieren“ öffnet Doku mit dem Patienten. Oder oben in der Patientenleiste suchen. Ruft man es am selben Tag noch einmal auf, geht dasselbe offene Gespräch weiter.
+- **Gleich aufnehmen (ab Werk aus):** Unter Einstellungen → Aufnahme starten legt ein Admin fest, dass die Aufnahme nach „Gespräch dokumentieren“ in T2med von selbst beginnt: mit dem Haken zum Einverständnis, ohne diesen Haken sofort.
 - **Aufnehmen im Browser:** Start, Pause und Ende mit je einem Klick, dazu Mikrofonwahl und Pegel. Vor der ersten Aufnahme am Tag bestätigt jemand, dass alle im Raum einverstanden sind; dieser Haken ist nie vorgewählt. Ein Admin kann ihn und den Haken vor dem Übertragen unter Einstellungen → Bestätigungen für die Praxis ausschalten; das Einverständnis braucht es trotzdem. Der Ton geht laufend an den Praxisserver. Fällt die Verbindung kurz aus, läuft die Aufnahme weiter und wird nachgereicht, solange das Fenster offen bleibt. Nach 20 Minuten beginnt nahtlos ein neuer Abschnitt.
 - **Text mit Sprechern:** Kann der Anbieter Sprecher trennen, steht „[Sprecher 1]“, „[Sprecher 2]“ davor. Die Nummern gelten nur innerhalb einer Aufnahme. Der Text lässt sich ändern.
 - **Entwurf mit vier Feldern:** Anamnese, Befund, Therapie, Prozedere. Er kommt nach der Aufnahme von selbst. Haben Sie etwas von Hand geändert, überschreibt die KI es nicht; „Neu zusammenfassen“ fragt vorher.
