@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.3
+
+- **KI, Sprecher trennen am eigenen Rechner:** Läuft dort der Dienst WhisperX-ASR, bekommt Doku das Gespräch nach Sprechern getrennt. Einzustellen ist nichts Zusätzliches; andere Dienste arbeiten wie bisher.
+- **Neue Anleitung „KI-Rechner für Doku mit 16 GB Grafikspeicher“:** Karte, Speicherbedarf und Aufbau Schritt für Schritt (Hilfe → Technik).
+- Nur mit Tests geprüft, nicht mit dem echten Dienst und nicht auf einem Rechner mit Grafikkarte.
+
 ## 0.22.1-beta.2
 
 - **Mitarbeiterkarte nach Feierabend gesperrt:** Nach dem Ausstempeln verlangt die Karte wieder das Passwort, für Praxisherz und für T2med. Vergisst es jemand, geschieht das zwei Stunden nach dem letzten Dienst im veröffentlichten Dienstplan, ohne Dienst an dem Tag nach zwei Stunden ohne Aktivität. Dann wird auch abgemeldet; wer noch arbeitet, erst nach zehn Minuten Ruhe. Geräte mit „Angemeldet bleiben“ bleiben angemeldet. Ab Werk an, auszuschalten unter Einrichtung → Sicherheit → Karten.

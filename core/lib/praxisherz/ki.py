@@ -572,23 +572,62 @@ def sprecher_text(d: dict) -> str:
     return '\n'.join(f'{m} {t}' for m, t in zeilen) if nummern else ''
 
 
+def _formular(felder: dict, datei: str, name: str, typ: str, ton: bytes) -> tuple[dict, bytes]:
+    """Formular mit der Aufnahme: (Kopf, Körper)."""
+    grenze = '----praxisherz' + secrets.token_hex(12)
+    teile = b''.join(f'--{grenze}\r\nContent-Disposition: form-data; name="{f}"\r\n\r\n{w}\r\n'.encode() for f, w in felder.items())
+    teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{datei}"; filename="{name}"\r\nContent-Type: {typ}\r\n\r\n'.encode()
+    return {'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile + ton + f'\r\n--{grenze}--\r\n'.encode()
+
+
+def tabelle_lesen(t: str) -> list[dict]:
+    """Antwort von /asr mit output_format=tsv: Zeilen „Anfang, Ende, Text, Sprecher“ nach einer Kopfzeile, durch Tabulator getrennt."""
+    aus = []
+    for zeile in t.split('\n')[1:]:
+        f = zeile.split('\t')
+        if len(f) >= 4 and f[2].strip():
+            aus.append({'text': ' '.join(f[2:-1]), 'speaker': f[-1].strip()})
+    return aus
+
+
+def _ton_asr(http, a: dict, job: dict, modell: str, ton: bytes, zeit: int) -> dict | None:
+    """Eigener Server mit WhisperX-Dienst: Er trennt Sprecher nur unter /asr, neben der Schnittstelle /v1. None = gibt es dort nicht oder abgelehnt.
+    Vorher fragt eine leere Anfrage nach der Adresse (422 = da, es fehlt nur die Aufnahme), damit die Aufnahme nicht umsonst übertragen wird."""
+    wurzel = basis(a)
+    if a.get('art') != 'lokal' or not wurzel.endswith('/v1'):
+        return None
+    ziel = wurzel[:-3] + '/asr'
+    try:
+        if http(ziel, _kopf(a), b'', min(zeit, 10))[0] != 422:
+            return None
+    except Fehler:
+        return None
+    # Tabelle statt JSON: ohne die Zeiten jedes Wortes, sonst wäre die Antwort bei langen Gesprächen zu groß
+    frage = urllib.parse.urlencode({'task': 'transcribe', 'language': job.get('sprache') or 'de', 'model': modell, 'diarize': 'true', 'output_format': 'tsv'})
+    name, typ = _ton_datei(ton)
+    kopf, koerper = _formular({}, 'audio_file', name, typ, ton)
+    code, roh = _rufen(http, ziel + '?' + frage, {**_kopf(a), **kopf}, koerper, zeit)
+    d = _json(roh)
+    if code != 200 or not isinstance(d, dict) or not isinstance(d.get('tsv'), str):
+        return None
+    teile = tabelle_lesen(d['tsv'])
+    return {'text': ' '.join(re.sub(r'\s+', ' ', x['text']).strip() for x in teile), 'segments': teile}
+
+
 def _ton_fragen(http, a: dict, job: dict, modell: str, ton: bytes, zeit: int) -> tuple[int, object]:
-    """Aufnahme an /audio/transcriptions. Mit „sprecher“ zuerst nach Sprechern getrennt; lehnt der Dienst das ab, noch einmal ohne."""
+    """Aufnahme an /audio/transcriptions. Mit „sprecher“ zuerst nach Sprechern getrennt; lehnt der Dienst das ab, am eigenen Server über /asr, sonst ohne."""
     name, typ = _ton_datei(ton)
     # chunking_strategy: OpenAI verlangt sie beim Modell mit Sprechertrennung
     formen = [{'response_format': 'diarized_json', 'chunking_strategy': 'auto'}] if job.get('sprecher') else []
     code, d = 0, None
     for form in [*formen, {'response_format': 'json'}]:
-        grenze = '----praxisherz' + secrets.token_hex(12)
-        teile = b''
-        for feld, wert in {'model': modell, 'language': job.get('sprache') or 'de', **form}.items():
-            teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{feld}"\r\n\r\n{wert}\r\n'.encode()
-        teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {typ}\r\n\r\n'.encode()
-        teile += ton + f'\r\n--{grenze}--\r\n'.encode()
-        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, zeit)
+        kopf, koerper = _formular({'model': modell, 'language': job.get('sprache') or 'de', **form}, 'file', name, typ, ton)
+        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), **kopf}, koerper, zeit)
         d = _json(roh)
         if code not in (400, 422):
             break
+        if form in formen and (mit := _ton_asr(http, a, job, modell, ton, zeit)) is not None:
+            return 200, mit
     return code, d
 
 

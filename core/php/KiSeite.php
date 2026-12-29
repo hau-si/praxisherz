@@ -303,7 +303,7 @@ final class KiSeite {
         }
         return '<details class="how" data-ki-art="lokal"' . ($offen ? ' open' : '') . ($lokal ? '' : ' hidden') . '><summary>Eigener Server: welche Grafikkarte, welches Modell?</summary>'
             . '<ul>' . $o . '</ul><p>Texte mit Ollama und ohne Denkmodus. Aufnahmen wandelt ein zweiter Eintrag mit Whisper um. '
-            . '<a href="/hilfe/ki-server">Anleitung: eigenen KI-Server Schritt für Schritt einrichten</a></p></details>';
+            . '<a href="/hilfe/ki-server">Anleitung: eigenen KI-Server Schritt für Schritt einrichten</a> · <a href="/hilfe/ki-doku">KI-Rechner für Doku mit Sprechertrennung (16 GB)</a></p></details>';
     }
 
     private static function formular(array $a, callable $hidden, array $anbieter): string {

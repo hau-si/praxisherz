@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.3",
+    "punkte": [
+      {
+        "titel": "Doku: Sprecher trennen mit eigenem KI-Rechner",
+        "text": "Eine neue Anleitung zeigt Karte und Aufbau für einen Rechner mit 16 GB Grafikspeicher. Doku schreibt dann dazu, wer gerade spricht. Noch nicht auf einem echten Rechner erprobt.",
+        "link": "/hilfe/ki-doku",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.2",
     "punkte": [
       {

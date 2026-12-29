@@ -46,7 +46,7 @@ Gespräch und Entwurf können Sie auch selbst schreiben und übertragen. Hat die
 Das macht der Admin zusammen mit einer Ärztin oder einem Arzt.
 
 #### KI wählen
-Öffnen Sie **Doku → Einstellungen → KI**. Wählen Sie einen Anbieter für die Aufnahme und einen für den Entwurf. Am besten steht der Rechner in der Praxis: [KI auf eigenem Rechner](/hilfe/ki-server). Bei einem externen Dienst verlassen die Stimmen aller Beteiligten die Praxis; dafür müssen Sie eigens zustimmen.
+Öffnen Sie **Doku → Einstellungen → KI**. Wählen Sie einen Anbieter für die Aufnahme und einen für den Entwurf. Am besten steht der Rechner in der Praxis: [KI auf eigenem Rechner](/hilfe/ki-server), mit Sprechertrennung [KI-Rechner für Doku](/hilfe/ki-doku). Bei einem externen Dienst verlassen die Stimmen aller Beteiligten die Praxis; dafür müssen Sie eigens zustimmen.
 
 #### Anweisung freigeben
 Unter „Anweisung für den Entwurf“ steht, wie die KI schreiben soll. Eine Ärztin oder ein Arzt liest sie, ändert sie bei Bedarf und gibt sie frei. Vorher schreibt die KI keinen Entwurf.

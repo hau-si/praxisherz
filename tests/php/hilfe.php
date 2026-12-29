@@ -101,7 +101,7 @@ function test_knoepfe_gibt_es(): void {
     };
     $basis = $lesen($wurzel . '/core/php') . $lesen($wurzel . '/core/public/assets') . $lesen($wurzel . '/core/public/unterwegs');
     foreach (Hilfe::liste() as $name => $k) {
-        if (in_array($name, ['installation', 'ki-server'], true)) continue;      // nennen auch Knöpfe fremder Programme
+        if (in_array($name, ['installation', 'ki-server', 'ki-doku'], true)) continue;      // nennen auch Knöpfe fremder Programme
         $quelle = $basis;
         foreach (glob($wurzel . '/modules/*/module.toml') as $f) {
             if (!preg_match('/^path = "([^"]+)"/m', (string)file_get_contents($f), $m)) continue;
@@ -222,6 +222,8 @@ function test_befehle(): void {
     // Schrittnummern, auf die der Text verweist, stimmen
     $s = array_values(array_filter(hilfe_bloecke(array_merge(...array_column(Hilfe::seite('ki-server')['abschnitte'], 'bloecke'))), fn($b) => $b['art'] === 'schritt'));
     check(count($s) === 15 && str_starts_with($s[3]['titel'], 'Zugriff nur für Praxisherz') && str_starts_with($s[9]['titel'], 'Docker für Whisper') && str_starts_with($s[10]['titel'], 'Whisper starten') && str_starts_with($s[12]['titel'], 'Neustart') && str_starts_with($s[14]['titel'], 'Herunterfahren'), 'Schritte verschoben');
+    $s = array_values(array_filter(hilfe_bloecke(array_merge(...array_column(Hilfe::seite('ki-doku')['abschnitte'], 'bloecke'))), fn($b) => $b['art'] === 'schritt'));
+    check(array_map(fn($i) => explode(' ', $s[$i]['titel'])[0], [1, 2, 3, 4, 5, 8, 9, 11]) === ['Treiber', 'Karte', 'Zugriff', 'Ollama', 'Ollama', 'WhisperX', 'WhisperX', 'In'] && count($s) === 13, 'KI-Rechner für Doku: Schritte verschoben');
 }
 
 /** Knöpfe, die die Anleitung zum Kalender nennt, heißen im Modul genauso. */

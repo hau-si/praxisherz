@@ -19,13 +19,14 @@ class Sprecher(unittest.TestCase):
         p = mock.patch.object(ki, '_schlafen', lambda s: None)
         p.start()
         self.addCleanup(p.stop)
-        self.koerper = []
+        self.koerper, self.adressen = [], []
 
     def http(self, *antworten):
         rest = list(antworten)
 
         def rufen(url, kopf, koerper, zeit):
             self.koerper.append(koerper)
+            self.adressen.append(url)
             code, d = rest.pop(0)
             return code, json.dumps(d).encode()
         return rufen
@@ -42,17 +43,40 @@ class Sprecher(unittest.TestCase):
     def test_dienst_ohne_sprecher(self):
         for code in (400, 422):
             self.koerper.clear()
-            self.assertEqual(ki.fragen(A, JOB, b'RIFF', self.http((code, {'error': {'message': 'x'}}), (200, {'text': ' Husten. '}))), 'Husten.')
-            self.assertIn(b'\r\n\r\njson\r\n', self.koerper[1])
-            self.assertNotIn(b'chunking_strategy', self.koerper[1])
+            self.assertEqual(ki.fragen(A, JOB, b'RIFF', self.http((code, {'error': {'message': 'x'}}), (404, {}), (200, {'text': ' Husten. '}))), 'Husten.')
+            self.assertIn(b'\r\n\r\njson\r\n', self.koerper[2])
+            self.assertNotIn(b'chunking_strategy', self.koerper[2])
 
     def test_angabe_uebergangen(self):
         for d in ({'text': 'Husten.'}, {'text': 'Husten.', 'segments': [{'text': 'Husten.'}]}, {'text': 'Husten.', 'segments': 'x'}):
             self.assertEqual(ki.fragen(A, JOB, b'RIFF', self.http((200, d))), 'Husten.')
 
+    def test_whisperx(self):
+        tsv = 'start\tend\ttext\tspeaker\n0.0\t1.5\tWas führt Sie her?\tSPEAKER_01\n1.5\t2.0\tHusten,\tSPEAKER_00\n2.0\t3.0\tseit\tgestern.\tSPEAKER_00\n3.0\t4.0\tGut.\t\nx'
+        a = {**A, 'schluessel': 'geheim'}
+        t = ki.fragen(a, JOB, b'\x1aE\xdf\xa3ton', self.http((422, {'detail': []}), (422, {'detail': []}), (200, {'tsv': tsv})))
+        self.assertEqual(t, '[Sprecher 1] Was führt Sie her?\n[Sprecher 2] Husten, seit gestern.\n[Sprecher unklar] Gut.')
+        self.assertEqual(self.koerper[1], b'')         # erst fragen, ob es /asr gibt, dann die Aufnahme schicken
+        self.assertEqual(self.adressen[2], 'http://192.0.2.20:8000/asr?task=transcribe&language=de&model=ohr&diarize=true&output_format=tsv')
+        self.assertIn(b'name="audio_file"; filename="aufnahme.webm"\r\nContent-Type: audio/webm\r\n\r\n\x1aE\xdf\xa3ton\r\n--', self.koerper[2])
+
+    def test_whisperx_ohne_sprecher(self):
+        for tsv, text in (('start\tend\ttext\tspeaker\n0\t1\tHusten.\t\n1\t2\tFieber.\t', 'Husten. Fieber.'), ('start\tend\ttext\tspeaker', '')):
+            self.assertEqual(ki.fragen(A, JOB, b'RIFF', self.http((422, {}), (422, {}), (200, {'tsv': tsv}))), text)
+
+    def test_whisperx_lehnt_ab(self):
+        for d in ((400, {'detail': 'x'}), (200, {'text': 'a'}), (200, {'tsv': 7})):
+            self.assertEqual(ki.fragen(A, JOB, b'RIFF', self.http((422, {}), (422, {}), d, (200, {'text': 'Husten.'}))), 'Husten.')
+
+    def test_asr_nur_am_eigenen_server(self):
+        for a in ({**A, 'art': 'openai'}, {**A, 'url': 'http://192.0.2.20:8000/api'}):
+            self.adressen.clear()
+            self.assertEqual(ki.fragen(a, JOB, b'RIFF', self.http((400, {}), (200, {'text': 'Husten.'}))), 'Husten.')
+            self.assertFalse([u for u in self.adressen if '/asr' in u])
+
     def test_beides_abgelehnt(self):
         with self.assertRaisesRegex(ki.Fehler, 'HTTP 400'):
-            ki.fragen(A, JOB, b'RIFF', self.http((400, {}), (400, {})))
+            ki.fragen(A, JOB, b'RIFF', self.http((400, {}), (404, {}), (400, {})))
 
     def test_stoerung_ist_kein_rueckfall(self):
         with self.assertRaises(ki.Weg):
