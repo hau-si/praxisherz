@@ -107,19 +107,20 @@ $score = json_encode(['format' => 'praxisherz-score', 'version' => 1, 'hinweis' 
 unlink("$t/aw"); $tun('regeln-laden'); $dienst(); $h = $karte(); check(@file_get_contents("$t/lizenz/zusatz/fragebogen/scores/bsp.json") === $score && str_contains($h, 'eine Datei') && str_contains($h, Freischaltung::ZUSATZ) && !str_contains($h, 'class="error"'), 'nur Fragebogen: ' . $h);
 file_put_contents("$t/aw", "99.0.0\n"); $dienst('pruefen'); check(str_contains($karte(), 'Zusatzinhalte laden</button>'), 'Auswertung kam dazu: noch einmal laden'); $tun('regeln-laden'); $dienst(); check(str_contains($karte(), '2 Dateien') && $auswertung()[1] === $werk + 2, 'beide');
 
-// ---- Einmal im Jahr bestätigen
+// ---- Angaben neu bestätigen (Vorgabe alle 3 Jahre)
 $sql = new PDO("sqlite:$dbf"); $offen = static fn(): array => array_values(array_filter((new Overview($env->db, $env->users, $env->modules))->core(), static fn(array $x): bool => $x['title'] === 'Freischaltung bestätigen'));
-check($offen() === [], 'nichts zu bestätigen'); $sql->exec('UPDATE freischaltungen SET bestaetigt=bestaetigt-' . 366 * 86400); $dienst('pruefen');
+check($offen() === [], 'nichts zu bestätigen'); $sql->exec('UPDATE freischaltungen SET bestaetigt=bestaetigt-' . 1096 * 86400); $dienst('pruefen');
 check(str_contains($h = $karte(), 'Alles stimmt noch</button>') && str_contains($h, 'Ohne Bestätigung gibt es ab') && str_contains($h, 'bitte bestätigen') && count($offen()) === 1, 'fällig'); $bild('bestaetigen');
 $sql->exec('UPDATE freischaltungen SET frist_ab=frist_ab-' . 100 * 86400); $dienst('pruefen'); check(str_contains($karte(), 'Bis dahin gibt es keine neuen Fassungen') && $auswertung()[1] === $werk + 2, 'ruht: Geladenes läuft weiter');
 check(!str_contains($voll() . $karte(), 'Dafür braucht es eine aktive') && substr_count($voll() . $karte(), Freischaltung::NUR_MIT) === 2, 'ruht: beide Karten sagen es ruhig');
-$tun('bestaetigen'); $dienst(); check(!str_contains($karte(), 'Alles stimmt noch') && $offen() === [] && str_contains($karte(), 'das nächste Mal zum ' . date('d.m.Y', time() + 365 * 86400)), 'bestätigt');
+$tun('bestaetigen'); $dienst(); check(!str_contains($karte(), 'Alles stimmt noch') && $offen() === [] && str_contains($karte(), 'das nächste Mal zum ' . date('d.m.Y', time() + 1095 * 86400)), 'bestätigt');
+$hersteller->abstandSetzen(0); $dienst('pruefen'); check(str_contains($karte(), 'gilt unbegrenzt') && !str_contains($karte(), 'nächste Mal') && !str_contains($karte(), '2100') && $offen() === [], 'unbegrenzt'); $hersteller->abstandSetzen(3); $dienst('pruefen');
 
 // ---- Angaben ändern, beenden, löschen
 $tun('anfrage', ['name' => 'Dr. Max Muster'] + $gut); $dienst(); check(str_contains($karte(), 'Geänderte Angaben werden geprüft') && str_contains($karte(), 'aktiv'), 'geändert: bisherige gilt weiter');
 $zeigt = static fn(string $titel): string => preg_match('#<p class="muted">' . $titel . ': (.*?)</p>#', $karte(), $x) ? $x[1] : ''; check(str_contains($zeigt('Ihre Angaben'), 'Dr. Erika Beispiel') && str_contains($zeigt('Neue Angaben'), 'Dr. Max Muster'), 'geltende und neue Angaben getrennt');
 $ablehnen = static function (int $nr) use ($hersteller): void { $hersteller->ablehnen($nr, Freischaltungen::merkmal($hersteller->eine($nr)), static fn() => null); };
-$ablehnen(2); $sql->exec('UPDATE freischaltungen SET geaendert=geaendert-9, bestaetigt=bestaetigt-' . 366 * 86400 . ' WHERE nr=1'); $dienst('pruefen');
+$ablehnen(2); $sql->exec('UPDATE freischaltungen SET geaendert=geaendert-9, bestaetigt=bestaetigt-' . 1096 * 86400 . ' WHERE nr=1'); $dienst('pruefen');
 check(str_contains($karte(), 'geänderten Angaben wurden abgelehnt') && str_contains($karte(), 'Alles stimmt noch') && str_contains($zeigt('Ihre Angaben'), 'Erika') && !str_contains($zeigt('Ihre Angaben'), 'Max'), 'bestätigt wird, was der Hersteller hat'); $tun('bestaetigen'); $dienst();
 // Code abgelaufen: Die Seite bietet einen neuen an, der Knopf wirkt
 $tun('anfrage', ['name' => 'Dr. Max Muster'] + $gut); $dienst(); $ja(3); $sql->exec('UPDATE freischaltungen SET code_bis=' . (time() - 9) . ' WHERE nr=3'); $dienst('pruefen'); $h = $karte();
@@ -146,7 +147,7 @@ $tun('loeschen'); $dienst(); check($hersteller->liste() === [], 'wieder leer'); 
 $key = $ls->ausstellen('Praxis Beispiel', 'voll', 0); $b->post('/verwaltung/lizenz', ['aktion' => 'schluessel', 'schluessel' => is_array($key) ? end($key) : $key]); $dienst(); $h = $karte();
 check(str_contains($h, 'mit Lizenz') && str_contains($h, 'auch ohne Freischaltung') && str_contains($h, 'Nach neuen Zusatzinhalten sehen') && str_contains($h, '<summary>Trotzdem anfragen</summary>'), 'mit Lizenz: ' . $h);
 // Freischaltung ruht, Lizenz gilt: kein roter Punkt, keine falsche Warnung
-$tun('anfrage', $gut); $dienst(); $tun('code', ['code' => $ja((int)$hersteller->liste()[0]['nr'])]); $dienst(); $sql->exec('UPDATE freischaltungen SET bestaetigt=bestaetigt-' . 466 * 86400 . ', frist_ab=' . (time() - 100 * 86400)); $dienst('pruefen'); $h = $karte();
+$tun('anfrage', $gut); $dienst(); $tun('code', ['code' => $ja((int)$hersteller->liste()[0]['nr'])]); $dienst(); $sql->exec('UPDATE freischaltungen SET bestaetigt=bestaetigt-' . 1196 * 86400 . ', frist_ab=' . (time() - 100 * 86400)); $dienst('pruefen'); $h = $karte();
 check($offen() === [] && str_contains($h, 'mit Ihrer Lizenz auch ohne Bestätigung') && str_contains($h, 'Alles stimmt noch') && !str_contains($h, 'keine neuen Fassungen. Was'), 'ruht mit Lizenz: ' . $h); $tun('loeschen'); $dienst(); $sql->exec('DELETE FROM bremse');
 proc_terminate($p); while (proc_get_status($p)['running']) usleep(20000);
 $tun('anfrage', $gut); $dienst(); check(str_contains($karte(), 'Lizenzserver ist nicht erreichbar') && str_contains($karte(), 'value="Dr. Erika Beispiel"'), 'nicht erreichbar, Eingaben bleiben');

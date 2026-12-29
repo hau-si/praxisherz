@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.6
+
+- **Freischaltung und Forum:** Wie oft Sie Ihre Angaben neu bestätigen, legt jetzt der Hersteller fest, auch „nie“. Die Karte nennt den nächsten Termin oder „gilt unbegrenzt“. Ältere Fassungen verstehen die neue Antwort auch.
+
 ## 0.22.1-beta.5
 
 - **Anleitung zum Kalender:** Jahresansicht und was Tag, Woche und Jahr mit anzeigen. Suche: „Jahr“ und „Anzeige“ des Kalenders.

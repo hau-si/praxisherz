@@ -140,11 +140,11 @@ class Freischaltung(test_lizenz.Lizenz):
     def test_bestaetigen(self):
         self.hersteller('zuordnung', DEMO)
         self.frei()
-        jahr = 366 * 86400
+        jahr = 1096 * 86400  # Vorgabe: alle 3 Jahre
         self.hersteller('sql', f'UPDATE freischaltungen SET bestaetigt=bestaetigt-{jahr}')
         s = freischaltung.abgleichen()
         self.assertTrue(s['darf'] and s['faellig'] < time.time() < s['frist_bis'], 'fällig, aber noch in der Frist')
-        self.hersteller('sql', f'UPDATE freischaltungen SET frist_ab=frist_ab-{jahr}')
+        self.hersteller('sql', f'UPDATE freischaltungen SET frist_ab=frist_ab-{100 * 86400}')
         self.assertEqual((freischaltung.abgleichen()['stand'], freischaltung.abgleichen()['darf']), ('aktiv', False))
         self.assertEqual((zuordnung.laden()['fehler'], (self.t / 'lstate/zuordnung.json').exists()), ('lizenz', True), 'ruht: nichts Neues, Geladenes bleibt')
         s = self.auftrag('bestaetigen')

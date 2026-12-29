@@ -125,7 +125,7 @@ Eine eigene Subdomain geht auch: Zielordner `lizenzserver/forum-start` und in de
 - `daten/config.php` enthält den **geheimen Signierschlüssel**, die Zugänge für E-Mail und SMS und gegebenenfalls den GitHub-Token. Nie weitergeben, nie ins Repository.
   **Sichern** (zusammen mit `daten/lizenzen.sqlite`): Geht der Signierschlüssel verloren, nehmen die Praxisserver Dateien erst nach einem Update mit dem neuen öffentlichen Schlüssel wieder an.
 - **Gespeichert je Freischaltung:** Praxis, Anschrift, Name, Aufgabe, E-Mail, freiwillig die Internetseite, Ihre Notiz. Von selbst gelöscht werden abgelehnte und beendete nach 90 Tagen, nie benutzte Codes
-  30 Tage nach ihrem Ablauf, nie bearbeitete Anfragen nach 180 Tagen. Bestätigt eine Praxis ihre Angaben nicht mehr, ruht die Freischaltung und endet nach einem weiteren Jahr von selbst.
+  30 Tage nach ihrem Ablauf, nie bearbeitete Anfragen nach 180 Tagen. Wie oft Praxen ihre Angaben neu bestätigen, steht unter „Freischaltungen → Erneute Bestätigung“ (Vorgabe alle 3 Jahre, auch „nie“). Bleibt eine fällige Bestätigung aus, ruht die Freischaltung und endet nach einem weiteren Jahr von selbst.
   Auf Wunsch sofort: „Angaben löschen“. Die Praxis kann es auch selbst in Praxisherz.
 - **Gespeichert je Lizenzschlüssel:** Praxisname, Notiz, Server-Kennung (Zufallswert), letzte Prüfung, Version der Basis. Vom Schlüssel selbst nur ein Prüfwert. Ein Schlüssel gilt für **einen** Server.
 - Keine Patientendaten. Der Webspace protokolliert wie üblich die IP-Adressen.

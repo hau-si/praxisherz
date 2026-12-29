@@ -1,4 +1,4 @@
-"""Freischaltung beim Herausgeber (root-Dienst praxisherz-lizenz): anfragen, Code einlösen, einmal im Jahr bestätigen, löschen. Beschreibung: docs/LIZENZ.md.
+"""Freischaltung beim Herausgeber (root-Dienst praxisherz-lizenz): anfragen, Code einlösen, von Zeit zu Zeit bestätigen, löschen. Beschreibung: docs/LIZENZ.md.
 
 Die Freischaltung gilt nur für die Zuordnungsdatei und die Zusatzinhalte (Regelpakete, Scores, Musterbögen), nie für Module oder Updates.
 Wer was bekommt, entscheidet der Lizenzserver; hier liegt nur der
@@ -82,7 +82,7 @@ def _senden(art: str, **dazu) -> dict:
 
 
 def abgleichen() -> dict:
-    """Täglicher Lauf: Stand nachsehen, wenn schon einmal angefragt wurde. Der Lizenzserver erinnert dabei an die jährliche Bestätigung. Ein Fehler ändert nichts."""
+    """Täglicher Lauf: Stand nachsehen, wenn schon einmal angefragt wurde. Der Lizenzserver erinnert dabei an die Bestätigung. Ein Fehler ändert nichts."""
     if not lizenz.eingerichtet() or not lizenz.zugang():
         return {}
     with _sperre():

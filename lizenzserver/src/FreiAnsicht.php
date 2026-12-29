@@ -66,6 +66,22 @@ final class FreiAnsicht {
         return $n . ($n === 1 ? ' Anfrage' : ' Anfragen') . ' gelöscht. Es ging keine E-Mail heraus.';
     }
 
+    /** Wie oft die Praxen ihre Angaben neu bestätigen */
+    public function abstandSetzen(string $wert): string {
+        if (!ctype_digit($wert)) throw new Fehler('Bitte einen Abstand aus der Liste wählen.');
+        $this->frei->abstandSetzen((int)$wert);
+        ($this->log)('Freischaltungen: erneute Bestätigung ' . Freischaltungen::abstandText((int)$wert) . '.');
+        return (int)$wert ? 'Gespeichert. Die Praxen bestätigen ihre Angaben ' . Freischaltungen::abstandText((int)$wert) . '.' : 'Gespeichert. Freischaltungen gelten unbegrenzt.';
+    }
+
+    private function abstand(): string {
+        $jetzt = $this->frei->abstand(); $o = '';
+        foreach (Freischaltungen::ABSTAENDE as $j) $o .= '<option value="' . $j . '"' . ($j === $jetzt ? ' selected' : '') . '>' . ($j ? Freischaltungen::abstandText($j) : 'nie, gilt unbegrenzt') . '</option>';
+        return '<section class="karte" id="abstand"><h2>Erneute Bestätigung</h2><p>Eine freigeschaltete Praxis bestätigt ihre Angaben von Zeit zu Zeit mit einem Klick. Bleibt das aus, ruhen nach 60 Tagen neue Fassungen und das Forum.</p>'
+            . $this->form('frei-abstand', '<label>Praxen bestätigen ihre Angaben <select name="abstand">' . $o . '</select></label><button>Speichern</button>', 'raster')
+            . '<p><small>Gilt sofort für alle, auch für schon freigeschaltete. Ein längerer Abstand gibt ruhende Freischaltungen wieder frei, wenn sie damit nicht mehr fällig sind. Bei „nie“ melden sich die Praxen nur noch, wenn sich etwas ändert.</small></p></section>';
+    }
+
     /** Regelpakete und Zusatzinhalte hochladen oder nicht mehr verteilen (das Passwort ist schon geprüft). */
     public function regelAktion(string $aktion, string $pfad): string {
         if ($aktion === 'regel-weg') {
@@ -115,7 +131,7 @@ final class FreiAnsicht {
                 . '<p><small>Nr. ' . (int)$z['nr'] . ', am ' . self::tag((int)$z['geaendert']) . '. Wird am ' . self::tag(Freischaltungen::loeschtAm($z)) . ' gelöscht.</small></p>' . $this->loeschen($z) . '</article>';
             $out .= '</details></section>';
         }
-        return $out . '<p><small>Von selbst gelöscht werden abgelehnte und beendete nach 90 Tagen, nie benutzte Codes 30 Tage nach ihrem Ablauf und nie bearbeitete Anfragen nach 180 Tagen. Ruht eine Freischaltung ein Jahr, endet sie von selbst.</small></p>';
+        return $out . $this->abstand() . '<p><small>Von selbst gelöscht werden abgelehnte und beendete nach 90 Tagen, nie benutzte Codes 30 Tage nach ihrem Ablauf und nie bearbeitete Anfragen nach 180 Tagen. Ruht eine Freischaltung ein Jahr, endet sie von selbst.</small></p>';
     }
 
     private function angaben(array $z): string {
@@ -156,9 +172,9 @@ final class FreiAnsicht {
             !$aktiv && $bis >= $jetzt && (int)$z['versuche'] >= Freischaltungen::VERSUCHE => ['rot', 'Code gesperrt', 'Er wurde ' . Freischaltungen::VERSUCHE . '-mal falsch eingegeben. Die Praxis braucht einen neuen.'],
             !$aktiv && Freischaltungen::codeGilt($z) => ['gelb', 'Code noch nicht benutzt', 'Code gilt bis ' . self::tag($bis) . '.'],
             !$aktiv => ['rot', 'Code abgelaufen', 'Am ' . self::tag($bis) . '. Die Angaben werden am ' . self::tag(Freischaltungen::loeschtAm($z)) . ' gelöscht.'],
-            Freischaltungen::ruht($z) => ['rot', 'ruht', 'Seit ' . self::tag((int)$z['seit']) . '. Die Praxis hat ihre Angaben nicht bestätigt und bekommt keine neuen Fassungen, bis sie es tut. Sonst endet sie am ' . self::tag(Freischaltungen::endetAm($z)) . '.'],
-            Freischaltungen::faellig($z) <= $jetzt => ['gelb', 'Bestätigung fällig', 'Seit ' . self::tag((int)$z['seit']) . '. Ohne Bestätigung ruht sie nach dem ' . self::tag(Freischaltungen::fristBis($z)) . '.'],
-            default => ['gruen', 'aktiv', 'Seit ' . self::tag((int)$z['seit']) . ', bestätigt am ' . self::tag((int)$z['bestaetigt']) . ', wieder fällig am ' . self::tag(Freischaltungen::faellig($z)) . '.'],
+            $this->frei->ruht($z) => ['rot', 'ruht', 'Seit ' . self::tag((int)$z['seit']) . '. Die Praxis hat ihre Angaben nicht bestätigt und bekommt keine neuen Fassungen, bis sie es tut. Sonst endet sie am ' . self::tag($this->frei->endetAm($z)) . '.'],
+            $this->frei->faellig($z) <= $jetzt => ['gelb', 'Bestätigung fällig', 'Seit ' . self::tag((int)$z['seit']) . '. Ohne Bestätigung ruht sie nach dem ' . self::tag($this->frei->fristBis($z)) . '.'],
+            default => ['gruen', 'aktiv', 'Seit ' . self::tag((int)$z['seit']) . ', bestätigt am ' . self::tag((int)$z['bestaetigt']) . ', ' . ($this->frei->abstand() ? 'wieder fällig am ' . self::tag($this->frei->faellig($z)) : 'keine erneute Bestätigung nötig') . '.'],
         };
         if ($aktiv && (int)$z['frist_ab'] > 0 && (int)$z['post_ab'] > 0) $text .= ' <strong>Die Erinnerung ging nicht heraus.</strong> Morgen folgt der nächste Versuch. Bitte die E-Mail-Adresse prüfen.';
         $lizenz = array_filter($this->lizenzen->liste(), static fn(array $l): bool => $l['server'] === $z['server'] && !$l['gesperrt']);

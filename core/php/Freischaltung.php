@@ -6,7 +6,7 @@ use Praxisherz\Core\View as V;
 
 /**
  * Freischaltung beim Herausgeber für Zuordnungsdatei und Zusatzinhalte (docs/LIZENZ.md), zugleich der Zugang zum Forum: Kachel unter Einrichtung → Verbindungen. Anfragen, Code eingeben, laden,
- * einmal im Jahr bestätigen, löschen. Die Arbeit macht der root-Dienst praxisherz-lizenz (core/lib/praxisherz/freischaltung.py, regelpakete.py); hier wird nur sein Stand gelesen
+ * von Zeit zu Zeit bestätigen, löschen. Die Arbeit macht der root-Dienst praxisherz-lizenz (core/lib/praxisherz/freischaltung.py, regelpakete.py); hier wird nur sein Stand gelesen
  * und ein Auftrag abgelegt. Module, Updates und die Sperre der Lizenz haben damit nichts zu tun.
  */
 final class Freischaltung {
@@ -20,6 +20,8 @@ final class Freischaltung {
     public const MELDEN = 'Ändert sich das, melde ich es. Die Dateien gebe ich nicht weiter.';
     /** So lange vor der Fälligkeit bietet die Seite das Bestätigen an */
     private const VORHER = 30 * 86400;
+    /** Fälligkeit ab 2100 heißt: Der Hersteller verlangt keine erneute Bestätigung (docs/LIZENZ.md) */
+    private const NIE = 4102444800;
     /** Danach zählt ein Auftrag ohne Antwort als gescheitert */
     private const WARTEN = 300;
     private const GRUND = [
@@ -117,7 +119,7 @@ final class Freischaltung {
         $s = $this->stand();
         if ($s['stand'] !== 'aktiv' || $this->mitLizenz()) return '';
         if (!$s['darf']) return 'Bitte bestätigen Sie Ihre Angaben. Bis dahin gibt es keine neuen Fassungen von Zuordnung und Zusatzinhalten. Was geladen ist, läuft weiter';
-        return $s['faellig'] <= time() ? 'Einmal im Jahr bitte bestätigen, dass Ihre Angaben noch stimmen. Es ist ein Klick' : '';
+        return $s['faellig'] <= time() ? 'Bitte bestätigen, dass Ihre Angaben noch stimmen. Es ist ein Klick' : '';
     }
 
     // ---- Karte
@@ -162,10 +164,10 @@ final class Freischaltung {
             if ($s['stand'] === 'offen') $o .= '<details class="how"><summary>Angaben ändern</summary>' . $this->formular($a, $vor, $form, $aus) . '</details>';
         } elseif ($frei) {
             $bald = $s['faellig'] - self::VORHER <= $jetzt;
-            if ($lizenz && $s['faellig'] <= $jetzt) $o .= '<p>Einmal im Jahr bestätigen Sie Ihre Angaben. Neue Fassungen bekommen Sie mit Ihrer Lizenz auch ohne Bestätigung.</p>';
+            if ($lizenz && $s['faellig'] <= $jetzt) $o .= '<p>Bitte bestätigen Sie, dass Ihre Angaben noch stimmen. Neue Fassungen bekommen Sie mit Ihrer Lizenz auch ohne Bestätigung.</p>';
             elseif (!$s['darf']) $o .= '<div class="notice warn" role="note">Bitte bestätigen Sie Ihre Angaben. Bis dahin gibt es keine neuen Fassungen. Was geladen ist, läuft weiter.</div>';
-            elseif ($s['faellig'] <= $jetzt) $o .= '<div class="notice warn" role="note">Bitte bestätigen Sie einmal im Jahr Ihre Angaben. Ohne Bestätigung gibt es ab ' . $tag($s['frist_bis']) . ' keine neuen Fassungen. Was geladen ist, läuft weiter.</div>';
-            else $o .= '<p>Ihre Praxis ist freigeschaltet. Neue Fassungen bekommen Sie ohne neuen Code. Ihre Angaben bestätigen Sie das nächste Mal zum ' . $tag($s['faellig']) . '.</p>';
+            elseif ($s['faellig'] <= $jetzt) $o .= '<div class="notice warn" role="note">Bitte bestätigen Sie, dass Ihre Angaben noch stimmen. Ohne Bestätigung gibt es ab ' . $tag($s['frist_bis']) . ' keine neuen Fassungen. Was geladen ist, läuft weiter.</div>';
+            else $o .= '<p>Ihre Praxis ist freigeschaltet. Neue Fassungen bekommen Sie ohne neuen Code. ' . ($s['faellig'] >= self::NIE ? 'Ihre Freischaltung gilt unbegrenzt.' : 'Ihre Angaben bestätigen Sie das nächste Mal zum ' . $tag($s['faellig']) . '.') . '</p>';
             $o .= $this->angabenHtml($gilt);
             if ($s['darf']) $o .= '<h3>Praxisherz Forum</h3><p>Melden Sie sich dort mit ' . (($gilt['email'] ?? '') !== '' ? '<strong>' . V::h($gilt['email']) . '</strong>' : 'der E-Mail-Adresse Ihrer Freischaltung') . ' an. Das Forum schickt Ihnen bei jeder Anmeldung einen eigenen Code.</p><p><a class="button" href="' . self::FORUM . '" target="_blank" rel="noopener">Forum öffnen</a></p>';
             if ($bald) $o .= '<p>' . V::h(self::GEHOERT) . ' ' . V::h(self::MELDEN) . '</p>' . $form('bestaetigen', '<button class="primary"' . $aus . '>Alles stimmt noch</button>');

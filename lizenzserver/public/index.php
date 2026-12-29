@@ -170,7 +170,7 @@ try {
                     $post = new Post((array)($config['post'] ?? []));
                     if (!$post->bereit() || !$lizenzen->erlaubt('post-fehler', 1, 600)) return;
                     if ($lizenzen->erlaubt('post-anfrage', 20, 86400) && $frei->melden(static fn(array $x) => $post->neueAnfrage($x, rtrim((string)($config['adresse'] ?? ''), '/')))) $lizenzen->merken('post-anfrage');
-                    else $frei->erinnern($post->erinnerung(...));
+                    else $frei->erinnern(static fn(array $z) => $post->erinnerung($z, $frei->fristBis($z), Freischaltungen::abstandText($frei->abstand())));
                 } catch (\Throwable $e) {
                     $lizenzen->merken('post-fehler');
                     error_log('Lizenzserver, E-Mail: ' . ($e instanceof Fehler ? $e->getMessage() : get_class($e)));

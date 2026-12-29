@@ -438,9 +438,11 @@ if (is_file($frei)) {
     $f = new \Praxisherz\Lizenzserver\Freischaltungen($datei, 'salz');
     $pdo = new \PDO('sqlite:' . $datei);
     $zeile = $pdo->prepare("INSERT INTO freischaltungen (zugang, server, stand, praxis, anschrift, name, aufgabe, email, erklaerung, angefragt, geaendert, seit, bestaetigt, frist_ab) VALUES (?,'s',?,?,'x','x','x','a@example.org',1,1,1,1,?,?)");
-    foreach ([['a', 'aktiv', 'Aktiv', time(), 0], ['b', 'aktiv', 'Ruht', time() - 500 * 86400, time() - 100 * 86400], ['c', 'offen', 'Offen', 0, 0]] as $z) $zeile->execute($z);
+    foreach ([['a', 'aktiv', 'Aktiv', time(), 0], ['b', 'aktiv', 'Ruht', time() - 1200 * 86400, time() - 100 * 86400], ['c', 'offen', 'Offen', 0, 0]] as $z) $zeile->execute($z);
     $p = new PraxenFreischaltung($f);
     pruefe(array_column($p->aktive(), 'praxis') === ['Aktiv'] && $p->aktiv(1)['email'] === 'a@example.org' && $p->aktiv(2) === null && $p->aktiv(3) === null && $p->aktiv(99) === null, 'echte Freischaltungen: nur aktive, ruhende nicht');
+    $f->abstandSetzen(0);
+    pruefe(array_column($p->aktive(), 'praxis') === ['Aktiv', 'Ruht'] && $p->aktiv(2) !== null, 'Bestätigung „nie“: auch das Forum lässt sie wieder hinein');
 }
 
 // Erwartet sind nur der gescheiterte Versand und die absichtlich fehlende Liste der Praxen

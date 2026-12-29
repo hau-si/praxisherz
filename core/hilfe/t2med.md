@@ -68,8 +68,8 @@ Der Hersteller prüft die Anfrage persönlich. Den Code schickt er an die E-Mail
 #### Neue Fassungen laden
 Später brauchen Sie keinen Code mehr. Gibt es etwas Neues, steht dort „Neue Fassung verfügbar“. Klicken Sie auf [[Zusatzinhalte laden]] oder [[Zuordnung laden]].
 
-#### Einmal im Jahr bestätigen
-Sie bekommen eine E-Mail. Klicken Sie auf [[Alles stimmt noch]]. Vergessen Sie es, gibt es nach 60 Tagen keine neuen Fassungen, bis Sie bestätigen. Was geladen ist, läuft weiter.
+#### Angaben bestätigen
+Von Zeit zu Zeit fragt der Hersteller, ob Ihre Angaben noch stimmen. Ob und wann, steht auf der Karte. Sie bekommen dann eine E-Mail. Klicken Sie auf [[Alles stimmt noch]]. Vergessen Sie es, gibt es nach 60 Tagen keine neuen Fassungen, bis Sie bestätigen. Was geladen ist, läuft weiter.
 
 - **Etwas hat sich geändert:** Klicken Sie auf „Angaben haben sich geändert“ und fragen Sie neu an. Bis zum neuen Code gilt die bisherige Freischaltung.
 - **Angaben löschen:** Klicken Sie auf [[Freischaltung und Angaben löschen]]. Neue Fassungen gibt es dann nicht mehr. Was geladen ist, bleibt.

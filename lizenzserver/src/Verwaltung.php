@@ -252,6 +252,7 @@ final class Verwaltung {
                 return ['Abgemeldet.', ''];
             case 'zuordnung-hochladen': case 'zuordnung-gelten': case 'zuordnung-zurueck': return [$this->zuordnungAktion($aktion, $id), ''];
             case 'frei-merken': case 'frei-ja': case 'frei-nein': case 'frei-code': case 'frei-ende': case 'frei-loeschen': return [$this->freiAnsicht()->aktion($aktion, $id, $this->feld(...)), ''];
+            case 'frei-abstand': return [$this->freiAnsicht()->abstandSetzen($this->feld('abstand', 2)), ''];
             case 'frei-mehrere': return [$this->freiAnsicht()->mehrereLoeschen($_POST['nr'] ?? null), ''];
             case 'regel-hochladen': case 'regel-weg':
                 $this->passwortPruefen('Nichts geändert.');
