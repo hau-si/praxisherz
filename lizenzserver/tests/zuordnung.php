@@ -31,7 +31,8 @@ $lizenzen = new Lizenzen($d . '/daten/lizenzen.sqlite', $geheim);
 $schluessel = $lizenzen->ausstellen('Praxis Dr. med. Erika Beispiel', 'voll', 0);
 $lid = (int)$lizenzen->liste()[0]['id'];
 
-$port = random_int(20000, 45000);
+require_once __DIR__ . '/ports.php';
+$port = freierPort();
 $p = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, dirname(__DIR__) . '/public/index.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $_, dirname(__DIR__) . '/public',
     ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'PHP_CLI_SERVER_WORKERS' => '4'] + getenv());
 register_shutdown_function(static function () use ($p) { foreach (explode("\n", trim((string)shell_exec('pgrep -P ' . (int)proc_get_status($p)['pid']))) as $k) if ($k !== '') posix_kill((int)$k, 15); proc_terminate($p); });

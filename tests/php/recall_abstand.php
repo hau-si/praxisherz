@@ -105,7 +105,8 @@ $pdo->exec('DELETE FROM posten'); $auswahl(['1' => ['1j', ($j - 1) . '-11-02', '
 check(array_column($r->liste(2, 'faellig'), 'vorname') === ['Udo', 'Ben', 'Ina', 'Eva'], 'Reihenfolge der Liste'); $r->schicken(2, 'Carla'); check(array_column($r->liste(2, 'warte'), 'vorname') === ['Udo', 'Ben', 'Ina', 'Eva'], 'Reihenfolge der Warteliste');
 $t = (int)strtotime('2026-12-22 10:00:00'); file_put_contents("$dir/meld/recall-briefkasten.json", json_encode(['format' => 1, 'url' => 'https://bogen.example.org', 'abbestellen' => true, 'zeit' => $t]));
 check($r->lauf($t)['uebergeben'] === 1 && ($z = $pdo->query("SELECT rid FROM posten WHERE stand = 'unterwegs'")->fetchAll(PDO::FETCH_COLUMN)) == [$rid['Udo']], 'die Grenze des Versands bremst, der Älteste zuerst');
-check(!preg_match('/HZV|Jahre|zuletzt/', implode('', array_map('file_get_contents', glob("$dir/aus/*.json")))), 'nichts davon in der Nachricht');
+$post = implode('', array_map('file_get_contents', glob("$dir/aus/*.json"))); $ohne = preg_replace('#(\\\\/a\\\\/)[\w-]{22}(?=[\\\\"])#', '$1', $post, -1, $n);   // zufällige Kennung im Abmeldelink zählt nicht
+check($n === 2 && !preg_match('/HZV|Jahre|zuletzt/', $ohne), 'nichts davon in der Nachricht');
 
 // ---- Anlässe: Hautkrebs-Screening als Vorschlag, eigener Abstand der Praxis bleibt
 check($r->anlassVorschlaege() === ['haut' => 'Hautkrebs-Screening'], 'nur vorgeschlagen, nicht angelegt'); $h = $r->anlassAnlegen('haut'); check($r->anlaesse()[$h]['fuer'] === 'haut' && Recall::rhythmus($r->anlaesse()[$h]) === 'alle 2 Jahre' && (int)$r->anlaesse()[$h]['auto'] === 0 && $r->anlassVorschlaege() === [] && $r->zahlen()[$h]['spaeter'] === 0, 'angelegt'); $wirft(fn() => $r->anlassAnlegen('haut'), 'schon');

@@ -30,8 +30,9 @@ function starten(array $befehl, int $port, array $env = []): void {
     for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 }
 file_put_contents($d . '/sendmail.sh', 'cat > ' . $d . '/mail.txt');
-$smtp = random_int(20000, 32000);
-$port = random_int(32001, 45000);
+require_once __DIR__ . '/ports.php';
+$smtp = freierPort();
+do $port = freierPort(); while ($port === $smtp);
 starten([PHP_BINARY, __DIR__ . '/smtp-nachbau.php', (string)$smtp, $d . '/post.json'], $smtp);
 starten([PHP_BINARY, '-d', 'sendmail_path=sh ' . $d . '/sendmail.sh', '-S', '127.0.0.1:' . $port, dirname(__DIR__) . '/public/index.php'], $port,
     ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'LIZENZSERVER_SMTP' => 'smtp://127.0.0.1:' . $smtp]);

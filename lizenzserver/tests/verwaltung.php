@@ -25,7 +25,8 @@ $config += ['zahlung' => 'stripe', 'stripe_geheim' => 'sk_test_' . str_repeat('k
 file_put_contents($d . '/daten/config.php', "<?php\nreturn " . var_export($config, true) . ";\n");
 
 function server(string $skript, array $env): int {
-    $port = random_int(20000, 45000);
+    require_once __DIR__ . '/ports.php';
+    $port = freierPort();
     $p = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $skript], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $_, dirname($skript), $env + getenv());
     register_shutdown_function(static function () use ($p) { proc_terminate($p); });
     for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);

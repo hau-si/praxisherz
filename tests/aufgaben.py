@@ -52,6 +52,7 @@ HILFSDATEIEN = {
     'tests/browser/tasten.test.js': 'tests/browser/test_tasten.py', 'tests/browser/wege.test.js': 'tests/browser/test_wege.py',
     'lizenzserver/tests/smtp-nachbau.php': 'lizenzserver/tests/freischaltung.php', 'lizenzserver/tests/hilfe.php': 'lizenzserver/tests/freischaltung.php',
     'lizenzserver/tests/sms-nachbau.php': 'lizenzserver/tests/verwaltung.php',
+    'lizenzserver/tests/ports.php': 'lizenzserver/tests/verwaltung.php',
     'lizenzserver/tests/forum-hilfe.php': 'lizenzserver/tests/forum.php', 'lizenzserver/tests/forum-praxen.php': 'lizenzserver/forum/src/Praxen.php',
     'lizenzserver/tests/forum-vorschau.php': 'tests/browser/test_forum.py',
     'modules/auswertung/tests/beispiel-bescheide.php': 'modules/auswertung/tests/seiten.php',

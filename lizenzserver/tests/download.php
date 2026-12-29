@@ -73,7 +73,8 @@ pruefe(str_contains($ohne, 'gerade nicht verfügbar') && !str_contains($ohne, 'p
 $paar = sodium_crypto_sign_keypair();
 file_put_contents($d . '/daten/config.php', '<?php return ' . var_export(['signierschluessel' => base64_encode(sodium_crypto_sign_secretkey($paar)), 'salz' => 'testsalz',
     'quelle' => 'ordner:' . $d . '/quelle', 'adresse' => 'https://lizenz.example.org'], true) . ';');
-$port = 18000 + random_int(0, 999);
+require_once __DIR__ . '/ports.php';
+$port = freierPort(2);
 $srv = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/../public/index.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, __DIR__ . '/../public',
     ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'PATH' => getenv('PATH') ?: '/usr/bin:/bin']);
 register_shutdown_function(static function () use ($srv) { proc_terminate($srv); });

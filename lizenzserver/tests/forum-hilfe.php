@@ -7,6 +7,7 @@ use Praxisherz\Lizenzserver\Einrichtung;
 
 foreach (['Lizenzen', 'Einrichtung'] as $k) require_once __DIR__ . '/../src/' . $k . '.php';
 foreach (['Daten', 'Praxen', 'Text', 'Texte', 'Boten', 'Konten', 'Themen', 'Zugang', 'Ansicht', 'Eingang'] as $k) require_once __DIR__ . '/../forum/src/' . $k . '.php';
+require_once __DIR__ . '/ports.php';
 date_default_timezone_set('Europe/Berlin');
 
 const PASSWORT = 'Testpasswort-für-die-Verwaltung';
@@ -42,7 +43,7 @@ final class Webspace {
         pruefe($neu !== $start, 'Pfad in der Startdatei');
         file_put_contents($o . '/httpdocs' . $unter . '/index.php', $neu);
         copy(dirname(__DIR__) . '/forum-start/.htaccess', $o . '/httpdocs' . $unter . '/.htaccess');
-        $this->port = random_int(20000, 45000);
+        $this->port = freierPort(2);   // der zweite ist für die Verwaltung (forum-vorschau.php, forum-verwaltung.php)
         $this->basis = $unter;
         $c = (new Einrichtung($o . '/daten'))->speichern([], PASSWORT, '', '', 'https://lizenz.example.org');
         putenv('LIZENZSERVER_TEST=1');
