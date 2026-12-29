@@ -751,7 +751,7 @@ try {
                     return ' Akteneintrag nicht geschrieben: ' . $e->getMessage();
                 }
             };
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'akut-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern'];
+            $nur = ['nebenstelle-speichern', 'leitung-verbinden', 'sprachmenue-texte', 'einfach-speichern', 'akut-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStand = $vorgang || ($aktion === 'anrufen' && ($_POST['id'] ?? '') !== '') ? Vorgaenge::stand((string)($_POST['id'] ?? '')) : [];
             $rsMeine = ($rsStand['status'] ?? '') === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($rsStand['rs']['an'] ?? ''));
@@ -807,7 +807,7 @@ try {
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'pc-selbst-weg' => PcTelefon::ohneSelbst($k, (string)($_POST['pc'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'telefon-neu', 'prov-erlauben', 'prov-schliessen', 'firmware-link', 'firmware-pruefen' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'anrufakte-speichern', 'ausfall-speichern', 'ausfall-probe', 'kanaele-beenden', 'leitung-verbinden', 'telefon-neu', 'prov-erlauben', 'prov-schliessen', 'firmware-link', 'firmware-pruefen' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'akte-einst') {
@@ -1157,6 +1157,8 @@ try {
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Zustand der Anlage“.');
                 $meldung = Anlage::kanaeleBeenden();
+            } elseif ($aktion === 'leitung-verbinden') {
+                $meldung = Anlage::leitungVerbinden($cfg, (string)($_POST['id'] ?? ''));
             } elseif ($aktion === 'verzeichnis-speichern') {
                 Verzeichnis::einstellungenSpeichern(['anrufername' => $_POST['anrufername'] ?? '']);
                 $meldung = 'Gespeichert.';

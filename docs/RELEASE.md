@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.1
+
+- Hilfe „Telefon“: was zu tun ist, wenn die Leitung nicht angemeldet ist. Hilfe „Support“: Für das KI-Projekt gilt jetzt der Zweig „main“ mit den Endversionen.
+
 ## 0.22.0
 
 - **Erste Endversion ohne „beta“:** Basis und alle Module, bis auf die Korrekturen unten gleicher Stand wie 0.22.0-beta.520. Auch Server im stabilen Kanal bekommen sie.

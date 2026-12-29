@@ -486,7 +486,7 @@ class Anlage(unittest.TestCase):
         self.assertNotIn('cdr_csv', mods)          # keine Anrufliste mit Rufnummern
         self.assertIn('messages.log => warning,error\n', (etc / 'logger.conf').read_text())
         r = self.a.anwenden(beispiel())
-        self.assertEqual(sorted(r['geaendert']), sorted(['extensions.conf', 'extensions-kfx-telefonie.conf', 'pjsip.conf', 'pjsip-kfx-telefonie.conf',
+        self.assertEqual(sorted(r['geaendert']), sorted(['dnsmgr.conf', 'extensions.conf', 'extensions-kfx-telefonie.conf', 'pjsip.conf', 'pjsip-kfx-telefonie.conf',
                                                      'queuerules.conf', 'queuerules-kfx.conf', 'queues.conf', 'queues-kfx.conf',
                                                      'manager_kienzlefon_control.conf']))
         self.assertIn(f'#tryinclude "{etc}/extensions-kfx-telefonie.conf"', (etc / 'extensions.conf').read_text())   # /etc/asterisk ersetzt
@@ -727,7 +727,7 @@ class Anlage(unittest.TestCase):
         echt = self.a.rx
         try:
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
-            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'},
+            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'gruende': {}, 'telefone': {'201': 'Avail'},
                                                'adressen': {'201': '192.0.2.21:5060'}, 'gespraeche': 1, 'wartend': 3, 'abgelehnt': {}})
             self.assertEqual(len(aufrufe), 4)
             aufrufe.clear()

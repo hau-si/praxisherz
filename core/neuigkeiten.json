@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.1-beta.1",
+    "punkte": [
+      {
+        "titel": "Telefonleitung kommt von selbst zurück",
+        "text": "War das Internet länger weg oder hat die Praxis eine neue Internetadresse, meldet sich die Leitung wieder von selbst beim Anbieter an. Mit „Neu verbinden“ versuchen Sie es sofort.",
+        "link": "/telefon/anlage",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0",
     "punkte": [
       {

@@ -69,7 +69,7 @@ final class Stoerung {
             $id = substr($art, 8);
             $name = trim((string)($titel[$id] ?? ''));
             $o[] = $zeile($nurFax($id) ? 'Leitung' . ($name !== '' ? ' „' . $name . '“' : '') . ' ist nicht angemeldet' : 'Telefonleitung' . ($name !== '' && count($titel) > 1 ? ' „' . $name . '“' : '') . ' ausgefallen: Anrufe kommen nicht an', $seit,
-                'Beim Anbieter nicht angemeldet. Bitte Internet und Zugangsdaten prüfen.', '/einstellungen?b=leitungen&leitung=' . rawurlencode($id), !$nurFax($id));
+                Anlage::anmeldeText((string)($status['gruende'][$id] ?? '')), '/einstellungen?b=leitungen&leitung=' . rawurlencode($id), !$nurFax($id));
         }
         // Programmteil steht: Aufnahmen werden nicht mehr in Text umgewandelt (Anrufe kommen weiter an)
         if (($steht = Vorgaenge::umwandlungSteht()) > 0) $o[] = ['titel' => 'Umwandlung der Aufnahmen steht ' . Vorgaenge::seitText($steht), 'text' => 'Anrufe kommen weiter an. Bitte Aufnahmen anhören.' . ($admin ? '' : ' Bitte den Admin rufen.'), 'marke' => 'gestört', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($admin ? '/einstellungen?b=aufnahme' : '/')];
@@ -77,6 +77,29 @@ final class Stoerung {
         if ($admin && $k !== null && self::einstellung()['an'] && ($f = array_filter(self::letzte($k), static fn(array $n): bool => $n['stand'] === 'fehler')))
             $o[] = ['titel' => 'Ausfall melden: ' . (count($f) > 1 ? 'E-Mail und SMS gehen' : (isset($f['mail']) ? 'E-Mail geht' : 'SMS geht')) . ' nicht hinaus', 'text' => 'Bitte unter „Ausfall melden“ nachsehen und danach eine Probe schicken.', 'marke' => 'prüfen', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen?b=ausfall'];
         return $o;
+    }
+
+    /** Ab dieser Dauer hilft der Minutendienst einer verschlüsselten Leitung nach, danach höchstens im Abstand NACHHELFEN_PAUSE. */
+    private const NACHHELFEN_AB = 180;
+    private const NACHHELFEN_PAUSE = 1800;
+
+    /**
+     * Dienst jede Minute: Alle Leitungen melden sich von selbst wieder an (lib/anlage.py ANMELDEN). Nur eine verschlüsselte kann an ihrer alten Verbindung hängen,
+     * etwa nach neuer Internetadresse; dann startet die Anlage neu, wenn gerade niemand spricht. true = Neustart angestoßen.
+     */
+    public static function nachhelfen(array $cfg, array $status, ?int $jetzt = null): bool {
+        $jetzt ??= time();
+        $merker = Anlage::fluechtig() . '/leitung-neustart';
+        if ($jetzt - (int)@file_get_contents($merker) < self::NACHHELFEN_PAUSE) return false;
+        foreach (self::pruefen($cfg, $status, $jetzt) as $art => $seit) {
+            $id = substr($art, 8);
+            if (!str_starts_with($art, 'leitung:') || $jetzt - $seit < self::NACHHELFEN_AB || ($status['gruende'][$id] ?? '') !== 'still' || (int)($status['gespraeche'] ?? 0) > 0) continue;
+            if ((array_column($cfg['leitungen'], 'anbieter', 'id')[$id] ?? '') !== '1und1-tls') continue;
+            if (!(Anlage::python('leitung-verbinden', ['id' => $id, 'automatisch' => true])['neustart'] ?? false)) continue;
+            Anlage::atomar($merker, (string)$jetzt, 0600);
+            return true;
+        }
+        return false;
     }
 
     // ---- Auf Wunsch zusätzlich E-Mail oder SMS (Einstellungen → Telefon → „Ausfall melden“; Vorgabe aus) ------------------------
