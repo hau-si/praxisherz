@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.231
+
+- README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.
+
 ## 0.1.0-beta.230
 
 - Wählen vom PC aus lässt nur noch das Telefon dieses PCs klingeln. Nennt ein Aufruf einen anderen Rechner, öffnet sich stattdessen das Wählfeld.

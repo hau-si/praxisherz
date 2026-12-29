@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.177
+
+- README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.
+
 ## 2.3.4-beta.176
 
 - Datenbankschema neu geschrieben und erklärt; am Aufbau ändert sich nichts.

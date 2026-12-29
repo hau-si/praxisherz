@@ -6,7 +6,7 @@ reihe: 165
 suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter quelle woher kommen die daten aus der sicherung per fhir per gdt unterschied steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen freischaltung freischalten code anfrage zusatzinhalte regelpakete hzv-verträge zuordnung laden bestätigen
 programm: /verwaltung/t2med
 symbol: herz
-stand: 28.12.2026
+stand: 29.12.2026
 seiten: /verwaltung/t2med?reiter=fhir#quelle /verwaltung/t2med?reiter=zugang#nichts-in-akte /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
 ---
 Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installation#teil-5). Hier geht es um die tägliche Arbeit damit.
@@ -15,15 +15,15 @@ Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installat
 Jede Karte in den Einstellungen nennt ihre Quelle. Eine Übersicht mit „an“ und „aus“ steht oben auf [Einrichtung → T2med](/verwaltung/t2med#woher).
 
 - **aus der T2med-Sicherung:** Der Praxisherz-Agent am T2med-Server liest nachts die Datensicherung, er liest nur. Die Zahlen sind deshalb von gestern. Dazu gehört auch, welche DMP-Dokumentationen noch [nicht verschickt](/hilfe/auswertung#dmp) sind.
-- **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen.
-- **per GDT:** Bei jedem Aufruf geht eine kleine Datei über den PC hin und her.
+- **per GDT:** Bei jedem Aufruf geht eine kleine Datei über den PC hin und her. So arbeitet Praxisherz ab Werk.
+- **per FHIR:** Das ist die Schnittstelle von T2med. Sie wirkt sofort, in beide Richtungen. Sie kommt dazu, wenn T2med sie für Praxisherz freigegeben hat.
 - **aus einer Datei:** Sie haben etwas aus T2med gespeichert oder gedruckt und hier eingelesen.
 - **von Hand:** Das hat jemand in Praxisherz eingetragen.
 
 > Tipp: Das „?“ neben der Quelle erklärt den Unterschied an Ort und Stelle.
 
 ## Knopf in T2med anlegen {#knopf}
-Ein Knopf in der Funktionsleiste öffnet zum Beispiel die Kasse gleich mit dem richtigen Patienten.
+Ein Knopf in der Funktionsleiste öffnet zum Beispiel die Kasse gleich mit dem richtigen Patienten. Das geht erst mit der FHIR-Schnittstelle, wenn T2med sie freigegeben hat. Bis dahin öffnen Sie Praxisherz in der Akte über das [GDT-Gerät](/hilfe/installation#teil-5).
 
 #### Funktionsleiste öffnen
 Suchen Sie in T2med nach „Funktionsleisten verwalten“ und bearbeiten Sie Ihre Leiste.
@@ -79,14 +79,17 @@ Sie bekommen eine E-Mail. Klicken Sie auf [[Alles stimmt noch]]. Vergessen Sie e
 
 ## Es kommt nichts in der Akte an {#nichts-in-akte}
 
-#### Verbindung prüfen
-Öffnen Sie **Einrichtung → T2med** und klicken Sie auf [[Verbindung prüfen]].
-
 #### Weg des Programms prüfen
-Klicken Sie auf [[Zugang je Modul]]. Beim Programm muss mindestens ein Weg auf „An“ stehen.
+Öffnen Sie **Einrichtung → T2med** und klicken Sie auf [[Zugang je Modul]]. Beim Programm muss mindestens ein Weg auf „An“ stehen, meist GDT.
+
+#### Bei GDT: PC und Gerät prüfen
+Neben der Uhr muss das Herz des Praxisherz-Agents zu sehen sein. In T2med muss das Gerät des Programms angelegt sein: [T2med verbinden](/hilfe/installation#teil-5). Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste.
+
+#### Bei FHIR: Verbindung prüfen
+Klicken Sie unter **Einrichtung → T2med** auf [[Verbindung prüfen]]. Ein Aufruf aus der Akte gilt höchstens 4 Stunden.
 
 #### Neu aus T2med öffnen
-Ein Aufruf aus der Akte gilt höchstens 4 Stunden. Öffnen Sie den Patienten in T2med und klicken Sie noch einmal auf den Knopf der Funktionsleiste. Schicken Sie dann den Eintrag erneut ab.
+Öffnen Sie den Patienten in T2med und von dort noch einmal das Programm. Schicken Sie dann den Eintrag erneut ab.
 
 > Danach: Der Eintrag steht in der Karteikarte des Patienten.
 

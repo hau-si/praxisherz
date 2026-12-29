@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.129
+
+- README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.
+
 ## 0.1.0-beta.128
 
 - **DMP-Bögen KHK, Diabetes Typ 2 und COPD:** neue Frage „Belastet Sie Ihre Erkrankung seelisch?“ (Ja, oft / Manchmal / Nein). Schon angelegte Bögen bleiben, wie sie sind.

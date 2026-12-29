@@ -130,5 +130,5 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 
 ## Stand
 
-Alle vier Stufen sind gebaut (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto, Dienstplan). Nicht auf echter Hardware und nicht arbeitsrechtlich geprüft.
-Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft, ebenso das Verbandbuch und seine mitgelieferten Schritte (bitte mit Betriebsarzt oder Berufsgenossenschaft abstimmen). Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.
+Alle vier Stufen sind gebaut (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto, Dienstplan). Im Praxisalltag erprobt und im produktiven Einsatz, aber nicht arbeitsrechtlich geprüft.
+Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft, ebenso das Verbandbuch und seine mitgelieferten Schritte (bitte mit Betriebsarzt oder Berufsgenossenschaft abstimmen). Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

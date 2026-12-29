@@ -106,7 +106,12 @@ function test_seite(): void {
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'C:\\Praxisherz\\GDT\\AUFRUFi.gdt') && str_contains($p->body, 'T2MED_PX') && str_contains($p->body, 'Noch kein Arbeitsplatz'), 'GDT: Anleitung fehlt');
-    check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'Noch kein Modul nutzt GDT') && !str_contains($p->body, 'gdt/alle.zip'), 'GDT ohne Modul: Hinweis fehlt');
+    check(str_contains($p->body, 'id="gdt-dateien"') && !str_contains($p->body, 'Noch kein Modul nutzt GDT') && str_contains($p->body, 'gdt/alle.zip'), 'GDT ist ohne eigene Wahl an: Gerätedateien fehlen');
+    [, $aus] = con_env(['t2med_zugang' => array_fill_keys(array_keys(\Praxisherz\Core\T2medZugang::module($env->modules)), ['gdt' => false, 'aufruf' => false])]);
+    $vorher = $b->web; $b->web = fn() => $b->defaultWeb(null, null, $aus);
+    $p = $b->get('/verwaltung/t2med?reiter=gdt');
+    check(str_contains($p->body, 'Noch kein Modul nutzt GDT') && !str_contains($p->body, 'gdt/alle.zip'), 'GDT ohne Modul: Hinweis fehlt');
+    $b->web = $vorher;
     check($b->get('/verwaltung/t2med?reiter=<x>')->status === 200, 'unbekannter Reiter → FHIR');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 't2med', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');

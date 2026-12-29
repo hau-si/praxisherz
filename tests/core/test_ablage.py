@@ -636,6 +636,11 @@ class Verbindungen(Umgebung):
     def test_verteilen_nur_an_anmeldende_module(self):
         self.registry(extra_connections=[{'id': 'ablage', 'purpose': 'Export', 'required': False}])
         s = self.request({'action': 't2med', 'daten': self.T2MED})
+        # Ohne eigene Wahl nur GDT: keine Zugangsdaten der FHIR-Schnittstelle beim Modul
+        ab_werk = json.loads((self.t / 'etc/module/beispiel.json').read_text())
+        self.assertNotIn('t2med', ab_werk)
+        self.assertEqual({k: ab_werk['t2med_zugang'][k] for k in ('weg', 'gdt', 'aufruf', 'ohne')}, {'weg': 'gdt', 'gdt': True, 'aufruf': False, 'ohne': False})
+        self.request({'action': 't2med-zugang', 'daten': {'beispiel': {'gdt': False, 'aufruf': True}}})
         self.request({'action': 'mail-adresse', 'daten': self.adresse()})
         self.request({'action': 'ziel', 'daten': self.SMB})
         beispiel = json.loads((self.t / 'etc/module/beispiel.json').read_text())

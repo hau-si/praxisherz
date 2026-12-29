@@ -2778,7 +2778,7 @@ final class Web {
     private function startPunkteAdmin(): array {
         $st = $this->assistentStand();
         $t2med = false;
-        try { $t2med = ($this->con()->status()['t2med'] ?? null) !== null; } catch (\Throwable) { /* ohne Verbindungen offen */ }
+        try { $t2med = $this->db->setting(self::GDT_GESEHEN) === '1' || ($this->con()->status()['t2med'] ?? null) !== null; } catch (\Throwable) { /* ohne Verbindungen offen */ }
         $braucht = false;
         try { $braucht = (bool)$this->modules->starters(); } catch (\Throwable) { /* ohne Module kein Punkt */ }
         $p = [
@@ -2790,9 +2790,9 @@ final class Web {
                 'wozu' => 'Der Praxisherz-Agent macht den Servernamen am PC bekannt, hinterlegt das Zertifikat (sonst warnt der Browser), richtet die Drucker ein und sorgt dafür, dass ein Klick in T2med die richtige Seite öffnet.',
                 'brauchen' => 'Adminrechte am PC · etwa 3 Minuten je PC', 'so' => 'Am neuen PC Praxisherz über die IP-Adresse des Servers öffnen, das Paket laden, doppelt anklicken und die Rückfrage von Windows bestätigen. Den Servernamen trägt das Paket selbst ein.'],
         ];
-        if ($braucht) $p[] = ['titel' => 'T2med verbinden', 'text' => 'Damit Patient und Akte aus T2med ankommen.', 'link' => '/verwaltung/t2med', 'fertig' => $t2med, 'stufe' => 'noetig',
+        if ($braucht) $p[] = ['titel' => 'T2med verbinden', 'text' => 'Damit Patient und Akte aus T2med ankommen.', 'link' => '/verwaltung/t2med?reiter=gdt', 'fertig' => $t2med, 'stufe' => 'noetig',
             'wozu' => 'Ohne Verbindung kennt Praxisherz keinen Patienten aus T2med und kann nichts in die Akte schreiben (Zahlung, unterschriebenes Dokument, Befund).',
-            'brauchen' => 'Adresse des T2med-Servers und den API-Schlüssel Ihrer Praxis · etwa 10 Minuten', 'so' => 'Adresse und Schlüssel eintragen, Zertifikat übernehmen, danach in T2med den Aufruf „Praxisherz“ anlegen (steht auf der Seite).'];
+            'brauchen' => 'Einen verbundenen Praxis-PC und Administratorrechte in T2med · etwa 10 Minuten', 'so' => 'Gerätedateien herunterladen, in T2med importieren und ein Modul einmal aus der Akte eines Testpatienten öffnen. Danach ist dieser Punkt erledigt.'];
         if ($this->firewall) $p[] = ['titel' => 'Firewall einschalten', 'text' => 'Nur Ihr Praxisnetz erreicht den Server.', 'link' => '/verwaltung/sicherheit?bereich=firewall', 'fertig' => $this->firewall->status()['state'] === 'active', 'stufe' => 'noetig',
             'wozu' => 'Neue Server schalten die Firewall bei der Installation ein. Hier ist sie aus: Der Server nimmt Verbindungen aus jedem Netz an, das ihn erreicht. Hier liegen Patientendaten.',
             'brauchen' => 'Nichts weiter · 1 Minute', 'so' => '„Firewall einschalten“ wählen und innerhalb von 2 Minuten bestätigen. Klappt etwas nicht, nimmt der Server die Regeln von selbst zurück.'];
@@ -5191,7 +5191,7 @@ final class Web {
         foreach (T2medZugang::module($this->modules) as $mid => $_) { $z = T2medZugang::von($st['t2med_zugang'] ?? [], $mid); foreach ($je as $n => $_x) if ($z[$n] && ($n !== 'aufruf' || in_array($mid, $klick, true))) $je[$n]++; }
         $module = static fn(int $n): string => $n === 1 ? 'ein Modul' : $n . ' Module';
         $frei = AkteLesen::frei($st['t2med_akte'] ?? []); $probe = AkteLesen::testpatienten($st['t2med_akte'] ?? []) !== [];
-        $z = [['Patient beim Klick in T2med übernehmen, Dokumente und Einträge zurück in die Akte', 'fhir', !$fhir ? $tag('warn', 'Verbindung fehlt') : ($je['aufruf'] ? $tag('ok', 'an, ' . $module($je['aufruf'])) : $tag('opt', 'aus')), $fhir ? '?reiter=zugang' : '#t2-adresse'],
+        $z = [['Patient beim Klick in T2med übernehmen, Dokumente und Einträge zurück in die Akte', 'fhir', !$je['aufruf'] ? $tag('opt', 'aus') : ($fhir ? $tag('ok', 'an, ' . $module($je['aufruf'])) : $tag('warn', 'Verbindung fehlt')), $fhir || !$je['aufruf'] ? '?reiter=zugang' : '#t2-adresse'],
             ['Dasselbe über Dateien am PC', 'gdt', $je['gdt'] ? $tag('ok', 'an, ' . $module($je['gdt'])) : $tag('opt', 'aus'), '?reiter=zugang'],
             ['In die Akte schreiben, ohne dass sie geöffnet ist (Device Flow)', 'fhir', !$je['ohne'] ? $tag('opt', 'aus') : ($geraet ? $tag('ok', 'an, ' . $module($je['ohne'])) : $tag('warn', 'Anmeldung fehlt')), $je['ohne'] && !$geraet ? '#t2med-geraet' : '?reiter=zugang'],
             ['Medikamente und Impfungen aus der Akte', 'fhir', $frei ? $tag('ok', 'an') : ($probe ? $tag('warn', 'nur Testpatienten') : $tag('opt', 'aus')), '#akte-lesen']];
@@ -5218,7 +5218,8 @@ final class Web {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
             $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
-                . '<h2>Verbindung zu T2med (FHIR)</h2>' . V::quellen('fhir') . '<p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
+                . '<h2>Verbindung zu T2med (FHIR)</h2>' . V::quellen('fhir') . '<p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück. '
+                . 'Nur nötig, wenn T2med die FHIR-Schnittstelle für Praxisherz freigegeben hat. Ohne sie läuft alles über GDT: Reiter <a href="/verwaltung/t2med?reiter=gdt">GDT</a>.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'id="t2-adresse" placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
                 . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'id="t2-schluessel" title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
@@ -5639,6 +5640,8 @@ final class Web {
             // Dazu die Rechner, deren Agent gerade von dieser Adresse aus arbeitet: Anrufer, Suche und Akte gibt das Modul nur für einen von ihnen heraus.
             if ($weg === 'tel') return $mid === self::TEL_MODUL && $this->modules->has($mid) ? (new Response(204))->with('X-Praxisherz-Plaetze', implode(',', $this->ap()->vonAdresse($r->remote))) : new Response(403);
             if ($mid !== '' && ($gdt ? !$this->gdtWeg($mid) : !$this->aufrufErlaubt($mid))) return new Response(403);
+            // Erster Aufruf über GDT: Damit ist „T2med verbinden“ auf der Startseite erledigt (nur einmal geschrieben, ohne Angaben zum Patienten).
+            if ($mid !== '' && $gdt && $this->db->setting(self::GDT_GESEHEN) !== '1') $this->db->store(self::GDT_GESEHEN, '1');
             return new Response(204);
         }
         $throttle->fail('starter', 10, 600);
@@ -5679,6 +5682,9 @@ final class Web {
     /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server; ohne Module, deren Aufruf aus ist. */
     /** Modul, das Links tel:… der PCs annimmt (der Agent schickt sie an /starter/<Modul> mit dem Kopf X-Praxisherz-Weg: tel). */
     public const TEL_MODUL = 'telefon';
+
+    /** Einstellung der Basis: T2med hat schon einmal ein Modul über GDT geöffnet. */
+    private const GDT_GESEHEN = 't2med.gdt.gesehen';
 
     private function starterKontexte(): array {
         $out = [];
@@ -5727,7 +5733,7 @@ final class Web {
         return T2medZugang::ergebnisAuftrag($j, $aktion, $mid, $system);
     }
 
-    /** Darf T2med dieses Modul per Deep Link (FHIR mit Aufruf) öffnen? Ohne Verbindungsdienst gilt die Vorgabe (ja). */
+    /** Darf T2med dieses Modul per Deep Link (FHIR mit Aufruf) öffnen? Ohne Verbindungsdienst gibt es keine Wahl: ja. */
     private function aufrufErlaubt(string $mid): bool {
         if (!$this->connections) return true;
         return T2medZugang::von($this->zugaenge(), $mid)['aufruf'];
@@ -6734,7 +6740,7 @@ final class Web {
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
         $o = '<h2>Zugang je Modul</h2>' . V::quellen(['fhir', 'gdt'], 'Wege') . '<p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
-            . V::hilfe('Jeder Haken gilt für sich. GDT: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf: Klick auf den Eintrag „Praxisherz“, den T2med anlegt. '
+            . V::hilfe('Jeder Haken gilt für sich. GDT: Dateien über den Praxisherz-Agent am PC, ohne Freigabe; das ist ab Werk an. FHIR mit Aufruf: Klick auf den Eintrag „Praxisherz“, den T2med anlegt, erst nach der Freigabe durch T2med. '
             . 'Device Flow: Das Modul schreibt auch in die Akte, wenn sie nicht geöffnet ist – nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
             . 'Zurück in die Akte geht es über FHIR, solange der Aufruf gilt (4 Stunden), sonst über den Device Flow, sonst als GDT-Datei. '
             . 'Weiß Praxisherz nicht, ob T2med schon gespeichert hat, wechselt es den Weg nicht von selbst, damit nichts doppelt in der Akte steht.') . '</p>';
@@ -6774,7 +6780,7 @@ final class Web {
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
-            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>GDT<br><small>ohne Freigabe</small></th><th>FHIR mit Aufruf<br><small>auch neben GDT</small></th><th>Device Flow<br><small>nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>GDT<br><small>ohne Freigabe</small></th><th>FHIR mit Aufruf<br><small>nach Freigabe, auch neben GDT</small></th><th>Device Flow<br><small>nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
             . '<details class="how"><summary>Was geht womit?</summary><div class="tabelle-rollen"><table><thead><tr><th></th><th>GDT</th><th>FHIR mit Aufruf</th><th>Device Flow</th></tr></thead><tbody>'
@@ -6791,7 +6797,7 @@ final class Web {
             . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (<a href="/hilfe/arbeitsplatz#plaetze">Arbeitsplätze ansehen</a>, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
             . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den PC, an dem Sie arbeiten oder der Vorgang angelegt wurde. '
-            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p></details>';
+            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag).</p></details>';
         V::$status['Zugang je Modul'] = [!$ohneAnmeldung, count($module) . ' Module', 'Anmeldung fehlt'];
         return $o;
     }

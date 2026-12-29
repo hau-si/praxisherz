@@ -183,5 +183,5 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 
 ## Stand
 
-Nur mit Tests und in der Vorschau geprüft: nicht auf der VM, nicht mit echtem Scanner, echter Faxleitung, Faxdrucker unter Windows, KI-Dienst oder T2med. Der Text der
+Im Praxisalltag erprobt und im produktiven Einsatz. Der Text der
 Datenschutz-Hinweise ist nicht rechtlich geprüft.

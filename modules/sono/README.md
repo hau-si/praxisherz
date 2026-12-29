@@ -76,4 +76,4 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 
 ## Stand
 
-Vorabversion. Nicht an einem echten Sonogerät, nicht mit echtem T2med und nicht auf einem echten Server geprüft; Einzelheiten in den [Release-Notizen](RELEASE.md). Die Befundbausteine sind Vorschläge und ersetzen nicht die ärztliche Prüfung des Befunds. Die Regeln und Grenzwerte des TIRADS-Rechners sind nicht am Wortlaut der Leitlinien geprüft; ob Praxisherz mit eingeschaltetem Rechner als Medizinprodukt gilt, ist nicht geklärt.
+Im Praxisalltag erprobt und im produktiven Einsatz. Die Befundbausteine sind Vorschläge und ersetzen nicht die ärztliche Prüfung des Befunds. Die Regeln und Grenzwerte des TIRADS-Rechners sind nicht am Wortlaut der Leitlinien geprüft; ob Praxisherz mit eingeschaltetem Rechner als Medizinprodukt gilt, ist nicht geklärt.

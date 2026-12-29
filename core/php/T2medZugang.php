@@ -17,7 +17,10 @@ namespace Praxisherz\Core;
  * Formular-Auswertung und die Gerätedateien für den GDT-Import in T2med.
  */
 final class T2medZugang {
-    public const VORGABE = ['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => false, 'freigabe' => ''];
+    /** Ohne eigene Wahl: nur GDT. Die FHIR-Wege schaltet die Praxis ein, wenn T2med sie freigegeben hat (gleich ZUGANG_VORGABE in verbindungen.py). */
+    public const VORGABE = ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => false, 'freigabe' => ''];
+    /** Fehlende Felder in einem gespeicherten Eintrag (gespeichert, bevor es das Feld „gdt“ gab). */
+    private const ALT = ['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => false, 'freigabe' => ''];
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'fragebogen-geri' => 'FG', 'sono' => 'SO', 'sono-archiv' => 'SA',
@@ -61,7 +64,8 @@ final class T2medZugang {
      */
     public static function von(array $stand, string $mid): array {
         $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
-        $z = array_replace(self::VORGABE, $roh === [] && in_array($mid, self::AUS, true) ? ['aufruf' => false] : [], array_intersect_key($roh, self::VORGABE));
+        if ($roh === []) return in_array($mid, self::AUS, true) ? ['weg' => 'fhir', 'gdt' => false] + self::VORGABE : self::VORGABE;
+        $z = array_replace(self::ALT, array_intersect_key($roh, self::ALT));
         if (!array_key_exists('gdt', $roh)) {
             $z['gdt'] = $z['weg'] === 'gdt';
             if ($z['gdt']) $z['aufruf'] = false;

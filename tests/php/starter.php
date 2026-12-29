@@ -77,7 +77,7 @@ function test_patient_oeffnen(): void {
 
 function test_aufruf_je_modul(): void {
     // Einrichtung → T2med → Zugang je Modul: Kasse auf GDT ⇒ Prüfpfad /_starter-pruefen/kasse nur mit GDT-Datei des Agents.
-    [, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
+    [, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => ''], 'beispiel' => ['gdt' => false, 'aufruf' => true]]]);
     [$env, $st] = st_env();
     $b = admin_browser($env)[0];
     $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
@@ -87,8 +87,10 @@ function test_aufruf_je_modul(): void {
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k])->status === 403, 'Aufruf der Kasse trotz GDT erlaubt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k])->status === 204, 'anderes Modul gesperrt');
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer falsch'])->status === 401, 'falscher Schlüssel');
+    check($env->db->setting('t2med.gdt.gesehen') === null, 'ohne GDT-Aufruf gilt T2med über GDT nicht als verbunden');
     // GDT: nur der Agent mit GDT-Datei (Kopf X-Praxisherz-Weg) darf; FHIR-Module nie mit diesem Kopf.
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 204, 'GDT-Aufruf der Kasse abgelehnt');
+    check($env->db->setting('t2med.gdt.gesehen') === '1', 'erster GDT-Aufruf: T2med gilt als verbunden');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 403, 'GDT-Aufruf bei FHIR erlaubt');
     // Beide Haken: Deep Link und GDT-Datei gehen nebeneinander; die alte Einstellung (weg = gdt mit übrigem aufruf = true) bleibt nur GDT.
     foreach ([[['gdt' => true, 'aufruf' => true], 204, 204], [['gdt' => true, 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 204, 204], [['gdt' => true, 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 403, 204],

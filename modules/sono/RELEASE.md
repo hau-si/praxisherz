@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.71
+
+- README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.
+
 ## 0.1.0-beta.70
 
 - Bilder, die aus einer Übernahme in eine neue Untersuchung kopiert wurden, bleiben beim Auslagern auf dem Server, weil sie nie im Netzwerkordner lagen.

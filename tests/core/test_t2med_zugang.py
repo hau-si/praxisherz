@@ -21,9 +21,13 @@ class Pruefen(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_vorgabe_fhir_mit_aufruf_ohne_nicht(self):
+    def test_vorgabe_nur_gdt(self):
         z = v.zugang_von({}, 'kasse')
-        self.assertEqual(z, {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''})
+        self.assertEqual(z, {'weg': 'gdt', 'gdt': True, 'aufruf': False, 'ohne': False, 'freigabe': ''})
+        # Eine gespeicherte Wahl bleibt, wie sie ist
+        c = {}
+        v.set_zugang(c, {'kasse': {'gdt': False, 'aufruf': True}})
+        self.assertEqual((v.zugang_von(c, 'kasse')['gdt'], v.zugang_von(c, 'kasse')['aufruf']), (False, True))
 
     def test_auswertung_ab_werk_ohne_aufruf(self):
         # Fenster „Offene Ziffern“: Gesundheitsdaten auf dem Bildschirm nur nach eigener Wahl, gleich in PHP
@@ -122,6 +126,7 @@ class Kontakt(unittest.TestCase):
                         lies[m] = v.json.loads((t / 'etc' / 'module' / f'{m}.json').read_text(encoding='utf-8'))['t2med']['kontakt_rueckfrage']
                         self.assertIs(lies[m], erwartet)
                 v.dispatch(v.load(), {'action': 't2med', 'daten': {'base_url': T2['base_url'], 'api_key': 'erfunden'}})
+                v.dispatch(v.load(), {'action': 't2med-zugang', 'daten': {m: {'gdt': False, 'aufruf': True} for m in ('signatur', 'fragebogen')}})
                 pruefen(True)
                 v.dispatch(v.load(), {'action': 't2med-kontakt', 'daten': {'rueckfrage': False, 'wer': 'anna'}})
                 pruefen(False)
@@ -159,8 +164,9 @@ class Verteilen(unittest.TestCase):
         self.assertIn('t2med', out['sono.json'])
         self.assertIn('t2med_geraet', out['sono.json'])
         self.assertEqual(out['sono.json']['t2med_zugang'], {'weg': 'fhir', 'gdt': False, 'aufruf': False, 'ohne': True})
-        # Vorgabe: FHIR mit Aufruf, ohne Aufruf nicht freigegeben ⇒ kein Zugangstoken
-        self.assertIn('t2med', out['signatur.json'])
+        # Vorgabe ohne eigene Wahl: nur GDT ⇒ weder Zugangsdaten noch Zugangstoken
+        self.assertNotIn('t2med', out['signatur.json'])
+        self.assertEqual(out['signatur.json']['t2med_zugang']['weg'], 'gdt')
         self.assertNotIn('t2med_geraet', out['signatur.json'])
         self.assertNotIn('t2med_zugang', out['andere.json'])
         self.assertEqual(self.geraet_module, ['sono'])

@@ -8,7 +8,7 @@ programm: /verwaltung/assistent
 symbol: herunter
 seiten: /verwaltung/einrichtung#fertig /verwaltung/praxis#assistent /verwaltung/server#teil-3 /verwaltung/sicherheit?bereich=firewall#firewall /verwaltung/t2med#teil-5
 aufgaben: nein
-stand: 25.12.2026
+stand: 29.12.2026
 ---
 Diese Anleitung führt Sie vom Herunterladen bis zum ersten Arbeitstag. Sie brauchen kein Technikwissen. Gehen Sie die Teile der Reihe nach durch und haken Sie auf dem Ausdruck ab, was fertig ist. Läuft Praxisherz bei Ihnen schon, steigen Sie bei [Teil 2](#teil-2) ein.
 
@@ -330,7 +330,25 @@ Auf derselben Seite steht bei „Zertifikat herunterladen und installieren“ hi
 ## Teil 5: T2med verbinden {#teil-5}
 Mit der Verbindung kennt Praxisherz den Patienten, der in T2med gerade offen ist, und legt Dokumente in der Akte ab. Arbeiten Sie ohne T2med, überspringen Sie diesen Teil.
 
-Sie brauchen von T2med oder Ihrer IT: die Adresse der FHIR-Schnittstelle und den API-Schlüssel Ihrer Praxis. FHIR ist die Sprache, in der zwei Praxisprogramme Daten austauschen. Der API-Schlüssel ist das Passwort dafür.
+Die Verbindung läuft über GDT. Dabei tauschen T2med und Praxisherz kleine Dateien über den Praxis-PC aus. Sie brauchen einen PC aus Teil 4 und Administratorrechte in T2med.
+
+#### Gerätedateien herunterladen
+Öffnen Sie an diesem PC **Einrichtung → T2med** und klicken Sie auf [[GDT]]. Laden Sie die Gerätedateien der Module herunter, die Sie nutzen.
+> Klappt nicht: Fehlt ein Modul in der Liste, klicken Sie auf [[Zugang je Modul]], schalten dort „GDT“ ein und klicken auf [[Speichern]].
+
+#### Geräte in T2med anlegen
+Öffnen Sie in T2med [[Externe Aufträge]] und dann [[Geräteverwaltung]]. Importieren Sie dort jede Datei. Name, Kürzel und Ordner sind schon eingetragen.
+> Danach: Die Geräte stehen in der Liste, zum Beispiel „Kasse“.
+
+#### Ausprobieren
+Öffnen Sie in T2med die Akte eines Testpatienten und rufen Sie dort das Gerät auf.
+> Danach: Der Browser öffnet das Modul mit diesem Patienten. Was Sie dort in die Akte geben, kommt als Ergebnis des Geräts zurück.
+> Klappt nicht: Passiert nichts, prüfen Sie, ob an diesem PC das Herz neben der Uhr zu sehen ist.
+
+### Später: FHIR-Schnittstelle {#fhir}
+Diesen Abschnitt brauchen Sie nur, wenn T2med die FHIR-Schnittstelle für Praxisherz freigegeben hat. Sonst machen Sie mit Teil 6 weiter. FHIR verbindet die beiden Programme direkt, ohne Dateien.
+
+Sie brauchen von T2med oder Ihrer IT: die Adresse der Schnittstelle und den API-Schlüssel Ihrer Praxis. Der API-Schlüssel ist das Passwort dafür.
 
 #### Zugang eintragen
 Öffnen Sie **Einrichtung → T2med**. Tragen Sie die [[Adresse des FHIR-Servers]] und den [[API-Schlüssel der FHIR-Schnittstelle]] ein. Klicken Sie auf [[Speichern]].
@@ -346,10 +364,12 @@ Klicken Sie auf [[Verbindung prüfen]].
 > Danach: Eine grüne Meldung erscheint.
 > Klappt nicht: „FHIR-API-Key fehlt oder ist ungültig“ heißt: Der Schlüssel ist falsch oder gehört zu einer älteren T2med-Version. Fordern Sie bei T2med einen neuen an.
 
+#### Weg einschalten
+Klicken Sie auf [[Zugang je Modul]]. Schalten Sie bei jedem freigegebenen Modul „FHIR mit Aufruf“ ein und klicken Sie auf [[Speichern]]. GDT kann daneben an bleiben.
+
 #### Knopf in T2med anlegen
 Den Eintrag „Praxisherz“ legt T2med für Sie an. Prüfen Sie es in T2med: Geben Sie in der Suche [[Drittanbieter-Zugriffe verwalten]] ein. Dort muss „Praxisherz“ stehen; klicken Sie dann auf die Pfeile zum Aktualisieren. Suchen Sie danach [[Funktionsleisten verwalten]], klicken Sie auf [[Aktion hinzufügen]] und wählen Sie zum Beispiel „Kasse“.
 > Danach: In T2med gibt es einen Knopf, der Praxisherz mit dem offenen Patienten öffnet. Probieren Sie es mit einem Testpatienten an einem PC aus, der in Teil 4 eingerichtet wurde.
-> Tipp: Gibt es den Eintrag bei Ihnen noch nicht, geht die Verbindung auch über GDT-Dateien. Das ist ein älterer Weg, bei dem die Programme kleine Dateien austauschen. Die Anleitung steht unter **Einrichtung → T2med** im Reiter „GDT“.
 
 ## Teil 6: Daten sichern {#teil-6}
 Machen Sie diesen Teil, **bevor** Sie mit echten Patienten arbeiten. Ohne Sicherung sind bei einem Defekt alle Daten verloren.
@@ -395,7 +415,7 @@ Klicken Sie auf [[Jetzt sichern]] und warten Sie, bis oben „erfolgreich“ ste
 - [ ] An jedem Praxis-PC öffnet sich Praxisherz ohne Warnung, und das Herz ist neben der Uhr zu sehen.
 - [ ] Jede Person im Team hat ein eigenes Konto (**Einrichtung → Benutzer und Gruppen**).
 - [ ] Eine zweite Person ist Admin, falls Sie krank sind. Dafür setzen Sie bei **Einrichtung → Benutzer und Gruppen** in deren Konto den Haken [[Basis-Admin]] und klicken auf [[Speichern]]. Auch sie richtet die Authenticator-App ein.
-- [ ] Der Knopf in T2med öffnet Praxisherz mit dem Testpatienten.
+- [ ] Ein Klick in T2med öffnet Praxisherz mit dem Testpatienten.
 - [ ] Die Sicherung und die Probe-Wiederherstellung waren erfolgreich.
 - [ ] Die Firewall ist an (**Einrichtung → Sicherheit → Firewall**).
 - [ ] Unter **Startseite → Einrichtung** ist bei „Noch nötig“ nichts mehr rot. Was Praxisherz nicht selbst prüfen kann, zum Beispiel ausgedruckte Notfall-Codes, bestätigen Sie dort mit [[Erledigt]].

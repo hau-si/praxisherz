@@ -131,4 +131,4 @@ Aus Sicht des Patienten, am Handy und „Stimmen Ihre Daten?“ am Tablet:
 
 ## Stand
 
-Vorabversion im Zweig `beta`. Mit Tests und im Browser geprüft; nicht mit echtem T2med, echtem Webspace, echtem SMS-Versand, Bondrucker, Pad oder iPad. Alle Bilder zeigen erfundene Beispieldaten.
+Im Praxisalltag erprobt und im produktiven Einsatz, dazu mit Tests und im Browser geprüft. Alle Bilder zeigen erfundene Beispieldaten.

@@ -48,7 +48,7 @@ class Ablage(tg.ta.Umgebung):
 
     def alt(self):
         """Stand einer früheren Fassung: alles im Klartext, Zugangstoken noch gültig."""
-        (self.etc / 'konfiguration.json').write_text(json.dumps(KLARTEXT))
+        (self.etc / 'konfiguration.json').write_text(json.dumps(KLARTEXT | {'t2med_zugang': {'zeit': {'gdt': False, 'aufruf': True}}}))
         (self.etc / 't2med-zugang.json').write_text(json.dumps({'token': 'zugang-erfunden', 'bis': 4102444800}))
         self.vb.view(self.vb.load())
 

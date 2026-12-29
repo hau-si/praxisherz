@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.96
+
+- README: Das Modul ist im Praxisalltag erprobt. Am Programm ist nichts geändert.
+
 ## 0.1.0-beta.95
 
 - Beispiele für die Benennung sind durchgehend erfunden, auch in der Anweisung an die KI. Eigene Anweisungen und Kürzel bleiben unverändert.

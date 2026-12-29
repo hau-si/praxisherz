@@ -164,7 +164,8 @@ freigegeben hat.**
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
 - **Zugang je Modul (core_api 17):** Unter Einrichtung → T2med → Zugang je Modul setzt die Praxis je Modul drei **unabhängige** Haken: GDT (keine
-  Freigabe nötig), FHIR mit Aufruf aus der Akte und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med für genau dieses Modul). Jedes Modul
+  Freigabe nötig), FHIR mit Aufruf aus der Akte und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med für genau dieses Modul).
+  Ohne eigene Wahl gilt seit Basis 0.22.0-beta.518 nur GDT (`T2medZugang::VORGABE` = `ZUGANG_VORGABE`), für die Auswertung gar nichts. Jedes Modul
   mit `t2med` oder `t2med_geraet` bekommt `t2med_zugang` = `{gdt, aufruf, ohne, weg}` und bei GDT den Ergebnisordner `ordner`. `weg` ist nur noch
   abgeleitet (`gdt` = ausschließlich GDT) und für ältere Module da; Module fragen `PraxisherzGdt::haken|an` statt `weg`. Eine alte Einstellung
   `weg = gdt` ohne das Feld `gdt` heißt „nur GDT“. `t2med` fehlt nur, wenn allein GDT an ist; `t2med_geraet` (und die
@@ -2269,7 +2270,7 @@ Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere 
 nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text ≤ 20 000 Zeichen, PDF ≤ 8 MB). Die Basis holt die Datei beim
 nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
 `T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
-**Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.
+Mit T2med unter Windows im Praxisbetrieb erprobt (Stand 29.12.2026).
 
 **Quittung (freiwillig):** Eine übergebene Datei ist noch nicht am PC. Wer darauf angewiesen ist (Dokumente: „erledigt“ erst, wenn die Datei
 geschrieben ist), übergibt `quittung => true` an `PraxisherzRueckweg::ablegen` bzw. als letztes Argument an `schreiben`. Dann legt die Basis

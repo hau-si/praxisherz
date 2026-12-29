@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.518",
+    "punkte": [
+      {
+        "titel": "T2med über GDT ab Werk",
+        "text": "Neue Module sprechen jetzt von sich aus über GDT mit T2med. Was Sie unter „Zugang je Modul“ gespeichert haben, bleibt. Haben Sie dort nie gespeichert und nutzen FHIR, schalten Sie es einmal ein.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.517",
     "punkte": [
       {

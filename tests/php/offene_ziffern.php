@@ -43,7 +43,7 @@ $merker = static fn(): array => glob($env->config->dataDir . '/fluechtig/{person
 // ---- Ab Werk: Zugang aus, nichts wird gemerkt
 $soll = $holen($zimmer)['soll'];
 check($soll['fenster'] === ['pfad' => '/agent/auswertung/fenster', 'aktionen' => ['auswertung-offen']] && !isset($soll['aktionen']['auswertung-offen']) && !in_array('auswertung-offen', (array)$soll['gdt']['geraete'], true), 'Aufruf ab Werk aus');
-check(T2medZugang::von([], 'auswertung')['aufruf'] === false && T2medZugang::von([], 'kasse')['aufruf'] === true && T2medZugang::kennungen('auswertung-offen')['auftrag'] === 'PHAOT2MD.gdt' && in_array('auswertung-offen', T2medZugang::NUR_HIN, true), 'Gerät mit eigenem Kürzel, nur Hinweg');
+check(T2medZugang::von([], 'auswertung')['aufruf'] === false && T2medZugang::von([], 'auswertung')['gdt'] === false && T2medZugang::von([], 'kasse')['aufruf'] === false && T2medZugang::von([], 'kasse')['gdt'] === true && T2medZugang::kennungen('auswertung-offen')['auftrag'] === 'PHAOT2MD.gdt' && in_array('auswertung-offen', T2medZugang::NUR_HIN, true), 'Gerät mit eigenem Kürzel, nur Hinweg');
 $c = $browser('carla', '192.0.2.50', $zimmer['id']); $da($c);
 check($merker() === [] && $niemand($f = $fenster($zimmer)) && $f['hinweise'] === '', 'Hinweise aus: niemand wird gemerkt');
 foreach (['', '-ws'] as $x) check($agent('/_agent-pruefen/kasse-fenster' . $x, [], $zimmer)->status === 403, 'anderes Modul');
