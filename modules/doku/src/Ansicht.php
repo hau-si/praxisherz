@@ -62,7 +62,7 @@ final class Ansicht {
         $wann = 'Gespräch vom ' . doku_uhr((int)$s['erstellt'], 'd.m.Y, H:i') . ' Uhr';
         if ((int)$s['probe'] === 1) return '<section class="card gd-probe"><div><strong>Probeaufnahme</strong><p>Ohne Patient, zum Ausprobieren. ' . doku_h($wann) . '.</p></div>' . $weg . '</section>';
         $p = $s['patient'] + ['nummer' => '', 'nachname' => '', 'vorname' => '', 'geburtsdatum' => '', 'name' => ''];
-        $info = array_filter([self::geb($p['geburtsdatum']) !== '' ? 'geb. ' . self::geb($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : 'ohne Patientennummer', $wann]);
+        $info = array_filter([self::geb($p['geburtsdatum']) !== '' ? 'geb. ' . self::geb($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : 'ohne Patientennummer', doku_uhr((int)$s['erstellt'], 'Y-m-d') === doku_uhr(time(), 'Y-m-d') ? '' : $wann]);      // am selben Tag weglassen: die Leiste bleibt am Handy einzeilig
         return '<div class="pk-platz">' . \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $p['name'], 'nachname' => $p['nachname'], 'vorname' => $p['vorname'], 'info' => implode(' · ', $info), 't2med' => true, 'quelle' => 't2med',
             'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'doku', 'csrf' => self::$csrf, 'geburtsdatum' => $p['geburtsdatum']], $weg) . '</div>';
     }

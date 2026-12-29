@@ -65,7 +65,7 @@ class Gueltig(unittest.TestCase):
 
     def test_alle_module_im_repository_gueltig(self):
         result = manifest.check_all(ROOT / 'modules')
-        self.assertEqual(result['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24'])
+        self.assertEqual(result['core_api'], [str(n) for n in range(1, 25)])
         self.assertIn('beispiel', [m['module']['id'] for m in result['modules']])
 
     def test_beispiel_in_der_dokumentation_entspricht_dem_beispielmodul(self):
