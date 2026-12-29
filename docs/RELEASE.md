@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.1
+
+- Endversion, gleicher Stand wie 0.22.1-beta.11. Mit ihr erscheinen die Endversionen von Doku (neu), Kasse, Fragebogen, Kalender, Personal, Telefon, Signatur, Sono und Aufgaben.
+- **Neues Modul Doku:** Gespräch aufnehmen oder diktieren, Entwurf der KI prüfen, in die Akte übertragen, Aufgaben an den Empfang geben.
+- **Mitarbeiterkarte** ist nach dem Ausstempeln gesperrt, bis das Passwort wieder eingegeben ist.
+- **Freischaltung und Forum:** Wie oft Sie Ihre Angaben neu bestätigen, legt der Hersteller fest, auch „nie“.
+- **Akteneinträge über die T2med-API** gehen mit der passenden Eintragsart in die Akte. GDT bleibt unverändert.
+- Agent 2.40.0. Einzelheiten stehen unter den Vorabversionen.
+
 ## 0.22.1-beta.11
 
 - „Was ist neu“, Anleitung und Suche: Diktieren und „Danach zu tun“ in Doku (Doku 0.1.0-beta.5, Aufgaben 0.1.1-beta.1).

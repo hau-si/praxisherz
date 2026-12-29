@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Beim Wechsel zu Doku bleibt der Patient erhalten, in beide Richtungen.
+
 ## 0.1.1-beta.1
 
 - **Patient auch an Doku weitergeben:** Beim Wechsel zwischen den Modulen bleibt der Patient samt Zugang zu T2med jetzt auch in Doku erhalten, in beide Richtungen.

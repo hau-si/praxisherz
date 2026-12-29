@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit der letzten Endversion: Ausstempeln sperrt die Mitarbeiterkarte. Der Kalender erfährt Abwesende (ohne Grund), Praktikanten und Tage mit weniger Personal.
+
 ## 0.1.1-beta.2
 
 - **Für den Kalender:** Das Modul meldet ihm Abwesende (kurzer Name und Zeitraum, nie Art oder Grund), Praktikanten und Tage mit weniger Personal für das laufende und das nächste Jahr. Nur Genehmigtes; offene Anträge stehen nicht dabei.

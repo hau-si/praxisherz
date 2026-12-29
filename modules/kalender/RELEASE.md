@@ -1,5 +1,9 @@
 # Kalender – Release-Notizen
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Umschalter Tag | Woche | Jahr. Abwesende, Praktikanten, Vertretungen und Tage mit weniger Personal stehen an allen drei Ansichten, je Angabe abschaltbar.
+
 ## 0.1.1-beta.1
 
 - **Jahr:** Oben rechts steht jetzt der Umschalter Tag | Woche | Jahr. Das Jahr zeigt je Monat eine Zeile, am Handy Monatsblätter: wer abwesend ist, Praktikanten, fremde Praxen, die Sie vertreten, Tage mit weniger Personal, Schließungen und Feiertage. Ein Klick auf einen Tag öffnet die Tagesansicht. Im Dezember steht zuerst das nächste Jahr da.

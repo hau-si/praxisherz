@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: „Mein Tag“ zählt auch offene Aufgaben aus dem Sprechzimmer (Modul Doku).
+
 ## 0.1.1-beta.1
 
 - „Mein Tag“ zählt unter „Aus anderen Modulen“ auch offene Aufgaben aus dem Sprechzimmer (Doku ab 0.1.0-beta.5).

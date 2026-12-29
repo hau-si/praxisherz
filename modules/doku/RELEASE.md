@@ -1,5 +1,9 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.0
+
+- **Erste Endversion**, gleicher Stand wie 0.1.0-beta.5. Gespräch aufnehmen oder diktieren, als Text lesen, von der KI einen Entwurf mit Anamnese, Befund, Therapie und Prozedere bekommen, prüfen und in die Akte übertragen. Dazu Wörterliste und „Danach zu tun“ für den Empfang.
+
 ## 0.1.0-beta.5
 
 - **Diktieren:** Der Knopf „Diktieren“ neben „Aufnahme starten“ nimmt nur Sie auf, ohne Haken und ohne Sprechertrennung. Der Text kommt als eigener Abschnitt „Diktat“ unter das Gespräch und fließt in den Entwurf ein.

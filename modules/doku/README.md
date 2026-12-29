@@ -2,7 +2,7 @@
 
 Das Gespräch mit dem Patienten aufnehmen, als Text lesen und daraus einen Entwurf für die Akte bekommen. Prüfen und übertragen macht immer ein Mensch.
 
-Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort. Herkunft: [HERKUNFT.md](HERKUNFT.md).
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort. Herkunft: [HERKUNFT.md](HERKUNFT.md).
 
 ## Was es kann
 

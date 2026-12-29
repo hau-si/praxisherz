@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit der letzten Endversion: Die Leitung meldet sich nach einer Störung von selbst wieder an, dazu der Knopf „Neu verbinden“. Die Therapie aus Hausbesuchen wird in T2med ein Eintrag „Therapie“ (nur über die T2med-API).
+
 ## 0.1.1-beta.2
 
 - **Hausbesuche über die T2med-API:** Die Therapie wird in T2med ein Eintrag „Therapie“, bisher „Procedere“, und lange Texte werden nicht mehr nach 300 Zeichen geteilt. Braucht `core_api` 25.

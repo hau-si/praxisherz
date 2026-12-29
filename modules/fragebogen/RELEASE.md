@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.3. Neu seit der letzten Endversion: „Muster neu hinzufügen“ legt nichts mehr doppelt an, „Neue Muster löschen“ räumt überzählige weg. Bei der Blutabnahme steht genau, was berechnet wird.
+
 ## 0.1.1-beta.3
 
 - **Blutabnahme:** Berechnet die Praxis nur die Beratung oder nur die Blutabnahme, nennt der Fragebogen genau das statt immer beides. Braucht Kasse ab 2.3.5-beta.3; sonst bleibt der bisherige Satz.

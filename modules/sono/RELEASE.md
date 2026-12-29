@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Beim Wechsel zu Doku bleibt der Patient erhalten. Einträge über die T2med-API nutzen die gemeinsame Stelle der Basis.
+
 ## 0.1.1-beta.1
 
 - **Anamnese und Procedere über die T2med-API** nutzen jetzt die gemeinsame Stelle der Basis; am Eintrag ändert sich nichts. Braucht `core_api` 25.

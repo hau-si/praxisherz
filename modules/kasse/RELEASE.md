@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.5
+
+- Endversion, gleicher Stand wie 2.3.5-beta.3. Neu seit der letzten Endversion: Zusatzwerte zur Blutabnahme zeigen in der Vorschau auch, was für Beratung und Blutabnahme dazukommt. Beim Wechsel zu Doku bleibt der Patient erhalten.
+
 ## 2.3.5-beta.3
 
 - **Zusatzwerte zur Blutabnahme, Vorschau:** Unter „So sieht es der Patient“ steht jetzt auch, was für Beratung und Blutabnahme dazukommt. Daneben stehen die Ziffern wie im Vertrag am Pad.
