@@ -16,6 +16,19 @@ final class Aufnahmen {
     public const EINVERSTANDEN = 'Alle im Raum wissen von der Aufnahme und sind damit einverstanden.';
     public const VERLOREN = 'Die Aufnahme ist nicht mehr da (Neustart des Servers oder Frist abgelaufen).';
 
+    /** Diktat unter das Gespräch oder in ein Feld: Nur wer dokumentiert, spricht. Dafür braucht es kein Einverständnis und keine Sprechertrennung. */
+    public const DIKTAT = 'diktat';
+
+    /** Geht das Diktat direkt in ein Feld des Entwurfs? */
+    public static function insFeld(array $a): bool { return isset(Entwurf::FELDER[(string)$a['ziel']]); }
+
+    /** „Aufnahme 2“, „Diktat“ oder „Diktat Befund“; gezählt werden nur die Aufnahmen des Gesprächs. @param list<array> $alle Aufnahmen des Gesprächs */
+    public static function name(array $a, array $alle): string {
+        if (self::insFeld($a)) return 'Diktat ' . Entwurf::FELDER[(string)$a['ziel']];
+        if ($a['ziel'] !== '') return 'Diktat';
+        return 'Aufnahme ' . count(array_filter($alle, static fn(array $x): bool => $x['ziel'] === '' && (int)$x['nr'] <= (int)$a['nr']));
+    }
+
     public static function ordner(): string {
         return \PraxisherzModul::fluechtig(Speicher::$data) . '/ton';
     }
@@ -27,27 +40,28 @@ final class Aufnahmen {
 
     public static function tonWeg(array $a): void { @unlink(self::datei($a)); }
 
-    /** Neue Aufnahme beginnen. Ohne das Einverständnis von heute nie, außer ein Admin hat den Haken ausgeschaltet (dann wird auch keines vermerkt). $fenster = Kennung der Seite: nur sie darf nahtlos eine zweite anfangen. */
-    public static function beginnen(\PraxisherzModul $k, string $id, string $fenster, bool $einverstanden, string $wer, ?int $jetzt = null): int {
+    /** Neue Aufnahme beginnen. Ohne das Einverständnis von heute nie, außer ein Admin hat den Haken ausgeschaltet (dann wird auch keines vermerkt). $fenster = Kennung der Seite: nur sie darf nahtlos eine zweite anfangen. $ziel: '' = Gespräch, DIKTAT oder ein Feld. */
+    public static function beginnen(\PraxisherzModul $k, string $id, string $fenster, bool $einverstanden, string $wer, ?int $jetzt = null, string $ziel = ''): int {
         $jetzt ??= time();
         if (!preg_match('/^[0-9a-f]{16}$/D', $fenster)) throw new \InvalidArgumentException('Ungültige Anfrage.');
+        if ($ziel !== '' && $ziel !== self::DIKTAT && !isset(Entwurf::FELDER[$ziel])) throw new \InvalidArgumentException('Ungültige Anfrage.');
         $z = Ki::zustand($k, 'ton');
         if (!$z['an']) throw new \InvalidArgumentException($z['grund']);
         $o = self::ordner();
         if (!is_dir($o) && !@mkdir($o, 0700, true) && !is_dir($o)) throw new \RuntimeException('Für die Aufnahme ist auf dem Server gerade kein Platz.');
         $frei = @disk_free_space($o);
         if ($frei !== false && $frei < 2 * self::MAX) throw new \RuntimeException('Für die Aufnahme ist auf dem Server gerade kein Platz.');
-        return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $fenster, $einverstanden, $wer, $jetzt): int {
+        return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $fenster, $einverstanden, $wer, $jetzt, $ziel): int {
             $s = Sitzungen::eins($k, $id);
             if (!$s) throw new \InvalidArgumentException('Dieses Gespräch gibt es nicht mehr.');
             if ($s['stand'] !== 'offen') throw new \InvalidArgumentException('Der Eintrag ist schon übertragen. Bitte den Patienten neu aus T2med öffnen.');
-            if (Bestaetigung::noetig('einverstanden') && !self::einverstanden($s, $jetzt)) {
+            if ($ziel === '' && Bestaetigung::noetig('einverstanden') && !self::einverstanden($s, $jetzt)) {
                 if (!$einverstanden) throw new \InvalidArgumentException('Ohne Einverständnis keine Aufnahme: Bitte zuerst bestätigen, dass alle im Raum einverstanden sind. Fehlt der Haken, bitte die Seite neu laden.');
                 $pdo->prepare('UPDATE sitzungen SET einverstanden = ?, einverstanden_von = ? WHERE id = ?')->execute([$jetzt, mb_substr($wer, 0, 80), $id]);
             }
             foreach ($s['aufnahmen'] as $a) if ($a['stand'] === 'laeuft' && $a['fenster'] !== $fenster && !self::still($a, $jetzt)) throw new Konflikt('In einem anderen Fenster läuft gerade eine Aufnahme zu diesem Gespräch.');
             $nr = 1 + max([0, ...array_map(static fn(array $a): int => (int)$a['nr'], $s['aufnahmen'])]);
-            $pdo->prepare('INSERT INTO aufnahmen (sitzung, nr, fenster, datei, beginn, zeit) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, $nr, $fenster, bin2hex(random_bytes(16)), $jetzt, $jetzt]);
+            $pdo->prepare('INSERT INTO aufnahmen (sitzung, nr, fenster, datei, beginn, zeit, ziel) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$id, $nr, $fenster, bin2hex(random_bytes(16)), $jetzt, $jetzt, $ziel]);
             $pdo->prepare('UPDATE sitzungen SET geaendert = ? WHERE id = ?')->execute([$jetzt, $id]);
             return $nr;
         });

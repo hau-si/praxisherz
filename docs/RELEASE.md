@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.1-beta.11
+
+- „Was ist neu“, Anleitung und Suche: Diktieren und „Danach zu tun“ in Doku (Doku 0.1.0-beta.5, Aufgaben 0.1.1-beta.1).
+
 ## 0.22.1-beta.10
 
 - Anleitung und Suche: Wörterliste in Doku (Doku 0.1.0-beta.4).

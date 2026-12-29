@@ -4,7 +4,7 @@
 [module]
 id = "doku"
 name = "Doku"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 core_api = "25"
 description = "Gespräch nach Einverständnis aufnehmen, als Text mit Sprechern anzeigen, Entwurf für die Akte prüfen und mit einem Klick an T2med übertragen."
 
@@ -22,7 +22,7 @@ entry = "public/index.php"
 einstellungen = "/einstellungen"
 hinweise = true
 
-# Gespräche aufzeichnen und in die Akte schreiben ist ärztliche Aufgabe; deshalb ist keines der Rechte für die MFA vorgewählt.
+# Gespräche aufzeichnen und in die Akte schreiben ist ärztliche Aufgabe; deshalb sind diese Rechte für die MFA nicht vorgewählt. „aufgaben“ zeigt nur, was an den Empfang gegeben wurde, nie das Gespräch.
 [[rights]]
 id = "aufnehmen"
 label = "Doku: Gespräche aufnehmen, Text und Entwurf ansehen und ändern"
@@ -30,6 +30,11 @@ label = "Doku: Gespräche aufnehmen, Text und Entwurf ansehen und ändern"
 [[rights]]
 id = "uebertragen"
 label = "Doku: geprüften Entwurf in die T2med-Akte übertragen"
+
+[[rights]]
+id = "aufgaben"
+label = "Doku: Aufgaben aus dem Sprechzimmer ansehen und abhaken"
+mfa = true
 
 [[rights]]
 id = "einstellungen"
@@ -82,6 +87,10 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 [[exchange]]
 module = "telefon"
 purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "tasks"
+purpose = "Offene Aufgaben aus dem Sprechzimmer in „Mein Tag“ zählen (nur Zahlen)"
 
 # Aufnahmen liegen im Arbeitsspeicher (/run); nur ohne ihn im Ordner „ton“. Beides gehört nie in eine Sicherung.
 [backup]

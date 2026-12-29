@@ -3,7 +3,7 @@ titel: Gespräch aufnehmen, prüfen und in die Akte bringen
 kurz: Gespräch nach Einverständnis aufnehmen, den Entwurf prüfen und mit einem Klick in die T2med-Akte übertragen.
 gruppe: Im Praxisalltag
 reihe: 105
-suche: doku gespräch aufnehmen aufnahme automatisch sofort starten wörterliste falsch geschrieben medikament zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
+suche: doku diktieren diktat aufgaben empfang danach zu tun gespräch aufnehmen aufnahme automatisch sofort starten wörterliste falsch geschrieben medikament zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
 programm: /doku/
 symbol: mikrofon
 seiten: /doku/einstellungen#einrichten
@@ -36,6 +36,24 @@ Setzen Sie den Haken „Ich habe den Entwurf mit dem Gespräch verglichen.“ un
 
 > Klappt nicht: Steht am Gespräch „Am PC nicht geschrieben“, klicken Sie auf [[Noch einmal übertragen]]. Der Praxisherz-Agent muss an diesem PC laufen.
 
+## Diktieren {#diktieren}
+
+#### Nach dem Gespräch
+Klicken Sie auf [[Diktieren]] und am Ende auf [[Diktat beenden]]. Der Text kommt unter das Gespräch, daraus entsteht der Entwurf. Einen Haken brauchen Sie nicht, solange nur Sie sprechen.
+
+> Achtung: Ist sonst noch jemand zu hören, brauchen Sie dessen Einverständnis.
+
+#### Direkt in ein Feld
+Klicken Sie neben Anamnese, Befund, Therapie oder Prozedere auf das Mikrofon und sprechen Sie. Noch einmal klicken beendet das Diktat. Der Text steht kurz darauf im Feld.
+
+## Danach zu tun {#danach}
+
+#### An den Empfang geben
+Haken Sie unter dem Entwurf an, was noch zu tun ist, oder schreiben Sie es dazu. Dann klicken Sie auf [[An den Empfang geben]]. Von selbst geht nichts hinaus. Solange nichts erledigt ist, nimmt [[Zurücknehmen]] alles wieder weg.
+
+#### Am Empfang abhaken
+Öffnen Sie **Doku → Aufgaben** und klicken Sie bei der Aufgabe auf [[Erledigt]]. Versehentlich Abgehaktes holen Sie unter „Erledigt“ zurück. Das Gespräch und den Entwurf sieht der Empfang hier nicht.
+
 ## Patient erst später zuordnen {#zuordnen}
 
 #### Ohne Patient aufnehmen
@@ -66,7 +84,10 @@ Unter „Anweisung für den Entwurf“ steht, wie die KI schreiben soll. Eine Ä
 Öffnen Sie **Einrichtung → T2med** und dort „GDT“. Laden Sie die Gerätedatei „Gespräch dokumentieren“ und importieren Sie sie in T2med.
 
 #### Rechte vergeben
-Unter **Einrichtung → Benutzer und Gruppen** legen Sie fest, wer aufnehmen und wer übertragen darf.
+Unter **Einrichtung → Benutzer und Gruppen** legen Sie fest, wer aufnehmen, wer übertragen und wer am Empfang Aufgaben abhaken darf.
+
+#### Vorschläge für „Danach zu tun“ (freiwillig)
+Unter **Doku → Einstellungen → Danach zu tun** schreiben Sie je Zeile eine Aufgabe, die bei Ihnen oft vorkommt. Dort können Sie auch einschalten, dass die KI Aufgaben aus dem Gespräch vorschlägt.
 
 #### Wörterliste füllen (freiwillig)
 Schreibt die Spracherkennung einen Namen immer wieder falsch, tragen Sie ihn unter **Doku → Einstellungen → Wörterliste** ein, je Zeile ein Wort. Nach einem Doppelpunkt steht, was stattdessen im Text stand, zum Beispiel „Apixaban: a pixaban“. Das gilt ab der nächsten Aufnahme.

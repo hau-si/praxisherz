@@ -90,7 +90,7 @@ $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen') && str_contains($o, 'Labor · täglich · morgens') && str_contains($o, 'href="/qm/dokument/7"') && str_contains($o, 'Wahl zurücknehmen')
     && str_contains($o, '0 von 2 Pflichtaufgaben'), 'Aufgaben des gewählten Arbeitsplatzes');
 // Aus anderen Modulen (nur Zahlen mit Link): Telefon, Dokumente und QM legen fuer-aufgaben.json ab, Aufgaben legt plaetze.json hin
-foreach (['tasks_telefon', 'dokumente_tasks', 'qm_tasks'] as $ax) mkdir("$dir/austausch/$ax", 0770, true);
+foreach (['tasks_telefon', 'dokumente_tasks', 'doku_tasks', 'qm_tasks'] as $ax) mkdir("$dir/austausch/$ax", 0770, true);
 $heute = date('Y-m-d');
 $morgen = date('Y-m-d', time() + 86400);
 file_put_contents("$dir/austausch/tasks_telefon/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => 'p:2', 'art' => 'wiedervorlage', 'n' => 2],
@@ -105,6 +105,8 @@ $andere = strip_tags(str_replace('</li>', "\n", $am[1] ?? ''));
 check(str_contains($andere, 'Aus anderen Modulen') && str_contains($andere, 'Telefon3 Wiedervorlagenfür Labor') && str_contains($andere, 'Dokumente1 Aufgabefür Sie')
     && str_contains($andere, 'Dokumente2 Aufgabenfür alle') && !str_contains($andere, '4') && !str_contains($andere, 'QM') && !str_contains($o, '<script>')
     && str_contains($am[1] ?? '', 'href="/telefon/"') && str_contains($am[1] ?? '', 'href="/dokumente/aufgaben"'), 'Aus anderen Modulen: ' . $andere);
+file_put_contents("$dir/austausch/doku_tasks/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => '', 'art' => 'aufgabe', 'n' => 3]]]));
+check(preg_match('#href="/doku/aufgaben"><strong>Doku</strong><span>3 Aufgaben#', aufruf($dir, '/tasks/', 'anna', 'abhaken')) === 1, 'Aufgaben aus dem Sprechzimmer');
 file_put_contents("$dir/austausch/qm_tasks/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => 'u:anna', 'art' => 'aufgabe', 'n' => 2], ['ab' => $heute, 'fuer' => 'u:anna', 'art' => 'lesen', 'n' => 1]]]));
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(preg_match('#href="/qm/besprechung\#aufgaben"><strong>QM</strong><span>2 Aufgaben#', $o) === 1 && preg_match('#href="/qm/"><strong>QM</strong><span>1 Dokument zu lesen#', $o) === 1, 'Aufgaben aus der Teambesprechung führen dorthin');

@@ -11,6 +11,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Aufnehmen im Browser:** Start, Pause und Ende mit je einem Klick, dazu Mikrofonwahl und Pegel. Vor der ersten Aufnahme am Tag bestätigt jemand, dass alle im Raum einverstanden sind; dieser Haken ist nie vorgewählt. Ein Admin kann ihn und den Haken vor dem Übertragen unter Einstellungen → Bestätigungen für die Praxis ausschalten; das Einverständnis braucht es trotzdem. Der Ton geht laufend an den Praxisserver. Fällt die Verbindung kurz aus, läuft die Aufnahme weiter und wird nachgereicht, solange das Fenster offen bleibt. Nach 20 Minuten beginnt nahtlos ein neuer Abschnitt.
 - **Text mit Sprechern:** Kann der Anbieter Sprecher trennen, steht „[Sprecher 1]“, „[Sprecher 2]“ davor. Die Nummern gelten nur innerhalb einer Aufnahme. Der Text lässt sich ändern.
 - **Entwurf mit vier Feldern:** Anamnese, Befund, Therapie, Prozedere. Er kommt nach der Aufnahme von selbst. Haben Sie etwas von Hand geändert, überschreibt die KI es nicht; „Neu zusammenfassen“ fragt vorher.
+- **Diktieren:** „Diktieren“ nimmt nur Sie auf, ohne Haken und ohne Sprechertrennung; der Text kommt als eigener Abschnitt unter das Gespräch. Das Mikrofon neben jedem Feld schreibt direkt hinein. Ein neuer Entwurf der KI lässt Diktiertes stehen.
+- **Danach zu tun:** Aufgaben anhaken oder dazuschreiben und an den Empfang geben. Nichts ist vorgewählt. Vorschläge kommen aus der Liste der Praxis (Einstellungen → Danach zu tun) und, wenn eingeschaltet, von der KI aus dem Gespräch. Der Empfang hakt sie unter Doku → Aufgaben ab; das Modul Aufgaben zählt sie in „Mein Tag“.
 - **Wörterliste:** Unter Einstellungen → Wörterliste stehen Medikamente, Kliniken und Orte, die die Spracherkennung oft falsch schreibt. Doku berichtigt bekannte Hörfehler in jeder neuen Aufnahme und gibt der KI die richtigen Schreibweisen mit.
 - **Zahlen prüfen:** Steht im Entwurf eine Zahl, die so nicht im Gespräch vorkommt (z. B. eine andere Wirkstärke), ist sie markiert. Das ersetzt das Vergleichen nicht.
 - **In die Akte übertragen:** erst nach dem Haken „Ich habe den Entwurf mit dem Gespräch verglichen“. Zweimal klicken überträgt nichts doppelt.
@@ -42,10 +44,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Rechte
 
-Vergeben unter Einrichtung → Benutzer und Gruppen. Admins des Moduls dürfen alles. Keines ist für die MFA vorgewählt.
+Vergeben unter Einrichtung → Benutzer und Gruppen. Admins des Moduls dürfen alles. Für die MFA ist nur `aufgaben` vorgewählt.
 
 - **Gespräche aufnehmen, Text und Entwurf ansehen und ändern** (`aufnehmen`)
 - **Geprüften Entwurf in die T2med-Akte übertragen** (`uebertragen`; schließt `aufnehmen` ein)
+- **Aufgaben aus dem Sprechzimmer ansehen und abhaken** (`aufgaben`; zeigt Patient und Aufgabe, nie Gespräch oder Entwurf; wer aufnehmen darf, sieht sie auch)
 - **KI, Anweisung und Ablage einstellen** (`einstellungen`)
 
 ## Datenschutz
@@ -53,6 +56,7 @@ Vergeben unter Einrichtung → Benutzer und Gruppen. Admins des Moduls dürfen a
 - **Einverständnis:** Ohne Einverständnis aller Anwesenden darf nicht aufgenommen werden (§ 201 StGB). Doku merkt sich je Gespräch, wer es wann bestätigt hat. Ob die Praxis zusätzlich eine schriftliche Einwilligung und eine Datenschutz-Folgenabschätzung braucht, klärt sie mit ihrer oder ihrem Datenschutzbeauftragten.
 - **Was an die KI geht:** die Tonaufnahme und der Text des Gesprächs. Felder mit Name, Geburtsdatum oder Nummer gibt Doku nicht mit, im Gespräch selbst können solche Angaben aber vorkommen.
 - **Ton:** liegt im Arbeitsspeicher des Servers und während der Umwandlung kurz in der KI-Warteschlange auf der Platte. Er wird gelöscht, sobald der Text da ist, spätestens nach 12 Stunden, und kommt nie in eine Datensicherung. Startet der Server vorher neu, ist er verloren; das steht dann am Gespräch.
+- **Aufgaben am Empfang:** Patient und Text sind verschlüsselt. Offene bleiben, bis jemand sie abhakt, auch wenn das Gespräch gelöscht ist; erledigte werden nach 7 Tagen gelöscht. Hinweise und „Mein Tag“ bekommen nur die Zahl.
 - **Texte:** Patient, Gespräch und Entwurf sind in der Datenbank verschlüsselt. Übertragenes wird nach 7 Tagen gelöscht, nicht Übertragenes 30 Tage nach der letzten Änderung, mit einem Hinweis auf der Startseite drei Tage vorher. Datensicherungen behalten die Texte so lange, wie sie aufbewahrt werden.
 
 ## Stand

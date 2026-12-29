@@ -51,6 +51,11 @@ class Dienstordner(unittest.TestCase):
         for o in ('dokumente_personal', 'personal_telefon', 'personal_qm', 'kalender_personal'):
             self.assertIn('-/var/spool/praxisherz/austausch/' + o, pfade)
 
+    def test_doku_meldet_aufgaben(self):
+        """AufgabenModul::melden läuft auch in der Pflege, falls das Modul Aufgaben erst später dazukommt."""
+        pfade = dict(strenge_dienste('doku'))[WURZEL / 'modules/doku/systemd/praxisherz-doku-pflege.service'].split()
+        self.assertIn('-/var/spool/praxisherz/austausch/doku_tasks', pfade)
+
     def test_laborauftrag(self):
         """Zusatzwerte zur Blutabnahme: Der Kalender legt Wünsche aus Pflege, Online-Buchung und Telefonmenü hin, die Kasse liest und meldet im Minutendienst."""
         for mid, dienst in (('kalender', 'online'), ('kalender', 'pflege'), ('kalender', 'menue'), ('kasse', 'zahlungen')):

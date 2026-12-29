@@ -136,7 +136,8 @@ class Grundregeln(Fehler):
         self.assertEqual([(r['id'], r['wie']) for r in ok['rights']], [('ansehen', ''), ('bearbeiten', 'ansehen')])
         self.invalid(replace('id = "ansehen"', 'id = "ansehen"\nwie = "bearbeiten"'), 'rights[1].wie', 'weiter oben')
         self.invalid(replace('id = "bearbeiten"', 'id = "bearbeiten"\nwie = ""'), 'rights[2].wie', 'weiter oben')
-        alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen', 'kuehlschrank']), ('sono', ['auftrag']), ('dokumente', ['eingang', 'fax']))
+        alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen', 'kuehlschrank']), ('sono', ['auftrag']), ('dokumente', ['eingang', 'fax']),
+                  ('doku', ['aufgaben']))
         for mid, soll in alltag:
             m = manifest.check_folder(ROOT / 'modules' / mid)
             self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)

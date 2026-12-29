@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.1-beta.11",
+    "punkte": [
+      {
+        "titel": "Doku: diktieren",
+        "text": "Diktieren Sie nach dem Gespräch mit einem Klick, oder über das Mikrofon neben einem Feld direkt hinein. Dafür braucht es keinen Haken, weil nur Sie sprechen.",
+        "link": "/hilfe/doku#diktieren",
+        "modul": "doku"
+      },
+      {
+        "titel": "Doku: Danach zu tun",
+        "text": "Haken Sie unter dem Entwurf an, was noch zu tun ist, und geben Sie es mit einem Klick an den Empfang. Die Vorschläge legt Ihre Praxis selbst fest. Den Empfang schalten Sie unter Benutzer und Gruppen frei.",
+        "link": "/hilfe/doku#danach",
+        "modul": "doku"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.10",
     "punkte": [
       {

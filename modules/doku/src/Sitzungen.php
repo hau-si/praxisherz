@@ -31,7 +31,7 @@ final class Sitzungen {
     /** Noch nicht angelegtes Gespräch für die Seite „neu“: Angelegt wird es erst mit der ersten Aufnahme oder dem ersten Buchstaben. */
     public static function neu(): array {
         return ['id' => '', 'stand' => 'offen', 'probe' => 1, 'kontext' => '', 'patient' => [], 'gespraech' => '', 'g_nr' => 1, 'entwurf' => Entwurf::leer(), 'e_nr' => 1, 'e_stand' => '', 'e_quelle' => '', 'e_fehler' => '', 'hand' => 0,
-            'marke' => '', 'fehler' => '', 'einverstanden' => 0, 'erstellt' => time(), 'erstellt_von' => '', 'geaendert' => time(), 'gdt' => '', 'gdt_stand' => '', 'aufnahmen' => []];
+            'marke' => '', 'fehler' => '', 'einverstanden' => 0, 'erstellt' => time(), 'erstellt_von' => '', 'geaendert' => time(), 'gdt' => '', 'gdt_stand' => '', 'aufnahmen' => [], 'diktate' => [], 'vorschlaege' => [], 'a_stand' => '', 'a_fehler' => ''];
     }
 
     /**
@@ -48,6 +48,7 @@ final class Sitzungen {
             // Neue Marke: Eine Übertragung, die den alten Patienten schon gelesen hat, kann danach nichts mehr anmelden
             $pdo->prepare("UPDATE sitzungen SET probe = ?, patient = ?, kontext = '', marke = ?, fehler = '', geaendert = ? WHERE id = ?")
                 ->execute([$p === null ? 1 : 0, $p === null ? '' : $k->verschluesseln((string)json_encode($p, JSON_UNESCAPED_UNICODE), 'patient'), json_encode(['n' => bin2hex(random_bytes(6))]), $jetzt ?? time(), $id]);
+            Aufgaben::umhaengen($pdo, $k, $id, $p);
         });
     }
 
@@ -89,14 +90,22 @@ final class Sitzungen {
         $z['patient'] = self::lesbar($k, $z['patient'], 'patient', true);
         $z['gespraech'] = self::lesbar($k, $z['gespraech'], 'gespraech');
         $z['entwurf'] = self::lesbar($k, $z['entwurf'], 'entwurf', true) + Entwurf::leer();
+        $z['diktate'] = self::lesbar($k, $z['diktate'], 'diktate', true);
+        $z['vorschlaege'] = array_values(array_filter(self::lesbar($k, $z['vorschlaege'], 'vorschlaege', true), 'is_string'));
         $a = Speicher::pdo()->prepare('SELECT * FROM aufnahmen WHERE sitzung = ? ORDER BY nr');
         $a->execute([$id]);
         $z['aufnahmen'] = $a->fetchAll();
         return $z;
     }
 
-    /** Läuft eine Aufnahme oder wartet eine auf die Spracherkennung? Solange ist der Text des Gesprächs nicht zu ändern. */
+    /** Läuft eine Aufnahme oder ein Diktat, oder wartet etwas auf die Spracherkennung? Solange geht nichts in die Akte. */
     public static function hoertNoch(array $s): bool { return (bool)array_filter($s['aufnahmen'], static fn(array $a): bool => in_array($a['stand'], ['laeuft', 'wartet'], true)); }
+
+    /** Dasselbe ohne Diktate, die direkt in ein Feld gehen: Solange ist der Text des Gesprächs nicht zu ändern. */
+    public static function hoertGespraech(array $s): bool { return self::hoertNoch(['aufnahmen' => array_filter($s['aufnahmen'], static fn(array $a): bool => !Aufnahmen::insFeld($a))]); }
+
+    /** Alles, was gesagt wurde: Gespräch und in Felder Diktiertes (für den Abgleich der Zahlen). */
+    public static function gesagt(array $s): string { return $s['gespraech'] . "\n" . implode("\n", array_merge([], ...array_values(array_map(static fn(mixed $l): array => array_values((array)$l), $s['diktate'])))); }
 
     /** Prüfwert des Gesprächs, aus dem ein Entwurf stammt. */
     public static function quelle(string $gespraech): string { return $gespraech === '' ? '' : substr(hash('sha256', $gespraech), 0, 32); }
@@ -114,23 +123,54 @@ final class Sitzungen {
         return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $text, $nr, $jetzt): int {
             $s = self::offen(self::eins($k, $id));
             if ($text === $s['gespraech']) return (int)$s['g_nr'];
-            if ((int)$s['g_nr'] !== $nr || self::hoertNoch($s)) throw new Konflikt(self::ANDERES_FENSTER);
+            if ((int)$s['g_nr'] !== $nr || self::hoertGespraech($s)) throw new Konflikt(self::ANDERES_FENSTER);
             $pdo->prepare('UPDATE sitzungen SET gespraech = ?, g_nr = g_nr + 1, geaendert = ? WHERE id = ?')->execute([$text === '' ? '' : $k->verschluesseln($text, 'gespraech'), $jetzt ?? time(), $id]);
             return $nr + 1;
         });
     }
 
-    /** Änderung von Hand. Wartet die KI noch auf ihren Entwurf, gilt ab jetzt der eigene Text. */
-    public static function entwurfSpeichern(\PraxisherzModul $k, string $id, array $felder, int $nr, ?int $jetzt = null): int {
+    /**
+     * Änderung von Hand. Wartet die KI noch auf ihren Entwurf, gilt ab jetzt der eigene Text. $vorher = die Felder, wie die Seite sie vor dem Tippen gezeigt hat:
+     * Damit zählt nur, was dort wirklich geändert wurde; ein Diktat, das inzwischen in ein Feld gekommen ist, bleibt.
+     */
+    public static function entwurfSpeichern(\PraxisherzModul $k, string $id, array $felder, int $nr, ?int $jetzt = null, ?array $vorher = null): int {
         $neu = Entwurf::pruefen($felder);
-        return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $neu, $nr, $jetzt): int {
+        return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $neu, $nr, $jetzt, $vorher): int {
             $s = self::offen(self::eins($k, $id));
-            if ($neu === array_intersect_key($s['entwurf'], $neu)) return (int)$s['e_nr'];
-            if ((int)$s['e_nr'] !== $nr) throw new Konflikt(self::ANDERES_FENSTER);
-            self::entwurfSchreiben($pdo, $k, $id, $neu, ['hand' => Entwurf::istLeer($neu) ? 0 : 1, 'e_stand' => ''], $jetzt ?? time());
-            return $nr + 1;
+            $ist = array_intersect_key($s['entwurf'], $neu);
+            if ($neu === $ist) return (int)$s['e_nr'];
+            if ((int)$s['e_nr'] !== $nr) {
+                if ($vorher === null) throw new Konflikt(self::ANDERES_FENSTER);
+                $neu = self::zusammen($neu, Entwurf::pruefen($vorher), $ist, $s['diktate']);
+                if ($neu === $ist) return (int)$s['e_nr'];
+            }
+            // Diktiertes, das jemand geändert oder gelöscht hat, soll ein neuer Entwurf der KI nicht zurückholen
+            $d = [];
+            foreach ($s['diktate'] as $f => $l) if ($l = array_values(array_filter((array)$l, static fn(string $t): bool => str_contains($neu[$f] ?? '', $t)))) $d[$f] = $l;
+            self::entwurfSchreiben($pdo, $k, $id, $neu, ['hand' => Entwurf::istLeer($neu) ? 0 : 1, 'e_stand' => ''] + self::diktateFeld($k, $d), $jetzt ?? time());
+            return (int)$s['e_nr'] + 1;
         });
     }
+
+    /** Je Feld: hier geändert, inzwischen anderswo geändert oder nur ein Diktat dazugekommen. Beides geändert ist ein Konflikt. */
+    private static function zusammen(array $neu, array $vorher, array $ist, array $diktate): array {
+        foreach ($neu as $f => $t) {
+            if ($ist[$f] === $vorher[$f] || $ist[$f] === $t) continue;
+            if ($t === $vorher[$f]) { $neu[$f] = $ist[$f]; continue; }
+            $dazu = '';
+            foreach (array_reverse((array)($diktate[$f] ?? [])) as $d) {
+                $dazu = self::anfuegen($d, $dazu);
+                if ($ist[$f] === self::anfuegen($vorher[$f], $dazu)) { $neu[$f] = self::anfuegen($t, $dazu); continue 2; }
+            }
+            throw new Konflikt(self::ANDERES_FENSTER);
+        }
+        return $neu;
+    }
+
+    private static function anfuegen(string $a, string $b): string { return trim($a . "\n" . $b); }
+
+    /** @param array<string, list<string>> $d */
+    private static function diktateFeld(\PraxisherzModul $k, array $d): array { return ['diktate' => $d ? $k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'diktate') : '']; }
 
     private static function entwurfSchreiben(\PDO $pdo, \PraxisherzModul $k, string $id, array $e, array $mehr, int $jetzt): void {
         $mehr += ['entwurf' => Entwurf::istLeer($e) ? '' : $k->verschluesseln((string)json_encode($e, JSON_UNESCAPED_UNICODE), 'entwurf'), 'geaendert' => $jetzt];
@@ -146,7 +186,7 @@ final class Sitzungen {
             $s = self::eins($k, $id);
             if ($hand) self::offen($s);
             if (!$s || $s['stand'] !== 'offen') return false;
-            if (trim($s['gespraech']) === '' || self::hoertNoch($s)) { if ($hand) throw new \InvalidArgumentException('Es gibt noch keinen fertigen Text des Gesprächs.'); return false; }
+            if (trim($s['gespraech']) === '' || self::hoertGespraech($s)) { if ($hand) throw new \InvalidArgumentException('Es gibt noch keinen fertigen Text des Gesprächs.'); return false; }
             if ($hand && $nr !== null && (int)$s['e_nr'] !== $nr) throw new Konflikt(self::ANDERES_FENSTER);
             if (!$hand && ((int)$s['hand'] === 1 || $s['e_quelle'] === self::quelle($s['gespraech']))) return false;
             $pdo->prepare("UPDATE sitzungen SET e_stand = 'wartet', e_quelle = ?, e_fehler = '', e_versuche = 0, e_zeit = ?, hand = 0 WHERE id = ?")->execute([self::quelle($s['gespraech']), $jetzt ?? time(), $id]);
@@ -159,21 +199,31 @@ final class Sitzungen {
         return Speicher::ganz(static function (\PDO $pdo) use ($k, $id, $quelle, $e, $jetzt): bool {
             $s = self::eins($k, $id);
             if (!$s || $s['stand'] !== 'offen' || $s['e_stand'] !== 'wartet' || $s['e_quelle'] !== $quelle || (int)$s['hand'] === 1) return false;
+            foreach ($s['diktate'] as $f => $l) if (isset($e[$f])) $e[$f] = self::anfuegen($e[$f], implode("\n", (array)$l));          // in ein Feld Diktiertes bleibt stehen
             self::entwurfSchreiben($pdo, $k, $id, $e, ['e_stand' => '', 'e_fehler' => '', 'hand' => 0], $jetzt ?? time());
             return true;
         });
     }
 
-    /** Text einer Aufnahme anhängen und die Aufnahme abschließen (ein Schritt). '' = kein Text erkannt. */
+    /** Text einer Aufnahme an das Gespräch bzw. an ihr Feld im Entwurf anhängen und die Aufnahme abschließen (ein Schritt). '' = kein Text erkannt. */
     public static function anhaengen(\PraxisherzModul $k, array $a, string $text, ?int $jetzt = null): bool {
-        $text = Entwurf::sauber($text);
+        $text = Entwurf::sauber($a['ziel'] === '' ? $text : (string)preg_replace('/^\h*\[Sprecher \d+\]\h*/mu', '', $text));
         return Speicher::ganz(static function (\PDO $pdo) use ($k, $a, $text, $jetzt): bool {
             $q = $pdo->prepare("UPDATE aufnahmen SET stand = ?, fehler = '' WHERE id = ? AND stand = 'wartet'");
             $q->execute([$text === '' ? 'leer' : 'fertig', $a['id']]);
             if ($q->rowCount() !== 1) return false;
             if ($text === '') return true;
             $s = self::eins($k, (string)$a['sitzung']);
-            $neu = ltrim($s['gespraech'] . "\n\n--- Aufnahme " . (int)$a['nr'] . ', ' . doku_uhr((int)$a['beginn'], 'd.m.Y H:i') . " Uhr ---\n" . $text);
+            if (Aufnahmen::insFeld($a)) {
+                $f = (string)$a['ziel'];
+                $e = array_intersect_key($s['entwurf'], Entwurf::FELDER);
+                $e[$f] = self::anfuegen($e[$f], $text);
+                $d = $s['diktate'];
+                $d[$f][] = $text;
+                self::entwurfSchreiben($pdo, $k, (string)$s['id'], $e, self::diktateFeld($k, $d), $jetzt ?? time());
+                return true;
+            }
+            $neu = ltrim($s['gespraech'] . "\n\n--- " . Aufnahmen::name($a, $s['aufnahmen']) . ', ' . doku_uhr((int)$a['beginn'], 'd.m.Y H:i') . " Uhr ---\n" . $text);
             $pdo->prepare('UPDATE sitzungen SET gespraech = ?, g_nr = g_nr + 1, geaendert = ? WHERE id = ?')->execute([$k->verschluesseln($neu, 'gespraech'), $jetzt ?? time(), $s['id']]);
             return true;
         });
@@ -222,7 +272,8 @@ final class Sitzungen {
         $n = 0;
         foreach ($ids as $id) try { self::loeschen($k, (string)$id); $n++; } catch (\InvalidArgumentException) { /* wird gerade übertragen: morgen wieder */ }
         foreach (['starts', 'kontexte'] as $t) Speicher::pdo()->prepare("DELETE FROM $t WHERE bis < ?")->execute([$jetzt]);
-        if (!(int)Speicher::pdo()->query('SELECT COUNT(*) FROM sitzungen')->fetchColumn()) @unlink(self::markePflege());
+        Aufgaben::aufraeumen($jetzt);
+        if (!(int)Speicher::pdo()->query('SELECT EXISTS (SELECT 1 FROM sitzungen) OR EXISTS (SELECT 1 FROM aufgaben)')->fetchColumn()) @unlink(self::markePflege());
         return $n;
     }
 }

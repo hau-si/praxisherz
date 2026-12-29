@@ -160,7 +160,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 
 | Thema | Symbol | Wörter |
 |---|---|---|
-| Einrichtungs-Überblick, Checklisten | `checkliste` | `überblick`, `checkliste`, `^aufgaben ` |
+| Einrichtungs-Überblick, Checklisten | `checkliste` | `überblick`, `checkliste`, `^aufgaben `, `^danach ` |
 | Künstliche Intelligenz | `ki` | `^ki `, `künstliche intelligenz` |
 | Ablauf an der Kasse | `karte` | `zahlung und druck`, `bezahlen` |
 | Drucker und Drucken | `drucken` | `drucke`, `etikett` |

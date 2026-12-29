@@ -567,12 +567,14 @@ check(str_contains($api(['aktion' => 'geri-ablegen', 'patient' => $go, 'id' => $
 $gz = db($dir);
 $gz->exec('UPDATE score_ergebnisse SET zeit = zeit - 600');
 check($js($api(['aktion' => 'laden', 'patient' => $go]))['liegen'] === [], 'nur gespeichert: liegt nicht');
+$gz->exec('UPDATE score_ergebnisse SET zeit = zeit + 600');          // zurück auf jetzt: kurz nach Mitternacht wäre es sonst von gestern
 $gj = $js($api(['aktion' => 'geri-speichern', 'patient' => $go, 'fuer' => $go, 'zuletzt' => $gj['id'], 'akte' => true, 'antworten' => ['uhr' => 3] + $ga]));
 $gz->exec('UPDATE score_ergebnisse SET zeit = zeit - 600');
 $h = json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'scores'))[0], true)['hinweise'];
 check(count($h) === 1 && $h[0]['titel'] === 'Geri-Assessment: 1 noch nicht in der Akte' && !str_contains((string)json_encode($h), $go['name']), 'liegen geblieben: Hinweis ohne Namen');
 check(!str_contains(aufruf($dir, '/fragebogen/hinweise', 'einladen'), 'Geri'), 'Hinweis nur mit dem Recht auf Scores');
 check(count($js($api(['aktion' => 'laden', 'patient' => ['name' => '']]))['liegen']) === 1 && $js($api(['aktion' => 'geri-ohne-akte', 'patient' => $go, 'id' => $gj['id']]))['liegen'] === [], 'Liste über alle Patienten; „Nicht in die Akte“ nimmt es heraus');
+$gz->exec('UPDATE score_ergebnisse SET zeit = zeit + 600');
 $gj = $js($api(['aktion' => 'geri-zurueck', 'patient' => $go, 'id' => $gj['id']]));
 $gj = $js($api(['aktion' => 'geri-zurueck', 'patient' => $go, 'id' => $gj['geri']['heute']['id']]));
 check($gj['verlauf'] === [] && $js($api(['aktion' => 'geri-ablegen', 'patient' => $go, 'id' => 1]))['abgelegt'] === 0, 'Rückgängig; danach gibt es nichts abzulegen');

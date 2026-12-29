@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls (laufen als ph-doku, nie als root): install, update, remove, busy, health; dazu „ki“ und „pflege“ aus den Diensten.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Aufnahmen, Ki, Sitzungen, Speicher};
+use PraxisherzDoku\{Akte, AufgabenModul, Aufnahmen, Ki, Sitzungen, Speicher};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -24,6 +24,7 @@ try {
         Aufnahmen::altesWeg(time());
         Akte::quittungen($k);
         $n = Sitzungen::aufraeumen($k);
+        AufgabenModul::melden();          // falls das Modul Aufgaben erst später dazukam
         if ($n) echo "Nach Ablauf der Frist gelöscht: $n Gespräche.\n";
         exit(0);
     }

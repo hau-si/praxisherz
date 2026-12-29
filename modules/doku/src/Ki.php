@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzDoku;
 
 /**
- * Zwei Aufgaben für die KI-Verbindung der Basis: Aufnahme in Text („ton“, mit Sprechern, wenn der Anbieter sie trennt) und Entwurf aus dem Gespräch
+ * Aufgaben für die KI-Verbindung der Basis: Aufnahme in Text („ton“, mit Sprechern, wenn der Anbieter sie trennt) und Entwurf aus dem Gespräch
  * („text“). Anbieter und Zustimmung stehen je Aufgabe hier, Adresse und Schlüssel kennt nur die Basis. Aufträge laufen über ihre Warteschlange;
  * dort liegt der Ton bis zur Erkennung kurz auf der Platte. Inhalte kommen nie ins Protokoll.
  */
@@ -99,16 +99,17 @@ final class Ki {
 
     private static function vorgangTon(array $a): string { return $a['sitzung'] . '-t' . (int)$a['nr']; }
     private static function vorgangText(string $id): string { return $id . '-e'; }
+    private static function vorgangAufgaben(string $id): string { return $id . '-a'; }
 
     /** Alles zu diesem Gespräch aus der Warteschlange nehmen. */
     public static function weg(\PraxisherzModul $k, array $s): void {
         foreach ($s['aufnahmen'] as $a) $k->kiSchlangeWeg(self::BEREICH, self::vorgangTon($a));
-        $k->kiSchlangeWeg(self::BEREICH, self::vorgangText($s['id']));
+        foreach ([self::vorgangText($s['id']), self::vorgangAufgaben($s['id'])] as $v) $k->kiSchlangeWeg(self::BEREICH, $v);
     }
 
     /** Marke für den Dienst praxisherz-doku-ki: Er läuft nur, solange aufgenommen wird oder etwas auf die KI wartet. */
     public static function markeSetzen(): bool {
-        $soll = (bool)Speicher::pdo()->query("SELECT EXISTS (SELECT 1 FROM aufnahmen WHERE stand IN ('laeuft', 'wartet')) OR EXISTS (SELECT 1 FROM sitzungen WHERE e_stand = 'wartet')")->fetchColumn();
+        $soll = (bool)Speicher::pdo()->query("SELECT EXISTS (SELECT 1 FROM aufnahmen WHERE stand IN ('laeuft', 'wartet')) OR EXISTS (SELECT 1 FROM sitzungen WHERE e_stand = 'wartet' OR a_stand = 'wartet')")->fetchColumn();
         if ($soll && !is_file(self::marke())) { file_put_contents(self::marke(), "an\n"); @chmod(self::marke(), 0600); }
         if (!$soll && is_file(self::marke())) @unlink(self::marke());
         return $soll;
@@ -129,17 +130,19 @@ final class Ki {
             }
             self::ton($k, $nur, $jetzt);
             self::text($k, $nur, $jetzt);
+            self::aufgaben($k, $nur, $jetzt);
             self::markeSetzen();
         } finally {
             flock($sperre, LOCK_UN);
             fclose($sperre);
         }
-        return (bool)Speicher::pdo()->query("SELECT EXISTS (SELECT 1 FROM aufnahmen WHERE stand = 'wartet') OR EXISTS (SELECT 1 FROM sitzungen WHERE e_stand = 'wartet')")->fetchColumn();
+        return (bool)Speicher::pdo()->query("SELECT EXISTS (SELECT 1 FROM aufnahmen WHERE stand = 'wartet') OR EXISTS (SELECT 1 FROM sitzungen WHERE e_stand = 'wartet' OR a_stand = 'wartet')")->fetchColumn();
     }
 
     private static function schlangeAufraeumen(\PraxisherzModul $k): void {
         $da = array_map(self::vorgangTon(...), Speicher::pdo()->query("SELECT sitzung, nr FROM aufnahmen WHERE stand = 'wartet'")->fetchAll());
         foreach (Speicher::pdo()->query("SELECT id FROM sitzungen WHERE e_stand = 'wartet'")->fetchAll(\PDO::FETCH_COLUMN) as $id) $da[] = self::vorgangText((string)$id);
+        foreach (Speicher::pdo()->query("SELECT id FROM sitzungen WHERE a_stand = 'wartet'")->fetchAll(\PDO::FETCH_COLUMN) as $id) $da[] = self::vorgangAufgaben((string)$id);
         $k->kiSchlangeNur(self::BEREICH, $da);
     }
 
@@ -152,13 +155,13 @@ final class Ki {
         $z = self::zustand($k, 'ton');
         $haengt = [];                    // Gespräche, bei denen eine frühere Aufnahme noch fehlt: spätere warten, damit die Reihenfolge stimmt
         foreach ($alle as $a) {
-            $id = (string)$a['sitzung'];
+            $id = (string)$a['sitzung'] . (Aufnahmen::insFeld($a) ? '|' . $a['ziel'] : '');       // ein Diktat in ein Feld wartet nur auf frühere in dasselbe Feld
             if ((int)$a['versuche'] > 0 && (int)$a['zeit'] > $jetzt - self::PAUSE) { $haengt[$id] = true; continue; }
             try {
                 if (!$z['an']) throw new \InvalidArgumentException($z['grund']);
                 if (!is_file(Aufnahmen::datei($a))) throw new \InvalidArgumentException(Aufnahmen::VERLOREN);
                 $t = $k->kiSchlange(self::BEREICH, self::vorgangTon($a), ['art' => 'ton', 'anbieter' => $e['ton']['anbieter'], 'datei' => Aufnahmen::datei($a), 'sprache' => 'de',
-                    'sprecher' => $e['sprecher'], 'modell' => self::modell($z['anbieter'], $e['ton'], 'ton'), 'ersatz' => self::ersatz($k, 'ton')], '', $nur !== null);
+                    'sprecher' => $e['sprecher'] && $a['ziel'] === '', 'modell' => self::modell($z['anbieter'], $e['ton'], 'ton'), 'ersatz' => self::ersatz($k, 'ton')], '', $nur !== null);
                 if ($t === null) { $haengt[$id] = true; continue; }
                 if (isset($haengt[$id])) continue;
                 Sitzungen::anhaengen($k, $a, Woerter::ersetzen($t), $jetzt);          // erst speichern, dann abholen und den Ton löschen
@@ -174,31 +177,52 @@ final class Ki {
             }
         }
         // Ist alles gehört, schreibt die KI von selbst den ersten Entwurf (nie über Text von Hand)
-        if (self::zustand($k, 'text')['an']) foreach (array_unique(array_column($alle, 'sitzung')) as $id) Sitzungen::entwurfBestellen($k, (string)$id, false, null, $jetzt);
+        if (self::zustand($k, 'text')['an']) foreach (array_unique(array_column($alle, 'sitzung')) as $id) { Sitzungen::entwurfBestellen($k, (string)$id, false, null, $jetzt); Aufgaben::bestellen($k, (string)$id, $jetzt); }
     }
 
     private static function text(\PraxisherzModul $k, ?string $nur, int $jetzt): void {
-        $q = Speicher::pdo()->prepare("SELECT id FROM sitzungen WHERE e_stand = 'wartet' AND (e_versuche = 0 OR e_zeit <= CAST(? AS INTEGER))" . ($nur !== null ? ' AND id = ?' : ''));
+        self::fragen($k, $nur, $jetzt, 'e', self::vorgangText(...), static function (array $s): array {
+            // Der Zusatz steht im Auftrag und nicht in der Anweisung: Sie ist ärztlich freigegeben und bleibt, wie sie ist
+            $diktat = str_contains($s['gespraech'], '--- Diktat, ') ? "Ein Abschnitt „--- Diktat … ---“ ist kein Gespräch: Ihn hat die Ärztin oder der Arzt allein gesprochen.\n\n" : '';
+            return ['anweisung' => Anweisung::text(), 'text' => Woerter::fuerKi() . $diktat . "Text des Gesprächs:\n" . $s['gespraech']];
+        }, static fn(array $s, string $quelle, string $t) => Sitzungen::entwurfVonKi($k, $s['id'], $quelle, Entwurf::ausAntwort($t), $jetzt));
+    }
+
+    /** Vorschläge für „Danach zu tun“, nur wenn die Praxis sie eingeschaltet hat; dieselbe KI wie beim Entwurf. */
+    private static function aufgaben(\PraxisherzModul $k, ?string $nur, int $jetzt): void {
+        if (!Aufgaben::kiAn()) {          // inzwischen ausgeschaltet: Wartendes geht nicht mehr hinaus; nach dem Einschalten ist es wieder bestellbar
+            $weg = Speicher::pdo()->query("SELECT id FROM sitzungen WHERE a_stand = 'wartet'")->fetchAll(\PDO::FETCH_COLUMN);
+            foreach ($weg as $id) $k->kiSchlangeWeg(self::BEREICH, self::vorgangAufgaben((string)$id));
+            if ($weg) Speicher::pdo()->exec("UPDATE sitzungen SET a_stand = '', a_quelle = '' WHERE a_stand = 'wartet'");
+            return;
+        }
+        self::fragen($k, $nur, $jetzt, 'a', self::vorgangAufgaben(...), static fn(array $s): array => ['anweisung' => Aufgaben::ANWEISUNG, 'text' => Woerter::fuerKi() . "Text des Gesprächs:\n" . $s['gespraech']],
+            static fn(array $s, string $quelle, string $t) => Aufgaben::vonKi($k, $s['id'], $quelle, Aufgaben::ausAntwort($t)));
+    }
+
+    /** Wartende Texte stellen und Antworten übernehmen. $f = Anfang der Spalten (e_ Entwurf, a_ Aufgaben), $auftrag liefert Anweisung und Text, $fertig nimmt die Antwort an. */
+    private static function fragen(\PraxisherzModul $k, ?string $nur, int $jetzt, string $f, \Closure $vorgang, \Closure $auftrag, \Closure $fertig): void {
+        $q = Speicher::pdo()->prepare("SELECT id FROM sitzungen WHERE {$f}_stand = 'wartet' AND ({$f}_versuche = 0 OR {$f}_zeit <= CAST(? AS INTEGER))" . ($nur !== null ? ' AND id = ?' : ''));
         $q->execute($nur !== null ? [$jetzt - self::PAUSE, $nur] : [$jetzt - self::PAUSE]);
         $e = self::laden();
         foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $id) {
             $s = Sitzungen::eins($k, (string)$id);
-            if (!$s || $s['e_stand'] !== 'wartet') continue;
+            if (!$s || $s[$f . '_stand'] !== 'wartet') continue;
             try {
                 $z = self::zustand($k, 'text');
                 if (!$z['an']) throw new \InvalidArgumentException($z['grund']);
                 $quelle = Sitzungen::quelle($s['gespraech']);
-                if ($s['e_quelle'] !== $quelle) Speicher::pdo()->prepare("UPDATE sitzungen SET e_quelle = ? WHERE id = ? AND e_stand = 'wartet'")->execute([$quelle, $id]);
-                $t = $k->kiSchlange(self::BEREICH, self::vorgangText($s['id']), ['art' => 'text', 'anbieter' => $e['text']['anbieter'], 'anweisung' => Anweisung::text(),
-                    'text' => Woerter::fuerKi() . "Text des Gesprächs:\n" . $s['gespraech'], 'modell' => self::modell($z['anbieter'], $e['text'], 'text'), 'json' => true, 'ersatz' => self::ersatz($k, 'text')], '', $nur !== null);
+                if ($s[$f . '_quelle'] !== $quelle) Speicher::pdo()->prepare("UPDATE sitzungen SET {$f}_quelle = ? WHERE id = ? AND {$f}_stand = 'wartet'")->execute([$quelle, $id]);
+                $t = $k->kiSchlange(self::BEREICH, $vorgang($s['id']), ['art' => 'text', 'anbieter' => $e['text']['anbieter']] + $auftrag($s)
+                    + ['modell' => self::modell($z['anbieter'], $e['text'], 'text'), 'json' => true, 'ersatz' => self::ersatz($k, 'text')], '', $nur !== null);
                 if ($t === null) continue;
-                Sitzungen::entwurfVonKi($k, $s['id'], $quelle, Entwurf::ausAntwort($t), $jetzt);
-                $k->kiSchlangeWeg(self::BEREICH, self::vorgangText($s['id']));
+                $fertig($s, $quelle, $t);
+                $k->kiSchlangeWeg(self::BEREICH, $vorgang($s['id']));
             } catch (\RuntimeException | \InvalidArgumentException $x) {
                 if ($x instanceof \PDOException) throw $x;
-                $k->kiSchlangeWeg(self::BEREICH, self::vorgangText($s['id']));
-                $aus = $x instanceof \InvalidArgumentException || (int)$s['e_versuche'] + 1 >= self::VERSUCHE;
-                Speicher::pdo()->prepare("UPDATE sitzungen SET e_stand = ?, e_fehler = ?, e_versuche = e_versuche + 1, e_zeit = ? WHERE id = ? AND e_stand = 'wartet'")
+                $k->kiSchlangeWeg(self::BEREICH, $vorgang($s['id']));
+                $aus = $x instanceof \InvalidArgumentException || (int)$s[$f . '_versuche'] + 1 >= self::VERSUCHE;
+                Speicher::pdo()->prepare("UPDATE sitzungen SET {$f}_stand = ?, {$f}_fehler = ?, {$f}_versuche = {$f}_versuche + 1, {$f}_zeit = ? WHERE id = ? AND {$f}_stand = 'wartet'")
                     ->execute([$aus ? 'fehler' : 'wartet', mb_substr($x->getMessage(), 0, 300), $jetzt, $s['id']]);
             }
         }

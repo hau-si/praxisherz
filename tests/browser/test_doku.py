@@ -147,6 +147,118 @@ class Doku(unittest.TestCase):
     def text(self, s, wo, teil):
         s.locator(wo, has_text=teil).wait_for()
 
+    def test_diktat(self):
+        """Diktieren geht ohne Haken: ins Feld (noch ein Klick beendet) und als eigener Abschnitt; was inzwischen getippt wurde, bleibt."""
+        s = self.probe()
+        mikro = s.locator('[data-diktat=befund]')
+        mikro.click()
+        self.text(s, '#gd-d-befund', 'Diktat läuft, 0:01')
+        self.assertEqual(mikro.get_attribute('aria-pressed'), 'true')
+        self.assertTrue(s.locator('#gd-text').get_attribute('readonly') is None, 'das Gespräch bleibt änderbar')
+        if os.environ.get('DOKU_BILDER'):
+            s.screenshot(path=os.environ['DOKU_BILDER'] + '/diktat.png', full_page=True)
+        s.locator('#gd-befund').fill('Vorher getippt')
+        s.locator('#gd-therapie').fill('Ruhe')
+        s.wait_for_timeout(600)
+        s.locator('[data-diktat=therapie]').click()       # das nächste Feld beendet das laufende Diktat
+        self.text(s, '#gd-d-therapie', 'Diktat läuft')
+        s.locator('#gd-d-befund').wait_for(state='hidden')       # fertig ist fertig, auch während woanders diktiert wird
+        self.assertEqual(mikro.get_attribute('aria-pressed'), 'false')
+        s.wait_for_timeout(1200)
+        s.locator('[data-diktat=therapie]').click()
+        self.werte(s, '#gd-befund', 'Seit drei Tagen Husten')
+        self.werte(s, '#gd-therapie', 'Seit drei Tagen Husten')
+        for feld, vor in (('befund', 'Vorher getippt'), ('therapie', 'Ruhe')):
+            wert = s.locator(f'#gd-{feld}').input_value()
+            self.assertTrue(wert.startswith(vor) and '[Sprecher' not in wert and wert.count('Seit drei') == 1, wert)
+        self.assertFalse(s.locator('#gd-d-befund').is_visible())
+        # Leerzeichen am Ende bleibt beim Tippen stehen, obwohl der Server es weglässt
+        s.locator('#gd-anamnese').press_sequentially('Husten seit ')
+        self.text(s, '#gd-gesichert', 'Gespeichert')
+        s.wait_for_timeout(300)
+        self.assertEqual(s.locator('#gd-anamnese').input_value(), 'Husten seit ')
+        self.assertEqual(s.locator('#gd-text').input_value(), '')
+        s.locator('#gd-diktat').click()
+        self.text(s, '#gd-wort', 'Diktat läuft')
+        s.wait_for_timeout(1200)
+        s.get_by_role('button', name='Diktat beenden').click()
+        self.werte(s, '#gd-text', '--- Diktat, ')
+        self.assertTrue(s.locator('#gd-ja').count(), 'für das Gespräch bleibt der Haken nötig')
+        s.reload()
+        self.assertIn('Vorher getippt', s.locator('#gd-befund').input_value())
+
+    def test_danach_zu_tun(self):
+        """Nichts ist angehakt; anhaken, dazuschreiben, mit einem Klick an den Empfang, dort abhaken."""
+        s = self.seite('?s=00000000000000000000000000004711')
+        karte = s.locator('#gd-danach')
+        self.assertEqual(karte.locator('input:checked').count(), 0)
+        knopf = s.locator('#gd-danach-geben')
+        knopf.click()
+        self.assertTrue(s.locator('.error:visible').count(), 'ohne Auswahl steht der Grund da')
+        karte.get_by_text('Bescheinigung für den Arbeitgeber').click()
+        karte.get_by_text('Rezept vorbereiten').click()
+        s.locator('#gd-danach-neu').fill('Befund faxen')
+        s.locator('#gd-danach-neu').press('Enter')
+        self.assertEqual(knopf.inner_text().strip(), '3 Aufgaben an den Empfang geben')
+        # Angehaktes geht nicht still verloren: weder beim Übertragen noch beim Wechsel in der Liste
+        s.locator('#gd-senden').click()
+        self.text(s, '.error', 'noch etwas angehakt')
+        s.locator('#gd-liste a[href]').last.click()
+        self.assertIn('4711', s.url)
+        knopf.click()
+        self.text(s, '#gd-danach .gd-gabe', 'Befund faxen')
+        e = self.seite('aufgaben')
+        block = e.locator('.gd-auftrag', has_text='Befund faxen')
+        self.assertIn('Mustermann, Max', block.inner_text())
+        block.locator('.gd-aufgabe', has_text='Befund faxen').get_by_role('button', name='Erledigt').click()
+        e.locator('.notice', has_text='Erledigt').wait_for()
+        self.assertEqual(e.locator('.gd-aufgabe', has_text='Befund faxen').count(), 0)
+        s.reload()
+        self.text(s, '#gd-danach .gd-gabe', 'erledigt')
+        # neues Gespräch: erst der Patient, dann entsteht es mit dem Weitergeben von selbst
+        s = self.probe()
+        s.locator('#gd-danach').get_by_text('Blutabnahme').click()
+        s.locator('#gd-danach-geben').click()
+        self.text(s, '.error', 'Noch ohne Patient')
+        self.waehlen(s, 'Musterfrau')
+        s.locator('#gd-danach-geben').click()
+        self.text(s, '#gd-danach .gd-gabe', 'Blutabnahme')
+
+    def test_neue_vorschlaege_behalten_angehaktes(self):
+        """Sucht die KI noch einmal, bleibt Angehaktes stehen, auch wenn der neue Vorschlag fehlt; kommt er wieder, steht er nur einmal da."""
+        s = self.seite('?s=00000000000000000000000000004711')
+        punkt = '<label class="gd-haken"><input type="checkbox" name="punkte[]" value="{0}"><span>{0}</span></label>'
+        termin, labor = punkt.format('Termin in zwei Wochen'), punkt.format('Labor holen')
+        karten = [termin + labor, '<p class="gd-wartet">Die KI sucht …</p>', labor, termin]
+        dran = []
+
+        def antwort(r):
+            a = r.fetch()
+            j = a.json()
+            j.update(danach=karten[min(len(dran), 3)], wartet=False)
+            dran.append(1)
+            r.fulfill(response=a, json=j)
+        s.route('**/speichern', antwort)
+        haken = s.locator('#gd-danach input[value="Termin in zwei Wochen"]')
+        for i, wort in enumerate(('eins', 'zwei', 'drei', 'vier')):
+            s.locator('#gd-text').press_sequentially(' ' + wort)
+            self.text(s, '#gd-gesichert', 'Gespeichert')
+            s.wait_for_timeout(200)
+            if i == 0:
+                haken.check()
+            self.assertEqual((haken.count(), haken.is_checked()), (1, True), wort)
+        haken.uncheck()
+
+    def test_abgelehntes_diktat_sperrt_nichts(self):
+        """Lehnt der Server ein Diktat endgültig ab, steht der Grund da, und die Seite geht normal weiter."""
+        s = self.probe()
+        s.route('**/aufnahme-teil', lambda r: r.fulfill(status=422, json={'ok': False, 'error': 'Diese Aufnahme gibt es nicht mehr.'}))
+        s.locator('[data-diktat=befund]').click()
+        self.text(s, '#gd-tonfehler', 'gibt es nicht mehr')
+        s.unroute('**/aufnahme-teil')
+        s.locator('#gd-liste a[href]').last.click()
+        s.wait_for_url('**?s=*')
+
     def test_server_weg_waehrend_der_aufnahme(self):
         """Fällt die Verbindung aus, läuft die Aufnahme weiter und wird vollständig nachgereicht."""
         s = self.probe()
@@ -364,7 +476,7 @@ class Doku(unittest.TestCase):
         bilder = os.environ.get('DOKU_BILDER')
         for breite in (1500, 1400, 1024, 820, 390):
             with self.subTest(breite=breite):
-                for name, pfad in (('gespraech', f'?s={k}'), ('offen', '?b=offen'), ('einstellungen', 'einstellungen'), ('leer', '')):
+                for name, pfad in (('gespraech', f'?s={k}'), ('offen', '?b=offen'), ('einstellungen', 'einstellungen'), ('aufgaben', 'aufgaben'), ('leer', '')):
                     s = self.seite(pfad, breite)
                     self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, f'{name}: waagrecht zu breit')
                     if name == 'gespraech':

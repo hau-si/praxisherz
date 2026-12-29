@@ -5,7 +5,7 @@ declare(strict_types=1);
  * als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/doku (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Ansicht, Anweisung, Aufnahmen, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Start, Unvollstaendig, Woerter, Zuordnung};
+use PraxisherzDoku\{Akte, Ansicht, Anweisung, Aufgaben, AufgabenModul, Aufnahmen, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Start, Unvollstaendig, Woerter, Zuordnung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -55,8 +55,9 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
 
 function doku_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, doku_modul()->csrf()), 0, 32); }
 
-/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung; Texte nur mit Unterschrift der Sitzung. */
-function doku_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung; Texte nur mit Unterschrift der Sitzung. $zahl: Die Zahl offener Aufgaben kann sich geändert haben. */
+function doku_weiter(string $ziel, string $ok = '', string $fehler = '', bool $zahl = false): never {
+    if ($zahl) AufgabenModul::melden();
     $text = mb_substr($fehler !== '' ? $fehler : $ok, 0, 500);
     [$ort, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
     if ($text !== '') $ort .= (str_contains($ort, '?') ? '&' : '?') . http_build_query([($fehler !== '' ? 'fehler' : 'ok') => $text, 'z' => doku_zeichen($text)]);
@@ -69,9 +70,9 @@ function doku_weiter(string $ziel, string $ok = '', string $fehler = ''): never 
 /** Stand eines Gesprächs für die offene Seite; Texte nur, wenn sie eine andere Fassung haben als dort. */
 function doku_stand(PraxisherzModul $k, array $s, int $g, int $e, string $fenster): array {
     $wer = ['p' => Zuordnung::marke($s), 'zeile' => Ansicht::zeile($s, true)];
-    if ($s['stand'] === 'uebertragen') { [$t, $art] = Akte::gdtStand($k, $s); return ['ok' => true, 'fertig' => true, 'gdt' => $t, 'gdt_art' => $art, 'gdt_offen' => $s['gdt'] !== '' && $s['gdt_stand'] === '']; }
-    $zahlen = Entwurf::neueZahlen($s['entwurf'], $s['gespraech']);
-    return $wer + ['ok' => true, 'g' => (int)$s['g_nr'], 'e' => (int)$s['e_nr'], 'wartet' => Ansicht::wartet($s), 'fest' => Sitzungen::hoertNoch($s), 'lage' => Ansicht::lage($k, $s, $fenster), 'neu' => Ansicht::neuKnopf($k, $s), 'grund' => Akte::hindernis($k, $s),
+    if ($s['stand'] === 'uebertragen') { [$t, $art] = Akte::gdtStand($k, $s); return ['ok' => true, 'fertig' => true, 'gdt' => $t, 'gdt_art' => $art, 'gdt_offen' => $s['gdt'] !== '' && $s['gdt_stand'] === '', 'danach' => Ansicht::danachKi($k, $s), 'danach_wartet' => $s['a_stand'] === 'wartet']; }
+    $zahlen = Entwurf::neueZahlen($s['entwurf'], Sitzungen::gesagt($s));
+    return $wer + ['ok' => true, 'g' => (int)$s['g_nr'], 'e' => (int)$s['e_nr'], 'wartet' => Ansicht::wartet($s), 'fest' => Sitzungen::hoertGespraech($s), 'danach' => Ansicht::danachKi($k, $s), 'diktat' => (object)Ansicht::diktatStand($s), 'lage' => Ansicht::lage($k, $s, $fenster), 'neu' => Ansicht::neuKnopf($k, $s), 'grund' => Akte::hindernis($k, $s), 'ohne_patient' => (int)$s['probe'] === 1,
         'ohne' => Ansicht::ohneSprecher($s['gespraech']), 'zahlen' => array_map(Ansicht::zahlenText(...), $zahlen)]
         + ((int)$s['g_nr'] !== $g ? ['gespraech' => $s['gespraech']] : []) + ((int)$s['e_nr'] !== $e ? ['entwurf' => array_intersect_key($s['entwurf'], Entwurf::FELDER)] : []);
 }
@@ -81,8 +82,10 @@ try {
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden(dirname(__DIR__) . '/public/assets', $m[1], ['css', 'js']);
     $k = doku_modul();
     $r = [];
-    foreach (['aufnehmen', 'uebertragen', 'einstellungen'] as $x) $r[$x] = $k->recht($x);
+    foreach (['aufnehmen', 'uebertragen', 'einstellungen', 'aufgaben'] as $x) $r[$x] = $k->recht($x);
     $r['aufnehmen'] = $r['aufnehmen'] || $r['uebertragen'];          // wer übertragen darf, muss den Entwurf auch sehen
+    $empfang = $r['aufgaben'];                                       // Hinweis nur für die, die sie erledigen
+    $r['aufgaben'] = $r['aufgaben'] || $r['aufnehmen'];              // wer Aufgaben vergibt, darf nachsehen, was daraus wurde
     if (!array_filter($r)) $k->verweigern();
     $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
     Ansicht::$r = $r;
@@ -99,6 +102,7 @@ try {
             if ($z['bald'] > 0) $o[] = ['titel' => 'Gesprächsnotizen werden bald gelöscht', 'text' => ($z['bald'] === 1 ? 'Ein Entwurf ist' : $z['bald'] . ' Entwürfe sind') . ' noch nicht übertragen und wird in höchstens ' . Sitzungen::TAGE_HINWEIS . ' Tagen gelöscht.', 'marke' => '', 'stufe' => 'warn', 'zahl' => $z['bald'], 'link' => '/doku/?b=offen'];
             elseif ($z['offen'] > 0) $o[] = ['titel' => $z['offen'] === 1 ? '1 Gesprächsnotiz offen' : $z['offen'] . ' Gesprächsnotizen offen', 'text' => 'Noch nicht in die Akte übertragen.', 'marke' => '', 'stufe' => 'warn', 'zahl' => $z['offen'], 'link' => '/doku/?b=offen'];
         }
+        if ($empfang && ($n = Aufgaben::zahl()) > 0) $o[] = ['titel' => $n === 1 ? '1 Aufgabe aus dem Sprechzimmer' : $n . ' Aufgaben aus dem Sprechzimmer', 'text' => 'Nach einem Gespräch an den Empfang gegeben, noch nicht erledigt.', 'marke' => '', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/doku/aufgaben'];
         $json(['hinweise' => $o]);
     }
     if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
@@ -145,7 +149,7 @@ try {
             $zahl = static fn(string $n): int => is_int($e[$n] ?? null) ? $e[$n] : 0;
             $fenster = is_string($e['fenster'] ?? null) ? $e['fenster'] : '';
             if ($rel === '/aufnahme-start') {
-                $nr = Aufnahmen::beginnen($k, $e['s'], $fenster, ($e['einverstanden'] ?? false) === true, $wer);
+                $nr = Aufnahmen::beginnen($k, $e['s'], $fenster, ($e['einverstanden'] ?? false) === true, $wer, null, is_string($e['ziel'] ?? null) ? $e['ziel'] : '');
                 Ki::markeSetzen();
                 $json(['ok' => true, 'nr' => $nr]);
             }
@@ -155,7 +159,7 @@ try {
             }
             if ($rel === '/speichern') {
                 if (is_string($e['gespraech'] ?? null)) Sitzungen::gespraechSpeichern($k, $e['s'], $e['gespraech'], $zahl('g'));
-                if (is_array($e['felder'] ?? null)) Sitzungen::entwurfSpeichern($k, $e['s'], $e['felder'], $zahl('e'));
+                if (is_array($e['felder'] ?? null)) Sitzungen::entwurfSpeichern($k, $e['s'], $e['felder'], $zahl('e'), null, is_array($e['vorher'] ?? null) ? $e['vorher'] : null);
             }
             if ($rel === '/zuordnen') Sitzungen::zuordnen($k, $e['s'], $patient, is_string($e['vorher'] ?? null) ? $e['vorher'] : '');
             if ($rel === '/nachsehen') { Ki::lauf($k, $e['s']); Akte::quittungen($k, $e['s']); }
@@ -176,7 +180,7 @@ try {
     }
 
     if ($rel === '') $rel = '/';
-    if ($rel === '/' && !$r['aufnehmen'] && $methode === 'GET') { header('Location: ' . $base . '/einstellungen', true, 303); exit; }
+    if ($rel === '/' && !$r['aufnehmen'] && $methode === 'GET') { header('Location: ' . $base . ($r['aufgaben'] ? '/aufgaben' : '/einstellungen'), true, 303); exit; }
     if ($rel === '/offen' && $methode === 'GET') { if (!$r['aufnehmen']) $k->verweigern(); header('Location: ' . Ansicht::u('/', ['b' => 'offen']), true, 303); exit; }      // frühere Adresse
     if (!isset(Ansicht::SEITEN[$rel])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
@@ -209,8 +213,9 @@ try {
                     Akte::wiederOeffnen($k, $id);
                     doku_weiter($hier, 'Der Entwurf ist wieder offen. Bitte noch einmal prüfen und übertragen.');
                 case '/ loeschen':
+                    $da = array_filter(array_merge([], ...array_values(Aufgaben::zum($k, $id))), static fn(array $a): bool => $a['stand'] === 'offen');
                     Sitzungen::loeschen($k, $id);
-                    doku_weiter(Ansicht::u('/', ['b' => $text('b') === 'fertig' ? 'fertig' : 'offen']), 'Gespräch und Entwurf gelöscht.');
+                    doku_weiter(Ansicht::u('/', ['b' => $text('b') === 'fertig' ? 'fertig' : 'offen']), 'Gespräch und Entwurf gelöscht.' . ($da ? ' Die Aufgaben am Empfang bleiben stehen.' : ''));
                 case '/ erneut':
                     Aufnahmen::beenden($id, $nr, null);
                     Ki::markeSetzen();
@@ -222,8 +227,22 @@ try {
                     $z = Ki::zustand($k, 'text');
                     if (!$z['an']) throw new InvalidArgumentException($z['grund']);
                     Sitzungen::entwurfBestellen($k, $id, true, (int)$text('e_nr'));
+                    Aufgaben::bestellen($k, $id);
                     Ki::markeSetzen();
                     doku_weiter($hier);
+                case '/ danach':
+                    $n = Aufgaben::geben($k, $id, $text('gabe'), [...(is_array($_POST['punkte'] ?? null) ? $_POST['punkte'] : []), $text('neu')], $text('p'), $wer);
+                    doku_weiter($hier . '#gd-danach', $n === 0 ? 'Schon an den Empfang gegeben.' : ($n === 1 ? '1 Aufgabe' : $n . ' Aufgaben') . ' an den Empfang gegeben.', '', true);
+                case '/ danach-zurueck':
+                    Aufgaben::zuruecknehmen($id, $text('gabe'));
+                    doku_weiter($hier . '#gd-danach', 'Zurückgenommen. Am Empfang steht davon nichts mehr.', '', true);
+                case '/aufgaben erledigt':
+                case '/aufgaben zurueck':
+                    $neu = Aufgaben::abhaken((int)$text('id'), $aktion === 'erledigt', $wer);
+                    doku_weiter(Ansicht::u('/aufgaben', $aktion === 'zurueck' ? ['b' => 'erledigt'] : []), $aktion === 'erledigt' ? ($neu ? 'Erledigt. Zurückholen geht unter „Erledigt“.' : 'War schon erledigt.') : ($neu ? 'Die Aufgabe ist wieder offen.' : 'Die Aufgabe war schon offen.'), '', true);
+                case '/einstellungen danach':
+                    $n = Aufgaben::einstellen($text('liste'), $text('ki') === '1', $text('gesehen'));
+                    doku_weiter($einst . '#danach', 'Gespeichert: ' . ($n === 1 ? '1 Vorschlag' : $n . ' Vorschläge') . ' der Praxis, Vorschläge der KI ' . (Aufgaben::kiAn() ? 'an.' : 'aus.'));
                 case '/einstellungen ki':
                     doku_weiter($einst . '#ki', Ki::speichern($k, $_POST));
                 case '/einstellungen anweisung':
@@ -246,7 +265,7 @@ try {
         } catch (PDOException $e) {
             throw $e;
         } catch (InvalidArgumentException | RuntimeException $e) {
-            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'woerter' => 'woerter', 'von-selbst' => 'von-selbst', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : $hier, '', $e->getMessage());
+            doku_weiter($rel === '/einstellungen' ? $einst . '#' . (['ki' => 'ki', 'woerter' => 'woerter', 'danach' => 'danach', 'von-selbst' => 'von-selbst', 'bestaetigung' => 'bestaetigungen'][$aktion] ?? 'anweisung') : ($rel === '/aufgaben' ? Ansicht::u('/aufgaben') : $hier), '', $e->getMessage());
         }
     }
 
@@ -257,6 +276,7 @@ try {
     $echt = $text !== '' && is_string($_GET['z'] ?? null) && hash_equals(doku_zeichen($text), $_GET['z']);
     $meldung = $echt ? Ansicht::meldung(isset($_GET['ok']) ? $text : '', isset($_GET['ok']) ? '' : $text) : '';
     if ($rel === '/einstellungen') $inhalt = Ansicht::einstellungen($k);
+    elseif ($rel === '/aufgaben') $inhalt = Ansicht::aufgaben($k, ($_GET['b'] ?? '') === 'erledigt' ? 'erledigt' : 'offen');
     else {
         $s = is_string($_GET['s'] ?? null) ? Sitzungen::eins($k, $_GET['s']) : null;
         if (!$s && isset($_GET['s'])) $meldung .= Ansicht::meldung('', 'Dieses Gespräch gibt es nicht mehr.');

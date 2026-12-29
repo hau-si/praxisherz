@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.1-beta.1
+
+- „Mein Tag“ zählt unter „Aus anderen Modulen“ auch offene Aufgaben aus dem Sprechzimmer (Doku ab 0.1.0-beta.5).
+- Nur mit Tests geprüft.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.63. Auch Server im stabilen Kanal bekommen sie.

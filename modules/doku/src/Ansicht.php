@@ -4,7 +4,7 @@ namespace PraxisherzDoku;
 
 /** HTML des Moduls. Texte kommen maskiert heraus; Farben und Größen stehen in public/assets/doku.css. */
 final class Ansicht {
-    public const SEITEN = ['/' => ['Gespräch', 'mikrofon', 'aufnehmen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellungen']];
+    public const SEITEN = ['/' => ['Gespräch', 'mikrofon', 'aufnehmen'], '/aufgaben' => ['Aufgaben', 'checkliste', 'aufgaben'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'einstellungen']];
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
@@ -61,10 +61,10 @@ final class Ansicht {
         $o = '<div class="gd-seite"' . $oeffnet . ($fertig ? '' : ' id="gd" data-s="' . $s['id'] . '" data-p="' . $wem . '" data-g="' . (int)$s['g_nr'] . '" data-e="' . (int)$s['e_nr'] . '" data-wartet="' . (self::wartet($s) ? 1 : 0) . '"') . '>'
             . '<div class="pk-platz">' . ((int)$s['probe'] === 1 ? '<div id="gd-wahl" class="pk-gleich"></div>' : self::patientKarte($s, $p, $fertig ? '' : $wem)) . '</div>'
             . '<div class="gd-raster' . ($neu && $b !== '' ? ' gd-liste-vorn' : '') . '">' . self::spalte($k, $s, $b !== '' ? $b : ($fertig ? 'fertig' : 'offen')) . '<div class="gd-arbeit">';
-        if ($fertig) return $o . self::fertig($k, $s) . '</div></div></div>';
+        if ($fertig) return $o . self::fertig($k, $s) . self::danachKarte($k, $s) . '</div></div></div>';
         $h = \PraxisherzGdt::haken($k);
         return $o . ($h['gdt'] || $h['fhir'] ? '' : '<p class="gd-grund">Für Doku ist noch kein Weg nach T2med eingeschaltet (Einrichtung → T2med → Zugang je Modul).</p>')
-            . self::aufnahmeKarte($k, $s) . '<div class="gd-gitter">' . self::gespraechKarte($s) . self::entwurfKarte($k, $s) . '</div></div></div></div>';
+            . self::aufnahmeKarte($k, $s) . '<div class="gd-gitter">' . self::gespraechKarte($s) . self::entwurfKarte($k, $s) . '</div>' . self::danachKarte($k, $s) . '</div></div></div>';
     }
 
     /** Patientenleiste der Basis; $wem = Prüfwert für die Mülltonne, '' = der Patient ist fest (übertragen). */
@@ -113,7 +113,7 @@ final class Ansicht {
         return $o . '</div>';
     }
 
-    public static function wartet(array $s): bool { return $s['e_stand'] === 'wartet' || (bool)array_filter($s['aufnahmen'], static fn(array $a): bool => $a['stand'] === 'wartet'); }
+    public static function wartet(array $s): bool { return $s['e_stand'] === 'wartet' || $s['a_stand'] === 'wartet' || (bool)array_filter($s['aufnahmen'], static fn(array $a): bool => $a['stand'] === 'wartet'); }
 
     private static function aufnahmeKarte(\PraxisherzModul $k, array $s): string {
         $z = Ki::zustand($k, 'ton');
@@ -124,8 +124,8 @@ final class Ansicht {
             $schon = Aufnahmen::einverstanden($s);
             $o .= '<div id="gd-vor">' . ($schon ? '<p class="gd-klein">' . self::ico('haken') . 'Einverständnis bestätigt um ' . doku_uhr((int)$s['einverstanden'], 'H:i') . ' Uhr.</p>'
                 : (Bestaetigung::noetig('einverstanden') ? '<label class="gd-haken"><input type="checkbox" id="gd-ja"> <span>' . doku_h(Aufnahmen::EINVERSTANDEN) . '</span></label>' : '<p class="gd-klein">Nur aufnehmen, wenn alle im Raum einverstanden sind.</p>'))
-                . '<div class="gd-knoepfe"><button type="button" class="button ' . $haupt . ' mit-icon" id="gd-start">' . self::ico('mikrofon') . '<span>' . ($s['aufnahmen'] ? 'Aufnahme fortsetzen' : 'Aufnahme starten') . '</span></button>'
-                . '<label class="gd-mikro" id="gd-mikro" hidden><span>Mikrofon</span><select id="gd-mikrowahl"></select></label></div></div>'
+                . '<div class="gd-knoepfe"><button type="button" class="button ' . $haupt . ' mit-icon" id="gd-start">' . self::ico('mikrofon') . '<span>' . (array_filter($s['aufnahmen'], static fn(array $a): bool => $a['ziel'] === '') ? 'Aufnahme fortsetzen' : 'Aufnahme starten') . '</span></button><button type="button" class="button secondary mit-icon" id="gd-diktat">' . self::ico('mikrofon') . '<span>Diktieren</span></button>'
+                . '<span class="gd-klein" id="gd-dhin">Diktat: nur Sie sprechen' . (Bestaetigung::noetig('einverstanden') && !$schon ? ', ohne Haken' : '') . '.</span><label class="gd-mikro" id="gd-mikro" hidden><span>Mikrofon</span><select id="gd-mikrowahl"></select></label></div></div>'
                 . '<div id="gd-laeuft" hidden><p class="gd-zeit"><span class="gd-punkt" aria-hidden="true"></span><strong id="gd-wort">Aufnahme läuft</strong> <span id="gd-uhr">0:00</span></p>'
                 . '<meter id="gd-pegel" min="0" max="100" value="0" aria-label="Lautstärke am Mikrofon"></meter><div class="gd-knoepfe"><button type="button" class="button primary" id="gd-ende">Aufnahme beenden</button>'
                 . '<button type="button" class="button secondary" id="gd-pause">Pause</button></div></div><p class="error" id="gd-tonfehler" role="alert" hidden></p>';
@@ -137,7 +137,8 @@ final class Ansicht {
     public static function lage(\PraxisherzModul $k, array $s, string $fenster = ''): string {
         $o = '';
         foreach ($s['aufnahmen'] as $a) {
-            $n = 'Aufnahme ' . (int)$a['nr'];
+            $n = Aufnahmen::name($a, $s['aufnahmen']);
+            if (Aufnahmen::insFeld($a) && in_array($a['stand'], ['wartet', 'leer'], true) && $a['fehler'] === '') continue;          // steht am Feld
             $hin = ['s' => $s['id'], 'nr' => (int)$a['nr']];
             $wegK = self::knopf('verwerfen', $hin, 'Verwerfen', 'button secondary small', ' data-loeschen="Aufnahme löschen?"');
             if ($a['stand'] === 'wartet') $o .= '<p class="gd-wartet">' . $n . ' wird in Text umgewandelt …' . ($a['fehler'] !== '' ? ' Neuer Versuch nach: ' . doku_h($a['fehler']) : '') . '</p>' . (($g = Ki::wartegrund($k, 'ton')) !== '' ? '<p class="gd-grund">' . doku_h($g) . '</p>' : '');
@@ -152,20 +153,23 @@ final class Ansicht {
     }
 
     private static function gespraechKarte(array $s): string {
-        $fest = Sitzungen::hoertNoch($s);
+        $fest = Sitzungen::hoertGespraech($s);
         return '<details class="card gd-gespraech" id="gd-gespraech" open><summary><h2>Gespräch</h2></summary><p class="gd-klein" id="gd-ohne"' . (self::ohneSprecher($s['gespraech']) ? '' : ' hidden') . '>Ohne Sprechertrennung: Die gewählte KI unterscheidet nicht, wer spricht.</p>'
-            . '<textarea id="gd-text" maxlength="' . Sitzungen::GESPRAECH_MAX . '" aria-label="Text des Gesprächs" spellcheck="false" data-nicht-merken placeholder="Nach der Aufnahme steht hier das Gespräch. Sie können auch selbst etwas schreiben."' . ($fest ? ' readonly' : '') . '>' . doku_h($s['gespraech']) . '</textarea>'
+            . '<textarea id="gd-text" maxlength="' . Sitzungen::GESPRAECH_MAX . '" aria-label="Text des Gesprächs" spellcheck="false" data-nicht-merken placeholder="Nach der Aufnahme steht hier das Gespräch, darunter ein Diktat. Sie können auch selbst etwas schreiben."' . ($fest ? ' readonly' : '') . '>' . doku_h($s['gespraech']) . '</textarea>'
             . '<p class="gd-klein">Von der Spracherkennung, kann Hörfehler enthalten. Die Nummern der Sprecher gelten nur innerhalb einer Aufnahme.</p></details>';
     }
 
     public static function ohneSprecher(string $t): bool { return Ki::laden()['sprecher'] && str_contains($t, '--- Aufnahme ') && !str_contains($t, '[Sprecher '); }
 
     private static function entwurfKarte(\PraxisherzModul $k, array $s): string {
-        $zahlen = Entwurf::neueZahlen($s['entwurf'], $s['gespraech']);
+        $zahlen = Entwurf::neueZahlen($s['entwurf'], Sitzungen::gesagt($s));
+        $mikro = Ki::zustand($k, 'ton')['an'];
+        $diktat = self::diktatStand($s);
         $o = '<section class="card gd-entwurf" aria-labelledby="gd-ent-h"><div class="gd-kopf"><h2 id="gd-ent-h">Entwurf für die Akte</h2><span class="gd-stand" id="gd-gesichert" role="status"></span></div>'
             . '<form method="post" id="gd-akte" action="' . doku_h(self::u('/')) . '" data-nicht-merken>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="uebertragen"><input type="hidden" name="s" value="' . $s['id'] . '"><input type="hidden" name="p" value="' . Zuordnung::marke($s) . '"><input type="hidden" name="e_nr" id="gd-enr" value="' . (int)$s['e_nr'] . '">';
         foreach (Entwurf::FELDER as $f => $name) {
-            $o .= '<div class="gd-feld"><label for="gd-' . $f . '">' . $name . '</label><textarea name="felder[' . $f . ']" id="gd-' . $f . '" data-feld="' . $f . '" rows="3" maxlength="' . Entwurf::SPEICHER_MAX . '">' . doku_h($s['entwurf'][$f]) . '</textarea>'
+            $o .= '<div class="gd-feld"><div class="gd-feldkopf"><label for="gd-' . $f . '">' . $name . '</label>' . ($mikro ? '<button type="button" class="ib" data-diktat="' . $f . '" aria-pressed="false" title="' . $name . ' diktieren" aria-label="' . $name . ' diktieren">' . self::ico('mikrofon') . '</button>' : '') . '</div><textarea name="felder[' . $f . ']" id="gd-' . $f . '" data-feld="' . $f . '" rows="3" maxlength="' . Entwurf::SPEICHER_MAX . '">' . doku_h($s['entwurf'][$f]) . '</textarea>'
+                . '<p class="gd-klein gd-diktat" id="gd-d-' . $f . '"' . (isset($diktat[$f]) ? '' : ' hidden') . '>' . doku_h($diktat[$f] ?? '') . '</p>'
                 . '<p class="gd-zahl" id="gd-z-' . $f . '"' . (isset($zahlen[$f]) ? '' : ' hidden') . '>' . doku_h(self::zahlenText($zahlen[$f] ?? [])) . '</p></div>';
         }
         $marke = new \PraxisherzMarke((string)$s['marke']);
@@ -190,7 +194,7 @@ final class Ansicht {
 
     /** Knopf „Entwurf schreiben lassen“ bzw. „Neu zusammenfassen“; darunter, warum er fehlt oder was nicht geklappt hat. */
     public static function neuKnopf(\PraxisherzModul $k, array $s): string {
-        if ($s['e_stand'] === 'wartet' || Sitzungen::hoertNoch($s) || trim($s['gespraech']) === '') return '';
+        if ($s['e_stand'] === 'wartet' || Sitzungen::hoertGespraech($s) || trim($s['gespraech']) === '') return '';
         $o = $s['e_stand'] === 'fehler' ? '<p class="gd-problem">Die KI hat keinen Entwurf geliefert: ' . doku_h($s['e_fehler']) . '</p>' : '';
         $z = Ki::zustand($k, 'text');
         if (!$z['an']) return $o . '<p class="gd-grund">' . doku_h($z['grund']) . '</p>';
@@ -201,11 +205,83 @@ final class Ansicht {
 
     private static function fertig(\PraxisherzModul $k, array $s): string {
         [$text, $art] = Akte::gdtStand($k, $s);
-        $o = '<section class="card gd-fertig" data-s="' . $s['id'] . '" data-gdt="' . ($s['gdt'] !== '' && $s['gdt_stand'] === '' ? 1 : 0) . '"><h2>Übertragen</h2><p>' . doku_h(doku_uhr((int)$s['uebertragen'])) . ' Uhr' . ($s['uebertragen_von'] !== '' ? ' von ' . doku_h($s['uebertragen_von']) : '') . '. ' . doku_h($s['akte_weg']) . '</p>'
+        $o = '<section class="card gd-fertig" data-s="' . $s['id'] . '" data-gdt="' . ($s['gdt'] !== '' && $s['gdt_stand'] === '' ? 1 : 0) . '" data-danach="' . ($s['a_stand'] === 'wartet' ? 1 : 0) . '"><h2>Übertragen</h2><p>' . doku_h(doku_uhr((int)$s['uebertragen'])) . ' Uhr' . ($s['uebertragen_von'] !== '' ? ' von ' . doku_h($s['uebertragen_von']) : '') . '. ' . doku_h($s['akte_weg']) . '</p>'
             . '<p id="gd-gdt" class="gd-gdt ' . $art . '"' . ($text === '' ? ' hidden' : '') . ' role="status">' . doku_h($text) . '</p>';
         if ($s['gdt_stand'] === 'fehler' && !empty(self::$r['uebertragen'])) $o .= self::knopf('wiederoeffnen', ['s' => $s['id']], 'Noch einmal übertragen', 'button primary');
         foreach (Entwurf::FELDER as $f => $name) if ($s['entwurf'][$f] !== '') $o .= '<h3>' . $name . '</h3><p class="gd-lesen">' . nl2br(doku_h($s['entwurf'][$f])) . '</p>';
         return $o . '<p class="gd-klein">Gespräch und Entwurf werden hier am ' . doku_uhr(Sitzungen::loeschtAm($s), 'd.m.Y') . ' gelöscht.</p></section>';
+    }
+
+    // ---- Danach zu tun: Punkte für den Empfang -----------------------------------------------------------------------------------
+    /** Was an den Feldern über ihr Diktat steht. @return array<string,string> */
+    public static function diktatStand(array $s): array {
+        $o = [];
+        foreach ($s['aufnahmen'] as $a) {
+            if (!Aufnahmen::insFeld($a)) continue;
+            $t = match ($a['stand']) { 'wartet' => 'Das Diktat wird in Text umgewandelt …', 'leer' => 'Diktat: kein gesprochener Text erkannt.', 'fehler' => 'Das Diktat ist noch nicht im Text. Mehr dazu oben bei „Aufnahme“.', default => '' };
+            if ($t !== '') $o[$a['ziel']] = $t; else unset($o[$a['ziel']]);
+        }
+        return $o;
+    }
+
+    /** @param list<string> $punkte */
+    private static function punkte(array $punkte): string {
+        return implode('', array_map(static fn(string $p): string => self::haken('punkte[]', $p, false, $p), $punkte));
+    }
+
+    /** Vorschläge der KI (auch einzeln für /nachsehen); nie angehakt. */
+    public static function danachKi(\PraxisherzModul $k, array $s): string {
+        if (!Aufgaben::kiAn()) return '';
+        if ($s['a_stand'] === 'wartet') return '<p class="gd-wartet">Die KI sucht im Gespräch nach Aufgaben …</p>';
+        if ($s['a_stand'] === 'fehler') return '<p class="gd-klein">Die KI hat keine Vorschläge geliefert: ' . doku_h($s['a_fehler']) . '</p>';
+        $schon = self::gegebene($k, $s['id']);
+        $neu = array_values(array_filter($s['vorschlaege'], static fn(string $p): bool => !isset($schon[mb_strtolower($p)])));
+        return $neu ? '<h3>Aus dem Gespräch, von der KI</h3>' . self::punkte($neu) : '';
+    }
+
+    /** @return array<string,true> Texte (klein), die zu diesem Gespräch schon am Empfang sind */
+    private static function gegebene(\PraxisherzModul $k, string $id): array {
+        $o = [];
+        foreach (Aufgaben::zum($k, $id) as $l) foreach ($l as $a) $o[mb_strtolower($a['text'])] = true;
+        return $o;
+    }
+
+    private static function danachKarte(\PraxisherzModul $k, array $s): string {
+        $o = '<section class="card gd-danach" id="gd-danach" aria-labelledby="gd-dan-h"><h2 id="gd-dan-h">Danach zu tun</h2>';
+        foreach (Aufgaben::zum($k, $s['id']) as $l) {
+            $fertig = array_filter($l, static fn(array $a): bool => $a['stand'] === 'erledigt');
+            $o .= '<div class="gd-gabe"><div><p class="gd-klein">' . self::ico('haken') . 'An den Empfang gegeben ' . doku_h(\PraxisherzModul::wann((int)$l[0]['zeit'])) . ($l[0]['von'] !== '' ? ' von ' . doku_h($l[0]['von']) : '') . '</p><ul>';
+            foreach ($l as $a) $o .= '<li>' . doku_h($a['text']) . ($a['stand'] === 'erledigt' ? ' <span class="tag ok">erledigt</span>' : '') . '</li>';
+            $o .= '</ul></div>' . ($fertig ? '' : self::knopf('danach-zurueck', ['s' => $s['id'], 'gabe' => $l[0]['gabe']], 'Zurücknehmen', 'button secondary small')) . '</div>';
+        }
+        $schon = self::gegebene($k, $s['id']);
+        $ki = array_fill_keys(array_map('mb_strtolower', $s['vorschlaege']), true);
+        $liste = array_values(array_filter(Aufgaben::liste(), static fn(string $p): bool => !isset($schon[mb_strtolower($p)]) && !isset($ki[mb_strtolower($p)])));
+        $haus = $liste ? self::punkte($liste) : '';
+        return $o . '<form method="post" id="gd-danach-form" action="' . doku_h(self::u('/')) . '" data-nicht-merken data-ohne="' . (int)$s['probe'] . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="danach"><input type="hidden" name="s" value="' . $s['id'] . '"><input type="hidden" name="p" value="' . Zuordnung::marke($s) . '"><input type="hidden" name="gabe" value="' . bin2hex(random_bytes(8)) . '">'
+            . '<div id="gd-danach-ki">' . self::danachKi($k, $s) . '</div>' . ($haus !== '' ? '<h3>Aus der Liste der Praxis</h3><div class="gd-punkte">' . $haus . '</div>' : '') . '<div id="gd-danach-eigene"></div>'
+            . '<input name="neu" id="gd-danach-neu" maxlength="' . Aufgaben::TEXT_MAX . '" autocomplete="off" placeholder="Noch etwas dazuschreiben" aria-label="Noch etwas dazuschreiben">'
+            . '<div class="gd-knoepfe"><button class="button secondary mit-icon" id="gd-danach-geben">' . self::ico('senden') . '<span>An den Empfang geben</span></button><span class="gd-klein">Von selbst geht nichts an den Empfang.</span></div></form></section>';
+    }
+
+    /** Seite „Aufgaben“ für den Empfang. $stand = offen | erledigt */
+    public static function aufgaben(\PraxisherzModul $k, string $stand): string {
+        $o = '<section class="card gd-aufgaben"><nav class="vg-reiter" aria-label="Stand">';
+        foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt'] as $w => $t) $o .= '<a class="vg-tab' . ($w === $stand ? ' on' : '') . '" href="' . doku_h(self::u('/aufgaben', $w === 'offen' ? [] : ['b' => $w])) . '"' . ($w === $stand ? ' aria-current="page"' : '') . '>' . $t . '<span class="n">' . Aufgaben::zahl($w) . '</span></a>';
+        $o .= '</nav>';
+        $alle = Aufgaben::alle($k, $stand);
+        if (!$alle) $o .= \PraxisherzModul::leer('checkliste', $stand === 'offen' ? 'Nichts zu tun. Hier steht, was aus dem Sprechzimmer an den Empfang gegeben wird.' : 'In den letzten ' . Aufgaben::TAGE_ERLEDIGT . ' Tagen wurde nichts abgehakt.');
+        foreach ($alle as $l) {
+            $p = $l[0]['patient'] + ['nummer' => '', 'nachname' => '', 'vorname' => '', 'geburtsdatum' => ''];
+            $name = self::patientName(['probe' => 0, 'patient' => $p]);
+            $info = array_filter([self::geb((string)$p['geburtsdatum']) !== '' ? 'geb. ' . self::geb((string)$p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']);
+            $o .= '<div class="gd-auftrag"><div class="gd-auftragkopf"><div><h2>' . doku_h($l[0]['patient'] ? $name : 'Ohne Patient (im Sprechzimmer geändert)') . '</h2><p class="gd-klein">' . doku_h(implode(' · ', [...$info, 'von ' . ($l[0]['von'] !== '' ? $l[0]['von'] : 'unbekannt'), \PraxisherzModul::wann((int)$l[0]['zeit'])])) . '</p></div>'
+                . ($p['nummer'] !== '' ? '<span class="akte-zeile" data-pk-modul="doku" data-pk-csrf="' . doku_h(self::$csrf) . '" data-pk-nummer="' . doku_h((string)$p['nummer']) . '"><button type="button" class="ib pk-akte" title="Akte in T2med öffnen" aria-label="Akte von ' . doku_h($name) . ' öffnen">' . self::ico('oeffnen') . '</button></span>' : '') . '</div>';
+            foreach ($l as $a) $o .= '<form method="post" class="gd-aufgabe" action="' . doku_h(self::u('/aufgaben')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . ($stand === 'offen' ? 'erledigt' : 'zurueck') . '"><input type="hidden" name="id" value="' . (int)$a['id'] . '"><span>' . doku_h($a['text'])
+                . ($stand === 'erledigt' ? '<small>erledigt ' . doku_h(\PraxisherzModul::wann((int)$a['erledigt'])) . ($a['erledigt_von'] !== '' ? ' von ' . doku_h($a['erledigt_von']) : '') . '</small>' : '') . '</span><button class="button secondary small">' . ($stand === 'offen' ? 'Erledigt' : 'Zurückholen') . '</button></form>';
+            $o .= '</div>';
+        }
+        return $o . '</section>';
     }
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
@@ -218,7 +294,7 @@ final class Ansicht {
     }
 
     public static function einstellungen(\PraxisherzModul $k): string {
-        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstWoerter() . self::einstAkte($k) . self::einstVonSelbst($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
+        return '<div data-einst>' . self::einstKi($k) . self::einstAnweisung() . self::einstWoerter() . self::einstDanach() . self::einstAkte($k) . self::einstVonSelbst($k) . self::einstBestaetigung($k) . self::einstAufbewahrung() . '</div>';
     }
 
     private static function einstKi(\PraxisherzModul $k): string {
@@ -266,6 +342,13 @@ final class Ansicht {
                 . '<ul class="gd-klein"><li>Was nach dem Doppelpunkt steht, ersetzt Doku in jeder neuen Aufnahme selbst, aber nur als ganzes Wort.</li><li>Alle Wörter gehen mit an die KI, die den Entwurf schreibt. Bitte keine Namen von Patienten eintragen.</li></ul><button class="button primary">Speichern</button>') . '</div></details>';
     }
 
+    private static function einstDanach(): string {
+        return '<details class="fold" id="danach" data-symbol="checkliste"><summary><h2>Danach zu tun</h2></summary><div class="fold-body"><p>Unter dem Entwurf lassen sich Aufgaben anhaken und an den Empfang geben. Dort stehen sie unter Doku → Aufgaben, bis jemand sie abhakt. Sehen kann sie, wer das Recht dazu hat (Einrichtung → Benutzer und Gruppen).</p>'
+            . self::einstForm('danach', '<input type="hidden" name="gesehen" value="' . Aufgaben::pruefwert() . '"><label class="gd-feld"><span>Vorschläge der Praxis, je Zeile einer</span><textarea name="liste" rows="8">' . doku_h(Aufgaben::listeText()) . '</textarea></label>'
+                . self::haken('ki', 'Die KI schlägt zusätzlich Aufgaben vor, die im Gespräch genannt wurden', Aufgaben::kiAn()) . '<p class="gd-klein">Dafür liest dieselbe KI, die den Entwurf schreibt, das Gespräch ein zweites Mal. Angehakt ist nie etwas; weiter geht nur, was Sie anhaken.</p>'
+                . '<details class="gd-mehr"><summary>Auftrag an die KI ansehen</summary><p class="gd-klein">' . nl2br(doku_h(Aufgaben::ANWEISUNG)) . '</p></details><button class="button primary">Speichern</button>') . '</div></details>';
+    }
+
     private static function einstAkte(\PraxisherzModul $k): string {
         return '<details class="fold" id="akte" data-symbol="herz"><summary><h2>In die Akte</h2></summary><div class="fold-body">' . $k->akteQuellen() . '<ul><li>Per GDT kommt ein Eintrag mit allen Feldern an, als Befund des Geräts „Praxisherz Gespräch dokumentieren“.</li>'
             . '<li>Über die T2med-API wird jedes Feld ein eigener Eintrag: Anamnese, Befund, Therapie und Prozedere.</li></ul><p class="gd-klein">Welcher Weg gilt, steht unter Einrichtung → T2med → Zugang je Modul.</p></div></details>';
@@ -297,6 +380,7 @@ final class Ansicht {
         return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Diese Fristen sind fest:</p><ul>'
             . '<li>Ton: gelöscht, sobald der Text da ist, spätestens nach ' . Aufnahmen::TON_STUNDEN . ' Stunden. Er liegt im Arbeitsspeicher und während der Umwandlung kurz in der KI-Warteschlange auf der Platte, nie in der Datenbank oder einer Sicherung.</li>'
             . '<li>Übertragene Gespräche und Entwürfe: ' . Sitzungen::TAGE_UEBERTRAGEN . ' Tage.</li><li>Nicht übertragene: ' . Sitzungen::TAGE_OFFEN . ' Tage nach der letzten Änderung. ' . Sitzungen::TAGE_HINWEIS . ' Tage vorher kommt ein Hinweis auf der Startseite.</li>'
+            . '<li>Aufgaben am Empfang: erledigte ' . Aufgaben::TAGE_ERLEDIGT . ' Tage, offene bleiben, bis jemand sie abhakt.</li>'
             . '</ul><p class="gd-klein">Was aufzubewahren ist, steht nach dem Übertragen in T2med. Datensicherungen des Servers enthalten Texte so lange, wie die Sicherungen aufbewahrt werden.</p></div></details>';
     }
 }

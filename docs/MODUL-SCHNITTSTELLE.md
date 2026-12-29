@@ -1920,12 +1920,12 @@ Im selben Ordner, genauso geschrieben: für die Ansichten Tag, Woche und Jahr. A
 Der Kalender prüft jeden Eintrag einzeln und lässt Unlesbares weg; eine Datei mit `stand` älter als sieben Tage oder über 1 MB beachtet er nicht. Fehlt sie (kein oder ein älteres Modul Personal), fehlen nur diese Angaben.
 Beispiel: `modules/personal/tests/plan-beispiel.json`.
 
-## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
+## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, Doku, QM → Aufgaben)
 
-Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und
+Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, Aufgaben aus dem Sprechzimmer in Doku und
 Lesepflichten und Aufgaben aus der Teambesprechung im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
 
-Austauschordner `tasks_telefon`, `dokumente_tasks`, `qm_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu`
+Austauschordner `tasks_telefon`, `dokumente_tasks`, `doku_tasks`, `qm_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu`
 schreiben, dann umbenennen. Aufgaben schreibt in jeden vorhandenen Ordner `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`) – Telefon und
 Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgaben.json`:
 

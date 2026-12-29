@@ -1,5 +1,14 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.0-beta.5
+
+- **Diktieren:** Der Knopf „Diktieren“ neben „Aufnahme starten“ nimmt nur Sie auf, ohne Haken und ohne Sprechertrennung. Der Text kommt als eigener Abschnitt „Diktat“ unter das Gespräch und fließt in den Entwurf ein.
+- **Direkt in ein Feld diktieren:** Mikrofon neben Anamnese, Befund, Therapie und Prozedere. Ein Klick beginnt, noch einmal klicken beendet. Der Text steht so im Feld, wie ihn die Spracherkennung liefert; ein neuer Entwurf der KI lässt ihn stehen. Was Sie inzwischen tippen, bleibt.
+- **Danach zu tun:** Unter dem Entwurf Aufgaben anhaken oder dazuschreiben und mit einem Klick an den Empfang geben. Angehakt ist nie etwas. Die Vorschläge der Praxis stehen unter Einstellungen → Danach zu tun; auf Wunsch schlägt die KI zusätzlich vor, was im Gespräch genannt wurde (ab Werk aus).
+- **Seite „Aufgaben“ für den Empfang:** eigenes Recht, ohne Einblick in Gespräch oder Entwurf. Offene Aufgaben bleiben, bis jemand sie abhakt, Erledigtes verschwindet nach 7 Tagen. Im Modul Aufgaben (ab 0.1.1-beta.1) steht ihre Zahl in „Mein Tag“.
+- Zwei Fenster am selben Entwurf: Änderungen in verschiedenen Feldern bleiben beide, nur dasselbe Feld gibt noch eine Rückfrage.
+- Nur mit Tests geprüft, nicht mit einem echten Mikrofon und nicht mit einer echten KI.
+
 ## 0.1.0-beta.4
 
 - **Wörterliste (Einstellungen → Wörterliste):** Namen, die die Spracherkennung oft falsch schreibt. Was Sie dazu als „gehört“ eintragen, ersetzt Doku in jeder neuen Aufnahme als ganzes Wort; Zahlen fasst es nie an. Alle Wörter gehen als Schreibhilfe mit an die KI, die den Entwurf schreibt.

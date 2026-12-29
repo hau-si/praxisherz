@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace PraxisherzTasks;
 
 /**
- * „Aus anderen Modulen“ in „Mein Tag“ (Wunsch des Nutzers 17.12.2026: nichts doppelt führen). Telefon, Dokumente und QM behalten ihre Aufgaben
+ * „Aus anderen Modulen“ in „Mein Tag“ (Wunsch des Nutzers 17.12.2026: nichts doppelt führen). Telefon, Dokumente, Doku und QM behalten ihre Aufgaben
  * selbst; sie legen in ihrem Austauschordner mit Aufgaben nur Zahlen ab (fuer-aufgaben.json: je Tag „ab“, Ziel '' alle | p:<Arbeitsplatz> |
  * u:<Anmeldename>, Art, Zahl – nie Inhalte). Aufgaben legt dort seine Arbeitsplätze ab (plaetze.json), damit die Module sie als Ziel anbieten.
  * Die Basis schreibt die offenen Aufgaben nach Hausbesuchen als eine Zahl in den Ordner der Verbindung „arbeitsplatz“ (hausbesuche.json); zu sehen nur mit dem Recht
@@ -12,7 +12,7 @@ namespace PraxisherzTasks;
  */
 final class AndereModule {
     /** Modul-ID => [Titel, Austauschordner, Link] */
-    public const MODULE = ['telefon' => ['Telefon', 'tasks_telefon', '/telefon/'], 'dokumente' => ['Dokumente', 'dokumente_tasks', '/dokumente/aufgaben'], 'qm' => ['QM', 'qm_tasks', '/qm/']];
+    public const MODULE = ['telefon' => ['Telefon', 'tasks_telefon', '/telefon/'], 'dokumente' => ['Dokumente', 'dokumente_tasks', '/dokumente/aufgaben'], 'doku' => ['Doku', 'doku_tasks', '/doku/aufgaben'], 'qm' => ['QM', 'qm_tasks', '/qm/']];
     /** Eigener Link je Art, wo die Seite des Moduls nicht passt: „Modul|Art“ => Link */
     private const LINKS = ['qm|aufgabe' => '/qm/besprechung#aufgaben'];
     /** Art => [Einzahl, Mehrzahl] */

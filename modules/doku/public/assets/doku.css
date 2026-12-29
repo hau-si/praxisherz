@@ -47,6 +47,9 @@ p.gd-problem { margin: 12px 0 0; }
 .gd-stand { font-size: 13px; color: #5c6e69; }
 .gd-feld { display: block; margin-top: 12px; font-weight: 500; }
 .gd-feld label { margin: 0; font-size: 14px; font-weight: 650; }
+/* Kopf eines Felds mit Mikrofon rechts */
+.gd-feldkopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.gd-diktat { display: flex; gap: 8px; align-items: center; }
 .gd-feld textarea { width: 100%; margin: 4px 0 0; font-size: 15px; line-height: 1.45; resize: vertical; }
 .gd-zahl { margin: 4px 0 0; padding: 5px 10px; border-radius: 8px; background: #fff8e6; color: #6b4d00; font-size: 13px; }
 .gd-abschluss { margin-top: 16px; padding-top: 12px; border-top: 1px solid #dce5e2; }
@@ -55,6 +58,24 @@ p.gd-problem { margin: 12px 0 0; }
 #gd-neu:empty { display: none; }
 #gd-neu { margin-top: 12px; }
 #gd-neu .gd-inline { margin-top: 10px; }
+
+/* Danach zu tun, Aufgaben für den Empfang */
+.gd-arbeit > .gd-gitter + .gd-danach { margin-top: 16px; }
+.gd-danach h3 { margin: 14px 0 0; font-size: 14px; }
+.gd-punkte { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+#gd-danach-neu { width: 100%; margin: 14px 0 0; }
+.gd-danach .gd-knoepfe .gd-klein { margin: 0; }
+.gd-gabe { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 4px 14px 10px; border-radius: 10px; background: #f3faf7; }
+.gd-gabe ul { margin: 6px 0 0; padding-left: 22px; }
+.gd-gabe form { margin-top: 6px; }
+.gd-auftrag { padding: 14px 0; border-top: 1px solid #dce5e2; }
+.gd-aufgaben .vg-reiter + .gd-auftrag { border-top: 0; }
+.gd-auftragkopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.gd-auftragkopf h2 { font-size: 16px; }
+form.gd-aufgabe { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 0; padding: 0; }
+.gd-aufgabe > span { min-width: 0; overflow-wrap: anywhere; }
+.gd-aufgabe small { display: block; font-size: 13px; color: #5c6e69; }
+form.gd-aufgabe button { flex: none; margin: 0; }
 
 /* Übertragen */
 .gd-fertig h3 { margin: 16px 0 0; font-size: 14px; }

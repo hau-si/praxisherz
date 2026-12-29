@@ -301,7 +301,7 @@ if ($modul === 'doku') {
     else $_SERVER['PRAXISHERZ_NAME'] = 'Dr.%20med.%20Erika%20Beispiel';
     $GLOBALS['doku_test_modul'] = new PraxisherzModul('doku', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     PraxisherzModul::$kiNachbau = static fn(array $x, ?string $datei): string => $x['art'] === 'ton' ? "[Sprecher 1] Was führt Sie her?\n[Sprecher 2] Seit drei Tagen Husten.\n[Sprecher 1] Bitte Ibuprofen 400 bei Bedarf."
-        : (string)json_encode(['anamnese' => 'Husten seit 3 Tagen.', 'befund' => '', 'therapie' => 'Ibuprofen 400 mg bei Bedarf.', 'prozedere' => ''], JSON_UNESCAPED_UNICODE);
+        : (string)json_encode(str_contains((string)($x['anweisung'] ?? ''), '"aufgaben"') ? ['aufgaben' => ['Überweisung zum Röntgen Thorax', 'Blutabnahme']] : ['anamnese' => 'Husten seit 3 Tagen.', 'befund' => '', 'therapie' => 'Ibuprofen 400 mg bei Bedarf.', 'prozedere' => ''], JSON_UNESCAPED_UNICODE);
 }
 // Die Terminzettel-Hilfe nimmt den Pfad von Praxisherz-Hilfe nur in der CLI aus der Umgebung: hier (php -S) von Hand setzen.
 require_once $root . '/modules/' . $modul . '/src/bootstrap.php';

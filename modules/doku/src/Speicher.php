@@ -3,14 +3,14 @@ declare(strict_types=1);
 namespace PraxisherzDoku;
 
 /**
- * SQLite-Datenbank des Moduls (Gespräche, Aufnahmen, Startcodes, Einstellungen); Schema über user_version. Patient, Gespräch, Entwurf und
+ * SQLite-Datenbank des Moduls (Gespräche, Aufnahmen, Aufgaben für den Empfang, Startcodes, Einstellungen); Schema über user_version. Patient, Gespräch, Entwurf und
  * T2med-Zugang liegen nur verschlüsselt (Modulschlüssel der Basis) darin, der Ton nie. Der Datenordner gehört allein ph-doku (0700).
  */
 final class Speicher {
     public static string $data = '/var/lib/praxisherz/doku';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/doku.db';
@@ -126,6 +126,30 @@ final class Speicher {
                 UNIQUE (sitzung, nr)
             )");
             $pdo->exec("CREATE INDEX aufnahmen_offen ON aufnahmen (stand) WHERE stand IN ('laeuft', 'wartet')");
+        }
+        if ($v < 2) {
+            // ziel: '' = Gespräch | diktat (kommt unter das Gespräch) | Feld des Entwurfs (Diktat direkt hinein)
+            $pdo->exec("ALTER TABLE aufnahmen ADD COLUMN ziel TEXT NOT NULL DEFAULT ''");
+            // diktate: je Feld, was hineindiktiert wurde (verschlüsselt); ein neuer Entwurf der KI lässt es stehen
+            $pdo->exec("ALTER TABLE sitzungen ADD COLUMN diktate TEXT NOT NULL DEFAULT ''");
+            // Vorschläge der KI für „Danach zu tun“: a_stand, a_quelle … wie beim Entwurf, vorschlaege verschlüsselt
+            foreach (['vorschlaege', 'a_stand', 'a_quelle', 'a_fehler'] as $f) $pdo->exec("ALTER TABLE sitzungen ADD COLUMN $f TEXT NOT NULL DEFAULT ''");
+            foreach (['a_versuche', 'a_zeit'] as $f) $pdo->exec("ALTER TABLE sitzungen ADD COLUMN $f INTEGER NOT NULL DEFAULT 0");
+            // Aufgaben für den Empfang: überleben das Gespräch. gabe = ein Klick auf „An den Empfang geben“; patient und text verschlüsselt. stand: offen | erledigt
+            $pdo->exec("CREATE TABLE aufgaben (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                gabe TEXT NOT NULL,
+                sitzung TEXT NOT NULL,
+                patient TEXT NOT NULL,
+                text TEXT NOT NULL,
+                stand TEXT NOT NULL DEFAULT 'offen',
+                von TEXT NOT NULL DEFAULT '',
+                zeit INTEGER NOT NULL,
+                erledigt INTEGER NOT NULL DEFAULT 0,
+                erledigt_von TEXT NOT NULL DEFAULT ''
+            )");
+            $pdo->exec('CREATE INDEX aufgaben_stand ON aufgaben (stand, zeit)');
+            $pdo->exec('CREATE INDEX aufgaben_sitzung ON aufgaben (sitzung)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

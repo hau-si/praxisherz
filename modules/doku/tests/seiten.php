@@ -196,6 +196,33 @@ check(str_contains(aufruf($dir, '/doku/?s=' . $n, ALLE), 'id="gd-wahl"'), 'danac
 check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'loeschen', 's' => $n]))), 'ok='), 'Löschen');
 check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'unsinn']))), 'fehler='), 'unbekannte Aktion');
 
+// Danach zu tun: Karte, Weitergeben, Seite für den Empfang mit eigenem Recht
+$j = js($ruf('/neu', ['patient' => $max]));
+$n = $j['s'];
+$o = aufruf($dir, '/doku/?s=' . $n, ALLE);
+check(str_contains($o, 'Danach zu tun') && str_contains($o, 'name="punkte[]" value="Blutabnahme"') && !preg_match('~name="punkte\[\]"[^>]* checked~', $o) && str_contains($o, 'id="gd-diktat"') && substr_count($o, 'data-diktat="') === 4, 'Karte ohne angehakte Punkte, Knöpfe zum Diktieren');
+$gabe = str_repeat('a1', 8);
+$geben = static fn(array $d, string $rechte = ALLE): string => ort(aufruf($dir, '/doku/', $rechte, $post($d + ['aktion' => 'danach', 's' => $n, 'p' => $j['p'], 'gabe' => $gabe])));
+check(str_contains($geben([]), 'fehler=') && str_contains($geben(['punkte' => ['Blutabnahme'], 'p' => 'falsch']), 'fehler='), 'nichts gewählt, anderer Patient');
+check(str_contains($geben(['punkte' => ['Blutabnahme'], 'neu' => 'Überweisung <b>Orthopädie</b>']), 'ok=2+Aufgaben') && str_contains($geben(['punkte' => ['Blutabnahme']]), 'ok=Schon'), 'weitergegeben, zweimal schadet nicht');
+$o = aufruf($dir, '/doku/?s=' . $n, ALLE);
+check(str_contains($o, 'An den Empfang gegeben') && !str_contains($o, 'value="Blutabnahme"') && str_contains($o, 'value="danach-zurueck"'), 'steht an der Karte, nicht mehr in der Auswahl');
+check(code(aufruf($dir, '/doku/', 'aufgaben')) === 303 && ort(aufruf($dir, '/doku/?s=' . $n, 'einstellungen')) === '' && code($ruf('/nachsehen', ['s' => $n], 'aufgaben')) === 403 && code(aufruf($dir, '/doku/aufgaben', 'einstellungen')) === 403, 'Empfang sieht nie das Gespräch');
+$o = aufruf($dir, '/doku/aufgaben', 'aufgaben');
+check(code($o) === 200 && str_contains($o, 'Muster, Max') && str_contains($o, 'Überweisung &lt;b&gt;Orthopädie&lt;/b&gt;') && !str_contains($o, '?s=') && !str_contains($o, 'style="'), 'Liste für den Empfang');
+$h = js(aufruf($dir, '/doku/hinweise', 'aufgaben'))['hinweise'];
+check(count($h) === 1 && $h[0]['zahl'] === 2 && !str_contains((string)json_encode($h), 'Muster') && !str_contains((string)json_encode(js(aufruf($dir, '/doku/hinweise', ALLE))), 'Sprechzimmer'), 'Hinweis nur für den Empfang, nur die Zahl');
+preg_match('~name="aktion" value="erledigt"><input type="hidden" name="id" value="(\d+)"~', $o, $m);
+check(str_contains(ort(aufruf($dir, '/doku/aufgaben', 'aufgaben', $post(['aktion' => 'erledigt', 'id' => $m[1]]))), 'ok=Erledigt') && str_contains(ort(aufruf($dir, '/doku/aufgaben', 'aufgaben', $post(['aktion' => 'erledigt', 'id' => $m[1]]))), 'ok=War')
+    && str_contains(aufruf($dir, '/doku/aufgaben?b=erledigt', 'aufgaben'), 'value="zurueck"') && str_contains(ort(aufruf($dir, '/doku/aufgaben', 'aufgaben', $post(['aktion' => 'zurueck', 'id' => $m[1]]))), 'ok=Die'), 'abhaken und zurückholen');
+check(code(aufruf($dir, '/doku/aufgaben', 'einstellungen', $post(['aktion' => 'erledigt', 'id' => $m[1]]))) === 403, 'abhaken nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'danach-zurueck', 's' => $n, 'gabe' => $gabe]))), 'ok=Zur'), 'Zurücknehmen');
+$o = aufruf($dir, '/doku/einstellungen', 'einstellungen');
+preg_match('~id="danach".*?name="gesehen" value="([0-9a-f]{64})"~s', $o, $m);
+check(str_contains(ort(aufruf($dir, '/doku/einstellungen', 'einstellungen', $post(['aktion' => 'danach', 'liste' => "Rezept\nEKG", 'gesehen' => $m[1]]))), 'ok=') && str_contains(aufruf($dir, '/doku/?s=' . $n, ALLE), 'value="EKG"')
+    && str_contains(ort(aufruf($dir, '/doku/einstellungen', 'einstellungen', $post(['aktion' => 'danach', 'liste' => 'x', 'gesehen' => $m[1]]))), 'fehler='), 'Vorschlagsliste der Praxis');
+aufruf($dir, '/doku/', ALLE, $post(['aktion' => 'loeschen', 's' => $n]));
+
 // Ohne Weg aus T2med steht der Grund da
 $verbinden(['gdt' => false, 'aufruf' => false, 'ohne' => false]);
 check(str_contains(aufruf($dir, '/doku/', ALLE), 'Einrichtung → T2med → Zugang je Modul'), 'ohne Weg: wohin');

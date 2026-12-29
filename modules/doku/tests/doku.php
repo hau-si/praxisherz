@@ -3,7 +3,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDoku\{Akte, Anweisung, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Woerter, Zuordnung};
+use PraxisherzDoku\{Akte, Anweisung, Aufgaben, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Woerter, Zuordnung};
 // Modul Doku ohne Webseite: Entwurf, Start (GDT, FHIR), Aufnahme in Teilen, KI, zwei Fenster, Rückweg (GDT, FHIR, Device Flow), Löschfristen. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $teil = '', string $klasse = \Throwable::class): \Throwable {
@@ -148,6 +148,89 @@ $nr = Aufnahmen::beginnen($k, $wi, $f1, true, 'x'); Aufnahmen::teil($wi, $nr, 0,
 $letzter = end($rufe);
 check(str_contains(Sitzungen::eins($k, $wi)['gespraech'], '[Sprecher 1] Hustensaft seit') && str_contains($letzter['text'], "Hustensaft\nApixaban\n\nText des Gesprächs:") && !str_contains($letzter['anweisung'], 'Apixaban'), 'im Text ersetzt, Liste steht vor dem Gespräch');
 Sitzungen::loeschen($k, $wi); Woerter::speichern('', Woerter::pruefwert());
+
+// Diktat: ohne Haken, ohne Sprechertrennung; unter das Gespräch oder direkt in ein Feld
+$di = Sitzungen::anlegen($k, $p, '', 'x');
+$dikt = static function (string $ziel, string $sagt) use ($k, &$di, $f1, $ton, &$diktat): int { $diktat = $sagt; $nr = Aufnahmen::beginnen($k, $di, $f1, false, 'x', null, $ziel); Aufnahmen::teil($di, $nr, 0, $ton); Aufnahmen::beenden($di, $nr, strlen($ton)); return $nr; };
+$wieBisher = PraxisherzModul::$kiNachbau;
+PraxisherzModul::$kiNachbau = static function (array $x, ?string $d) use (&$diktat, &$rufe, $wieBisher): string { if ($x['art'] !== 'ton') return $wieBisher($x, $d); $rufe[] = $x; return $diktat; };
+wirft(fn() => Aufnahmen::beginnen($k, $di, $f1, false, 'x', null, 'diagnose'), 'unbekanntes Ziel', 'Ungültig');
+wirft(fn() => Aufnahmen::beginnen($k, $di, $f1, false, 'x'), 'Gespräch weiter nur mit Haken', '');
+$dikt('befund', '[Sprecher 1] Lunge frei, Blutdruck 130 zu 80.');
+check(Sitzungen::hoertNoch(Sitzungen::eins($k, $di)) && !Sitzungen::hoertGespraech(Sitzungen::eins($k, $di)) && Akte::hindernis($k, Sitzungen::eins($k, $di)) !== '', 'Diktat ins Feld: Gespräch bleibt änderbar, übertragen wartet');
+// Während das Diktat umgewandelt wird, tippt jemand im selben Feld und speichert danach mit dem alten Stand
+Ki::lauf($k, $di);
+$s2 = Sitzungen::eins($k, $di);
+check($s2['entwurf']['befund'] === 'Lunge frei, Blutdruck 130 zu 80.' && $s2['gespraech'] === '' && empty(end($rufe)['sprecher']) && !Aufnahmen::einverstanden($s2), 'steht im Feld, nicht im Gespräch');
+check(Entwurf::neueZahlen($s2['entwurf'], Sitzungen::gesagt($s2)) === [], 'diktierte Zahlen gelten als gesagt');
+$nr2 = Sitzungen::entwurfSpeichern($k, $di, ['befund' => 'Herz rein', 'therapie' => 'Ruhe'] + Entwurf::leer(), 1, null, Entwurf::leer());
+check(Sitzungen::eins($k, $di)['entwurf']['befund'] === "Herz rein\nLunge frei, Blutdruck 130 zu 80." && Sitzungen::eins($k, $di)['entwurf']['therapie'] === 'Ruhe' && $nr2 === (int)$s2['e_nr'] + 1, 'Getipptes und Diktiertes bleiben beide');
+wirft(fn() => Sitzungen::entwurfSpeichern($k, $di, ['therapie' => 'Sport'] + Entwurf::leer(), 1, null, Entwurf::leer()), 'dasselbe Feld in zwei Fenstern', '', Konflikt::class);
+Sitzungen::loeschen($k, $di);
+// Unter das Gespräch: eigener Abschnitt; der neue Entwurf der KI lässt Diktiertes im Feld stehen, gelöschtes Diktiertes kommt nicht zurück
+$di = Sitzungen::anlegen($k, $p, '', 'x'); $antwort = $gut;
+$dikt('befund', 'Rachen gerötet.'); Ki::lauf($k, $di); $dikt('therapie', 'Weg damit.'); Ki::lauf($k, $di); $dikt(Aufnahmen::DIKTAT, 'Patient hustet seit drei Tagen.');
+Ki::lauf($k, $di);
+$s2 = Sitzungen::eins($k, $di);
+check(str_starts_with($s2['gespraech'], '--- Diktat, ') && !str_contains($s2['gespraech'], 'Rachen') && str_contains($s2['entwurf']['befund'], 'Rachen gerötet.') && str_contains($s2['entwurf']['therapie'], 'Weg damit.') && str_contains(end($rufe)['text'], 'allein gesprochen'), 'Diktat unter dem Gespräch: ' . json_encode($s2['entwurf'], JSON_UNESCAPED_UNICODE));
+$nr2 = Sitzungen::entwurfSpeichern($k, $di, ['therapie' => 'Ruhe'] + array_intersect_key($s2['entwurf'], Entwurf::FELDER), (int)$s2['e_nr']);
+Sitzungen::entwurfBestellen($k, $di, true, $nr2); Ki::lauf($k, $di);
+$s2 = Sitzungen::eins($k, $di);
+check($s2['e_stand'] === '' && !str_contains($s2['entwurf']['therapie'], 'Weg damit') && substr_count($s2['entwurf']['befund'], 'Rachen gerötet.') === 1, 'neuer Entwurf: Diktiertes bleibt einmal, Gelöschtes bleibt weg');
+$dikt('befund', ''); Ki::lauf($k, $di);
+check(PraxisherzDoku\Ansicht::diktatStand(Sitzungen::eins($k, $di)) === ['befund' => 'Diktat: kein gesprochener Text erkannt.'], 'leeres Diktat steht am Feld');
+
+// ---- Danach zu tun: Vorschläge, Weitergeben, Abhaken ---------------------------------------------------------------------------------
+$marke = static fn(string $id): string => Zuordnung::marke(Sitzungen::eins($k, $id));
+check(!Aufgaben::kiAn() && Sitzungen::eins($k, $di)['a_stand'] === '' && count(Aufgaben::liste()) === 5, 'ab Werk ohne Vorschläge der KI, Liste der Praxis da');
+wirft(fn() => Aufgaben::einstellen('x', false, str_repeat('0', 64)), 'zweites Gerät', 'inzwischen', Konflikt::class);
+check(Aufgaben::einstellen(" Rezept \r\n\nrezept\nBlutabnahme", true, Aufgaben::pruefwert()) === 2 && Aufgaben::liste() === ['Rezept', 'Blutabnahme'], 'Liste aufgeräumt');
+foreach (['{"aufgaben":"x"}', '{"aufgaben":[1]}', '{"aufgaben":[],"x":1}', 'nein'] as $x) wirft(fn() => Aufgaben::ausAntwort($x), 'falsche Antwort', 'erwartete Form', RuntimeException::class);
+check(Aufgaben::ausAntwort('{"aufgaben":["Röntgen Thorax"," röntgen thorax ","' . str_repeat('x', 300) . '"]}') === ['Röntgen Thorax'], 'Doppeltes und zu Langes weg');
+PraxisherzModul::$kiNachbau = static function (array $x, ?string $d) use (&$rufe, $wieBisher): string { if (!str_contains($x['anweisung'] ?? '', '"aufgaben"')) return $wieBisher($x, $d); $rufe[] = $x; return '{"aufgaben":["Röntgen Thorax"]}'; };
+check(Aufgaben::bestellen($k, $di) && is_bool(Ki::lauf($k, $di)) && Sitzungen::eins($k, $di)['vorschlaege'] === ['Röntgen Thorax'] && !Aufgaben::bestellen($k, $di), 'Vorschlag der KI, einmal je Stand');
+check(!str_contains(json_encode(end($rufe), JSON_UNESCAPED_UNICODE), 'Erika') && !str_contains((string)Speicher::pdo()->query("SELECT vorschlaege FROM sitzungen WHERE id = '$di'")->fetchColumn(), 'Thorax') && Aufgaben::zahl() === 0, 'ohne Namen an die KI, verschlüsselt gespeichert, nichts von selbst am Empfang');
+// Gescheitert lässt sich noch einmal bestellen; nach dem Ausschalten geht Wartendes nicht mehr hinaus
+Speicher::pdo()->prepare("UPDATE sitzungen SET a_stand = 'fehler', a_fehler = 'x' WHERE id = ?")->execute([$di]);
+check(Aufgaben::bestellen($k, $di) && Sitzungen::eins($k, $di)['a_fehler'] === '', 'nach einem Fehler noch einmal');
+Aufgaben::einstellen(Aufgaben::listeText(), false, Aufgaben::pruefwert());
+$zuvor = count($rufe); Ki::lauf($k, $di);
+check(count($rufe) === $zuvor && Sitzungen::eins($k, $di)['a_stand'] === '' && Sitzungen::eins($k, $di)['a_quelle'] === '', 'ausgeschaltet: kein Auftrag mehr');
+Aufgaben::einstellen(Aufgaben::listeText(), true, Aufgaben::pruefwert());
+$gabe = str_repeat('ab', 8);
+wirft(fn() => Aufgaben::geben($k, $di, $gabe, ['', ' '], $marke($di), 'Dr. Beispiel'), 'nichts gewählt', 'mindestens einen');
+wirft(fn() => Aufgaben::geben($k, $di, $gabe, ['Rezept'], 'falsch', 'Dr. Beispiel'), 'Patient geändert', '', Konflikt::class);
+check(Aufgaben::geben($k, $di, $gabe, ['Rezept', 'rezept', 'Röntgen Thorax'], $marke($di), 'Dr. Beispiel') === 2 && Aufgaben::geben($k, $di, $gabe, ['Rezept'], $marke($di), 'Dr. Beispiel') === 0 && Aufgaben::zahl() === 2, 'zweiter Klick gibt nichts doppelt');
+$roh = json_encode(Speicher::pdo()->query('SELECT * FROM aufgaben')->fetchAll());
+check(!str_contains($roh, 'Rezept') && $p['vorname'] !== '' && !str_contains($roh, $p['vorname']), 'Patient und Text verschlüsselt');
+$l = array_values(Aufgaben::alle($k, 'offen'))[0];
+check($l[0]['text'] === 'Rezept' && $l[0]['patient']['nummer'] === $p['nummer'], 'am Empfang lesbar');
+check(Aufgaben::abhaken((int)$l[0]['id'], true, 'Carla') && !Aufgaben::abhaken((int)$l[0]['id'], true, 'Anna') && Aufgaben::zahl('erledigt') === 1, 'zweimal abhaken schadet nicht');
+wirft(fn() => Aufgaben::zuruecknehmen($di, $gabe), 'schon etwas erledigt', 'schon etwas erledigt');
+Aufgaben::abhaken((int)$l[0]['id'], false, 'Carla');
+Aufgaben::zuruecknehmen($di, $gabe);
+check(Aufgaben::zahl() === 0, 'zurückgenommen: alles dieses Klicks');
+Aufgaben::geben($k, $di, str_repeat('cd', 8), ['Rezept', 'Blutabnahme'], $marke($di), 'Dr. Beispiel');
+$ohne = Sitzungen::anlegen($k, null, '', 'x');
+$vorab = (int)array_values(Aufgaben::alle($k, 'offen'))[0][0]['id'];
+Aufgaben::abhaken($vorab, true, 'Carla');
+wirft(fn() => Aufgaben::geben($k, $ohne, str_repeat('ef', 8), ['Rezept'], $marke($ohne), 'x'), 'ohne Patient keine Aufgabe', 'Noch ohne Patient');
+Sitzungen::zuordnen($k, $di, ['nummer' => '5522', 'vorname' => 'Tom', 'nachname' => 'Anders', 'name' => 'Tom Anders', 'geburtsdatum' => '1981-01-01', 'pid' => '', 'geschlecht' => ''], $marke($di));
+Aufgaben::abhaken($vorab, false, 'Carla');
+check(array_column(array_column(array_values(Aufgaben::alle($k, 'offen'))[0], 'patient'), 'nummer') === ['5522', '5522'], 'anderer Patient am Gespräch: alle Aufgaben ziehen mit, auch zurückgeholte');
+PraxisherzDoku\AufgabenModul::$austausch = "$dir/austausch-aufgaben";
+PraxisherzDoku\AufgabenModul::melden();
+mkdir("$dir/austausch-aufgaben"); PraxisherzDoku\AufgabenModul::melden();
+check(json_decode((string)file_get_contents("$dir/austausch-aufgaben/fuer-aufgaben.json"), true) === ['format' => 1, 'eintraege' => [['ab' => date('Y-m-d', (int)array_values(Aufgaben::alle($k, 'offen'))[0][0]['zeit']), 'fuer' => '', 'art' => 'aufgabe', 'n' => 2]]], 'an „Mein Tag“ nur die Zahl');
+Sitzungen::loeschen($k, $di); Sitzungen::loeschen($k, $ohne);
+check(Aufgaben::zahl() === 2, 'Gespräch gelöscht: Aufgaben bleiben');
+$l = array_values(Aufgaben::alle($k, 'offen'))[0];
+Aufgaben::abhaken((int)$l[0]['id'], true, 'Carla', time() - 8 * 86400);
+Aufgaben::aufraeumen(time());
+check(Aufgaben::zahl('erledigt') === 0 && Aufgaben::zahl() === 1, 'Erledigtes nach 7 Tagen weg, Offenes bleibt');
+Aufgaben::abhaken((int)$l[1]['id'], true, 'Carla', time() - 8 * 86400); Aufgaben::aufraeumen(time());
+Aufgaben::einstellen(Aufgaben::VORGABE, false, Aufgaben::pruefwert());
+PraxisherzModul::$kiNachbau = $wieBisher;
 
 // Von Hand Geändertes überschreibt die KI nie
 $e = (int)$s['e_nr'];

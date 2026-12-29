@@ -2628,7 +2628,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // sonst entscheidet die Überschrift: der erste Eintrag, von dem ein Wort darin vorkommt (Groß-/Kleinschreibung egal, „^“ = am Wortanfang).
   // Dieselbe Tabelle steht in docs/MODUL-GESTALTUNG.md (Test tests/core/test_einst_symbole.py hält beide gleich).
   var EINST_SYMBOLE = [
-    ['checkliste', ['überblick', 'checkliste', '^aufgaben ']],
+    ['checkliste', ['überblick', 'checkliste', '^aufgaben ', '^danach ']],
     ['ki', ['^ki ', 'künstliche intelligenz']],
     ['karte', ['zahlung und druck', 'bezahlen']],
     ['drucken', ['drucke', 'etikett']],
