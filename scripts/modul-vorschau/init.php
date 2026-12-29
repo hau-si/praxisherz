@@ -156,6 +156,9 @@ require __DIR__ . '/init-fragebogen.php';
 // Sono: Geräte, Untersuchungen mit gezeichneten Beispielbildern, Voruntersuchungen
 require __DIR__ . '/init-sono.php';
 
+// Doku: Gespräche in mehreren Zuständen
+require __DIR__ . '/init-doku.php';
+
 // Kalender: Terminzeiten und vergebene Termine
 require __DIR__ . '/init-kalender.php';
 
