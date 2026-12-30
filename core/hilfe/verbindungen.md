@@ -3,11 +3,11 @@ titel: E-Mail, SMS und KI verbinden
 kurz: Damit Praxisherz E-Mails und SMS verschicken und Texte zusammenfassen kann.
 gruppe: Für Admins: einrichten
 reihe: 180
-suche: e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze virus viren virenschutz anhang
+suche: verarbeitungsverzeichnis verarbeitungstätigkeiten dsgvo artikel 30 e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze virus viren virenschutz anhang
 programm: /verwaltung/verbindungen
 symbol: mail
-stand: 25.12.2026
-seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen /verwaltung/sicherheit?bereich=viren#viren
+stand: 29.12.2026
+seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen /verwaltung/verarbeitungen#verarbeitungen /verwaltung/sicherheit?bereich=viren#viren
 ---
 Diese Verbindungen richten Sie einmal ein. Danach nutzen sie alle Programme.
 
@@ -75,6 +75,20 @@ Die meisten Anbieter stellen ihn im Kundenkonto bereit. Schließen Sie ihn dort 
 
 #### Hochladen
 Laden Sie das PDF in der Zeile „Vertrag (AVV) fehlt“ hoch. Liegt der Vertrag im Ordner, genügt [[Erledigt]].
+
+## Verzeichnis der Verarbeitungstätigkeiten {#verarbeitungen}
+Die DSGVO verlangt eine Liste, wofür die Praxis welche Daten nutzt (Artikel 30). Sehen und ändern kann sie ein Admin oder wer das Recht dafür hat.
+
+#### Vorschläge prüfen
+Öffnen Sie **Einrichtung → Übersichten → Verarbeitungen** und klicken Sie an einer Zeile auf [[Prüfen]]. Ändern Sie, was nicht passt, und klicken Sie auf [[Geprüft und übernehmen]]. Löschfristen und Empfänger trägt Praxisherz selbst ein.
+
+#### Eigenes ergänzen
+Mit dem Plus tragen Sie ein, was außerhalb von Praxisherz geschieht, zum Beispiel das Lohnbüro.
+
+#### Drucken
+Der Druckerknopf zeigt das ganze Verzeichnis. Ungeprüftes ist gekennzeichnet.
+
+> Achtung: Die Vorschläge sind keine Rechtsberatung. Lassen Sie das Verzeichnis im Zweifel von Ihrer datenschutzbeauftragten Person ansehen.
 
 ## Kosten begrenzen {#grenzen}
 

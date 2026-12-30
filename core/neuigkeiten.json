@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.22.2-beta.1",
+    "punkte": [
+      {
+        "titel": "QM: Kacheln zu neuen Bereichen",
+        "text": "Auf der ersten Seite des QM finden Sie Gefährdungsbeurteilung, interne Fortbildung, Wissen, T2med-Vorlagen und die Notfallseite. Rechts hängt das Schwarze Brett: Alle dürfen etwas vorschlagen.",
+        "link": "/hilfe/qm#brett",
+        "modul": "qm"
+      },
+      {
+        "titel": "Themen über mehrere Besprechungen",
+        "text": "Unter Teambesprechung gibt es Diskussionen mit Unterlagen und Umfragen, auch anonym.",
+        "link": "/hilfe/qm#diskussion",
+        "modul": "qm"
+      },
+      {
+        "titel": "Ausbildung und weitere Anträge",
+        "text": "Stufen der Auszubildenden mit einem Klick abzeichnen, mit Zeitplan über drei Jahre. Arbeitskleidung, Fahrtkosten und Arzttermin beantragen Sie unter Urlaub.",
+        "link": "/hilfe/personal#ausbildung",
+        "modul": "personal"
+      },
+      {
+        "titel": "Verzeichnis der Verarbeitungstätigkeiten",
+        "text": "Praxisherz schlägt vor, was es verarbeitet, mit Löschfristen und Empfängern. Sie prüfen und ergänzen. Neue Rechte in QM und Personal bitte unter Benutzer und Gruppen vergeben.",
+        "link": "/verwaltung/verarbeitungen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.1-beta.11",
     "punkte": [
       {

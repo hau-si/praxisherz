@@ -220,7 +220,9 @@ class Suche(unittest.TestCase):
         start = js.index('  function norm(t) {')
         ziele = dict.fromkeys(['Beschwerde', 'beschwerden', 'Fehler', 'CIRS', 'Beinahefehler'], '/qm/fehler') | \
             dict.fromkeys(['Teambesprechung', 'Besprechung', 'Teamsitzung', 'Tagesordnung'], '/qm/besprechung') | {
-            'Thema vorschlagen': '/qm/besprechung#vorschlagen', 'Protokoll': '/qm/besprechung?protokolle=1', 'Protokolle': '/qm/besprechung?protokolle=1'}
+            'Thema vorschlagen': '/qm/besprechung#vorschlagen', 'Protokoll': '/qm/besprechung?protokolle=1', 'Protokolle': '/qm/besprechung?protokolle=1',
+            'Schwarzes Brett': '/qm/brett', 'Gefährdungsbeurteilung': '/qm/gefaehrdung', 'Wundauflage': '/qm/wunde', 'Platzhalter': '/qm/vorlagen', 'Umfrage': '/qm/diskussion',
+            'Einarbeitung': '/qm/fortbildung/einarbeitung'}
         woerter = list(ziele)
         node = js[start:js.index('  function zeile(titel, ort, href)', start)] + 'var index = ' + index + ';\nvar out = {};\n' + json.dumps(woerter) + \
             '.forEach(function (q) { out[q] = treffer(index.einstellungen, norm(q).split(/\\s+/).filter(Boolean), 10)' \

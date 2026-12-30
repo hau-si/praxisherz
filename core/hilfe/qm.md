@@ -3,11 +3,11 @@ titel: QM: Handbuch und Teambesprechung
 kurz: Anweisungen fürs Team schreiben, freigeben, lesen lassen – und die Teambesprechung mit Protokoll führen.
 gruppe: Team und Praxis
 reihe: 130
-suche: qm qualitätsmanagement handbuch dokument anweisung arbeitsanweisung hygieneplan freigeben vidieren vorlegen lesen lassen gelesen bestätigen lesemappe version prüfen word importieren teambesprechung besprechung teamsitzung thema vorschlagen protokoll tagesordnung anwesend
+suche: qm qualitätsmanagement handbuch dokument anweisung arbeitsanweisung hygieneplan freigeben vidieren vorlegen lesen lassen gelesen bestätigen lesemappe version prüfen word importieren teambesprechung besprechung teamsitzung thema vorschlagen protokoll tagesordnung anwesend schwarzes brett aushang mitteilung diskussion umfrage gefährdungsbeurteilung gefährdung maßnahme fortbildung lektion wissenscheck einarbeitung lesepfad wissen markierung wundbehandlung wundauflage platzhalter briefvorlage odt notfall vier augen
 programm: /qm/
 symbol: ordner
-seiten: /qm/besprechung#teambesprechung /qm/import#dokument
-stand: 25.12.2026
+seiten: /qm/besprechung#teambesprechung /qm/import#dokument /qm/brett#brett /qm/diskussion#diskussion /qm/gefaehrdung#gefaehrdung /qm/fortbildung#fortbildung /qm/fortbildung/einarbeitung#einarbeitung /qm/wissen#wissen /qm/wunde#wunde /qm/vorlagen#vorlagen /qm/notfall#notfall
+stand: 29.12.2026
 ---
 Im QM liegen alle Anweisungen der Praxis an einer Stelle. Das Programm merkt sich, wer was gelesen hat. Öffnen Sie links [[QM]].
 
@@ -73,3 +73,101 @@ Mit [[Aufgabe]] legen Sie fest, wer was bis wann macht. Mit dem Kalender-Knopf (
 Klicken Sie auf [[Abschließen und allen vorlegen]].
 
 > Danach: Alle bekommen das Protokoll zum Lesen, auch wer gefehlt hat. Beim nächsten Termin steht unter „Vom letzten Mal“, was noch offen ist.
+
+## Schwarzes Brett {#brett}
+
+#### Mitteilung schreiben
+Klicken Sie auf der ersten Seite des QM rechts auf „Schwarzes Brett“ und dann auf das Plus. Schreiben Sie, worum es geht, und wählen Sie, wie lange es hängen soll. Wer nicht aushängen darf, macht so einen Vorschlag.
+
+#### Aushängen
+Wer Dokumente vorlegen darf, öffnet den Vorschlag und klickt auf [[Aushängen]].
+
+#### Gelesen
+Klicken Sie unter der Mitteilung auf [[Gelesen]]. An der Mitteilung steht, wer schon gelesen hat.
+
+> Gut zu wissen: Was dauerhaft gilt, gehört ins Handbuch. Ein Jahr nach dem Abhängen wird die Mitteilung gelöscht.
+
+## Thema über mehrere Besprechungen {#diskussion}
+
+#### Thema beginnen
+Klicken Sie auf [[Teambesprechung]], dann auf [[Diskussionen]] und auf das Plus.
+
+#### Mitreden und abstimmen
+Schreiben Sie einen Beitrag und klicken Sie auf [[Beitrag senden]]. Eine Umfrage geht auch anonym: Dann ist nur zu sehen, wer abgestimmt hat, nicht wofür.
+
+#### Abschließen
+Wer das Thema begonnen hat, trägt das Ergebnis ein und klickt auf [[Abschließen]]. Mit [[Als Dokumententwurf übernehmen]] wird daraus ein Entwurf im Handbuch.
+
+## Gefährdungsbeurteilung {#gefaehrdung}
+Bearbeiten kann sie, wer das Recht dafür hat. Freigegebenes lesen alle.
+
+#### Bereich anlegen
+Klicken Sie auf der ersten Seite auf „Gefährdungsbeurteilung“ und dann auf das Plus.
+
+#### Gefährdungen eintragen
+Wählen Sie ein Stichwort oder schreiben Sie selbst. Schätzen Sie das Risiko ein und legen Sie Maßnahmen mit Frist fest.
+
+#### Freigeben
+Wer vidieren darf, klickt auf [[Geprüft und freigeben]]. Jede spätere Änderung braucht eine neue Freigabe.
+
+> Gut zu wissen: Beurteilungen zu einer einzelnen Person, etwa bei Mutterschutz, sieht nur die Praxisleitung.
+
+## Interne Fortbildung {#fortbildung}
+
+#### Lektion lesen
+Klicken Sie auf der ersten Seite auf „Interne Fortbildung“ und wählen Sie links eine Lektion.
+
+#### Nachweis
+Beantworten Sie die Fragen und klicken Sie auf [[Antworten prüfen]]. Bestanden ist ab 80 Prozent. Misslungene Versuche werden nicht gespeichert. Den praktischen Teil bestätigt, wer das Recht dafür hat.
+
+#### Lektion schreiben
+Klicken Sie auf das Plus, schreiben Sie den Text, ergänzen Sie Fragen und Anhänge. Klicken Sie dann auf [[Für das Team freischalten]].
+
+## Einarbeitung {#einarbeitung}
+
+#### Lesepfad anlegen
+Klicken Sie unter „Interne Fortbildung“ auf [[Einarbeitung]] und dann auf das Plus. Wählen Sie, für wen er ist, und fügen Sie Dokumente und Lektionen hinzu.
+
+#### Zuweisen
+Wählen Sie die Person und die Frist und klicken Sie auf [[Zuweisen und vorlegen]].
+
+> Danach: Die Dokumente liegen in der Lesemappe der Person. Sie sehen, wie weit sie ist.
+
+## Wissen und Markierungen {#wissen}
+Hier steht Hintergrund, nichts Verbindliches. Schreiben kann, wer Dokumente bearbeiten darf.
+
+#### Beitrag schreiben
+Klicken Sie auf der ersten Seite auf „Wissen“ und dann auf das Plus. Nennen Sie die Quelle, tragen Sie unter „Was heißt das für uns?“ die Folge für Ihre Praxis ein und wählen Sie, wann jemand nachprüfen soll.
+
+#### Markierungen in T2med
+Unter [[Markierungen in T2med]] halten Sie fest, was ein Symbol bedeutet, wer es setzt und wann es wegkommt.
+
+## Wundauflage finden {#wunde}
+Der Bereich ist ab Werk aus. Ein Admin schaltet ihn auf der ersten Seite des QM unter „Einstellungen“ ein.
+
+#### Standard eintragen
+Tragen Sie dort über „Standard pflegen“ Ihre Auflagen und Warnzeichen ein. Praxisherz liefert keine Vorschläge mit. Eine Ärztin oder ein Arzt gibt den Inhalt frei; nach jeder Änderung ist eine neue Freigabe nötig.
+
+#### Auflage wählen
+Klicken Sie auf „Wundbehandlung“. Lesen Sie zuerst die Warnzeichen, dann wählen Sie Wundgrund und Exsudat. Passende Auflagen stehen darunter. Gespeichert wird davon nichts.
+
+## Briefvorlagen für T2med {#vorlagen}
+
+#### Platzhalter kopieren
+Klicken Sie auf der ersten Seite auf „T2med-Vorlagen“. Suchen Sie den Platzhalter und kopieren Sie das Beispiel in Ihre Vorlage.
+
+#### Vorlage bauen
+Unter [[Vorlagen]] stellen Sie einen Brief aus Bausteinen zusammen. Nach der Freigabe laden Sie ihn als ODT herunter und lesen ihn in T2med ein.
+
+#### Eigene Vorlage prüfen
+Unter [[Prüfen]] wählen Sie eine ODT-Datei. Praxisherz findet Tippfehler und fehlende Tabellen. Mit der Testseite sehen Sie in Ihrem T2med, was jeder Platzhalter liefert.
+
+> Gut zu wissen: Erproben Sie jede neue Vorlage zuerst an einem Testpatienten.
+
+## Notfallseite {#notfall}
+
+#### Dokument kennzeichnen
+Öffnen Sie ein Dokument zum Bearbeiten und setzen Sie den Haken „Notfall“.
+
+#### Im Notfall
+Klicken Sie auf der ersten Seite auf „Notfall“. Alle Abläufe stehen auf einer Seite. Sie ersetzt nicht den Notruf 112.

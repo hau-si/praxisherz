@@ -146,6 +146,11 @@ const ROUTEN = [
         ['GET', '/verwaltung/texte', K_ZEITEN], ['GET', '/verwaltung/texte?weg=fax&neu=1', K_ZEITEN],
         ['POST', '/verwaltung/texte', K_ZEITEN, ['post' => ['aktion' => 'signatur', 'signatur' => 'Ihr Praxisteam'], 'ok' => 303]],
     ],
+    // -- Verzeichnis der Verarbeitungstätigkeiten: Basis-Recht core:verarbeitungen, das die Gruppe MFA nicht von Haus aus hat --
+    '/verwaltung/verarbeitungen' => [
+        ['GET', '/verwaltung/verarbeitungen', K_ZEITEN, ['ok' => [403, 200]]], ['GET', '/verwaltung/verarbeitungen?ansicht=druck', K_ZEITEN, ['ok' => [403, 200]]],
+        ['POST', '/verwaltung/verarbeitungen', K_ZEITEN, ['post' => ['aktion' => 'allgemein', 'beauftragt' => ''], 'ok' => [403, 303]]],
+    ],
     // -- Patientenverzeichnis: Basis-Recht core:patienten (Gruppe MFA hat es auch) --
     '/verwaltung/patienten*' => [
         ['GET', '/verwaltung/patienten', K_ZEITEN], ['GET', '/verwaltung/patienten?art=fest', K_ZEITEN], ['GET', '/verwaltung/patienten?ansicht=einlesen', K_ZEITEN],

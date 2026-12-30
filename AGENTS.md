@@ -240,6 +240,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
   Aus einem Zwischenordner Umgezogenes ist oft das einzige Exemplar und darf nie gelöscht werden.
 - **Aufräumen** (`aufraeumen.py` `PUNKTE`, `Wartung.php`): nur, was sich neu erzeugen lässt; Unbekanntes nur nennen.
 - **Einrichtungs-Überblick** (`Overview.php`): neuer Punkt mit genauem Sprungziel und verständlichem Hinweis; nötige Einrichtung der Basis auch in `Web::ersteSchritte`.
+- **Verarbeitungsverzeichnis** (`Verarbeitungen.php`): neues Modul oder neuer Teil der Basis mit Personenbezug ⇒ Zeile in `KATALOG`. Fristen und Empfänger nie speichern, sie kommen aus `Auskunft` und `Avv::bedarf`.
 
 # Querschnittsregeln
 
@@ -391,6 +392,11 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Maßnahmen gibt es nur einmal (Tabelle `massnahmen`), auch für das Fehlerbuch.
 - Besprechung: jedes Feld schickt Ausgangswert und neuen Wert (`Besprechung::mischen`); neue Teile der Live-Ansicht brauchen `data-bs-k`, neue Felder `data-bs-feld`.
 - Kühlschrank: keine Alarmanlage, keine Bewertung von Impfstoffen; fehlende Werte heißen nie „in Ordnung“. CSV nimmt Dokumente nur von eingetragenen Absendern an.
+- Gefährdungsbeurteilung (`Gefaehrdung`): Maßnahmen in `massnahmen` mit `eintrag` = −Nummer des Punkts; Beurteilungen zu Personen verschlüsselt und nur mit dem Recht `leitung`, auch in Zählern, Kacheln und Hinweisen.
+- Anonyme Umfragen (`Diskussion`): nie Person und Wahl zusammen speichern. Nicht bestandene Wissenschecks (`Lektionen`) werden nirgends gespeichert.
+- Wundbehandlung (`Wunde`): keine fachlichen Inhalte mitliefern; gilt nur eingeschaltet, freigegeben und unverändert. Die Auswahl geht nie an den Server.
+- T2med-Platzhalter (`Platzhalter::GRUPPEN`): Unbekanntes ist ein Hinweis, kein Fehler. Anhänge (`Dateien`) nur über `Seiten::anhangDarf`.
+- Keine fremden Texte (Regelwerke, Fachverlage, Leitlinien) mitliefern, nur eigene Stichworte.
 
 ## Homepage (`modules/homepage`, `/homepage`) und Plugin
 

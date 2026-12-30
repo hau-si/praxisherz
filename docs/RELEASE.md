@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.2-beta.1
+
+- **Verzeichnis der Verarbeitungstätigkeiten (Einrichtung → Übersichten → Verarbeitungen):** Praxisherz schlägt nach Art. 30 DSGVO vor, was Basis und installierte Module verarbeiten. Löschfristen und Empfänger kommen aus Ihren Einstellungen; ändern sie sich, steht der Eintrag wieder zur Prüfung an. Eigenes wie das Lohnbüro ergänzen Sie von Hand, dazu der Ausdruck. Die Vorschläge sind keine Rechtsberatung.
+- Neues Recht „Verzeichnis der Verarbeitungstätigkeiten“, zum Beispiel für die QM-Beauftragte ohne Admin-Rechte; die Gruppe MFA hat es nicht von selbst.
+- **Anleitungen und Suche** für die neuen Bereiche in QM und Personal.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.1
 
 - Endversion, gleicher Stand wie 0.22.1-beta.11. Mit ihr erscheinen die Endversionen von Doku (neu), Kasse, Fragebogen, Kalender, Personal, Telefon, Signatur, Sono und Aufgaben.
