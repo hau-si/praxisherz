@@ -115,6 +115,8 @@ require __DIR__ . '/init-kuehlschrank.php';
 require __DIR__ . '/init-fehlerbuch.php';
 // QM: Teambesprechung (nimmt Punkte aus Fehlerbuch und Befragung)
 require __DIR__ . '/init-besprechung.php';
+// QM: Brett, Diskussion, Wissen, Gefährdungsbeurteilung, Fortbildung, Wundstandard, T2med-Vorlagen
+require __DIR__ . '/init-qm.php';
 
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";

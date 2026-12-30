@@ -11,7 +11,7 @@ final class Kacheln {
         $o = Dokumente::notfall() || !empty($r['schreiben']) ? [['ziel' => '/notfall', 'symbol' => 'warnung', 'titel' => 'Notfall', 'text' => 'Abläufe auf einen Blick', 'tag' => '', 'klasse' => 'notfall']] : [];
         $g = Gefaehrdung::zahlen($r);
         return array_merge($o, [
-            ['ziel' => '/gefaehrdung', 'symbol' => 'schutz', 'titel' => 'Gefährdungsbeurteilung', 'text' => 'Risiken und Maßnahmen', 'tag' => $g['spaet'] > 0 ? Ansicht::tag($g['spaet'] . ' überfällig', 'err') : ($g['pruefen'] > 0 ? Ansicht::tag($g['pruefen'] . ' zu prüfen', 'warn') : ($g['frei'] > 0 ? Ansicht::tag($g['frei'] . ' freizugeben', 'warn') : ''))],
+            ['ziel' => '/gefaehrdung', 'symbol' => 'schutz', 'titel' => "Gefährdungs\u{AD}beurteilung", 'text' => 'Risiken und Maßnahmen', 'tag' => $g['spaet'] > 0 ? Ansicht::tag($g['spaet'] . ' überfällig', 'err') : ($g['pruefen'] > 0 ? Ansicht::tag($g['pruefen'] . ' zu prüfen', 'warn') : ($g['frei'] > 0 ? Ansicht::tag($g['frei'] . ' freizugeben', 'warn') : ''))],
             ['ziel' => '/fortbildung', 'symbol' => 'haken', 'titel' => 'Interne Fortbildung', 'text' => 'Lektionen und Einarbeitung', 'tag' => ($n = count(Lektionen::offen(Ansicht::$login))) > 0 ? Ansicht::tag($n . ' offen', 'warn') : ''],
             ...(Wunde::an() ? [['ziel' => '/wunde', 'symbol' => 'pflaster', 'titel' => 'Wundbehandlung', 'text' => 'Welche Auflage?', 'tag' => '']] : []),
             ['ziel' => '/wissen', 'symbol' => 'info', 'titel' => 'Wissen', 'text' => 'Was heißt das für uns?', 'tag' => $w['faellig'] > 0 && !empty(Ansicht::$r['schreiben']) ? Ansicht::tag($w['faellig'] . ' zu prüfen', 'warn') : ($w['neu'] > 0 ? Ansicht::tag($w['neu'] . ' neu', 'warn') : '')],

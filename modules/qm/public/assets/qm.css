@@ -419,7 +419,7 @@ html:has(.bs-vor) { overflow: hidden; scrollbar-gutter: auto; } .card.bs-vor { p
 }
 
 /* ---- Kacheln der ersten Seite, Anhänge, Schwarzes Brett, Diskussionen, Wissen ---- */
-.qm-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 14px 0 4px; }
+.qm-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 14px 0 18px; }
 a.qm-kachel { display: flex; align-items: flex-start; gap: 14px; margin: 0; padding: 16px 18px; color: inherit; text-decoration: none; } a.qm-kachel:hover { border-color: var(--teal); } a.qm-kachel > .ico { width: 24px; height: 24px; margin-top: 2px; color: var(--teal); }
 .qm-kachel strong, .qm-kachel small { display: block; } .qm-kachel small { margin-top: 2px; font-size: 13px; color: #5c6e69; } .qm-kachel .tag { display: inline-block; margin-top: 6px; }
 .qm-zwei > div > .card:first-child { margin-top: 0; } .qm-zwei > .card { margin-top: 0; } .qm-bf-kopf h2 a { color: inherit; text-decoration: none; } .qm-bf-kopf h2 a:hover { text-decoration: underline; } .qm-eintrag form.inline, .qm-eintrag form.inline button { margin: 0; flex: none; }
@@ -455,7 +455,10 @@ fieldset.qm-antworten { margin: 0 0 12px; padding: 0; border: 0; } .qm-antworten
 .qm-geschafft { display: flex; align-items: flex-start; gap: 10px; margin: 0; } .qm-geschafft .ico { flex: none; width: 20px; height: 20px; margin-top: 2px; color: #12695d; }
 ol.qm-pfad { list-style: none; margin: 12px 0; padding: 0; } .qm-pfad li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #eef4f1; } .qm-pfad li > .ico { flex: none; width: 18px; height: 18px; color: #5c6e69; } .qm-pfad li.fertig > .ico { color: #12695d; } .qm-pfad li > :is(a, span:not(.qm-bf-aktionen)) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .qm-kann td { min-width: 120px; } .qm-kann th a { color: inherit; }
-.qm-wunde-warn { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 16px 18px; border: 2px solid #a3332a; border-radius: 14px; background: #fdf3f2; color: #a3332a; font-size: 18px; } .qm-wunde-warn[hidden] { display: none; } .qm-wunde-warn .ico { flex: none; width: 26px; height: 26px; } .qm-wunde-wahl { margin-top: 0; } .qm-wunde-wahl .vg-chips { flex-wrap: wrap; }
+.qm-wunde-warn { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 16px 18px; border: 2px solid #a3332a; border-radius: 14px; background: #fdf3f2; color: #a3332a; font-size: 18px; } .qm-wunde-warn[hidden] { display: none; } .qm-wunde-warn .ico { flex: none; width: 26px; height: 26px; } .qm-wunde { margin-bottom: 16px; } .qm-wunde-wahl { margin-top: 0; } .qm-wunde-wahl .vg-chips { flex-wrap: wrap; }
+
+main .qm form button.schalter { flex: none; width: 44px; min-width: 44px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; background: var(--grau-7); } main .qm form button.schalter.an { background: var(--teal); }
+@media (max-width: 760px) { a.qm-kachel { flex-direction: column; gap: 6px; } }
 
 /* ---- T2med-Vorlagen ---- */
 .qm code { overflow-wrap: anywhere; font-size: 13px; } .qm-platzhalter td:last-child { width: 1%; } .qm-platzhalter button { margin: 0; white-space: nowrap; } ul.qm-angaben { margin: 0; padding-left: 18px; font-size: 13px; }
