@@ -97,7 +97,8 @@ class Modulverwaltung(unittest.TestCase):
                        *(x['path'] + '/' for x in m.get('exchange', [])),
                        *(['/var/lib/praxisherz/patienten/', '/var/spool/praxisherz/patienten/'] if self.mo.braucht_patienten(m) else []),
                        *{'auswertung': ['/var/lib/praxisherz/lizenz/regelpakete/', '/var/lib/praxisherz/lizenz/regelpakete-bestand/'],
-                         'fragebogen': ['/var/lib/praxisherz/lizenz/zusatz/fragebogen/', '/var/lib/praxisherz/lizenz/zusatz-bestand/fragebogen/'],
+                         'fragebogen': ['/var/lib/praxisherz/lizenz/zusatz/fragebogen/', '/var/lib/praxisherz/lizenz/zusatz-bestand/fragebogen/',
+                                        '/var/lib/praxisherz/sicherung/stiftdaten.json'],
                          'signatur': ['/var/lib/praxisherz/sicherung/stiftdaten.json']}.get(mid, [])]
             self.assertEqual(sorted(liste), sorted(erlaubt), mid)
             self.assertEqual(liste[:3], [f'/opt/praxisherz/{mid}/', f'/var/lib/praxisherz/{mid}/', '/opt/praxisherz/core/'], mid)

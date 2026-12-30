@@ -351,6 +351,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Vorlagen aus Bausteinen (`Bausteine`, Editor), Vorgänge (`Seite`), Pad-Dienst `lib/paddienst.py` mit `padauftrag.py`, PDF `lib/padpdf.py`, Ablage `Ablage`.
 - Die Bibliotheken des Pad-Herstellers nie ins Repository; ein Admin lädt sie hoch (`Pad`). Fremde Binärdateien nicht ausführen, auch nicht zum Testen.
 - Stiftdaten (`padnachweis.py`, `stiftdaten.js`, Basis `stiftschluessel.py`): Format und Ableitung des Schlüssels nie ändern, sonst lassen sich alte PDFs nicht mehr öffnen; Neues nur unter neuem Formatnamen.
+  Fragebogen (`Stiftdaten`, ab Werk aus): Strichverlauf nie lesbar speichern, nie ohne Hinweis am Feld aufzeichnen; `stiftdaten.js` in beiden Modulen gleich.
   Lesbare Stiftdaten erst löschen, wenn Nachweis und PDF liegen. Schlüssel und PDF gehen beim Öffnen nie an den Server.
 - Vom PC aus wird nur geblättert (`Seite::FERN`), nie „OK“ oder eine Unterschrift ausgelöst.
 - Aufträge aus anderen Modulen: Personal `Personalauftrag`, Auskunftspersonen `Auskunftsauftrag`, Kasse und Kalender über den Austausch. Diese Vorlagenarten stehen nicht in der Auswahl für Patienten.

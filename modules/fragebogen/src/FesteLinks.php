@@ -121,7 +121,7 @@ final class FesteLinks {
     private static function stand(array $l, array $b, string $praxis, string $bewertung): array {
         $x = self::bogen($b);
         $json = (string)json_encode($x['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $stand = substr(hash('sha256', $praxis . "\n" . $x['titel'] . "\n" . $json . ($bewertung !== '' ? "\n" . $bewertung : '')), 0, 16);
+        $stand = substr(hash('sha256', $praxis . "\n" . $x['titel'] . "\n" . $json . ($bewertung !== '' ? "\n" . $bewertung : '') . (Stiftdaten::fuerBogen($x['bogen']) ? "\nstift" : '')), 0, 16);
         Speicher::pdo()->prepare('INSERT INTO feste_staende (link, stand, titel, bogen, gesehen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(link, stand) DO UPDATE SET gesehen = excluded.gesehen WHERE excluded.gesehen > gesehen + 3600')
             ->execute([$l['id'], $stand, $x['titel'], $json, time()]);
         return $x + ['stand' => $stand];
@@ -142,7 +142,7 @@ final class FesteLinks {
             $x = self::stand($l, $b, $praxis, $bewertung);
             $z = ['id' => $l['id'], 'name' => $l['name'], 'stand' => $x['stand']];
             if (self::moeglich() && ($dort[$l['id']] ?? '') !== $x['stand'] && $gross < Einladungen::ABGLEICH_MAX / 2) {
-                $z += ['schluessel' => $l['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $x['titel'], 'bogen' => self::fuerSeite($x['bogen']) + ($bewertung !== '' ? ['bewertung' => $bewertung] : [])]];
+                $z += ['schluessel' => $l['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $x['titel'], 'bogen' => self::fuerSeite($x['bogen']) + ($bewertung !== '' ? ['bewertung' => $bewertung] : []) + Stiftdaten::fuerBogen($x['bogen'])]];
                 $gross += strlen((string)json_encode($z));
             }
             $o[] = $z;
@@ -220,7 +220,8 @@ final class FesteLinks {
             $antworten = Boegen::antwortenPruefen($ohne, $d['antworten'] ?? null, $unklar);
         }
         $sprache = is_string($d['sprache'] ?? null) ? $d['sprache'] : 'de';
-        $inhalt = ['antworten' => $antworten, 'geburtsdatum' => $stamm['geburtsdatum'], 'sprache' => isset($bogen['sprachen'][$sprache]) ? $sprache : 'de', 'stamm' => $stamm] + ($unklar ? ['unklar' => $unklar] : []);
+        $inhalt = ['antworten' => $antworten, 'geburtsdatum' => $stamm['geburtsdatum'], 'sprache' => isset($bogen['sprachen'][$sprache]) ? $sprache : 'de', 'stamm' => $stamm] + ($unklar ? ['unklar' => $unklar] : []) + ['stift' => Stiftdaten::pruefen($bogen, $antworten, $d['stift'] ?? null)];
+        $inhalt = Stiftdaten::versiegeln($inhalt, $bogen, (string)$x['titel'], $stamm['vorname'] . ' ' . $stamm['nachname'], $stamm['geburtsdatum'], $zeit);
         // Dasselbe Paket unter einer anderen Nummer: nicht noch einmal. Vermerk und Bogen entstehen zusammen.
         $neu = false;
         Speicher::zusammen(static function () use ($pdo, $k, $a, $l, $x, $bogen, $stamm, $inhalt, $antworten, $zeit, &$neu): void {

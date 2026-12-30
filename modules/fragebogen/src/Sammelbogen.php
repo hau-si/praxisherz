@@ -95,9 +95,10 @@ final class Sammelbogen {
         foreach ($teile as $t) {
             $hier = ['antworten' => []] + $inhalt;
             $hier['antworten'] = [];
-            unset($hier['unklar'], $hier['bestaetigt'], $hier['ueberholt'], $hier['ungeprueft']);
+            unset($hier['unklar'], $hier['bestaetigt'], $hier['ueberholt'], $hier['ungeprueft'], $hier['stift']);
             foreach ($t['ids'] as $neu => $alt) {
                 if (array_key_exists($neu, $inhalt['antworten'] ?? [])) $hier['antworten'][$alt] = $inhalt['antworten'][$neu];
+                if (isset($inhalt['stift'][$neu])) $hier['stift'][$alt] = $inhalt['stift'][$neu];
                 if (isset($inhalt['unklar'][$neu])) $hier['unklar'][$alt] = $inhalt['unklar'][$neu];
                 if (in_array($neu, $inhalt['bestaetigt'] ?? [], true)) $hier['bestaetigt'][] = $alt;
                 if (isset($inhalt['ueberholt'][$neu])) $hier['ueberholt'][$alt] = $inhalt['ueberholt'][$neu];

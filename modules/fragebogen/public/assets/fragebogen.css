@@ -562,3 +562,10 @@ form.fb-mit-kontakt > button.primary { margin: 0; }
 .fb-zw .vg-spalte .vg-reiter { gap: 0 8px; }
 .fb-zw .vg-spalte .vg-reiter .vg-tab { font-size: 12px; }
 .fb-fest .fb-aktionen + p { margin-top: 10px; }
+
+/* Strichverlauf aus einem PDF (stiftdaten.js) */
+.us-lang { overflow-wrap: anywhere; }
+.us-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.stift-bild { display: block; width: 100%; max-width: 420px; border: 1px solid #dce5e2; border-radius: 8px; background: #ffffff; }
+.stift-bild polyline { fill: none; stroke: #1d2b27; stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
+#stift-oeffnen p { margin: 10px 0; }

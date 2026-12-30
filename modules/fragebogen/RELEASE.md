@@ -1,5 +1,13 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.2-beta.1
+
+- **Strichverlauf der Unterschrift (ab Werk aus):** Bisher speichert der Fragebogen nur das Bild der Unterschrift. Auf Wunsch zeichnet er auch Verlauf und Tempo auf, mit einem Stift auch den Druck, und legt sie verschlüsselt ins PDF. Einschalten: Einstellungen → Strichverlauf der Unterschrift.
+- Der Schlüssel zum Öffnen steht auf dem Schlüsselblatt der Sicherung, derselbe wie bei der Signatur. PDF und Schlüssel bleiben beim Öffnen im Browser.
+- Der Patient sieht am Unterschriftenfeld einen Hinweis, in allen elf Sprachen. Für „Daten prüfen“ gilt der Verlauf nicht.
+- **Von Hand:** Zum Einschalten den Briefkasten 0.1.1-beta.1 auf den Webspace laden und Rechtsgrundlage und Patienteninformation mit der Datenschutzberatung klären.
+- Braucht Basis 0.22.3-beta.2 und eine eingerichtete Datensicherung. Nur mit Tests in Chromium geprüft, nicht mit Safari, iPad oder echtem Stift, und nicht, ob T2med den Anhang im PDF behält.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.3. Neu seit der letzten Endversion: „Muster neu hinzufügen“ legt nichts mehr doppelt an, „Neue Muster löschen“ räumt überzählige weg. Bei der Blutabnahme steht genau, was berechnet wird.

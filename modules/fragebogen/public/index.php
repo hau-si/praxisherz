@@ -869,6 +869,10 @@ try {
                     if (!isset($_POST['verlauf_tage'])) throw new InvalidArgumentException('Bitte alle Fristen angeben.');
                     Speicher::zusammen(static function (): void { Einladungen::einstellungenSpeichern('aufbewahrung', $_POST); Scores::einstellungenSpeichern(['verlauf_tage' => $_POST['verlauf_tage']]); });
                     fb_weiter($base . '/einstellungen#aufbewahrung', 'einst');
+                case 'stiftdaten':
+                    $darf($r['admin']);
+                    Speicher::setzen('stift_im_pdf', ($_POST['stift_im_pdf'] ?? '') === '1' ? '1' : '');
+                    fb_weiter($base . '/einstellungen#stiftdaten', 'einst');
                 case 'einw-bogen':
                     $darf($r['admin']);
                     \PraxisherzFragebogen\Zentral::bogenSetzen((int)($_POST['bogen'] ?? 0));
@@ -913,7 +917,7 @@ try {
             if ($aktion === 'einladen') $hier = $base . '/#einladen';
             // Einstellungen: am selben Teil bleiben
             $anker = !str_starts_with($hier, $base . '/einstellungen') ? '' : match (true) {
-                in_array($aktion, ['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung'], true) => '#' . $aktion,
+                in_array($aktion, ['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung', 'stiftdaten'], true) => '#' . $aktion,
                 str_starts_with($aktion, 'tablet-') => '#tablets',
                 default => ['score-einstellungen' => '#scores', 'eintragstypen' => '#eintraege', 'einw-bogen' => '#einwilligung', 'pvs-bogen' => '#pvs', 'briefkasten-rechtliches' => '#rechtliches',
                     'briefkasten' => '#briefkasten', 'briefkasten-pruefen' => '#briefkasten', 'briefkasten-trennen' => '#briefkasten'][$aktion] ?? '',

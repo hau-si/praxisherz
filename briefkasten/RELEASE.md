@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.1-beta.1
+
+- Hat die Praxis es eingeschaltet, zeichnet das Unterschriftenfeld auch Verlauf und Tempo auf und weist darauf hin. Der Verlauf geht wie die Antworten verschlüsselt an die Praxis; auf dem Webspace ist er nicht lesbar.
+- Ohne diese Einstellung ändert sich nichts. Ältere Fassungen laufen weiter und zeichnen nichts auf. Nur in Chromium geprüft.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.35. Wer diese Fassung schon auf dem Webspace hat, muss nichts tun.

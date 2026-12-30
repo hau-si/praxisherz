@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.2
+
+- `core_api` 27: Auch der Fragebogen bekommt den öffentlichen Schlüssel für die Stiftdaten (Fragebogen 0.1.2-beta.1).
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.3-beta.1
 
 - **Schlüsselblatt:** Darauf steht jetzt auch der Schlüssel für die Stiftdaten, die das Modul Signatur verschlüsselt ins unterschriebene PDF legt (Signatur 0.1.2-beta.1). Ein älteres Blatt genügt als Reserve, denn der Schlüssel wird aus dem Passwort darauf berechnet. Er bleibt auf jedem neuen Blatt gleich, solange das Passwort der Sicherung gleich bleibt.

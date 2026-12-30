@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.3-beta.2",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Strichverlauf der Unterschrift",
+        "text": "Auf Wunsch liegt neben dem Bild der Unterschrift auch ihr Verlauf verschlüsselt im PDF. Ab Werk ist das aus; bitte klären Sie es vorher mit Ihrer Datenschutzberatung.",
+        "link": "/hilfe/fragebogen#stiftdaten",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.3-beta.1",
     "punkte": [
       {

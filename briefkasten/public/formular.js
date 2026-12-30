@@ -56,6 +56,19 @@
     return kodierer.encode(JSON.stringify(o));
   }
 
+  /** Strichverlauf zu den Unterschriften, die mitgehen. Würde das Paket zu groß, entfällt der Verlauf, nie die Unterschrift. */
+  var STIFT_MAX = 4000, STIFT_PLATZ = 290000;
+  function stiftDazu(inhalt, stift) {
+    var o = {};
+    Object.keys(stift).forEach(function (n) {
+      var v = stift[n];
+      if (inhalt.antworten[n] && v.n) o[n] = {art: v.art, breite: v.breite, hoehe: v.hoehe, gekuerzt: v.gekuerzt, striche: v.striche};
+    });
+    if (!Object.keys(o).length) return;
+    inhalt.stift = o;
+    if (kodierer.encode(JSON.stringify(inhalt)).length > STIFT_PLATZ) delete inhalt.stift;
+  }
+
   // ---- Verschlüsselter Fragebogen (Gegenstück: Umschlag.php im Modul) ---------------------------------------------------------
   // Paket {v: 2, kopf: {iv, ct}, iv, ct}: Der Kopf geht mit dem Zufallsschlüssel aus dem Link auf und sagt, ob für den Rest auch das Geburtsdatum nötig ist.
   var UMSCHLAG = 'praxisherz-fragebogen-umschlag-v2', UMSCHLAG_KOPF = 'praxisherz-fragebogen-umschlag-kopf-v2';
@@ -165,7 +178,7 @@
       geb: 'Zur Sicherheit: Ihr Geburtsdatum', geb_fehlt: 'Bitte Ihr Geburtsdatum eingeben.', schloss: 'Ihre Angaben werden auf diesem Gerät verschlüsselt. Nur Ihre Praxis kann sie lesen.',
       frage: 'Frage {n} von {m}', hinweis: 'Hinweis', fragen: '{n} Fragen', bis_zu: 'Bis zu {n} Fragen', gueltig: 'gültig bis {d}', pruefen: 'Bitte prüfen Sie Ihre Angaben', fast: 'Fast fertig',
       sendet: 'Wird verschlüsselt und gesendet …', gesendet: 'Gesendet', bw_frage: 'Wie zufrieden sind Sie mit uns?', bw_text: 'Die Bewertung ist anonym und dauert etwa eine Minute.', bw_knopf: 'Praxis anonym bewerten', danke: 'Vielen Dank!', danke_text: 'Ihre Angaben sind verschlüsselt bei Ihrer Praxis angekommen. Sie können dieses Fenster jetzt schließen.',
-      unterschrift: 'Unterschrift', neu_unterschreiben: 'Neu unterschreiben', unterschrieben: 'unterschrieben', pflicht: 'Bitte beantworten Sie diese Frage.', zahl: 'Bitte eine Zahl eingeben.',
+      unterschrift: 'Unterschrift', stift_hinweis: 'Zum Nachweis werden auch Verlauf und Tempo der Unterschrift verschlüsselt gespeichert, mit einem Stift auch der Druck.', neu_unterschreiben: 'Neu unterschreiben', unterschrieben: 'unterschrieben', pflicht: 'Bitte beantworten Sie diese Frage.', zahl: 'Bitte eine Zahl eingeben.',
       klein: 'Die Zahl ist zu klein (mindestens {n}).', gross: 'Die Zahl ist zu groß (höchstens {n}).', datum: 'Bitte ein Datum wählen.', lang: 'Der Text ist zu lang.',
       telefon: 'Bitte eine Telefonnummer eingeben (nur Ziffern, +, Leerzeichen).', email: 'Bitte eine gültige E-Mail-Adresse eingeben.', einleitung: 'Bitte beantworten Sie die folgenden Fragen. Sie können jederzeit zurückgehen.',
       fehlgeschlagen: 'Senden fehlgeschlagen. Bitte erneut versuchen.', sprache: 'Sprache', sonstiges: 'Sonstiges', sonstiges_fehlt: 'Bitte schreiben Sie kurz, was zutrifft.'},
@@ -173,7 +186,7 @@
       geb: 'For your security: your date of birth', geb_fehlt: 'Please enter your date of birth.', schloss: 'Your answers are encrypted on this device. Only your practice can read them.',
       frage: 'Question {n} of {m}', hinweis: 'Note', fragen: '{n} questions', bis_zu: 'Up to {n} questions', gueltig: 'valid until {d}', pruefen: 'Please check your answers', fast: 'Almost done',
       sendet: 'Encrypting and sending …', gesendet: 'Sent', bw_frage: 'How satisfied are you with us?', bw_text: 'The survey is anonymous, takes about a minute and is in German.', bw_knopf: 'Rate the practice anonymously', danke: 'Thank you!', danke_text: 'Your answers have reached your practice in encrypted form. You can close this window now.',
-      unterschrift: 'Signature', neu_unterschreiben: 'Sign again', unterschrieben: 'signed', pflicht: 'Please answer this question.', zahl: 'Please enter a number.',
+      unterschrift: 'Signature', stift_hinweis: 'As proof, the course and speed of the signature are also stored in encrypted form, and with a stylus also the pressure.', neu_unterschreiben: 'Sign again', unterschrieben: 'signed', pflicht: 'Please answer this question.', zahl: 'Please enter a number.',
       klein: 'The number is too small (at least {n}).', gross: 'The number is too large (at most {n}).', datum: 'Please choose a date.', lang: 'The text is too long.',
       telefon: 'Please enter a phone number (digits, +, spaces).', email: 'Please enter a valid e-mail address.', einleitung: 'Please answer the following questions. You can go back at any time.',
       fehlgeschlagen: 'Sending failed. Please try again.', sprache: 'Language', sonstiges: 'Other', sonstiges_fehlt: 'Please write briefly what applies.'},
@@ -181,7 +194,7 @@
       geb: 'Güvenliğiniz için: doğum tarihiniz', geb_fehlt: 'Lütfen doğum tarihinizi girin.', schloss: 'Bilgileriniz bu cihazda şifrelenir. Yalnızca muayenehaneniz okuyabilir.',
       frage: 'Soru {n} / {m}', hinweis: 'Bilgi', fragen: '{n} soru', bis_zu: 'En fazla {n} soru', gueltig: '{d} tarihine kadar geçerli', pruefen: 'Lütfen bilgilerinizi kontrol edin', fast: 'Neredeyse bitti',
       sendet: 'Şifreleniyor ve gönderiliyor …', gesendet: 'Gönderildi', bw_frage: 'Bizden ne kadar memnunsunuz?', bw_text: 'Değerlendirme anonimdir, yaklaşık bir dakika sürer ve Almancadır.', bw_knopf: 'Muayenehaneyi anonim değerlendir', danke: 'Teşekkür ederiz!', danke_text: 'Bilgileriniz şifreli olarak muayenehanenize ulaştı. Bu pencereyi şimdi kapatabilirsiniz.',
-      unterschrift: 'İmza', neu_unterschreiben: 'Yeniden imzala', unterschrieben: 'imzalandı', pflicht: 'Lütfen bu soruyu yanıtlayın.', zahl: 'Lütfen bir sayı girin.',
+      unterschrift: 'İmza', stift_hinweis: 'Kanıt olarak imzanın çizim seyri ve hızı da şifreli olarak kaydedilir, kalem kullanılırsa basınç da kaydedilir.', neu_unterschreiben: 'Yeniden imzala', unterschrieben: 'imzalandı', pflicht: 'Lütfen bu soruyu yanıtlayın.', zahl: 'Lütfen bir sayı girin.',
       klein: 'Sayı çok küçük (en az {n}).', gross: 'Sayı çok büyük (en fazla {n}).', datum: 'Lütfen bir tarih seçin.', lang: 'Metin çok uzun.',
       telefon: 'Lütfen bir telefon numarası girin.', email: 'Lütfen geçerli bir e-posta adresi girin.', einleitung: 'Lütfen aşağıdaki soruları yanıtlayın. İstediğiniz zaman geri dönebilirsiniz.',
       fehlgeschlagen: 'Gönderilemedi. Lütfen tekrar deneyin.', sprache: 'Dil', sonstiges: 'Diğer', sonstiges_fehlt: 'Lütfen neyin geçerli olduğunu kısaca yazın.'},
@@ -189,7 +202,7 @@
       geb: 'للأمان: تاريخ ميلادك', geb_fehlt: 'يرجى إدخال تاريخ ميلادك.', schloss: 'يتم تشفير بياناتك على هذا الجهاز. لا تستطيع قراءتها إلا عيادتك.',
       frage: 'السؤال {n} من {m}', hinweis: 'ملاحظة', fragen: '{n} أسئلة', bis_zu: 'حتى {n} أسئلة', gueltig: 'صالح حتى {d}', pruefen: 'يرجى التحقق من بياناتك', fast: 'اقتربت من النهاية',
       sendet: 'جارٍ التشفير والإرسال …', gesendet: 'تم الإرسال', bw_frage: 'ما مدى رضاك عنا؟', bw_text: 'التقييم مجهول الهوية ويستغرق نحو دقيقة وهو باللغة الألمانية.', bw_knopf: 'تقييم العيادة دون ذكر الاسم', danke: 'شكرًا جزيلًا!', danke_text: 'وصلت بياناتك مشفّرة إلى عيادتك. يمكنك إغلاق هذه النافذة الآن.',
-      unterschrift: 'التوقيع', neu_unterschreiben: 'التوقيع من جديد', unterschrieben: 'تم التوقيع', pflicht: 'يرجى الإجابة على هذا السؤال.', zahl: 'يرجى إدخال رقم.',
+      unterschrift: 'التوقيع', stift_hinweis: 'لأغراض الإثبات يُحفظ أيضًا مسار التوقيع وسرعته بشكل مشفّر، وعند استخدام قلم يُحفظ الضغط أيضًا.', neu_unterschreiben: 'التوقيع من جديد', unterschrieben: 'تم التوقيع', pflicht: 'يرجى الإجابة على هذا السؤال.', zahl: 'يرجى إدخال رقم.',
       klein: 'الرقم صغير جدًا (على الأقل {n}).', gross: 'الرقم كبير جدًا (على الأكثر {n}).', datum: 'يرجى اختيار تاريخ.', lang: 'النص طويل جدًا.',
       telefon: 'يرجى إدخال رقم هاتف.', email: 'يرجى إدخال عنوان بريد إلكتروني صالح.', einleitung: 'يرجى الإجابة على الأسئلة التالية. يمكنك الرجوع في أي وقت.',
       fehlgeschlagen: 'فشل الإرسال. يرجى المحاولة مرة أخرى.', sprache: 'اللغة', sonstiges: 'أخرى', sonstiges_fehlt: 'يرجى كتابة ما ينطبق باختصار.'},
@@ -197,7 +210,7 @@
       geb: 'Для безопасности: ваша дата рождения', geb_fehlt: 'Пожалуйста, введите дату рождения.', schloss: 'Ваши данные шифруются на этом устройстве. Прочитать их может только ваша практика.',
       frage: 'Вопрос {n} из {m}', hinweis: 'Примечание', fragen: 'Вопросов: {n}', bis_zu: 'До {n} вопросов', gueltig: 'действительно до {d}', pruefen: 'Пожалуйста, проверьте свои ответы', fast: 'Почти готово',
       sendet: 'Шифрование и отправка …', gesendet: 'Отправлено', bw_frage: 'Насколько вы довольны нами?', bw_text: 'Опрос анонимный, занимает около минуты и проводится на немецком языке.', bw_knopf: 'Оценить практику анонимно', danke: 'Спасибо!', danke_text: 'Ваши ответы в зашифрованном виде поступили в вашу практику. Теперь окно можно закрыть.',
-      unterschrift: 'Подпись', neu_unterschreiben: 'Подписать заново', unterschrieben: 'подписано', pflicht: 'Пожалуйста, ответьте на этот вопрос.', zahl: 'Пожалуйста, введите число.',
+      unterschrift: 'Подпись', stift_hinweis: 'В качестве подтверждения в зашифрованном виде сохраняются также ход и скорость подписи, а при использовании стилуса и нажим.', neu_unterschreiben: 'Подписать заново', unterschrieben: 'подписано', pflicht: 'Пожалуйста, ответьте на этот вопрос.', zahl: 'Пожалуйста, введите число.',
       klein: 'Число слишком маленькое (не менее {n}).', gross: 'Число слишком большое (не более {n}).', datum: 'Пожалуйста, выберите дату.', lang: 'Текст слишком длинный.',
       telefon: 'Пожалуйста, введите номер телефона.', email: 'Пожалуйста, введите действительный адрес эл. почты.', einleitung: 'Пожалуйста, ответьте на следующие вопросы. Вы можете вернуться назад в любой момент.',
       fehlgeschlagen: 'Не удалось отправить. Пожалуйста, попробуйте ещё раз.', sprache: 'Язык', sonstiges: 'Другое', sonstiges_fehlt: 'Пожалуйста, кратко напишите, что подходит.'},
@@ -205,7 +218,7 @@
       geb: 'Для безпеки: ваша дата народження', geb_fehlt: 'Будь ласка, введіть дату народження.', schloss: 'Ваші дані шифруються на цьому пристрої. Прочитати їх може лише ваша практика.',
       frage: 'Питання {n} з {m}', hinweis: 'Примітка', fragen: 'Питань: {n}', bis_zu: 'До {n} питань', gueltig: 'дійсно до {d}', pruefen: 'Будь ласка, перевірте свої відповіді', fast: 'Майже готово',
       sendet: 'Шифрування та надсилання …', gesendet: 'Надіслано', bw_frage: 'Наскільки ви задоволені нами?', bw_text: 'Опитування анонімне, триває близько хвилини і проводиться німецькою мовою.', bw_knopf: 'Оцінити практику анонімно', danke: 'Дякуємо!', danke_text: 'Ваші відповіді у зашифрованому вигляді надійшли до вашої практики. Тепер вікно можна закрити.',
-      unterschrift: 'Підпис', neu_unterschreiben: 'Підписати знову', unterschrieben: 'підписано', pflicht: 'Будь ласка, дайте відповідь на це питання.', zahl: 'Будь ласка, введіть число.',
+      unterschrift: 'Підпис', stift_hinweis: 'Як підтвердження у зашифрованому вигляді зберігаються також хід і швидкість підпису, а при використанні стилуса й натиск.', neu_unterschreiben: 'Підписати знову', unterschrieben: 'підписано', pflicht: 'Будь ласка, дайте відповідь на це питання.', zahl: 'Будь ласка, введіть число.',
       klein: 'Число замале (щонайменше {n}).', gross: 'Число завелике (щонайбільше {n}).', datum: 'Будь ласка, виберіть дату.', lang: 'Текст задовгий.',
       telefon: 'Будь ласка, введіть номер телефону.', email: 'Будь ласка, введіть дійсну адресу ел. пошти.', einleitung: 'Будь ласка, дайте відповіді на наступні питання. Ви можете повернутися назад будь-коли.',
       fehlgeschlagen: 'Не вдалося надіслати. Спробуйте ще раз.', sprache: 'Мова', sonstiges: 'Інше', sonstiges_fehlt: 'Будь ласка, коротко напишіть, що підходить.'},
@@ -213,7 +226,7 @@
       geb: 'Dla bezpieczeństwa: Twoja data urodzenia', geb_fehlt: 'Proszę podać datę urodzenia.', schloss: 'Twoje dane są szyfrowane na tym urządzeniu. Tylko Twoja przychodnia może je odczytać.',
       frage: 'Pytanie {n} z {m}', hinweis: 'Wskazówka', fragen: 'Pytań: {n}', bis_zu: 'Do {n} pytań', gueltig: 'ważne do {d}', pruefen: 'Proszę sprawdzić swoje odpowiedzi', fast: 'Prawie gotowe',
       sendet: 'Szyfrowanie i wysyłanie …', gesendet: 'Wysłano', bw_frage: 'Czy są Państwo z nas zadowoleni?', bw_text: 'Ankieta jest anonimowa, trwa około minuty i jest w języku niemieckim.', bw_knopf: 'Oceń przychodnię anonimowo', danke: 'Dziękujemy!', danke_text: 'Twoje odpowiedzi dotarły zaszyfrowane do przychodni. Możesz teraz zamknąć to okno.',
-      unterschrift: 'Podpis', neu_unterschreiben: 'Podpisz ponownie', unterschrieben: 'podpisano', pflicht: 'Proszę odpowiedzieć na to pytanie.', zahl: 'Proszę podać liczbę.',
+      unterschrift: 'Podpis', stift_hinweis: 'Jako dowód zapisywane są w postaci zaszyfrowanej także przebieg i tempo podpisu, a przy użyciu rysika również nacisk.', neu_unterschreiben: 'Podpisz ponownie', unterschrieben: 'podpisano', pflicht: 'Proszę odpowiedzieć na to pytanie.', zahl: 'Proszę podać liczbę.',
       klein: 'Liczba jest za mała (co najmniej {n}).', gross: 'Liczba jest za duża (najwyżej {n}).', datum: 'Proszę wybrać datę.', lang: 'Tekst jest za długi.',
       telefon: 'Proszę podać numer telefonu.', email: 'Proszę podać prawidłowy adres e-mail.', einleitung: 'Proszę odpowiedzieć na poniższe pytania. W każdej chwili możesz wrócić.',
       fehlgeschlagen: 'Wysyłanie nie powiodło się. Spróbuj ponownie.', sprache: 'Język', sonstiges: 'Inne', sonstiges_fehlt: 'Proszę krótko napisać, co dotyczy.'},
@@ -221,7 +234,7 @@
       geb: 'Pentru siguranță: data nașterii', geb_fehlt: 'Vă rugăm să introduceți data nașterii.', schloss: 'Datele dvs. sunt criptate pe acest dispozitiv. Doar cabinetul dvs. le poate citi.',
       frage: 'Întrebarea {n} din {m}', hinweis: 'Notă', fragen: '{n} întrebări', bis_zu: 'Până la {n} întrebări', gueltig: 'valabil până la {d}', pruefen: 'Vă rugăm să verificați răspunsurile', fast: 'Aproape gata',
       sendet: 'Se criptează și se trimite …', gesendet: 'Trimis', bw_frage: 'Cât de mulțumit(ă) sunteți de noi?', bw_text: 'Evaluarea este anonimă, durează aproximativ un minut și este în limba germană.', bw_knopf: 'Evaluați cabinetul anonim', danke: 'Vă mulțumim!', danke_text: 'Răspunsurile dvs. au ajuns criptate la cabinet. Acum puteți închide această fereastră.',
-      unterschrift: 'Semnătură', neu_unterschreiben: 'Semnați din nou', unterschrieben: 'semnat', pflicht: 'Vă rugăm să răspundeți la această întrebare.', zahl: 'Vă rugăm să introduceți un număr.',
+      unterschrift: 'Semnătură', stift_hinweis: 'Ca dovadă se salvează criptat și traseul și viteza semnăturii, iar la folosirea unui stylus și presiunea.', neu_unterschreiben: 'Semnați din nou', unterschrieben: 'semnat', pflicht: 'Vă rugăm să răspundeți la această întrebare.', zahl: 'Vă rugăm să introduceți un număr.',
       klein: 'Numărul este prea mic (cel puțin {n}).', gross: 'Numărul este prea mare (cel mult {n}).', datum: 'Vă rugăm să alegeți o dată.', lang: 'Textul este prea lung.',
       telefon: 'Vă rugăm să introduceți un număr de telefon.', email: 'Vă rugăm să introduceți o adresă de e-mail validă.', einleitung: 'Vă rugăm să răspundeți la următoarele întrebări. Puteți reveni oricând.',
       fehlgeschlagen: 'Trimiterea a eșuat. Încercați din nou.', sprache: 'Limba', sonstiges: 'Altele', sonstiges_fehlt: 'Vă rugăm să scrieți pe scurt ce se aplică.'},
@@ -229,7 +242,7 @@
       geb: 'Pour votre sécurité : votre date de naissance', geb_fehlt: 'Veuillez saisir votre date de naissance.', schloss: 'Vos réponses sont chiffrées sur cet appareil. Seul votre cabinet peut les lire.',
       frage: 'Question {n} sur {m}', hinweis: 'Remarque', fragen: '{n} questions', bis_zu: 'Jusqu’à {n} questions', gueltig: 'valable jusqu’au {d}', pruefen: 'Veuillez vérifier vos réponses', fast: 'Presque terminé',
       sendet: 'Chiffrement et envoi …', gesendet: 'Envoyé', bw_frage: 'Êtes-vous satisfait(e) de notre cabinet ?', bw_text: 'L’évaluation est anonyme, dure environ une minute et est en allemand.', bw_knopf: 'Évaluer le cabinet anonymement', danke: 'Merci !', danke_text: 'Vos réponses sont arrivées chiffrées à votre cabinet. Vous pouvez fermer cette fenêtre.',
-      unterschrift: 'Signature', neu_unterschreiben: 'Signer à nouveau', unterschrieben: 'signé', pflicht: 'Veuillez répondre à cette question.', zahl: 'Veuillez saisir un nombre.',
+      unterschrift: 'Signature', stift_hinweis: 'À titre de preuve, le tracé et la vitesse de la signature sont également enregistrés sous forme chiffrée, ainsi que la pression avec un stylet.', neu_unterschreiben: 'Signer à nouveau', unterschrieben: 'signé', pflicht: 'Veuillez répondre à cette question.', zahl: 'Veuillez saisir un nombre.',
       klein: 'Le nombre est trop petit (au moins {n}).', gross: 'Le nombre est trop grand (au plus {n}).', datum: 'Veuillez choisir une date.', lang: 'Le texte est trop long.',
       telefon: 'Veuillez saisir un numéro de téléphone.', email: 'Veuillez saisir une adresse e-mail valide.', einleitung: 'Veuillez répondre aux questions suivantes. Vous pouvez revenir en arrière à tout moment.',
       fehlgeschlagen: 'L’envoi a échoué. Veuillez réessayer.', sprache: 'Langue', sonstiges: 'Autre', sonstiges_fehlt: 'Veuillez indiquer brièvement ce qui s’applique.'},
@@ -237,7 +250,7 @@
       geb: 'Per sicurezza: la sua data di nascita', geb_fehlt: 'Inserisca la sua data di nascita.', schloss: 'I suoi dati vengono cifrati su questo dispositivo. Solo il suo studio può leggerli.',
       frage: 'Domanda {n} di {m}', hinweis: 'Nota', fragen: '{n} domande', bis_zu: 'Fino a {n} domande', gueltig: 'valido fino al {d}', pruefen: 'Controlli le sue risposte', fast: 'Quasi finito',
       sendet: 'Cifratura e invio …', gesendet: 'Inviato', bw_frage: 'È soddisfatto/a del nostro studio?', bw_text: 'La valutazione è anonima, dura circa un minuto ed è in tedesco.', bw_knopf: 'Valuta lo studio in forma anonima', danke: 'Grazie!', danke_text: 'Le sue risposte sono arrivate cifrate allo studio. Ora può chiudere questa finestra.',
-      unterschrift: 'Firma', neu_unterschreiben: 'Firma di nuovo', unterschrieben: 'firmato', pflicht: 'Risponda a questa domanda.', zahl: 'Inserisca un numero.',
+      unterschrift: 'Firma', stift_hinweis: 'Come prova vengono salvati in forma cifrata anche il tracciato e la velocità della firma e, con una penna, anche la pressione.', neu_unterschreiben: 'Firma di nuovo', unterschrieben: 'firmato', pflicht: 'Risponda a questa domanda.', zahl: 'Inserisca un numero.',
       klein: 'Il numero è troppo piccolo (almeno {n}).', gross: 'Il numero è troppo grande (al massimo {n}).', datum: 'Scelga una data.', lang: 'Il testo è troppo lungo.',
       telefon: 'Inserisca un numero di telefono.', email: 'Inserisca un indirizzo e-mail valido.', einleitung: 'Risponda alle seguenti domande. Può tornare indietro in qualsiasi momento.',
       fehlgeschlagen: 'Invio non riuscito. Riprovi.', sprache: 'Lingua', sonstiges: 'Altro', sonstiges_fehlt: 'Scriva brevemente che cosa vale per Lei.'},
@@ -245,7 +258,7 @@
       geb: 'Por seguridad: su fecha de nacimiento', geb_fehlt: 'Introduzca su fecha de nacimiento.', schloss: 'Sus datos se cifran en este dispositivo. Solo su consulta puede leerlos.',
       frage: 'Pregunta {n} de {m}', hinweis: 'Nota', fragen: '{n} preguntas', bis_zu: 'Hasta {n} preguntas', gueltig: 'válido hasta el {d}', pruefen: 'Revise sus respuestas', fast: 'Casi listo',
       sendet: 'Cifrando y enviando …', gesendet: 'Enviado', bw_frage: '¿Está satisfecho/a con nosotros?', bw_text: 'La valoración es anónima, dura aproximadamente un minuto y está en alemán.', bw_knopf: 'Valorar la consulta de forma anónima', danke: '¡Gracias!', danke_text: 'Sus respuestas han llegado cifradas a su consulta. Ya puede cerrar esta ventana.',
-      unterschrift: 'Firma', neu_unterschreiben: 'Firmar de nuevo', unterschrieben: 'firmado', pflicht: 'Responda a esta pregunta.', zahl: 'Introduzca un número.',
+      unterschrift: 'Firma', stift_hinweis: 'Como prueba también se guardan cifrados el trazo y la velocidad de la firma y, con un lápiz, también la presión.', neu_unterschreiben: 'Firmar de nuevo', unterschrieben: 'firmado', pflicht: 'Responda a esta pregunta.', zahl: 'Introduzca un número.',
       klein: 'El número es demasiado pequeño (al menos {n}).', gross: 'El número es demasiado grande (como máximo {n}).', datum: 'Elija una fecha.', lang: 'El texto es demasiado largo.',
       telefon: 'Introduzca un número de teléfono.', email: 'Introduzca una dirección de correo válida.', einleitung: 'Responda a las siguientes preguntas. Puede volver atrás en cualquier momento.',
       fehlgeschlagen: 'No se pudo enviar. Inténtelo de nuevo.', sprache: 'Idioma', sonstiges: 'Otro', sonstiges_fehlt: 'Escriba brevemente lo que corresponda.'}
@@ -1074,7 +1087,7 @@
     var fest = main.getAttribute('data-name') || '';      // fester Link der Praxis ohne Einladung; die Kennung kommt mit dem Bogen
     var adresse = basis + (fest ? '/n/' + fest : '/f/' + id);
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
-    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null, offen: {}, jetzt: '', frei: false, sperre: null, falsch: 0};
+    var z = {daten: null, antworten: {}, stift: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null, offen: {}, jetzt: '', frei: false, sperre: null, falsch: 0};
     // offen = selbst beantwortete Fragen mit schon bekanntem Stand, jetzt = gerade mit „Ändern“ geöffnete Frage, frei = Geburtsdatum eingegeben: erst dann stehen Titel und Einleitung da
     // sperre = {paket, kopf, geb, schluessel}: Der Bogen geht erst mit dem Geburtsdatum auf (z.daten.bogen fehlt bis dahin); falsch = Fehlversuche auf dieser Seite
     var tablet = VORSCHAU ? null : tabletLesen();
@@ -1150,7 +1163,7 @@
         if (!sicher) { sicher = true; k.textContent = t('m_sicher'); setTimeout(function () { sicher = false; k.textContent = t('m_loeschen'); }, 4000); return; }
         merkVergessen();
         m.seit = 0;
-        z.antworten = {}; z.offen = {}; z.jetzt = ''; z.stamm = {}; z.roh = {}; z.vorbelegt = {}; z.getippt = false; z.geb = ''; z.pos = -1;
+        z.antworten = {}; z.stift = {}; z.offen = {}; z.jetzt = ''; z.stamm = {}; z.roh = {}; z.vorbelegt = {}; z.getippt = false; z.geb = ''; z.pos = -1;
         startSeite();
       });
       return k;
@@ -2237,8 +2250,24 @@
         feld.appendChild(c);
         feld.appendChild(el('span', 'linie', t('unterschrift')));
         s.appendChild(feld);
-        var loeschen = knopf(t('neu_unterschreiben'), 'klein', function () { strich = false; ctx.clearRect(0, 0, c.width, c.height); delete z.antworten[b.id]; });
+        var loeschen = knopf(t('neu_unterschreiben'), 'klein', function () { strich = false; verlauf = null; ctx.clearRect(0, 0, c.width, c.height); delete z.antworten[b.id]; delete z.stift[b.id]; });
         s.appendChild(loeschen);
+        // Strichverlauf nur, wenn die Praxis ihn eingeschaltet hat (Stiftdaten.php): Punkte [ms, x, y, Druck], x und y in Zehntel-Bildpunkten
+        var verlauf = bg.stift === true && wert ? z.stift[b.id] || null : null;
+        if (bg.stift === true) s.appendChild(el('p', 'stift-hinweis', t('stift_hinweis')));
+        var merken = function (e, neu) {
+          if (bg.stift !== true) return;
+          var jetzt = Math.round(e.timeStamp);
+          if (!verlauf) {
+            if (wert && strich) return;      // Bild ohne seinen Verlauf (z. B. aus einem früheren Stand): keinen halben Verlauf anlegen
+            verlauf = z.stift[b.id] = {art: /^(touch|pen|mouse)$/.test(e.pointerType) ? e.pointerType : 'mouse', breite: Math.round(c.getBoundingClientRect().width), hoehe: hoehe, gekuerzt: false, striche: [], ab: jetzt, n: 0};
+          }
+          if (verlauf.n >= STIFT_MAX) { verlauf.gekuerzt = true; return; }
+          if (neu) verlauf.striche.push([]);
+          var q = punkt(e), w = [Math.max(0, jetzt - verlauf.ab), Math.round(q.x * 10), Math.round(q.y * 10)];
+          if (e.pointerType === 'pen') w.push(Math.round(Math.max(0, Math.min(1, e.pressure || 0)) * 1000));
+          verlauf.striche[verlauf.striche.length - 1].push(w); verlauf.n++;
+        };
         var ctx = null;
         var strich = !!wert;
         var zeichnen = false;
@@ -2260,11 +2289,13 @@
           if (wert) { var bild = new Image(); bild.onload = function () { ctx.drawImage(bild, 0, 0, r.width, hoehe); }; bild.src = wert; }
         }, 0);
         var punkt = function (e) { var r = c.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
-        c.addEventListener('pointerdown', function (e) { if (!ctx) return; zeichnen = true; vorher = punkt(e); c.setPointerCapture(e.pointerId); e.preventDefault(); });
+        c.addEventListener('pointerdown', function (e) { if (!ctx) return; zeichnen = true; vorher = punkt(e); merken(e, true); c.setPointerCapture(e.pointerId); e.preventDefault(); });
         c.addEventListener('pointermove', function (e) {
           if (!zeichnen || !ctx) return;
           var p = punkt(e);
           ctx.beginPath(); ctx.moveTo(vorher.x, vorher.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+          var fein = bg.stift === true && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+          (fein.length ? fein : [e]).forEach(function (x) { merken(x, false); });
           vorher = p; strich = true; e.preventDefault();
         });
         ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { c.addEventListener(n, function () { zeichnen = false; }); });
@@ -2376,6 +2407,7 @@
           var inhalt = {v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten, z.offen), gesendet: new Date().toISOString()};
           var nur = bestaetigte(z.daten.bogen, z.antworten, z.offen);
           if (nur.length) inhalt.bestaetigt = nur;
+          stiftDazu(inhalt, z.stift);
           if (fest) { inhalt.stamm = z.stamm; inhalt.stand = z.daten.stand; }
           var paket = await verschluesseln(inhalt, z.daten.schluessel, id);
           var r = await fetch(adresse + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
@@ -2383,6 +2415,7 @@
           var j = await r.json().catch(function () { return {}; });
           if (!r.ok || !j.ok) throw new Error(j.fehler || t('fehlgeschlagen'));
           z.fertig = true;
+          z.stift = {};
           merkVergessen();
           fertig();
         } catch (e) {
@@ -2477,7 +2510,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {stiftDazu: stiftDazu, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

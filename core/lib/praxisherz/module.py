@@ -80,7 +80,7 @@ UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg
 # Zusatzinhalte, die der Dienst praxisherz-lizenz ablegt (regelpakete.py), und der Bestand aus früheren Versionen (bestand_sichern): nur lesen
 LIZENZ_ORDNER = {'auswertung': ('/var/lib/praxisherz/lizenz/regelpakete/', '/var/lib/praxisherz/lizenz/regelpakete-bestand/'),
                  'fragebogen': ('/var/lib/praxisherz/lizenz/zusatz/fragebogen/', '/var/lib/praxisherz/lizenz/zusatz-bestand/fragebogen/')}
-STIFT_DATEI = {'signatur': ('/var/lib/praxisherz/sicherung/stiftdaten.json',)}      # nur der öffentliche Schlüssel (stiftschluessel.py)
+STIFT_DATEI = {m: ('/var/lib/praxisherz/sicherung/stiftdaten.json',) for m in ('signatur', 'fragebogen')}      # nur der öffentliche Schlüssel (stiftschluessel.py)
 BESTAND = {'auswertung': ('pakete', 'regelpakete-bestand'), 'fragebogen': ('scores', 'zusatz-bestand/fragebogen/scores')}      # Ordner im Modul → unter lizenz/
 # beispiel: nur für Tests, nie installierbar.
 EXCLUDED = frozenset({'beispiel'})

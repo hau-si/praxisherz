@@ -21,6 +21,7 @@ final class Pdf {
     private string $inhalt = '';
     private float $y = 0;
     private array $bilder = [];
+    private string $anhang = '';       // verschlüsselter Nachweis zur Unterschrift (Stiftdaten)
     private bool $deckung = false;      // Zeichnung mit durchscheinenden Strichen: Grafikzustand /Gz nötig
 
     /** Häufige Zeichen aus Word und PDF, die Windows-1252 nicht kennt; der Wortlaut bleibt lesbar. */
@@ -283,6 +284,12 @@ final class Pdf {
             $bildRef[] = "/Im$i $nr 0 R";
             $nr++;
         }
+        if ($this->anhang !== '') {      // ungepackt, damit stiftdaten.js ihn am Format findet
+            $obj[$nr] = '<< /Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size ' . strlen($this->anhang) . ' >> /Length ' . strlen($this->anhang) . " >>\nstream\n" . $this->anhang . "\nendstream";
+            $obj[$nr + 1] = '<< /Type /Filespec /F (' . Stiftdaten::NAME . ') /UF (' . Stiftdaten::NAME . ") /AFRelationship /Data /EF << /F $nr 0 R >> >>";
+            $obj[1] = '<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(' . Stiftdaten::NAME . ') ' . ($nr + 1) . ' 0 R] >> >> /AF [' . ($nr + 1) . ' 0 R] >>';
+            $nr += 2;
+        }
         $kinder = [];
         $gesamt = count($this->seiten);
         foreach ($this->seiten as $i => $s) {
@@ -311,7 +318,7 @@ final class Pdf {
         $png = is_string($w = $antworten[$b['id']] ?? null) ? Boegen::png($w) : null;
         [$x, $y] = $png !== null ? (@getimagesizefromstring($png) ?: [1, 0]) : [1, 0];
         $vertrag = Vertrag::fuerPdf($b, $am);
-        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($vertrag !== '' ? self::zeilenHoehe($vertrag, 10) : 0) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
+        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($vertrag !== '' ? self::zeilenHoehe($vertrag, 10) : 0) + ($y > 0 ? 200 * $y / max(1, $x) + 18 : 15));
     }
 
     /** Ausgefüllter Fragebogen als PDF. */
@@ -370,11 +377,15 @@ final class Pdf {
             $offen = $inhalt['unklar'][$b['id']] ?? null;
             if (is_string($offen)) { $p->text('Eingabe nicht übernommen (bitte prüfen): „' . $offen . '“', 11, true, 8); continue; }
             if ($gemalt) $p->zeichnung($b, $w);
-            elseif ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
+            elseif ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) {
+                $p->bild($png, 200, 8);
+                if (($stift = Stiftdaten::zeile($inhalt, (string)$b['id'])) !== '') $p->text($stift, 7.5, false, 8, '0.35 0.4 0.4');
+            }
             elseif ($b['typ'] === 'unterschrift' && is_string($w) && $w !== '') $p->text(self::BILD_ZU_GROSS, 10, false, 8, '0.6 0.15 0.1');   // gespeichert vor der Prüfung der Bildmaße: nie als „unterschrieben“ ausgeben
             else $p->text(Boegen::antwortText($b, $w) . Bekannt::zusatz($inhalt, $b['id']), 11, true, 8, Bekannt::zaehltNicht($inhalt, $b['id']) ? '0.6 0.15 0.1' : '0 0 0');
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');
         }
+        $p->anhang = (string)($inhalt['nachweis']['roh'] ?? '');
         return $p->ausgeben('Fragebogen „' . $e['titel'] . '“ · ' . $e['name'] . ' · Praxisherz');
     }
 }

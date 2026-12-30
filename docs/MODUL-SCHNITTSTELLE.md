@@ -2107,11 +2107,11 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   (`einladungen.nummer`, DB 12) mit einem Zugang ohne Aufruf über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
 
-## Schlüssel für Stiftdaten (nur Signatur, ab `core_api = "26"`)
+## Schlüssel für Stiftdaten (Signatur ab `core_api = "26"`, Fragebogen ab `"27"`)
 
 `/var/lib/praxisherz/sicherung/stiftdaten.json` (nur lesbar, 0644): `schluessel` (öffentlicher Punkt P-256, 65 Byte, base64) und `kennung` (`XXXX-XXXX`, Hex).
 Die Datei fehlt, solange die Datensicherung nicht eingerichtet ist. Der geheime Teil steht nur auf dem Schlüsselblatt (`core/lib/praxisherz/stiftschluessel.py`).
-Das Format im PDF beschreibt `modules/signatur/lib/padnachweis.py`.
+Das Format im PDF beschreibt `modules/signatur/lib/padnachweis.py`; der Fragebogen (`src/Stiftdaten.php`) legt darin statt der Pad-Datei den Strichverlauf aus dem Browser ab (`art: "strichverlauf"`).
 
 ## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
 

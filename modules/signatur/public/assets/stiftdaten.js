@@ -1,4 +1,5 @@
-// Stiftdaten aus einem unterschriebenen PDF öffnen (Einstellungen → Stiftdaten im PDF). PDF und Schlüssel verlassen den Browser nicht.
+// Stiftdaten aus einem unterschriebenen PDF öffnen. PDF und Schlüssel verlassen den Browser nicht.
+// Dieselbe Datei liegt in den Modulen Signatur und Fragebogen (Test): Stiftdaten des Pads (.sdb) oder Strichverlauf aus dem Browser (art „strichverlauf“).
 // Format: modules/signatur/lib/padnachweis.py; Schlüssel vom Schlüsselblatt: core/lib/praxisherz/stiftschluessel.py.
 (function () {
   'use strict';
@@ -81,18 +82,33 @@
     var a = document.createElement('a'), u = URL.createObjectURL(new Blob([bytes], { type: art }));
     a.href = u; a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 10000);
   }
+  // Strichverlauf aus dem Browser (Fragebogen, src/Stiftdaten.php): Punkte [ms, x, y, Druck], x und y in Zehntel-Bildpunkten
+  function verlauf(roh) {
+    var v = JSON.parse(new TextDecoder().decode(roh)), ns = 'http://www.w3.org/2000/svg', bild = document.createElementNS(ns, 'svg'), z = el('div'), ende = 0, punkte = 0, druck = false;
+    bild.setAttribute('viewBox', '0 0 ' + v.breite * 10 + ' ' + v.hoehe * 10); bild.setAttribute('class', 'stift-bild'); bild.setAttribute('role', 'img'); bild.setAttribute('aria-label', 'Unterschrift aus dem Verlauf gezeichnet');
+    v.striche.forEach(function (s) {
+      var l = document.createElementNS(ns, 'polyline');
+      l.setAttribute('points', s.map(function (p) { return p[1] + ',' + p[2]; }).join(' ')); bild.append(l);
+      s.forEach(function (p) { ende = Math.max(ende, p[0]); punkte++; if (p.length > 3) druck = true; });
+    });
+    z.append(bild, el('p', { touch: 'Mit dem Finger', pen: 'Mit einem Stift', mouse: 'Mit der Maus' }[v.art] + ' geschrieben, ' + (ende / 1000).toFixed(1).replace('.', ',') + ' Sekunden, ' + v.striche.length + (v.striche.length === 1 ? ' Strich, ' : ' Striche, ')
+      + punkte + ' Punkte, ' + (druck ? 'mit' : 'ohne') + ' Druck.' + (v.gekuerzt ? ' Der Verlauf ist nicht vollständig, er war zu lang.' : '')));
+    return z;
+  }
   async function zeigen(i) {
     var aus = $('stift-ergebnis'), wann = i.zeit ? new Date(i.zeit * 1000).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }) : 'unbekannt';
-    aus.append(el('p', i.titel + ', ' + i.patient + (i.geburtsdatum ? ', geb. ' + i.geburtsdatum : '') + '. Unterschrieben am ' + wann + (i.pad ? ' am Pad „' + i.pad + '“' : '') + ', Vorgang ' + i.vorgang + '.'));
+    aus.append(el('p', i.titel + ', ' + i.patient + (i.geburtsdatum ? ', geb. ' + i.geburtsdatum : '') + '. Unterschrieben am ' + wann + (i.pad ? ' am Pad „' + i.pad + '“' : '') + (i.vorgang ? ', Vorgang ' + i.vorgang : '') + '.'));
+    var ausBrowser = i.unterschriften.every(function (u) { return u.art === 'strichverlauf'; });
     for (var n = 0; n < i.unterschriften.length; n++) {
       var u = i.unterschriften[n], roh = b64(u.sdb), stimmt = hex(await sha(roh)) === u.sha256, z = el('p');
       if (!stimmt) throw new Error('Die Stiftdaten sind beschädigt.');
       var k = el('button', 'Stiftdaten herunterladen (' + u.wer + ')', 'secondary'); k.type = 'button';
-      k.addEventListener('click', laden.bind(null, roh, 'stiftdaten-' + i.vorgang + '-' + (n + 1) + '.sdb', 'application/octet-stream'));
+      k.addEventListener('click', laden.bind(null, roh, 'stiftdaten-' + (i.vorgang || 'fragebogen') + '-' + (n + 1) + (u.art === 'strichverlauf' ? '.json' : '.sdb'), 'application/octet-stream'));
+      if (u.art === 'strichverlauf') aus.append(verlauf(roh));
       z.append(k, el('br'), el('small', 'SHA-256: ' + u.sha256, 'muted us-lang')); aus.append(z);
     }
     var auf = el('details'); auf.append(el('summary', 'Text, der unterschrieben wurde'), el('pre', i.text, 'us-text')); aus.append(auf);
-    aus.append(el('p', 'Das Format gehört zum Pad von signotec. Auswerten kann es ein Schriftsachverständiger mit der Software des Herstellers.', 'muted'));
+    aus.append(el('p', ausBrowser ? 'Die Datei enthält Zeit, Ort und gegebenenfalls Druck jedes Punkts. Geben Sie sie bei Bedarf einem Schriftsachverständigen.' : 'Das Format gehört zum Pad von signotec. Auswerten kann es ein Schriftsachverständiger mit der Software des Herstellers.', 'muted'));
   }
   var laeuft = 0;
   async function pruefen() {

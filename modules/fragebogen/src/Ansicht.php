@@ -1195,8 +1195,28 @@ final class Ansicht {
             . $tage('ohne_tage', 'Feste Links: Bögen ohne Zuordnung', 7, 365, $e['ohne_tage']) . $tage('verlauf_tage', 'Verlauf der Scores', 1, 3650, Scores::einstellungen()['verlauf_tage']) . '</div>'
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht. Für abgelegte Fragebögen und Scores ist der Eintrag in der T2med-Akte maßgeblich.</p>'
             . '<button class="primary">Speichern</button></form></section>';
-        return $o . '</div>';
+        return $o . self::stiftdaten() . '</div>';
     }
+
+    /** Strichverlauf der Unterschrift (Stiftdaten): Schalter und das Werkzeug zum Öffnen; Schlüssel und PDF bleiben im Browser (stiftdaten.js, dieselbe Datei wie im Modul Signatur). */
+    private static function stiftdaten(): string {
+        $an = Stiftdaten::gewuenscht(); $s = Stiftdaten::schluessel();
+        return '<section class="card" id="stiftdaten" data-symbol="schluessel">' . self::form('stiftdaten') . '<h2>Strichverlauf der Unterschrift' . self::hilfe('Gespeichert wird sonst nur das Bild der Unterschrift. Der Verlauf zeigt zusätzlich, wie schnell und in welcher Reihenfolge geschrieben wurde, mit einem Stift am Tablet auch den Druck. '
+            . 'Mit dem Finger geschrieben hilft er bei einem Gutachten weniger als eine Unterschrift am Pad.') . '</h2>'
+            . '<p>Der Verlauf liegt verschlüsselt im PDF des Fragebogens. Öffnen lässt er sich nur mit dem Schlüssel vom Schlüsselblatt der Sicherung' . ($s ? ' (Kennung ' . fb_h($s['kennung']) . ')' : '') . '. Der Patient sieht am Unterschriftenfeld einen Hinweis darauf.</p>'
+            . ($an && !$s ? '<p class="error">Es wird noch nichts aufgezeichnet: Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung). Dabei entsteht das Schlüsselblatt mit dem Schlüssel.</p>' : '')
+            . '<label class="fb-check"><input type="checkbox" name="stift_im_pdf" value="1"' . ($an ? ' checked' : '') . '> Strichverlauf aufzeichnen und verschlüsselt ins PDF legen</label>'
+            . '<p class="muted klein">Es sind biometrische Daten. Bitte klären Sie Rechtsgrundlage und Patienteninformation vor dem Einschalten mit Ihrer Datenschutzberatung. Gilt für neue Einladungen, sobald der Briefkasten auf dem Webspace ab Fassung ' . fb_h(self::STIFT_BRIEFKASTEN) . ' läuft; nicht für „Daten prüfen“.</p>'
+            . '<button class="primary">Speichern</button></form>'
+            . '<details class="how"><summary>Verlauf aus einem PDF öffnen</summary><p>Ohne Schlüssel sehen Sie nur, ob ein Verlauf im PDF ist, zum Beispiel bei einem PDF aus T2med. PDF und Schlüssel bleiben in Ihrem Browser.</p>'
+            . '<div id="stift-oeffnen" data-nicht-merken><label for="stift-pdf">PDF des Fragebogens</label><input type="file" id="stift-pdf" accept=".pdf,application/pdf">'
+            . '<label for="stift-schluessel">Schlüssel vom Schlüsselblatt</label><input type="text" id="stift-schluessel" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false">'
+            . '<p><button class="secondary" type="button" id="stift-los">PDF prüfen</button></p>'
+            . '<p id="stift-status" class="muted" role="status" aria-live="polite"></p><div id="stift-ergebnis"></div></div></details></section>'
+            . '<script src="' . fb_h(fb_basis() . '/assets/stiftdaten.js' . self::pruefwert('stiftdaten.js')) . '" defer></script>';
+    }
+    /** Ab dieser Fassung zeichnet der Briefkasten den Verlauf auf. */
+    public const STIFT_BRIEFKASTEN = '0.1.1-beta.1';
 
     /** „Abrechnung über die PVS“ bei „Daten prüfen“: aus welchem Fragebogen der Einwilligungstext kommt und was dafür fehlt. */
     private static function pvsText(): string {

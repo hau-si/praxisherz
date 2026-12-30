@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.2-beta.2
+
+- **Stiftdaten im PDF:** Das Werkzeug zum Öffnen liest auch PDFs des Fragebogens mit Strichverlauf und zeichnet die Unterschrift daraus nach.
+
 ## 0.1.2-beta.1
 
 - **Stiftdaten bleiben erhalten:** Die biometrischen Daten der Unterschrift liegen ab jetzt verschlüsselt im unterschriebenen PDF. Bisher wurden sie nach 30 Tagen gelöscht. Auf dem Server gibt es sie danach nicht mehr lesbar. Abschalten: Einstellungen → Stiftdaten im PDF.

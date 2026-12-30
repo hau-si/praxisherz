@@ -19,15 +19,19 @@ GERAETE = {'handy': (390, 844, 'touch', 0), 'handy-gross': (390, 844, 'touch', 2
 PHP = r"""
 [$wurzel, $ablage, $url, $was, $id, $name] = array_slice($argv, 1) + array_fill(0, 6, '');
 require $wurzel . '/core/php/modul/Praxisherz.php'; require $wurzel . '/modules/fragebogen/src/bootstrap.php';
-use PraxisherzFragebogen\{Boegen, Einladungen, Pdf, Speicher};
-Speicher::$data = "$ablage/fragebogen";
+use PraxisherzFragebogen\{Boegen, Einladungen, Pdf, Speicher, Stiftdaten};
+Speicher::$data = "$ablage/fragebogen"; Stiftdaten::$datei = "$ablage/stiftdaten.json";
 $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ablage/verbindungen", "$ablage/schluessel");
 if ($was === 'verbinden') {
     foreach (Einladungen::liste('verschickt') as $e) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$e['id']]);
     Speicher::setzen('bk_url', $url); Speicher::setzen('bk_schluessel', $k->verschluesseln($id, 'briefkasten')); Speicher::setzen('bk_version', '');
     echo json_encode(Einladungen::abgleichen($k, 'Praxis Dr. Beispiel') + ['fassung' => Speicher::wert('bk_version')]);
+} elseif ($was === 'stift') {
+    Speicher::setzen('stift_im_pdf', $id);
+    echo json_encode(['id' => Boegen::speichern(0, 'Stiftprobe', '', true,
+        ['einleitung' => '', 'bausteine' => [['id' => 'sign', 'typ' => 'unterschrift', 'frage' => 'Bitte unterschreiben', 'pflicht' => true]]], 'anna')]);
 } elseif ($was === 'einladen') {
-    $b = array_values(array_filter(Boegen::alle(), static fn($b) => $b['titel'] === 'Zeichenprobe'))[0];
+    $b = array_values(array_filter(Boegen::alle(), static fn($b) => $b['titel'] === ($id ?: 'Zeichenprobe')))[0];
     $e = Einladungen::anlegen($k, $b['id'], ['name' => $name, 'geburtsdatum' => '1970-04-01'], false, 'anna');
     echo json_encode(Einladungen::abgleichen($k, 'Praxis Dr. Beispiel') + ['id' => $e['id'], 'link' => Einladungen::link($k, Einladungen::eins($e['id']))]);
 } else {
@@ -249,6 +253,74 @@ class Zeichnung(unittest.TestCase):
             self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), breite)
             pg.locator('.fb-antworten').scroll_into_view_if_needed()
             self.bild(pg, f'praxis-{breite}', full_page=True)
+        self.assertEqual(self.fehler, [])
+
+    def test_strichverlauf(self):
+        """Unterschrift mit Verlauf: Hinweis am Feld, verschlüsselt ins PDF, im Browser geöffnet; ausgeschaltet geht nichts davon hinaus."""
+        import base64
+        sys.path.insert(0, str(ROOT / 'core/lib'))
+        from praxisherz import stiftschluessel as sk
+        self.fehler = []
+        with open(f'{self.tmp}/module/stiftdaten.json', 'w', encoding='utf-8') as f:
+            json.dump(sk.fuer_modul('erfunden-1'), f)
+        self.assertEqual(self.php('verbinden', 'a' * 64)['ok'], True)
+        for an in ('1', ''):
+            self.php('stift', an)
+            e = self.php('einladen', 'Stiftprobe', 'Max Mustermann')
+            pg = self.seite(e['link'], 390, 844, has_touch=True)
+            offen = time.monotonic()
+            pg.locator('input[type=date]').fill('1970-04-01')
+            pg.locator('button.haupt').click()
+            feld = pg.locator('.unterschrift canvas')
+            feld.wait_for()
+            pg.wait_for_timeout(200)
+            self.assertEqual(pg.locator('.stift-hinweis').count(), 1 if an else 0)
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), 390)
+
+            def strich(punkte, art='pen', pg=pg, feld=feld):
+                k = feld.bounding_box()
+                cdp = pg.context.new_cdp_session(pg)
+                for n, (x, y) in enumerate(punkte):
+                    cdp.send('Input.dispatchMouseEvent', {'type': 'mouseMoved' if n else 'mousePressed', 'x': k['x'] + x, 'y': k['y'] + y, 'button': 'left', 'buttons': 1,
+                                                          'clickCount': 1, 'pointerType': art, 'force': .5})
+                    pg.wait_for_timeout(20)
+                cdp.send('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': k['x'] + x, 'y': k['y'] + y, 'button': 'left', 'buttons': 0,
+                                                      'clickCount': 1, 'pointerType': art})
+                cdp.detach()
+            strich([(20, 20), (60, 60)])
+            pg.get_by_role('button', name='Neu unterschreiben').click()
+            strich([(40, 120), (80, 60), (120, 130), (160, 70)])
+            pg.locator('button.haupt').click()
+            pg.locator('.pruef').first.wait_for()
+            pg.locator('nav.unten .zweit').click()                   # zurück und ein Strich dazu: Der Verlauf geht weiter
+            feld.wait_for()
+            pg.wait_for_timeout(200)
+            strich([(180, 100), (260, 90)])
+            self.bild(pg, 'unterschrift' + ('-verlauf' if an else ''))
+            pg.locator('button.haupt').click()
+            pg.locator('.pruef').first.wait_for()
+            pg.wait_for_timeout(max(0, 9.5 - (time.monotonic() - offen)) * 1000)
+            pg.locator('button.haupt').click()
+            pg.locator('.fertig').wait_for()
+            e = self.php('holen', e['id'])
+            self.assertEqual((e['ok'], e['status'], 'stift' in e['inhalt'], 'nachweis' in e['inhalt']), (True, 'ausgefuellt', False, bool(an)), e['meldung'])
+            with open(f'{self.tmp}/stift{an}.pdf', 'wb') as f:
+                f.write(base64.b64decode(e['pdf']))
+        for breite in (1440, 820, 390):
+            pg = self.seite(f'http://127.0.0.1:{self.ports["module"]}/fragebogen/einstellungen#stiftdaten', breite, 1000)
+            pg.locator('#stiftdaten summary').click()
+            pg.locator('#stift-pdf').set_input_files(f'{self.tmp}/stift.pdf')
+            pg.locator('#stift-los').click()
+            pg.locator('#stift-status', has_text='keine Stiftdaten').wait_for()
+            pg.locator('#stift-pdf').set_input_files(f'{self.tmp}/stift1.pdf')
+            pg.locator('#stift-schluessel').fill(sk.fuer_blatt('erfunden-1')[0])
+            pg.locator('#stift-los').click()
+            pg.locator('#stift-status', has_text='Geöffnet.').wait_for()
+            self.assertEqual(pg.locator('.stift-bild polyline').count(), 2)        # „Neu unterschreiben“ hat den ersten Versuch entfernt
+            self.assertIn('Mit einem Stift geschrieben', pg.locator('#stift-ergebnis').inner_text())
+            self.assertIn('mit Druck', pg.locator('#stift-ergebnis').inner_text())
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), breite)
+            self.bild(pg.locator('#stiftdaten'), f'stift-einstellungen-{breite}')
         self.assertEqual(self.fehler, [])
 
 

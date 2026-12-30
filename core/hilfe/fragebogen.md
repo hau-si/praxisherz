@@ -3,11 +3,11 @@ titel: Fragebögen schicken und auswerten
 kurz: Fragebogen aufs Handy oder Tablet schicken, Antworten prüfen, in die Akte legen und Fragen ändern.
 gruppe: Im Praxisalltag
 reihe: 90
-suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt
+suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt unterschrift strichverlauf biometrisch
 programm: /fragebogen/
 symbol: checkliste
-seiten: /fragebogen/vorlagen#vorlage
-stand: 26.12.2026
+seiten: /fragebogen/vorlagen#vorlage /fragebogen/einstellungen#stiftdaten
+stand: 30.12.2026
 ---
 Patienten füllen die Bögen am eigenen Handy oder am Tablet im Wartezimmer aus. Die Antworten kommen verschlüsselt in die Praxis. Sie öffnen das links mit [[Fragebogen]].
 
@@ -67,6 +67,20 @@ Klicken Sie beim Bogen auf den Stift und links auf die Frage. In der Mitte ände
 Klicken Sie oben auf [[Übernehmen]]. Schon verschickte Bögen bleiben, wie sie sind.
 
 > Tipp: Eine Frage an eine andere Stelle? Ziehen Sie sie links mit der Maus.
+
+## Strichverlauf der Unterschrift aufzeichnen {#stiftdaten}
+
+Der Fragebogen speichert das Bild der Unterschrift. Auf Wunsch kommt dazu, wie schnell und in welcher Reihenfolge geschrieben wurde. Das hilft, wenn jemand seine Unterschrift bestreitet. Ab Werk ist es aus, und nur ein Admin kann es einschalten.
+
+> Achtung: Es sind biometrische Daten. Klären Sie Rechtsgrundlage und Patienteninformation vorher mit Ihrer Datenschutzberatung.
+
+#### Einschalten
+Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen Sie den Haken und klicken Sie auf [[Speichern]]. Datensicherung und neue Fassung des Briefkastens sind Voraussetzung. Der Patient sieht am Unterschriftenfeld einen Hinweis.
+
+#### Verlauf öffnen
+Klicken Sie an derselben Stelle auf „Verlauf aus einem PDF öffnen“. Wählen Sie das PDF aus der Akte und tippen Sie den Schlüssel vom Schlüsselblatt der Sicherung ein. PDF und Schlüssel bleiben in Ihrem Browser.
+
+> Tipp: Mit dem Finger geschrieben beweist der Verlauf weniger als eine Unterschrift am Pad. Lassen Sie wichtige Verträge am Pad unterschreiben.
 
 ## Ein Tablet fürs Wartezimmer verbinden {#tablet}
 

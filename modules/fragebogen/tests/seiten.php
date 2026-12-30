@@ -117,11 +117,12 @@ check(($eJetzt['kontakt_wer'] ?? '') === 'Anna Muster' && time() - (int)($eJetzt
 check(array_diff_key($eJetzt, ['kontakt_wer' => 1, 'kontakt_wann' => 1]) == ['faktor' => 'waehlen', 'link_tage' => 10, 'pruefung_sperre' => false, 'automatisch' => true, 'kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer', 'behalten_tage' => 60, 'abgelaufen_tage' => 20, 'ohne_tage' => 45]
     && $ss() == ['verlauf_tage' => 365, 'angaben_tage' => 90, 'kuerzel' => 'SC'], 'kein Teil setzt die anderen zurück: ' . json_encode([$es(), $ss()]));
 $vorher = [$es(), $ss()];
+check($sp('stiftdaten', ['stift_im_pdf' => '1']) === '/fragebogen/einstellungen?ok=einst#stiftdaten' && $sp('stiftdaten', []) === '/fragebogen/einstellungen?ok=einst#stiftdaten', 'Strichverlauf an und aus');
 $x = $sp('aufbewahrung', ['behalten_tage' => '61', 'abgelaufen_tage' => '21', 'ohne_tage' => '46', 'verlauf_tage' => '0']);
 check(str_contains(urldecode($x), 'Verlaufs') && str_ends_with($x, '#aufbewahrung') && [$es(), $ss()] === $vorher, 'eine falsche Frist: nichts gespeichert');
 $x = $sp('eintragstypen', ['eintrag_familie' => 'xx', 'score_kuerzel' => 'zu lang!']);
 check(str_ends_with($x, '#eintraege') && !str_contains((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'eintragstypen'")->fetchColumn(), 'xx') && $ss() === $vorher[1], 'falsches Kürzel: nichts gespeichert');
-foreach (['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung', 'eintragstypen', 'score-einstellungen'] as $x) check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'vorlagen,einladen', 'mitarbeiter', $post(['aktion' => $x]))), 'ok='), "$x nur für Admins");
+foreach (['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung', 'stiftdaten', 'eintragstypen', 'score-einstellungen'] as $x) check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'vorlagen,einladen', 'mitarbeiter', $post(['aktion' => $x]))), 'ok='), "$x nur für Admins");
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
 check(str_contains(aufruf($dir, '/fragebogen/', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>') && str_contains(aufruf($dir, '/fragebogen/bewertung', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>')
     && str_contains(aufruf($dir, '/fragebogen/bewertung', 'bewertung'), 'bitte den Admin fragen'), 'ohne Briefkasten: direkter Weg');
@@ -130,7 +131,7 @@ $dom = new DOMDocument();
 $xp = new DOMXPath($dom);
 $aufbau = [];
 foreach ($xp->query('//div[@data-einst]/section') as $s) $aufbau[$s->getAttribute('id')] = array_map(static fn($n) => $n->getAttribute('id'), iterator_to_array($xp->query('./section[@id] | ./details[contains(@class, "fold")]', $s), false));
-check($aufbau === ['g-ausfuellen' => ['briefkasten', 'tablets', 'schutz', 'feste'], 'g-akte' => ['ablage', 'kontaktdaten', 'eintraege'], 'einwilligung' => [], 'scores' => [], 'aufbewahrung' => []], 'Themen: ' . json_encode($aufbau));
+check($aufbau === ['g-ausfuellen' => ['briefkasten', 'tablets', 'schutz', 'feste'], 'g-akte' => ['ablage', 'kontaktdaten', 'eintraege'], 'einwilligung' => [], 'scores' => [], 'aufbewahrung' => [], 'stiftdaten' => []], 'Themen: ' . json_encode($aufbau));
 foreach (['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email'], 'eintraege' => ['eintrag_familie', 'score_kuerzel'], 'scores' => ['angaben_tage'],
     'aufbewahrung' => ['behalten_tage', 'abgelaufen_tage', 'ohne_tage', 'verlauf_tage'], 'einwilligung' => ['bogen']] as $id => $namen) foreach ($namen as $n) {
     $da = $xp->query('//form//*[@name="' . $n . '"]');

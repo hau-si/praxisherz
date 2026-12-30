@@ -663,12 +663,15 @@ final class Einladungen {
             return;
         }
         if ($nur = Bekannt::ausPaket($e['bogen'], $antworten, $d['bestaetigt'] ?? null)) $inhalt = Bekannt::pruefen($e, $inhalt + ['bestaetigt' => $nur]);
-        if (FesteLinks::selbst($e)) { FesteLinks::warten($k, $e, $inhalt, $gebOk !== 0, $zeit); return; }      // Name und Geburtsdatum kann hier jeder eingetippt haben: Das Team ordnet zu, vorher geht nichts weiter
+        $inhalt['stift'] = Stiftdaten::pruefen($e['bogen'], $antworten, $d['stift'] ?? null);
+        $siegeln = static fn(array $i): array => Stiftdaten::versiegeln($i, $e['bogen'], (string)$e['titel'], (string)$e['name'], (string)$e['geburtsdatum'], $zeit);
+        if (FesteLinks::selbst($e)) { $inhalt = $siegeln($inhalt); FesteLinks::warten($k, $e, $inhalt, $gebOk !== 0, $zeit); return; }      // Name und Geburtsdatum kann hier jeder eingetippt haben: Das Team ordnet zu, vorher geht nichts weiter
         $teile = json_decode((string)($e['teile'] ?? ''), true);
         if (is_array($teile) && $teile) {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
             return;
         }
+        $inhalt = $siegeln($inhalt);
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', anhang = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), Warnzeichen::stand($e['bogen'], $inhalt), $e['id']]);
         $e['ausgefuellt'] = $zeit;
@@ -694,6 +697,7 @@ final class Einladungen {
         try {
             $neu = [];
             foreach (Sammelbogen::aufteilen($teile, $inhalt) as $n => $t) {
+                $t['inhalt'] = Stiftdaten::versiegeln($t['inhalt'], $t['bogen'], $t['titel'], (string)$e['name'], (string)$e['geburtsdatum'], $zeit);
                 $json = (string)json_encode($t['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $antworten = $k->verschluesseln((string)json_encode($t['inhalt'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten');
                 $punkte = Boegen::punkte($t['bogen'], $t['inhalt']['antworten']);
@@ -751,7 +755,8 @@ final class Einladungen {
             'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => ['daten' => true]]];
         if (($e['vertretung'] ?? '') !== '' || Lehranmeldung::hat($e['bogen'])) $bewertung = '';
         $geb = (string)$e['geburtsdatum'];
-        $bogen = Boegen::fuerBriefkasten($e['bogen']) + ($geb === '' && !self::gebFehlte($e) ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : []);
+        $bogen = Boegen::fuerBriefkasten($e['bogen']) + ($geb === '' && !self::gebFehlte($e) ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : [])
+            + (($e['vertretung'] ?? '') === '' ? Stiftdaten::fuerBogen($e['bogen']) : []);
         [$titel, $bogen] = self::aussen($e, $bogen);
         $o = ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'sms' => $e['sms_hash']];
         if ((string)$e['anhang'] === '') return $o + ['schluessel' => $e['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $titel, 'bogen' => $bogen]];
