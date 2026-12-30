@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.2-beta.3
+
+- Kennt den Briefkasten 0.1.1-beta.3: „Stimmen Ihre Daten?“ passt mit dem Hinweis zum Strichverlauf auch mit breiter Schrift auf eine Seite. **Von Hand:** diese Fassung auf den Webspace laden.
+
 ## 0.1.2-beta.2
 
 - **Strichverlauf auch bei „Daten prüfen“ am Tablet:** Ist er eingeschaltet, liegt der Verlauf der Unterschrift auch im Nachweis „Einwilligungen“, verschlüsselt wie bei den anderen Bögen. Am Unterschriftenfeld steht der gleiche Hinweis.

@@ -178,7 +178,7 @@ class DatenPruefen(unittest.TestCase):
         for t in ('Max Mustermann', '0151 23456789', 'max@example.org', 'Rechnungen', 'Per Post mit Duplikat', *FRAGEN, 'jederzeit für die Zukunft widerrufbar'):
             self.assertIn(t, text)
         self.assertEqual(tb.locator('[aria-pressed=true]').count(), tb.locator('.schrift [aria-pressed=true]').count())
-        self.assertIn('Druck der Unterschrift werden verschlüsselt gespeichert', tb.locator('.dt-stift').inner_text())
+        self.assertIn('Druck werden verschlüsselt gespeichert', tb.locator('.dt-stift').inner_text())
         self.bild(tb, 'offen')
         self.passt(tb)
 

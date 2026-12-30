@@ -165,6 +165,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Ablauf an der Kasse | `karte` | `zahlung und druck`, `bezahlen` |
 | Drucker und Drucken | `drucken` | `drucke`, `etikett` |
 | Vidieren, Aufbewahrung, Löschfristen | `archiv` | `aufbewahr`, `löschfrist`, `archiv` |
+| Verschlüsselte Stiftdaten | `schluessel` | `stiftdaten`, `strichverlauf` |
 | Einwilligung und Unterschrift | `unterschrift` | `einwilligung`, `^unterschrift ` |
 | Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt`, `zuschläge` |
 | Eigene Rechnungen | `beleg` | `eigene rechnung` |

@@ -2634,6 +2634,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['karte', ['zahlung und druck', 'bezahlen']],
     ['drucken', ['drucke', 'etikett']],
     ['archiv', ['aufbewahr', 'löschfrist', 'archiv']],
+    ['schluessel', ['stiftdaten', 'strichverlauf']],
     ['unterschrift', ['einwilligung', '^unterschrift ']],
     ['euro', ['zahlung', 'sumup', 'tarif', 'gehalt', 'zuschläge']],
     ['beleg', ['eigene rechnung']],

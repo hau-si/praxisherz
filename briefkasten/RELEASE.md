@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.1-beta.3
+
+- „Stimmen Ihre Daten?“: Mit dem Hinweis zum Strichverlauf passt am quer gehaltenen Tablet auch mit breiter Schrift alles auf eine Seite.
+
 ## 0.1.1-beta.2
 
 - „Stimmen Ihre Daten?“ am Tablet: Hat die Praxis es eingeschaltet, geht zur Unterschrift auch ihr Verlauf verschlüsselt mit, und ein Satz am Feld weist darauf hin. Nur in Chromium geprüft.

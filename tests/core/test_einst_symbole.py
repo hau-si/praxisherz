@@ -14,11 +14,11 @@ BEREICHE = {
                   'fax', 'faxdrucker', 'antworten',
                   'patientenpost', 'aufbewahrung', 'auswertung'],
     'doku': ['ki', 'anweisung', 'woerter', 'danach', 'akte', 'von-selbst', 'bestaetigungen', 'aufbewahrung'],
-    'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung'],
+    'fragebogen': ['briefkasten', 'tablets', 'schutz', 'feste', 'eintraege', 'einwilligung', 'scores', 'aufbewahrung', 'stiftdaten'],
     'kalender': ['zeiten', 'online', 'telefonmenue', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'personen', 'zaehler', 'aufbewahrung'],
     'homepage': ['verbindung', 'wordpress', 'anfrage', 'akuttermin', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen', 'aufbewahrung', 'verbandbuch'],
-    'signatur': ['pads', 'pad', 'einwilligungen', 'drucken', 'ohne-akte'],
+    'signatur': ['pads', 'pad', 'einwilligungen', 'stiftdaten', 'drucken', 'ohne-akte'],
     'sono': ['geraete', 'messwerte', 'bilder', 'pdf', 'tirads', 'recall', 'akte', 'uebernahme', 'zustand', 'aufbewahrung'],
     'qm': ['kuehlschraenke', 'empfang', 'messgeraet', 'dateien', 'aufbewahrung'],
     'telefon': [],   # Leiste vom Server, eigener Test (test_telefon_leiste)
@@ -31,7 +31,7 @@ FAELLE = {
     'Tablets': 'pad', 'Schutz und Gültigkeit': 'schloss', 'Kürzel in T2med': 'herz', 'Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
     'Bilder übernehmen': 'import', 'Kontrolle vormerken': 'glocke', 'Zustand': 'verlauf', 'Aufbewahrung': 'archiv', 'Vidieren und Dringendes': 'arzt',
-    'Eigene Rechnungen': 'beleg', 'Rechnungen aus T2med': 'rechnung',
+    'Stiftdaten im PDF': 'schluessel', 'Strichverlauf der Unterschrift': 'schluessel', 'Eigene Rechnungen': 'beleg', 'Rechnungen aus T2med': 'rechnung',
 }
 
 

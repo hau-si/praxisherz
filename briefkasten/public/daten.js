@@ -294,9 +294,9 @@
         wofuer.textContent = ja.length ? 'Ihre Unterschrift gilt für: ' + ja.join(', ') + (nochmal ? '. Bitte noch einmal unterschreiben.' : '') : 'Unterschrift nur nötig, wenn Sie „Ja“ wählen.';
       }
       // Vor dem Feld, damit man es vor dem Unterschreiben liest: wofür die Unterschrift gilt und, wenn eingeschaltet, dass ihr Verlauf mitgeht
-      var hinweisStift = wofuer && a.stift === true ? el('p', 'dt-stift', 'Auch Verlauf, Tempo und (mit Stift) Druck der Unterschrift werden verschlüsselt gespeichert.') : null;
+      var hinweisStift = wofuer && a.stift === true ? el('p', 'dt-stift', 'Auch Verlauf, Tempo und (mit Stift) Druck werden verschlüsselt gespeichert.') : null;
       if (wofuer) {
-        var ueber = el('div', 'dt-ueber');
+        var ueber = el('div', hinweisStift ? 'dt-verlauf' : '');
         wofuer.setAttribute('role', 'status'); ueber.appendChild(wofuer);
         if (hinweisStift) ueber.appendChild(hinweisStift);
         s.appendChild(ueber);
