@@ -122,6 +122,7 @@ final class Overview {
         'Dienste mit Anmeldung' => ['web', false, 'name'],
         'Versand von E-Mail und SMS' => ['web', false, 'betrieb'],
         'Verträge zur Auftragsverarbeitung' => ['web', false, 'betrieb'],
+        'Verzeichnis der Verarbeitungstätigkeiten' => ['web', true, 'betrieb'],
         'Festplatte des Servers fast voll' => ['web', false, 'betrieb'],
         'Dateien liegen noch auf dem Server' => ['web', false, 'sicherung'],
         'Unterbrochenes Wiederherstellen' => ['web', false, 'sicherung'],
@@ -256,6 +257,8 @@ final class Overview {
                     '/verwaltung/verbindungen' . ($offen ? '?v=' . rawurlencode((string)reset($offen)) : ''));
             }
         }
+        [$gut, $alle] = $this->verarbeitungen()->zahl();
+        $out[] = self::item('Verzeichnis der Verarbeitungstätigkeiten', $gut === $alle ? 'done' : 'open', $gut . ' von ' . $alle . ' geprüft (Art. 30 DSGVO)', VerarbeitungenSeite::PFAD);
         if ($this->backup) {
             $b = $this->backup->status();
             $last = $b['letzte_sicherung'];
@@ -329,6 +332,23 @@ final class Overview {
             $out[] = ['id' => (string)$id, 'name' => $this->modules->name($id), 'zeit' => is_array($d) ? (int)($d['zeit'] ?? 0) : 0, 'auskunft' => $a];
         }
         return $out;
+    }
+
+    /** Seite „Übersichten“ mit den Löschfristen der Basis; Hausbesuche und Kontaktliste nur, wenn sie benutzt werden. */
+    public function uebersicht(string $csrf = '', bool $mailBereit = false): UebersichtSeite {
+        $ordner = $this->config?->dataDir ?? $this->db->directory;
+        $hb = is_file($ordner . '/hausbesuche.sqlite') ? (new Hausbesuche($this->db, new Zeiten($this->db), $ordner))->einstellungen() : [];
+        return new UebersichtSeite($this->auskunft(), $this->connections, $this->backup?->status(), $csrf, $mailBereit, $hb['behalten'] ?? null,
+            is_file($ordner . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null, $hb['doku'] ?? null, $hb['ausdruck'] ?? null);
+    }
+
+    /** Verzeichnis der Verarbeitungstätigkeiten mit den Fristen, Verbindungen und Teilen, die diese Praxis nutzt. */
+    public function verarbeitungen(): Verarbeitungen {
+        $ordner = $this->config?->dataDir ?? $this->db->directory;
+        $module = array_column($this->auskunft(), null, 'id');
+        foreach ($this->modules->all() as $id => $m) $module[$id] ??= ['id' => (string)$id, 'name' => $this->modules->name($id), 'auskunft' => null];
+        return new Verarbeitungen($this->db, array_values($module), $this->uebersicht()->basisFristen(), $this->connections?->status() ?? [],
+            ['recall' => is_file($ordner . '/recall.sqlite'), 'hausbesuche' => is_file($ordner . '/hausbesuche.sqlite'), 'sicherung' => (bool)($this->backup?->status()['eingerichtet'] ?? false)]);
     }
 
     /** Wird gerade neu geprüft? */

@@ -18,7 +18,7 @@ final class UebersichtSeite {
     public function __construct(private array $module, private ?Connections $con, private ?array $sicherung, private string $csrf, private bool $mailBereit, private ?int $hausbesuche = null, private ?int $kontaktliste = null, private ?int $doku = null, private ?int $ausdruck = null) {}
 
     /** Löschfristen der Basis. */
-    private function basisFristen(): array {
+    public function basisFristen(): array {
         $z = [];
         if ($this->sicherung !== null) {
             $a = (array)($this->sicherung['aufbewahren'] ?? []);
@@ -70,11 +70,13 @@ final class UebersichtSeite {
     /** E-Mails ohne Empfänger, obwohl sie gebraucht werden (Zähler am Reiter). */
     public function ohneEmpfaenger(): int { return count(array_filter($this->zeilen('mails'), static fn($z) => $z[1]['noetig'] && !$z[1]['an'])); }
 
-    public function werkzeuge(string $ansicht): string {
+    /** $offen = noch nicht geprüfte Verarbeitungstätigkeiten (Zähler am vierten Reiter, eine eigene Seite: VerarbeitungenSeite). */
+    public function werkzeuge(string $ansicht, int $offen = 0): string {
         $o = '';
         foreach (self::ANSICHTEN as $id => [$name, $icon])
             $o .= V::reiter('/verwaltung/uebersichten' . ($id === 'fristen' ? '' : '?ansicht=' . $id), $name, $icon, $id === $ansicht, $id === 'mails' ? $this->ohneEmpfaenger() : 0);
-        return $o . V::drehpfeil('/verwaltung/uebersichten?ansicht=' . $ansicht, 'neu', 'Neu prüfen', V::csrf($this->csrf));
+        $o .= V::reiter(VerarbeitungenSeite::PFAD, 'Verarbeitungen', 'liste', !isset(self::ANSICHTEN[$ansicht]), $offen);
+        return $o . (isset(self::ANSICHTEN[$ansicht]) ? V::drehpfeil('/verwaltung/uebersichten?ansicht=' . $ansicht, 'neu', 'Neu prüfen', V::csrf($this->csrf)) : '');
     }
 
     public function body(string $ansicht, bool $fragt): string {
