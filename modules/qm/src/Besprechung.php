@@ -11,7 +11,9 @@ namespace PraxisherzQm;
  * - Ergebnisfelder speichern sich beim Tippen von mehreren PCs aus: mischen() führt gleichzeitige Änderungen zusammen, nichts wird überschrieben.
  */
 final class Besprechung {
-    public const WIEDERHOLEN = ['einmal' => 'nur einmal', 'woche' => 'jede Woche', 'zweiwoche' => 'alle 2 Wochen', 'monat' => 'jeden Monat', 'quartal' => 'alle 3 Monate'];
+    public const WIEDERHOLEN = ['einmal' => 'nur einmal', 'woche' => 'jede Woche', 'zweiwoche' => 'alle 2 Wochen', 'monat' => 'jeden Monat', 'quartal' => 'alle 3 Monate', 'halbjahr' => 'jedes halbe Jahr', 'jahr' => 'jedes Jahr'];
+    /** Abstand in Monaten bei Terminen nach dem Wochentag im Monat („erster Montag“). */
+    private const MONATE = ['monat' => 1, 'quartal' => 3, 'halbjahr' => 6, 'jahr' => 12];
     public const NR = ['1' => 'ersten', '2' => 'zweiten', '3' => 'dritten', '4' => 'vierten', 'L' => 'letzten'];
     public const TAGE = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
     public const QUELLEN = ['fehler' => ['aus dem Fehlerbuch', 'warn'], 'befragung' => ['aus der Befragung', 'warn'], 'dokument' => ['aus dem Handbuch', '']];
@@ -77,7 +79,7 @@ final class Besprechung {
         $tag = self::TAGE[(int)date('N', (int)strtotime($s['beginn']))];
         return match ($s['art']) {
             'woche' => 'jeden ' . $tag, 'zweiwoche' => 'alle 2 Wochen am ' . $tag, 'monat' => 'jeden ' . self::NR[$s['nr']] . ' ' . $tag,
-            default => 'alle 3 Monate am ' . self::NR[$s['nr']] . ' ' . $tag,
+            default => self::WIEDERHOLEN[$s['art']] . ' am ' . self::NR[$s['nr']] . ' ' . $tag,
         };
     }
 
@@ -85,7 +87,7 @@ final class Besprechung {
     private static function plan(array $s, int $n): string {
         $b = new \DateTimeImmutable($s['beginn']);
         if ($s['art'] === 'woche' || $s['art'] === 'zweiwoche') return $b->modify('+' . $n * ($s['art'] === 'woche' ? 7 : 14) . ' days')->format('Y-m-d');
-        $monat = $b->modify('first day of this month')->modify('+' . $n * ($s['art'] === 'monat' ? 1 : 3) . ' months');
+        $monat = $b->modify('first day of this month')->modify('+' . $n * self::MONATE[$s['art']] . ' months');
         $tag = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][(int)$b->format('N') - 1];
         $p = $monat->modify(['1' => 'first', '2' => 'second', '3' => 'third', '4' => 'fourth', 'L' => 'last'][$s['nr']] . ' ' . $tag . ' of this month')->format('Y-m-d');
         return $p >= $s['beginn'] ? $p : '';
@@ -119,8 +121,8 @@ final class Besprechung {
         $tag = Befragung::datum($p['tag'] ?? '', 'Erster Termin', true);
         $uhr = self::uhr($p['uhr'] ?? '');
         $art = is_string($p['art'] ?? null) && isset(self::WIEDERHOLEN[$p['art']]) ? $p['art'] : throw new \InvalidArgumentException('Bitte wählen, wie oft.');
-        $nr = in_array($art, ['monat', 'quartal'], true) ? (string)($p['nr'] ?? '') : '';
-        if ($nr !== '' && !isset(self::NR[$nr]) || $nr === '' && in_array($art, ['monat', 'quartal'], true)) throw new \InvalidArgumentException('Bitte wählen, an welchem Wochentag im Monat.');
+        $nr = isset(self::MONATE[$art]) ? (string)($p['nr'] ?? '') : '';
+        if ($nr !== '' && !isset(self::NR[$nr]) || $nr === '' && isset(self::MONATE[$art])) throw new \InvalidArgumentException('Bitte wählen, an welchem Wochentag im Monat.');
         if ($tag < self::plus(self::heute(), $serie > 0 ? -400 : -self::LIEGEN_TAGE) || $tag > self::plus(self::heute(), 800)) throw new \InvalidArgumentException('Der Tag liegt zu weit weg.');
         [$l, $ln] = self::person($p['leitung'] ?? '', $personen);
         [$pr, $pn] = self::person($p['protokoll'] ?? '', $personen);

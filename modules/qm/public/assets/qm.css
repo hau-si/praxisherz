@@ -438,3 +438,13 @@ img.qm-marke { width: 28px; height: 28px; margin-right: 8px; object-fit: contain
   .qm-kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } a.qm-kachel { padding: 12px; gap: 10px; } ul.qm-umfrage li { grid-template-columns: minmax(0, 1fr) 28px; } ul.qm-umfrage li > :first-child, ul.qm-umfrage li > small { grid-column: 1 / -1; }
   .qm-tabelle thead { display: none; } .qm-tabelle :is(tbody, tr, td) { display: block; } .qm-tabelle tr { padding: 10px 0; border-bottom: 1px solid #dce5e2; } .qm-tabelle td { padding: 4px 0; border: 0; } .qm-tabelle td[data-t]:not(:first-child)::before { content: attr(data-t); display: block; font-size: 13px; color: #5c6e69; }
 }
+
+/* ---- Gefährdungsbeurteilung, Notfallseite, Aufbau des Handbuchs, Einstellungen ---- */
+.qm-gef { padding: 16px 0; border-top: 1px solid #eef4f1; } .qm-gef h3 { margin: 0; overflow-wrap: anywhere; } .qm-gef .qm-bf-aktionen { align-items: center; } .qm-gef .fe-mehr, .qm-gef .qm-bf-massnahmen { margin-top: 10px; } .qm-gef-neu { margin-top: 8px; } fieldset.qm-risiko { margin: 12px 0; padding: 0; border: 0; } .qm-risiko legend { padding: 0 0 6px; font-weight: 600; }
+form.qm-zeile { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin-top: 14px; } form.qm-zeile label { margin: 0; } form.qm-zeile button { margin: 0; }
+a.qm-kachel.notfall { border-color: #d9756c; background: #fdf3f2; } a.qm-kachel.notfall > .ico, a.qm-kachel.notfall strong { color: #a3332a; }
+.qm-112 { margin: 0 0 14px; font-size: 18px; font-weight: 700; color: #a3332a; } .qm-notfall-wahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; } .qm-notfall-wahl a.button { display: flex; align-items: center; justify-content: center; min-height: 72px; margin: 0; font-size: 18px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.qm-aufbau { margin: 0 0 14px; } .qm-aufbau small { display: block; margin-top: 4px; }
+fieldset.qm-einordnen { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 14px; padding: 0; border: 0; } .qm-einordnen legend { padding: 0 0 4px; font-weight: 600; } .qm-einordnen label.check { margin: 0; } .qm-einordnen .qm-notfall-haken { flex-basis: 100%; }
+form.qm-schalt { display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px 0; } form.qm-schalt + form.qm-schalt { border-top: 1px solid #eef4f1; } form.qm-schalt small { display: block; color: #5c6e69; }
+@media (max-width: 760px) { form.qm-zeile :is(label, button) { width: 100%; } }

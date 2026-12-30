@@ -54,6 +54,19 @@ mfa = true
 id = "fehlerbuch"
 label = "QM: Fehler und Beschwerden bearbeiten, Maßnahmen festlegen und erledigen"
 
+# Freigeben kann, wer vidieren darf; freigegebene Beurteilungen lesen alle.
+[[rights]]
+id = "gefaehrdung"
+label = "QM: Gefährdungsbeurteilung und ihre Maßnahmen bearbeiten"
+
+[[rights]]
+id = "leitung"
+label = "QM: Gefährdungsbeurteilungen zu einzelnen Personen sehen und bearbeiten (Praxisleitung)"
+
+[[rights]]
+id = "fortbildung"
+label = "QM: Lektionen und Einarbeitung pflegen, Praxis bestätigen, Übersicht „Wer kann was“"
+
 # Zahlen der anonymen Praxisbewertung aus dem Modul Fragebogen (befragung.json; nur Summen, das QM liest nur).
 [[exchange]]
 module = "fragebogen"

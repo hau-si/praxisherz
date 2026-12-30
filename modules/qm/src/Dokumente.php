@@ -341,7 +341,10 @@ final class Dokumente {
         });
     }
 
-    /** Eigenschaften (Titel, Ordner, Tags, Prüfintervall) gelten sofort und sind nicht versioniert. */
+    /** Nummern der Bereiche, für die das Dokument gilt; [] = für alle. @return list<int> */
+    public static function bereiche(array $dok): array { return array_map('intval', array_values(array_filter(explode(',', (string)$dok['bereiche'])))); }
+
+    /** Eigenschaften (Titel, Ordner, Tags, Prüfintervall, Bereiche, Notfall) gelten sofort und sind nicht versioniert. */
     public static function eigenschaftenSpeichern(int $id, array $daten, array $wer): void {
         $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $titel = self::zeile($daten['titel'] ?? '', 'Titel', 150);
@@ -354,10 +357,17 @@ final class Dokumente {
             $v = self::version((int)$d['gueltig']);
             $naechste = $monate > 0 ? date('Y-m-d', strtotime('+' . $monate . ' months', (int)$v['vidiert_am'])) : '';
         }
-        self::tun('UPDATE dokumente SET titel = ?, ordner = ?, tags = ?, pruef_monate = ?, naechste_pruefung = ?, geaendert = ? WHERE id = ?',
-            [$titel, $ordner, self::tagsText($tags), $monate, $naechste, time(), $id]);
-        $alt = [$d['titel'], (int)$d['ordner'], $d['tags'], (int)$d['pruef_monate']];
-        if ($alt !== [$titel, (int)$ordner, self::tagsText($tags), $monate]) self::merken($id, $wer, 'Eigenschaften geändert');
+        // Häkchen schickt der Browser nur, wenn sie gesetzt sind: Ob das Formular sie überhaupt zeigte, sagt „einordnen“.
+        [$bereiche, $notfall] = [(string)$d['bereiche'], (int)$d['notfall']];
+        if (($daten['einordnen'] ?? '') === '1') {
+            $nr = array_unique(array_filter(array_map('intval', is_array($daten['bereiche'] ?? null) ? $daten['bereiche'] : []), static fn(int $n): bool => $n > 0));
+            sort($nr);
+            [$bereiche, $notfall] = [$nr ? ',' . implode(',', array_slice($nr, 0, 50)) . ',' : '', ($daten['notfall'] ?? '') === '1' ? 1 : 0];
+        }
+        self::tun('UPDATE dokumente SET titel = ?, ordner = ?, tags = ?, pruef_monate = ?, naechste_pruefung = ?, bereiche = ?, notfall = ?, geaendert = ? WHERE id = ?',
+            [$titel, $ordner, self::tagsText($tags), $monate, $naechste, $bereiche, $notfall, time(), $id]);
+        $alt = [$d['titel'], (int)$d['ordner'], $d['tags'], (int)$d['pruef_monate'], $d['bereiche'], (int)$d['notfall']];
+        if ($alt !== [$titel, (int)$ordner, self::tagsText($tags), $monate, $bereiche, $notfall]) self::merken($id, $wer, 'Eigenschaften geändert');
     }
 
     /**
@@ -423,6 +433,7 @@ final class Dokumente {
                 throw new \InvalidArgumentException('Nicht vidiert: Der Entwurf wurde geändert, seit Sie ihn geöffnet haben. Bitte lesen Sie die Fassung, die jetzt angezeigt wird, und vidieren Sie dann erneut.');
             }
             if (trim($v['text']) === '' && !str_contains($v['inhalt'], '<img')) throw new \InvalidArgumentException('Ein leeres Dokument kann nicht vidiert werden.');
+            if (self::vierAugen() && self::hatGeschrieben($id, $v, $wer)) throw new \InvalidArgumentException('Vier-Augen-Prinzip: Sie haben an dieser Fassung geschrieben. Vidieren muss jemand anderes.');
             if ($d['gueltig'] !== null) {
                 self::tun('UPDATE versionen SET status = ? WHERE id = ?', ['ersetzt', (int)$d['gueltig']]);
                 self::tun('UPDATE OR IGNORE lesepflicht SET version = ? WHERE version = ? AND gelesen = 0', [(int)$v['id'], (int)$d['gueltig']]);
@@ -439,6 +450,16 @@ final class Dokumente {
             self::tun('UPDATE dokumente SET gueltig = ?, entwurf = NULL, naechste_pruefung = ?, geaendert = ? WHERE id = ?', [(int)$v['id'], $naechste, $zeit, $id]);
             self::merken($id, $wer, 'Version ' . $v['nummer'] . ' vidiert (' . $kuerzel . ')', $zeit);
         });
+    }
+
+    /** Vier-Augen-Prinzip: Wer an einer Fassung geschrieben hat, vidiert sie nicht. Ab Werk aus, geschaltet auf der ersten Seite des QM. */
+    public static function vierAugen(): bool { return Kuehl::einst('vier_augen') === '1'; }
+
+    /** Hat diese Person an der Fassung geschrieben? Angelegt hat sie der Autor, spätere Änderungen stehen mit Namen im Verlauf. */
+    public static function hatGeschrieben(int $id, array $version, array $wer): bool {
+        if ($version['autor'] === $wer['login']) return true;
+        return self::eins("SELECT 1 FROM verlauf WHERE dokument = ? AND wer = ? AND (was LIKE ? OR was LIKE ?)", [$id, $wer['name'] !== '' ? $wer['name'] : $wer['login'],
+            'Entwurf Version ' . (int)$version['nummer'] . ' gespeichert%', 'Neuer Entwurf Version ' . (int)$version['nummer'] . ' %']) !== null;
     }
 
     public static function zurueckweisen(int $id, string $grund, array $wer): void {
@@ -566,6 +587,17 @@ final class Dokumente {
             WHERE d.archiviert = 0 ORDER BY v.vidiert_am DESC LIMIT ' . max(1, min(50, $max)));
     }
 
+    /** Für den Notfall gekennzeichnete, gültige Dokumente mit ihrem Inhalt. @return list<array> */
+    public static function notfall(): array {
+        return self::alle('SELECT d.id, d.titel, v.inhalt, v.nummer, v.vidiert_am FROM dokumente d JOIN versionen v ON v.id = d.gueltig WHERE d.notfall = 1 AND d.archiviert = 0 ORDER BY d.titel COLLATE NOCASE');
+    }
+
+    /** Wie weit ist das Handbuch? @return array{gueltig:int,alle:int} */
+    public static function fortschritt(): array {
+        $z = self::eins('SELECT COUNT(gueltig) AS gueltig, COUNT(*) AS alle FROM dokumente WHERE archiviert = 0');
+        return ['gueltig' => (int)$z['gueltig'], 'alle' => (int)$z['alle']];
+    }
+
     /** Alle Tags mit Anzahl. @return array<string,int> */
     public static function alleTags(): array {
         $out = [];
@@ -597,6 +629,7 @@ final class Dokumente {
         $tag = mb_strtolower(trim((string)($f['tag'] ?? '')));
         $zustand = (string)($f['zustand'] ?? '');
         $q = mb_strtolower(trim((string)($f['q'] ?? '')));
+        $bereich = (int)($f['bereich'] ?? 0);
         $out = [];
         foreach ($rows as $r) {
             $r['zustand'] = self::zustand($r, $heute);
@@ -604,6 +637,7 @@ final class Dokumente {
             if (!$mitEntwuerfen && $r['gueltig'] === null) continue;
             if ($ordner !== null && !in_array((int)$r['ordner'], $ordner, true)) continue;
             if ($tag !== '' && !in_array($tag, array_map('mb_strtolower', self::tags($r)), true)) continue;
+            if ($bereich > 0 && $r['bereiche'] !== '' && !in_array($bereich, self::bereiche($r), true)) continue;      // ohne Bereich gilt es für alle
             if ($zustand !== '' && $zustand !== 'archiv') {
                 $passt = $r['zustand'] === $zustand || ($zustand === 'freigegeben' && $r['zustand'] === 'faellig')
                     || ($mitEntwuerfen && $zustand === 'entwurf' && $r['entwurf_status'] === 'entwurf') || ($mitEntwuerfen && $zustand === 'pruefung' && $r['entwurf_status'] === 'pruefung');

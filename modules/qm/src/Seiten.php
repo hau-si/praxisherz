@@ -8,7 +8,8 @@ namespace PraxisherzQm;
  */
 final class Seiten {
     /** Pfad → Recht zum Öffnen ('' = alle mit Zugang zum QM). */
-    public const PFADE = ['/brett' => '', '/diskussion' => '', '/wissen' => '', '/wissen/markierungen' => '', '/wissen/markierungen/druck' => ''];
+    public const PFADE = ['/notfall' => '', '/gefaehrdung' => '', '/gefaehrdung/druck' => '',
+        '/brett' => '', '/diskussion' => '', '/wissen' => '', '/wissen/markierungen' => '', '/wissen/markierungen/druck' => ''];
 
     private static function id(array $p, string $feld): int { return is_string($p[$feld] ?? null) && ctype_digit($p[$feld]) && strlen($p[$feld]) < 12 ? (int)$p[$feld] : 0; }
 
@@ -83,6 +84,21 @@ final class Seiten {
             case 'dis-loeschen': Diskussion::loeschen($id('d'), $wer['login'], $r['vorlegen']); return [$u('/diskussion'), 'dis-weg'];
             case 'dis-besprechung': return [$u('/diskussion', ['d' => $id('d')]), Diskussion::indieBesprechung($id('d'), $wer) ? 'bs-thema' : 'dis-schon'];
             case 'dis-dokument': $darf($r['schreiben']); return [$u('/dokument/' . Diskussion::alsDokument($id('d'), $wer), ['bearbeiten' => '1']), 'angelegt'];
+            // Gefährdungsbeurteilung (Rechte prüft Gefaehrdung je Beurteilung, weil Personenbezogenes ein eigenes hat)
+            case 'gef-speichern': return [$u('/gefaehrdung', ['g' => Gefaehrdung::speichern($id('g'), $p, $wer, $r)]), 'gespeichert'];
+            case 'gef-punkt': Gefaehrdung::punktSpeichern($id('g'), $id('p'), $p, $wer, $r); return [$u('/gefaehrdung', ['g' => $id('g'), 'mehr' => $id('p') === 0 ? '1' : '']), 'gef-punkt'];
+            case 'gef-punkt-loeschen': return [$u('/gefaehrdung', ['g' => Gefaehrdung::punktLoeschen($id('p'), $wer, $r)]), 'gef-punkt-weg'];
+            case 'gef-massnahme': return [$u('/gefaehrdung', ['g' => Gefaehrdung::massnahme($id('p'), $id('id'), $p, $wer, $r)]) . '#p' . $id('p'), 'massnahme'];
+            case 'gef-massnahme-status': return [$u('/gefaehrdung', ['g' => Gefaehrdung::massnahmeStatus($id('p'), $id('id'), ($p['erledigt'] ?? '') === '1', $r)]) . '#p' . $id('p'), ($p['erledigt'] ?? '') === '1' ? 'massnahme-erledigt' : 'massnahme-offen'];
+            case 'gef-massnahme-loeschen': return [$u('/gefaehrdung', ['g' => Gefaehrdung::massnahmeLoeschen($id('p'), $id('id'), $r)]) . '#p' . $id('p'), 'massnahme-weg'];
+            case 'gef-freigeben': Gefaehrdung::freigeben($id('g'), $p['pruefen'] ?? '', $p['stand'] ?? '', $wer, $r); return [$u('/gefaehrdung', ['g' => $id('g')]), (int)Gefaehrdung::eine($id('g'))['person'] === 1 ? 'gef-frei-person' : 'gef-frei'];
+            case 'gef-loeschen': Gefaehrdung::loeschen($id('g'), $r); return [$u('/gefaehrdung'), 'gef-weg'];
+            // Einstellungen des Moduls
+            case 'qm-einstellung':
+                $darf($r['admin']);
+                if (($p['was'] ?? '') !== 'vier_augen') throw new \InvalidArgumentException('Unbekannte Einstellung.');
+                Kuehl::einstSetzen('vier_augen', ($p['an'] ?? '') === '1' ? '1' : '0');
+                return [$u('/') . '#einstellungen', 'einstellung'];
             // Wissen und Markierungen
             case 'wissen-speichern': $darf($r['schreiben']); return [$u('/wissen', ['w' => Wissen::speichern($id('w'), $p, $wer)]), 'gespeichert'];
             case 'wissen-geprueft': $darf($r['schreiben']); Wissen::geprueft($id('w'), $wer); return [$u('/wissen', ['w' => $id('w')]), 'geprueft'];
@@ -99,6 +115,7 @@ final class Seiten {
     /** Ausdruck ohne Rahmen; null = keine Druckseite. */
     public static function druck(string $seite, array $q, \PraxisherzModul $k): ?string {
         return match ($seite) {
+            '/gefaehrdung/druck' => GefaehrdungAnsicht::druck($q, $k->praxis()),
             '/wissen/markierungen/druck' => WissenAnsicht::markierungenDruck($k->praxis()),
             default => null,
         };
@@ -108,6 +125,8 @@ final class Seiten {
         return match ($seite) {
             '/brett' => BrettAnsicht::seite($q, $meldung, Ansicht::$r['vorlegen'] ? $k->personen() : []),
             '/diskussion' => DiskussionAnsicht::seite($q, $meldung),
+            '/notfall' => Ansicht::notfall($meldung),
+            '/gefaehrdung' => GefaehrdungAnsicht::seite($q, $meldung, $k->personen()),
             '/wissen' => WissenAnsicht::seite($q, $meldung),
             '/wissen/markierungen' => WissenAnsicht::markierungen($q, $meldung),
         };
@@ -115,7 +134,7 @@ final class Seiten {
 
     /** Beiträge zur Morgenübersicht. @return list<array> */
     public static function hinweise(array $wer, array $r, string $base): array {
-        return array_merge(Brett::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
+        return array_merge(Gefaehrdung::hinweise($r, $base), Brett::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
     }
 
     /** Einmal am Tag Abgelaufenes löschen; die Startseite fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig. */

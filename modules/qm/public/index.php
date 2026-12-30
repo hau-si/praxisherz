@@ -50,8 +50,9 @@ try {
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $recht = static fn(string $r): bool => $k->recht($r);
-    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'kuehlschrank' => $recht('kuehlschrank'), 'fehlerbuch' => $recht('fehlerbuch'), 'admin' => $k->istAdmin()];
-    if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung'] && !$r['kuehlschrank'] && !$r['fehlerbuch']) $k->verweigern();
+    $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'kuehlschrank' => $recht('kuehlschrank'), 'fehlerbuch' => $recht('fehlerbuch'),
+        'gefaehrdung' => $recht('gefaehrdung'), 'leitung' => $recht('leitung'), 'fortbildung' => $recht('fortbildung'), 'admin' => $k->istAdmin()];
+    if (!$k->recht('lesen') && !array_filter(array_diff_key($r, ['lesen' => 0]))) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     if ($wer['login'] === '') $k->verweigern();
@@ -559,7 +560,9 @@ try {
         echo $seite === '/fehler/druck' ? FehlerbuchAnsicht::druck($_GET['zeit'] ?? '', $k->praxis()) : FehlerbuchAnsicht::druckTeam($k->praxis());
         exit;
     }
-    if (isset(Seiten::PFADE[$seite]) && ($d = Seiten::druck($seite, $_GET, $k)) !== null) {
+    if (isset(Seiten::PFADE[$seite]) && str_ends_with($seite, '/druck')) {
+        $d = Seiten::druck($seite, $_GET, $k);
+        if ($d === null) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
         header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
         echo $d;
