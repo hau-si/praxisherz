@@ -2,6 +2,7 @@
 Handy, bekommt Bestätigung und Fragebogen (SMS ohne Bezug), füllt ihn am Handy aus; die Antworten stehen am Termin. Danach „Zuordnen“ und die Fragen nach Versicherung und Besuch.
 Aufbau: Vorschau (Kalender, Fragebogen), Bühne mit Homepage und Diensten (modules/homepage/tests/termin.php buehne), echter Briefkasten. Ohne Playwright oder MariaDB übersprungen.
 BILDER=<Ordner> legt Bilder ab. Nur erfundene Praxis, Zeiten und Personen."""
+import datetime
 import json
 import os
 import pathlib
@@ -212,6 +213,19 @@ class Erstvorstellung(ablauf.Buehne, unittest.TestCase):
         z.locator('.kal-bogen-da summary').click()
         return self.url + z.get_by_role('link', name='Im Fragebogen öffnen').get_attribute('href')
 
+    @staticmethod
+    def quartal(d):
+        return d.year, (d.month - 1) // 3
+
+    @staticmethod
+    def datum(text):
+        """„Freitag, 1. Januar“ steht ohne Jahr da: der nächste solche Tag."""
+        tag, monat = re.search(r'(\d+)\. (\w+)', text).groups()
+        monate = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+        heute = datetime.date.today()
+        d = datetime.date(heute.year, monate.index(monat) + 1, int(tag))
+        return d if d >= heute else d.replace(year=heute.year + 1)
+
     def test_fragen_vorab(self):
         """Zweitbesuch erst später, eine Terminart nur für privat Versicherte: Die Homepage fragt kurz und zeigt danach nur Passendes."""
         leer = '"besuch" => "", "zweit" => "", "zweit_wen" => ""'
@@ -255,6 +269,7 @@ class Erstvorstellung(ablauf.Buehne, unittest.TestCase):
         self.bild(s, 'handy-8-fragen')
         t.get_by_role('button', name='gesetzlich').click()
         t.get_by_role('button', name='Ja', exact=True).click()
+        heute = datetime.date.today()
         # Reiseberatung und Erstvorstellung fallen weg, die Vorsorge gibt es erst in fünf Tagen: Nur eine bleibt, es geht gleich zur Zeit
         expect(t.locator('.ph-t-titel')).to_have_text('Vorsorge')
         spaeter = t.locator('.ph-t-tag').first.inner_text()
@@ -265,7 +280,13 @@ class Erstvorstellung(ablauf.Buehne, unittest.TestCase):
         expect(t.locator('.ph-a-art').last).to_contain_text('für neue Patienten')
         self.bild(s, 'handy-9-auswahl')
         t.locator('.ph-a-art').first.click()
-        self.assertNotEqual(t.locator('.ph-t-tag').first.inner_text(), spaeter, 'der erste Besuch geht früher')
+        erster, zweiter = self.datum(t.locator('.ph-t-tag').first.inner_text()), self.datum(spaeter)
+        if self.quartal(zweiter) == self.quartal(heute):
+            self.assertGreaterEqual((zweiter - heute).days, 5, 'der zweite Besuch erst in fünf Tagen')
+            self.assertLess(erster, zweiter, 'der erste Besuch geht früher')
+        else:           # kurz vor dem Quartalsende: Im neuen Quartal ist es wieder ein erster Besuch, dort gilt der Abstand nicht
+            self.assertLessEqual(erster, zweiter)
+            self.assertIn((zweiter.day, zweiter.month % 3), [(1, 1), (2, 1)], 'gleich am Anfang des neuen Quartals (Vorlauf 24 Stunden)')
         t.locator('.ph-t-zurueck').click()
         t.locator('.ph-t-zurueck').click()
         t.get_by_role('button', name='privat oder Selbstzahler').click()
