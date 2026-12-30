@@ -220,6 +220,7 @@ final class Web {
         if (str_starts_with($r->path, '/verwaltung/hausbesuche')) return $this->hausbesuche($r, $get);
         if (!$get && $r->path === '/verwaltung/entfernung') return $this->entfernung($r);
         if ($r->path === '/verwaltung/texte') return $this->texte($r, $get);
+        if ($r->path === '/verwaltung/verarbeitungen') return $this->verarbeitungen($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if (str_starts_with($r->path, '/patienten/ausdruck/') && $get) return $this->ausdruck($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
@@ -7273,12 +7274,53 @@ final class Web {
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
             try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
         }
-        $hb = is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->einstellungen() : [];
-        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady(), $hb['behalten'] ?? null,
-            is_file($this->config->dataDir . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null, $hb['doku'] ?? null, $hb['ausdruck'] ?? null);
-        $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
+        $s = $o->uebersicht((string)$this->session['csrf'], $this->mailReady());
+        [$gut, $alle] = $o->verarbeitungen()->zahl();
+        $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht, $alle - $gut)]));
         // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
         return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
+    }
+
+    /** Einrichtung → Übersichten → Verarbeitungen (Art. 30 DSGVO); für die QMB auch ohne Basis-Admin (Recht „verarbeitungen“). */
+    private function verarbeitungen(Request $r, bool $get): Response {
+        if (!in_array(Verarbeitungen::RECHT, $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für das Verzeichnis der Verarbeitungstätigkeiten fehlt das Recht (Einrichtung → Benutzer und Gruppen).', 403);
+        $admin = (int)$this->session['user_admin'] === 1;
+        $v = $this->ov()->verarbeitungen();
+        $id = $get ? $r->get('e', 40) : $r->field('id', 40);
+        $fehler = $eingabe = null;
+        $aktion = '';
+        if (!$get) {
+            $aktion = $r->field('aktion', 20);
+            $login = (string)$this->session['login'];
+            $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : $login;
+            try {
+                match ($aktion) {
+                    'speichern' => $v->speichern($id, $r->post, $wer),
+                    'weg', 'zeigen' => $v->wegSetzen($id, $aktion === 'weg'),
+                    'loeschen' => $v->loeschen($id),
+                    'allgemein' => $v->allgemeinSpeichern($r->post, $wer),
+                    default => throw new Problem('Unbekannte Aktion.', 400),
+                };
+                $this->audit->write($login, 'verarbeitungen', $aktion . ($id !== '' ? ' ' . $id : ''));
+                $this->flash($aktion === 'loeschen' ? 'Gelöscht.' : 'Gespeichert.');
+                return Response::redirect(VerarbeitungenSeite::PFAD . ($aktion === 'allgemein' ? '#allgemein' : ''));
+            } catch (Problem $e) {
+                if ($e->http !== 422) throw $e;
+                $fehler = $e->getMessage();
+                $eingabe = $r->post;
+            }
+        }
+        $s = new VerarbeitungenSeite($v, (string)$this->session['csrf']);
+        $z = $id !== '' ? $v->eintrag($id) : null;
+        if ($get && $id !== '' && !$z) throw new Problem('Diesen Eintrag gibt es nicht mehr.', 404);
+        [$gut, $alle] = $v->zahl();
+        $body = match (true) {
+            $get && $r->get('ansicht', 10) === 'druck' => $s->druck($this->config->practice, $this->address()),
+            $aktion === 'speichern', $z !== null && $get, $get && $r->get('neu', 1) === '1' => $s->formular($z, $eingabe),
+            default => $s->liste($aktion === 'allgemein' ? $eingabe : null),
+        };
+        return Response::html(V::page('Verarbeitungen', V::error($fehler) . $body, $this->nav(), $this->config->practice, $admin ? 'Einrichtung' : 'Praxis',
+            $admin ? ['werkzeuge' => $this->ov()->uebersicht()->werkzeuge('verarbeitungen', $alle - $gut)] : ['breit' => true]), $fehler ? 422 : 200);
     }
 
     private function overviewPage(): Response {
