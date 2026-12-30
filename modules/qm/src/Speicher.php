@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     /** Ordner beim ersten Start (eigene Gliederung, frei änderbar). */
     public const ORDNER = ['1 Praxisführung und Organisation', '2 Hygiene und Medizinprodukte', '3 Notfallmanagement', '4 Arbeitsschutz',
@@ -138,6 +138,7 @@ final class Speicher {
         if ($v < 3) self::kuehlschrank($pdo);
         if ($v < 4) self::fehlerbuch($pdo);
         if ($v < 5) self::besprechung($pdo);
+        if ($v < 6) { self::austausch($pdo); self::sicherheit($pdo); self::lernen($pdo); }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 
@@ -254,6 +255,147 @@ final class Speicher {
             name TEXT NOT NULL,
             text TEXT NOT NULL
         )');
+    }
+
+    /** Schwarzes Brett (Brett.php), Diskussionen (Diskussion.php), Wissen und Markierungen (Wissen.php) und ihre Anhänge (Dateien.php; Dateien unter dateien/<id>.<typ>). */
+    private static function austausch(\PDO $pdo): void {
+        $pdo->exec("CREATE TABLE dateien (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            art TEXT NOT NULL,
+            bezug INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            typ TEXT NOT NULL,
+            groesse INTEGER NOT NULL,
+            sha256 TEXT NOT NULL,
+            von TEXT NOT NULL DEFAULT '',
+            am INTEGER NOT NULL
+        )");
+        $pdo->exec('CREATE INDEX dateien_bezug ON dateien (art, bezug)');
+        // stand vorschlag|aktiv; bis = letzter Tag am Brett, danach nur noch nachlesbar
+        $pdo->exec("CREATE TABLE brett (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            text TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            bis TEXT NOT NULL,
+            lesen INTEGER NOT NULL DEFAULT 0,
+            lesen_bis TEXT NOT NULL DEFAULT '',
+            stand TEXT NOT NULL,
+            login TEXT NOT NULL,
+            name TEXT NOT NULL,
+            angelegt INTEGER NOT NULL,
+            ausgehaengt INTEGER NOT NULL DEFAULT 0,
+            ausgehaengt_von TEXT NOT NULL DEFAULT ''
+        )");
+        $pdo->exec('CREATE INDEX brett_stand ON brett (stand, bis)');
+        $pdo->exec('CREATE TABLE brett_gelesen (brett INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, am INTEGER NOT NULL, PRIMARY KEY (brett, login)) WITHOUT ROWID');
+        $pdo->exec("CREATE TABLE diskussionen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            text TEXT NOT NULL DEFAULT '',
+            login TEXT NOT NULL,
+            name TEXT NOT NULL,
+            angelegt INTEGER NOT NULL,
+            letzte INTEGER NOT NULL,
+            stand TEXT NOT NULL DEFAULT 'offen',
+            ergebnis TEXT NOT NULL DEFAULT '',
+            fertig_am INTEGER NOT NULL DEFAULT 0,
+            fertig_name TEXT NOT NULL DEFAULT '',
+            dokument INTEGER NOT NULL DEFAULT 0
+        )");
+        $pdo->exec('CREATE TABLE diskussion_beitraege (id INTEGER PRIMARY KEY AUTOINCREMENT, diskussion INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, am INTEGER NOT NULL, text TEXT NOT NULL)');
+        $pdo->exec('CREATE INDEX diskussion_beitraege_d ON diskussion_beitraege (diskussion, id)');
+        // Anonym: umfrage_stimmen.wahl bleibt 0 und nur umfrage_wahl.stimmen zählt; mit Namen ist es umgekehrt.
+        $pdo->exec('CREATE TABLE umfragen (id INTEGER PRIMARY KEY AUTOINCREMENT, diskussion INTEGER NOT NULL, frage TEXT NOT NULL, anonym INTEGER NOT NULL DEFAULT 0, beendet INTEGER NOT NULL DEFAULT 0)');
+        $pdo->exec('CREATE INDEX umfragen_d ON umfragen (diskussion)');
+        $pdo->exec('CREATE TABLE umfrage_wahl (id INTEGER PRIMARY KEY AUTOINCREMENT, umfrage INTEGER NOT NULL, text TEXT NOT NULL, stimmen INTEGER NOT NULL DEFAULT 0)');
+        $pdo->exec('CREATE INDEX umfrage_wahl_u ON umfrage_wahl (umfrage)');
+        $pdo->exec('CREATE TABLE umfrage_stimmen (umfrage INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, wahl INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (umfrage, login)) WITHOUT ROWID');
+        $pdo->exec("CREATE TABLE wissen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            text TEXT NOT NULL,
+            fuer_uns TEXT NOT NULL DEFAULT '',
+            quelle TEXT NOT NULL,
+            link TEXT NOT NULL DEFAULT '',
+            pruefen TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL,
+            angelegt INTEGER NOT NULL,
+            geaendert INTEGER NOT NULL,
+            geaendert_von TEXT NOT NULL
+        )");
+        $pdo->exec("CREATE TABLE markierungen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, wann TEXT NOT NULL, weg TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '')");
+    }
+
+    /** Bereiche und Notfall am Dokument (Dokumente.php), Gefährdungsbeurteilung (Gefaehrdung.php). Deren Maßnahmen stehen in „massnahmen“ mit eintrag = −Nummer des Punkts. */
+    private static function sicherheit(\PDO $pdo): void {
+        $pdo->exec("ALTER TABLE dokumente ADD COLUMN bereiche TEXT NOT NULL DEFAULT ''");      // ,3,7, = Nummern der Bereiche der Basis
+        $pdo->exec('ALTER TABLE dokumente ADD COLUMN notfall INTEGER NOT NULL DEFAULT 0');
+        // person = 1: betrifft eine bestimmte Person; titel, gefaehrdung und getan sind dann verschlüsselt
+        $pdo->exec("CREATE TABLE gefaehrdungen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            person INTEGER NOT NULL DEFAULT 0,
+            stand TEXT NOT NULL DEFAULT 'entwurf',
+            pruefen TEXT NOT NULL DEFAULT '',
+            frei_am INTEGER NOT NULL DEFAULT 0,
+            frei_name TEXT NOT NULL DEFAULT '',
+            geaendert INTEGER NOT NULL,
+            geaendert_von TEXT NOT NULL
+        )");
+        $pdo->exec("CREATE TABLE gefaehrdung_punkte (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            beurteilung INTEGER NOT NULL,
+            gefaehrdung TEXT NOT NULL,
+            risiko INTEGER NOT NULL,
+            getan TEXT NOT NULL DEFAULT ''
+        )");
+        $pdo->exec('CREATE INDEX gefaehrdung_punkte_b ON gefaehrdung_punkte (beurteilung, id)');
+    }
+
+    /** Fortbildung und Lesepfade (Lektionen.php, Lesepfade.php), Wundauflagen (Wunde.php), Vorlagen für T2med (Vorlagen.php). */
+    private static function lernen(\PDO $pdo): void {
+        $pdo->exec("CREATE TABLE lektionen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            text TEXT NOT NULL DEFAULT '',
+            dokument INTEGER NOT NULL DEFAULT 0,
+            praxis INTEGER NOT NULL DEFAULT 0,
+            monate INTEGER NOT NULL DEFAULT 0,
+            stand TEXT NOT NULL DEFAULT 'entwurf',
+            geaendert INTEGER NOT NULL,
+            geaendert_von TEXT NOT NULL
+        )");
+        $pdo->exec('CREATE TABLE lektion_fragen (id INTEGER PRIMARY KEY AUTOINCREMENT, lektion INTEGER NOT NULL, frage TEXT NOT NULL, antworten TEXT NOT NULL)');      // antworten = JSON [{t, ok}]
+        $pdo->exec('CREATE INDEX lektion_fragen_l ON lektion_fragen (lektion, id)');
+        // Jeder Nachweis bleibt stehen (nie überschrieben), der letzte je Art gilt; art = theorie|praxis, von = wer die Praxis bestätigt hat
+        $pdo->exec("CREATE TABLE lektion_nachweise (id INTEGER PRIMARY KEY AUTOINCREMENT, lektion INTEGER NOT NULL, titel TEXT NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, art TEXT NOT NULL, am INTEGER NOT NULL, von TEXT NOT NULL DEFAULT '')");
+        $pdo->exec('CREATE INDEX lektion_nachweise_l ON lektion_nachweise (lektion, login, art, am)');
+        $pdo->exec("CREATE TABLE pfade (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, gruppe TEXT NOT NULL, hinweis TEXT NOT NULL DEFAULT '')");
+        $pdo->exec('CREATE TABLE pfad_schritte (pfad INTEGER NOT NULL, art TEXT NOT NULL, bezug INTEGER NOT NULL, pos INTEGER NOT NULL, PRIMARY KEY (pfad, art, bezug)) WITHOUT ROWID');
+        $pdo->exec("CREATE TABLE pfad_personen (pfad INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, von TEXT NOT NULL, am INTEGER NOT NULL, frist TEXT NOT NULL DEFAULT '', PRIMARY KEY (pfad, login)) WITHOUT ROWID");
+        // grund, exsudat: gewählte Werte mit Komma; '' = passt immer
+        $pdo->exec("CREATE TABLE wundauflagen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            grund TEXT NOT NULL DEFAULT '',
+            exsudat TEXT NOT NULL DEFAULT '',
+            wechsel TEXT NOT NULL DEFAULT '',
+            produkt TEXT NOT NULL DEFAULT '',
+            pzn TEXT NOT NULL DEFAULT '',
+            lieferbar INTEGER NOT NULL DEFAULT 1,
+            hinweis TEXT NOT NULL DEFAULT '',
+            begruendung TEXT NOT NULL DEFAULT ''
+        )");
+        $pdo->exec("CREATE TABLE t2vorlagen (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titel TEXT NOT NULL,
+            bausteine TEXT NOT NULL,
+            frei_am INTEGER NOT NULL DEFAULT 0,
+            frei_name TEXT NOT NULL DEFAULT '',
+            geaendert INTEGER NOT NULL,
+            geaendert_von TEXT NOT NULL
+        )");
     }
 
     /**

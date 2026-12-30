@@ -462,6 +462,36 @@
     try { const [t, ok] = JSON.parse(ksMeldung); if (t && window.Praxisherz) window.Praxisherz.meldung(t, ok, document.querySelector('.ks-leiste') || undefined); } catch (_) { /* nichts zu zeigen */ }
   }
 
+  // ---- Anhänge: roh in Teilen hochladen; core.js legt hineingezogene Dateien ins Feld ----
+  document.querySelectorAll('[data-qm-hoch]').forEach((feld) => {
+    const eingabe = feld.querySelector('input[type="file"]');
+    const stand = feld.querySelector('[data-ks-stand]');
+    const vorher = [...stand.childNodes];
+    eingabe.addEventListener('change', async () => {
+      const d = eingabe.files[0];
+      if (!d || feld.classList.contains('laeuft')) return;
+      feld.classList.add('laeuft');
+      try {
+        if (d.size > 200000000) throw new Error('Die Datei ist größer als 200 MB.');
+        const upload = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        for (let ab = 0; ab === 0 || ab < d.size; ab += 7000000) {
+          stand.textContent = d.name + ' wird übertragen (' + Math.round(ab / Math.max(1, d.size) * 100) + ' %) …';
+          const r = await fetch(basis + '/datei/hochladen', { method: 'POST', credentials: 'same-origin', body: d.slice(ab, ab + 7000000), headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf,
+            'X-Qm-Art': feld.dataset.art, 'X-Qm-Bezug': feld.dataset.bezug, 'X-Qm-Upload': upload, 'X-Qm-Ab': String(ab), 'X-Qm-Groesse': String(d.size), 'X-Qm-Name': encodeURIComponent(d.name.slice(-150)) } });
+          const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+          if (!r.ok || a.error) throw new Error(a.error || 'Fehler');
+          if (a.fertig) { location.reload(); return; }
+        }
+        throw new Error('Die Übertragung wurde nicht fertig. Bitte noch einmal versuchen.');
+      } catch (e) {
+        feld.classList.remove('laeuft');
+        eingabe.value = '';
+        stand.replaceChildren(...vorher);
+        window.Praxisherz.meldung(e.message, false, feld);
+      }
+    });
+  });
+
   // ---- Teambesprechung ----
   // „Rückgängig“ nach Abschluss, Absage und Erledigen (BesprechungAnsicht::rueck): einmal zeigen, beim Neuladen nicht noch einmal.
   document.querySelectorAll('form[data-bs-rueck]').forEach((f) => {

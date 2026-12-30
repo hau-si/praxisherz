@@ -17,6 +17,9 @@ final class Ansicht {
         'fehler-neu' => 'Eingetragen. Danke.', 'fehler-massnahme' => 'Maßnahme gespeichert. Der Eintrag ist in Arbeit.', 'fehler-team' => 'Steht auf der Liste für die Teambesprechung.', 'fehler-team-weg' => 'Von der Liste genommen.',
         'fehler-besprochen' => 'Als besprochen abgehakt.', 'fehler-erledigt' => 'Erledigt.', 'fehler-offen' => 'Wieder offen.', 'fehler-weg' => 'Eintrag gelöscht.',
         'bs-thema' => 'Steht auf der Liste. Danke.', 'bs-termin' => 'Termin angelegt.', 'bs-termin-zu' => 'Termin angelegt. An dem Tag ist die Praxis geschlossen, deshalb gilt der nächste Praxistag.', 'bs-serie-weg' => 'Es kommen keine weiteren Termine.', 'bs-offen' => 'Wieder offen.',
+        'datei-weg' => 'Datei gelöscht.', 'brett-haengt' => 'Hängt jetzt am Schwarzen Brett.', 'brett-vorschlag' => 'Vorschlag gespeichert. Danke.', 'brett-ab' => 'Abgehängt. Nachlesen geht weiter unter „Abgehängt“.', 'brett-weg' => 'Mitteilung gelöscht.',
+        'dis-neu' => 'Thema begonnen.', 'dis-beitrag' => 'Beitrag gespeichert.', 'dis-beitrag-weg' => 'Beitrag gelöscht.', 'dis-umfrage' => 'Umfrage gestartet.', 'dis-stimme' => 'Ihre Stimme zählt. Danke.', 'dis-umfrage-ende' => 'Umfrage beendet.', 'dis-fertig' => 'Abgeschlossen.', 'dis-weg' => 'Diskussion gelöscht.', 'dis-schon' => 'Steht schon auf der Liste.',
+        'wissen-weg' => 'Beitrag gelöscht.', 'markierung-weg' => 'Markierung gelöscht.',
         'kuehl-antwort' => 'Eingetragen.', 'kuehl-weiter' => 'Eingetragen. Hier ist die nächste offene Frage.', 'kuehl-neu' => 'Kühlschrank angelegt.', 'kuehl-gespeichert' => 'Kühlschrank gespeichert.',
         'kuehl-aus' => 'Wird nicht mehr benutzt. Die Nachweise bleiben.', 'kuehl-an' => 'Wird wieder benutzt.', 'kuehl-weg' => 'Kühlschrank mit allen Werten und Nachweisen gelöscht.',
         'kuehl-eingelesen' => 'Eingelesen. Gleich aufgebaute Dateien gehen ab jetzt von selbst.', 'kuehl-datei-weiter' => 'Erledigt. Hier ist die nächste Datei.', 'kuehl-beleg' => 'Als Beleg abgelegt.', 'kuehl-verworfen' => 'Datei verworfen.',
@@ -89,16 +92,22 @@ final class Ansicht {
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . ($zahl > 0 ? '<span class="zaehler">' . $zahl . '</span>' : '') . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1></div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
-        $o .= $link('/besprechung', 'Teambesprechung', 'besprechung', 'team', count(Besprechung::meineAufgaben(self::$login)));
+        $o .= $link('/besprechung', 'Teambesprechung', $route === 'diskussion' ? $route : 'besprechung', 'team', count(Besprechung::meineAufgaben(self::$login)));
         // „Rückmeldungen“ = Patientenbefragung und Fehlerbuch als zwei Reiter; der Knopf führt dorthin, wo etwas offen ist. Wer nur eines darf, sieht nur das.
         $bf = !empty(self::$r['befragung']); $bfZahl = $bf ? array_sum(array_column(Befragung::hinweise(''), 'zahl')) : 0; $feZahl = !empty(self::$r['fehlerbuch']) ? Fehlerbuch::zahl() : 0;
         $rueck = $route === 'befragung' || $route === 'fehler';
         $o .= $link($bf && ($bfZahl > 0 || $feZahl === 0) ? '/befragung' : '/fehler', 'Rückmeldungen', $rueck ? $route : 'rueckmeldungen', 'flagge', $bfZahl + $feZahl);
         $o .= $link('/kuehlschrank', 'Kühlschrank', 'kuehlschrank', 'thermometer', !empty(self::$r['kuehlschrank']) ? Kuehl::zahl() : 0);
         // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum.
-        $reiter = '';
-        if ($rueck && $bf) foreach (['befragung' => ['Patientenbefragung', $bfZahl], 'fehler' => ['Fehler und Beschwerden', $feZahl]] as $z => [$t, $n]) $reiter .= '<a href="' . qm_h(self::u('/' . $z)) . '"' . ($route === $z ? ' aria-current="page"' : '') . '>' . $t . ($n > 0 ? '<span class="n">' . $n . '</span>' : '') . '</a>';
-        return $o . '</nav></header>' . ($reiter !== '' ? '<nav class="unter-reiter" aria-label="Rückmeldungen">' . $reiter . '</nav>' : '') . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
+        [$name, $reiter] = match (true) {
+            $rueck && $bf => ['Rückmeldungen', ['befragung' => ['/befragung', 'Patientenbefragung', $bfZahl], 'fehler' => ['/fehler', 'Fehler und Beschwerden', $feZahl]]],
+            in_array($route, ['besprechung', 'diskussion'], true) => ['Teambesprechung', ['besprechung' => ['/besprechung', 'Besprechung', 0], 'diskussion' => ['/diskussion', 'Diskussionen', Diskussion::zahlen()['offen']]]],
+            in_array($route, ['wissen', 'markierungen'], true) => ['Wissen', ['wissen' => ['/wissen', 'Beiträge', 0], 'markierungen' => ['/wissen/markierungen', 'Markierungen in T2med', 0]]],
+            default => ['', []],
+        };
+        $unter = '';
+        foreach ($reiter as $z => [$ziel, $t, $n]) $unter .= '<a href="' . qm_h(self::u($ziel)) . '"' . ($route === $z ? ' aria-current="page"' : '') . '>' . $t . ($n > 0 ? '<span class="n">' . $n . '</span>' : '') . '</a>';
+        return $o . '</nav></header>' . ($unter !== '' ? '<nav class="unter-reiter" aria-label="' . $name . '">' . $unter . '</nav>' : '') . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -135,7 +144,7 @@ final class Ansicht {
         $o .= '<form class="card qm-suche" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search"><label class="qm-unsichtbar" for="qm-q">Dokument suchen</label>'
             . '<input id="qm-q" name="q" type="search" placeholder="Dokument suchen" title="Wortteile genügen, z. B. „notf“ oder „hyg“" autocomplete="off"><div class="qm-chips">';
         foreach (array_slice(Dokumente::alleTags(), 0, 8, true) as $t => $n) $o .= '<a class="qm-chip" href="' . qm_h(self::u('/handbuch', ['tag' => $t])) . '">#' . qm_h($t) . '</a>';
-        $o .= '</div></form></div>';
+        $o .= '</div></form></div>' . Kacheln::zeigen();
 
         $o .= '<div class="qm-zwei"><section class="card"><h2 id="mappe">Zur Kenntnisnahme vorgelegt</h2>';
         if (!$mappe && !$protokolle) $o .= '<p class="muted leerstand">Nichts zu lesen.</p>';
@@ -164,14 +173,14 @@ final class Ansicht {
                 . qm_h($e['autor_name']) . ' · ' . self::d((int)$e['geaendert']) . '</span>' . ($e['notiz'] !== '' ? '<br><span class="muted">' . qm_h($e['notiz']) . '</span>' : '')
                 . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
-        $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
+        $o .= '</section><div>' . BrettAnsicht::karte() . '<section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
         // Ganz leer: der erste Schritt als Knopf. Gibt es schon Entwürfe, ist das Vidieren dran.
         if (!$neu) $o .= !self::$r['schreiben'] || $entw ? '<p class="muted leerstand">Noch keine freigegebenen Dokumente.</p>'
             : \PraxisherzModul::leer('dokument', 'Noch keine freigegebenen Dokumente.', '<a class="button primary mit-icon" href="' . qm_h(self::u('/neu')) . '">' . self::sym('plus') . 'Dokument anlegen</a> <a class="button secondary" href="' . qm_h(self::u('/import')) . '">Musterdokumente übernehmen</a>');
         foreach ($neu as $n) $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $n['id'])) . '">' . qm_h($n['titel']) . '</a><br><span class="muted">Version ' . (int)$n['nummer']
             . ' · ' . self::d((int)$n['vidiert_am']) . ' · ' . qm_h($n['vidiert_kuerzel']) . '</span></div></div>';
-        return $o . '</section></div></div>';
+        return $o . '</section></div></div></div>';
     }
 
     // ---- Handbuch ---------------------------------------------------------------------------------------------------

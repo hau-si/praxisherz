@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Besprechung, BesprechungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis};
+use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Besprechung, BesprechungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis, Seiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -80,6 +80,23 @@ try {
             qm_json(['url' => Dokumente::bildSpeichern(qm_eingabe(Dokumente::MAX_BILD + 1))]);
         } catch (InvalidArgumentException $e) {
             qm_json(['error' => $e->getMessage()], 422);
+        }
+    }
+    if (preg_match('#^/datei/([0-9]{1,9})$#D', $rel, $m)) Seiten::datei((int)$m[1], $r, $wer);
+    if ($rel === '/datei/hochladen') {
+        // Anhang, roh und in Teilen (nicht multipart); wohin er gehört und wer das darf, prüft Seiten
+        if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            @set_time_limit(110);
+            qm_json(Seiten::hochladen(qm_eingabe(PraxisherzQm\Dateien::TEIL + 1), $_SERVER, $r, $wer));
+        } catch (DomainException $e) {
+            qm_json(['error' => $e->getMessage()], 403);
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log('qm datei: ' . get_class($e));
+            qm_json(['error' => 'Die Datei konnte nicht gespeichert werden.'], 500);
         }
     }
     if ($rel === '/import' && $methode === 'POST') {
@@ -209,7 +226,7 @@ try {
     // Dateien aus E-Mails einlesen: Die Startseite von Praxisherz fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig.
     if ($rel === '/hinweise' || str_starts_with($rel, '/kuehlschrank')) KuehlEingang::lauf();
 
-    if ($rel === '/hinweise') Import::aufraeumen();      // Reste abgebrochener Importe
+    if ($rel === '/hinweise') { Import::aufraeumen(); Seiten::aufraeumen(); }      // Reste abgebrochener Importe, Abgelaufenes
 
     if ($rel === '/hinweise') {
         // Für die Morgenübersicht der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend, nur Zahlen und Fristen.
@@ -220,7 +237,7 @@ try {
         if ($r['befragung']) $antwort['hinweise'] = array_merge($antwort['hinweise'], Befragung::hinweise($base));
         if ($r['fehlerbuch']) $antwort['hinweise'] = array_merge(Fehlerbuch::hinweise($base), $antwort['hinweise']);
         Besprechung::pflege();
-        $antwort['hinweise'] = array_merge(Besprechung::hinweise($wer['login'], $r['vorlegen'], $base), $antwort['hinweise']);
+        $antwort['hinweise'] = array_merge(Besprechung::hinweise($wer['login'], $r['vorlegen'], $base), $antwort['hinweise'], Seiten::hinweise($wer, $r, $base));
         // Der Kühlschrank steht vorn: Eine offene Abweichung hat Vorrang (die Startseite nimmt höchstens zwölf Zeilen je Modul; darüber entfallen die letzten, die ruhigsten).
         if ($r['kuehlschrank']) $antwort['hinweise'] = array_merge(Kuehl::hinweise($base), $antwort['hinweise']);
         $antwort['hinweise'] = array_slice($antwort['hinweise'], 0, 12);
@@ -244,12 +261,13 @@ try {
         readfile($p);
         exit;
     }
-    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/fehler', '/fehler/druck', '/fehler/team', '/besprechung', '/besprechung/druck', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if (!in_array($seite, ['/', '/handbuch', '/neu', '/import', '/befragung', '/befragung/druck', '/fehler', '/fehler/druck', '/fehler/team', '/besprechung', '/besprechung/druck', '/kuehlschrank', '/kuehlschrank/einstellungen', '/kuehlschrank/datei', '/kuehlschrank/druck', '/kuehlschrank/nachweis.pdf', 'dokument', 'druck'], true) && !isset(Seiten::PFADE[$seite])) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     // Protokolle entstehen seit 24.12.2026 in der Teambesprechung; alte Lesezeichen auf das frühere Gerüst führen dorthin.
     if ($seite === '/neu' && $methode === 'GET' && ($_GET['geruest'] ?? '') === 'teambesprechung') qm_weiter($base . '/besprechung');
     if (in_array($seite, ['/neu', '/import'], true) && !$r['schreiben']) $k->verweigern();
     if (in_array($seite, ['/befragung', '/befragung/druck'], true) && !$r['befragung']) $k->verweigern();
     if (in_array($seite, ['/kuehlschrank/einstellungen', '/kuehlschrank/datei'], true) && !$r['kuehlschrank']) $k->verweigern();
+    if (($noetig = Seiten::PFADE[$seite] ?? '') !== '' && !$r[$noetig]) $k->verweigern();
     $dok = $dokId ? Dokumente::dokument($dokId) : null;
     if ($dokId && (!$dok || ($dok['gueltig'] === null && !$r['schreiben'] && !$r['vidieren']))) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
 
@@ -493,7 +511,8 @@ try {
                     KuehlEingang::belegLoeschen((int)($_POST['id'] ?? 0));
                     qm_weiter($base . '/kuehlschrank/einstellungen#dateien', 'kuehl-beleg-weg');
                 default:
-                    throw new InvalidArgumentException('Unbekannte Aktion.');
+                    [$ziel, $ok] = Seiten::aktion($aktion, $_POST, $r, $wer, $k) ?? throw new InvalidArgumentException('Unbekannte Aktion.');
+                    qm_weiter($ziel, $ok);
             }
         } catch (InvalidArgumentException $e) {
             qm_weiter($hier, '', $e->getMessage());
@@ -540,6 +559,12 @@ try {
         echo $seite === '/fehler/druck' ? FehlerbuchAnsicht::druck($_GET['zeit'] ?? '', $k->praxis()) : FehlerbuchAnsicht::druckTeam($k->praxis());
         exit;
     }
+    if (isset(Seiten::PFADE[$seite]) && ($d = Seiten::druck($seite, $_GET, $k)) !== null) {
+        header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo $d;
+        exit;
+    }
     if ($seite === 'druck') {
         $v = isset($_GET['v']) && ($r['schreiben'] || $r['vidieren'] || $r['vorlegen']) ? Dokumente::version((int)$_GET['v']) : null;
         if (!$v || (int)$v['dokument'] !== $dokId || !in_array($v['status'], ['freigegeben', 'ersetzt'], true)) $v = $dok['gueltig'] !== null ? Dokumente::version((int)$dok['gueltig']) : null;
@@ -578,6 +603,7 @@ try {
         '/kuehlschrank/einstellungen' => KuehlAnsicht::einstellungen($_GET, $meldung),
         '/kuehlschrank/datei' => KuehlAnsicht::datei($datei, $meldung),
         'dokument' => Ansicht::dokument($dok, $_GET, $meldung, $r['vorlegen'] ? $k->personen() : []),
+        default => Seiten::zeigen($seite, $_GET, $meldung, $k),
     };
     echo $k->rahmen('QM', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {

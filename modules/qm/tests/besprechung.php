@@ -31,6 +31,7 @@ $pdo = Speicher::pdo();
 $schema = static fn(PDO $p): array => $p->query("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")->fetchAll(PDO::FETCH_NUM);
 $soll = $schema($pdo);
 foreach (['serien', 'themen', 'aufgaben', 'anwesend', 'lesen', 'nachtrag'] as $t) $pdo->exec("DROP TABLE besprechung_$t");
+$pdo->exec('DROP TABLE dateien; DROP TABLE brett; DROP TABLE brett_gelesen; DROP TABLE diskussionen; DROP TABLE diskussion_beitraege; DROP TABLE umfragen; DROP TABLE umfrage_wahl; DROP TABLE umfrage_stimmen; DROP TABLE wissen; DROP TABLE markierungen; DROP TABLE gefaehrdungen; DROP TABLE gefaehrdung_punkte; DROP TABLE lektionen; DROP TABLE lektion_fragen; DROP TABLE lektion_nachweise; DROP TABLE pfade; DROP TABLE pfad_schritte; DROP TABLE pfad_personen; DROP TABLE wundauflagen; DROP TABLE t2vorlagen; ALTER TABLE dokumente DROP COLUMN bereiche; ALTER TABLE dokumente DROP COLUMN notfall');      // Fassung 6
 $pdo->exec("DROP TABLE besprechungen; PRAGMA user_version = 4; INSERT INTO dokumente (titel, erstellt, geaendert, quelle) VALUES ('Teambesprechung am 01.10.2026', 1, 1, 'geruest:teambesprechung')");
 unset($pdo);
 Speicher::zuruecksetzen();

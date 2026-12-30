@@ -74,6 +74,7 @@ HILFSDATEIEN = {
     'modules/kalender/tests/menue_hilfe.php': 'modules/kalender/tests/menue.php', 'modules/kalender/tests/seitenhilfe.php': 'modules/kalender/tests/seiten.php',
     'modules/kasse/tests/kassen-hilfe.php': 'modules/kasse/tests/geldeingang.php', 'modules/kasse/tests/lib.php': 'modules/kasse/tests/suite.php',
     'modules/kasse/tests/page.php': 'modules/kasse/tests/suite.php', 'modules/kasse/tests/vertraege-zahlart.php': 'modules/kasse/tests/vertraege.php',
+    'modules/qm/tests/seiten-hilfe.php': 'modules/qm/tests/austausch_seiten.php',
     'modules/personal/tests/seiten-hilfe.php': 'modules/personal/tests/seiten.php', 'modules/signatur/tests/daten.php': 'modules/signatur/tests/signatur.php',
     'modules/telefon/tests/akut_kalender_hilfe.php': 'modules/telefon/tests/test_akut_kalender.py',
     'modules/telefon/tests/fenster-router.php': 'modules/telefon/tests/test_pc_telefon.py', 'modules/telefon/tests/zentral.php': 'modules/telefon/tests/seiten.php',
