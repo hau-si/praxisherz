@@ -265,6 +265,7 @@ if ($modul === 'personal') {
 }
 if ($modul === 'fragebogen') {
     require_once $root . '/core/php/modul/Praxisherz.php';
+    if (is_file("$daten/stiftdaten.json")) { require_once $root . '/modules/fragebogen/src/Stiftdaten.php'; PraxisherzFragebogen\Stiftdaten::$datei = "$daten/stiftdaten.json"; }      // Strichverlauf der Unterschrift (tests/browser/test_daten_pruefen.py)
     $GLOBALS['fb_test_modul'] = new PraxisherzModul('fragebogen', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
 }
 if (in_array($modul, ['signatur', 'fragebogen'], true) && is_dir($daten . ($modul === 'signatur' ? '/austausch/kasse_signatur' : '/austausch/fragebogen_kasse'))) {

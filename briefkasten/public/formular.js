@@ -58,16 +58,33 @@
 
   /** Strichverlauf zu den Unterschriften, die mitgehen. Würde das Paket zu groß, entfällt der Verlauf, nie die Unterschrift. */
   var STIFT_MAX = 4000, STIFT_PLATZ = 290000;
-  function stiftDazu(inhalt, stift) {
-    var o = {};
+  function stiftDazu(inhalt, stift, antworten) {
+    var o = {}, da = antworten || inhalt.antworten;
     Object.keys(stift).forEach(function (n) {
       var v = stift[n];
-      if (inhalt.antworten[n] && v.n) o[n] = {art: v.art, breite: v.breite, hoehe: v.hoehe, gekuerzt: v.gekuerzt, striche: v.striche};
+      if (v && da[n] && v.n) o[n] = {art: v.art, breite: v.breite, hoehe: v.hoehe, gekuerzt: v.gekuerzt, striche: v.striche};
     });
     if (!Object.keys(o).length) return;
     inhalt.stift = o;
     if (kodierer.encode(JSON.stringify(inhalt)).length > STIFT_PLATZ) delete inhalt.stift;
   }
+  /**
+   * Einen Punkt an den Verlauf v (null = neu) hängen: [ms, x, y, Druck], x und y in Zehntel-Bildpunkten; neu = Beginn eines Strichs. Auch für daten.js.
+   * mass = um so viel wurde das Geschriebene seit dem ersten Punkt gezogen (Tablet gedreht): Der Verlauf bleibt im Maßstab des ersten Punkts.
+   */
+  function stiftPunkt(v, c, e, neu, mass) {
+    var r = c.getBoundingClientRect(), m = mass || 1, jetzt = Math.round(e.timeStamp);
+    if (!v) v = {art: /^(touch|pen|mouse)$/.test(e.pointerType) ? e.pointerType : 'mouse', breite: 0, hoehe: 0, gekuerzt: false, striche: [], ab: jetzt, n: 0};
+    if (v.n >= STIFT_MAX) { v.gekuerzt = true; return v; }
+    v.breite = Math.max(v.breite, Math.round(r.width / m)); v.hoehe = Math.max(v.hoehe, Math.round(r.height / m));
+    if (neu) v.striche.push([]);
+    var w = [Math.max(0, jetzt - v.ab), Math.round((e.clientX - r.left) / m * 10), Math.round((e.clientY - r.top) / m * 10)];
+    if (e.pointerType === 'pen') w.push(Math.round(Math.max(0, Math.min(1, e.pressure || 0)) * 1000));
+    v.striche[v.striche.length - 1].push(w); v.n++;
+    return v;
+  }
+  /** Alle Zwischenpunkte einer Bewegung, soweit der Browser sie nennt. */
+  function stiftFein(e) { var f = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return f.length ? f : [e]; }
 
   // ---- Verschlüsselter Fragebogen (Gegenstück: Umschlag.php im Modul) ---------------------------------------------------------
   // Paket {v: 2, kopf: {iv, ct}, iv, ct}: Der Kopf geht mit dem Zufallsschlüssel aus dem Link auf und sagt, ob für den Rest auch das Geburtsdatum nötig ist.
@@ -2252,21 +2269,13 @@
         s.appendChild(feld);
         var loeschen = knopf(t('neu_unterschreiben'), 'klein', function () { strich = false; verlauf = null; ctx.clearRect(0, 0, c.width, c.height); delete z.antworten[b.id]; delete z.stift[b.id]; });
         s.appendChild(loeschen);
-        // Strichverlauf nur, wenn die Praxis ihn eingeschaltet hat (Stiftdaten.php): Punkte [ms, x, y, Druck], x und y in Zehntel-Bildpunkten
+        // Strichverlauf nur, wenn die Praxis ihn eingeschaltet hat (Stiftdaten.php)
         var verlauf = bg.stift === true && wert ? z.stift[b.id] || null : null;
         if (bg.stift === true) s.appendChild(el('p', 'stift-hinweis', t('stift_hinweis')));
         var merken = function (e, neu) {
           if (bg.stift !== true) return;
-          var jetzt = Math.round(e.timeStamp);
-          if (!verlauf) {
-            if (wert && strich) return;      // Bild ohne seinen Verlauf (z. B. aus einem früheren Stand): keinen halben Verlauf anlegen
-            verlauf = z.stift[b.id] = {art: /^(touch|pen|mouse)$/.test(e.pointerType) ? e.pointerType : 'mouse', breite: Math.round(c.getBoundingClientRect().width), hoehe: hoehe, gekuerzt: false, striche: [], ab: jetzt, n: 0};
-          }
-          if (verlauf.n >= STIFT_MAX) { verlauf.gekuerzt = true; return; }
-          if (neu) verlauf.striche.push([]);
-          var q = punkt(e), w = [Math.max(0, jetzt - verlauf.ab), Math.round(q.x * 10), Math.round(q.y * 10)];
-          if (e.pointerType === 'pen') w.push(Math.round(Math.max(0, Math.min(1, e.pressure || 0)) * 1000));
-          verlauf.striche[verlauf.striche.length - 1].push(w); verlauf.n++;
+          if (!verlauf && wert && strich) return;      // Bild ohne seinen Verlauf (z. B. aus einem früheren Stand): keinen halben Verlauf anlegen
+          verlauf = z.stift[b.id] = stiftPunkt(verlauf, c, e, neu);
         };
         var ctx = null;
         var strich = !!wert;
@@ -2294,8 +2303,7 @@
           if (!zeichnen || !ctx) return;
           var p = punkt(e);
           ctx.beginPath(); ctx.moveTo(vorher.x, vorher.y); ctx.lineTo(p.x, p.y); ctx.stroke();
-          var fein = bg.stift === true && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-          (fein.length ? fein : [e]).forEach(function (x) { merken(x, false); });
+          if (bg.stift === true) stiftFein(e).forEach(function (x) { merken(x, false); });
           vorher = p; strich = true; e.preventDefault();
         });
         ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { c.addEventListener(n, function () { zeichnen = false; }); });
@@ -2508,9 +2516,9 @@
     location.replace(d.zurueck);
   }
 
-  if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
+  if (typeof window !== 'undefined') window.PraxisherzFormular = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, stiftFein: stiftFein, verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {stiftDazu: stiftDazu, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

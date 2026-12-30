@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.2-beta.2
+
+- **Strichverlauf auch bei „Daten prüfen“ am Tablet:** Ist er eingeschaltet, liegt der Verlauf der Unterschrift auch im Nachweis „Einwilligungen“, verschlüsselt wie bei den anderen Bögen. Am Unterschriftenfeld steht der gleiche Hinweis.
+- Wird das Tablet beim Unterschreiben gedreht, bleiben Bild und Verlauf im selben Maßstab.
+- **Von Hand:** Dafür den Briefkasten 0.1.1-beta.2 auf den Webspace laden. Mit einer älteren Fassung geht „Daten prüfen“ wie bisher, nur ohne Verlauf.
+- Nur mit Tests in Chromium geprüft, nicht mit Safari, iPad oder echtem Stift.
+
 ## 0.1.2-beta.1
 
 - **Strichverlauf der Unterschrift (ab Werk aus):** Bisher speichert der Fragebogen nur das Bild der Unterschrift. Auf Wunsch zeichnet er auch Verlauf und Tempo auf, mit einem Stift auch den Druck, und legt sie verschlüsselt ins PDF. Einschalten: Einstellungen → Strichverlauf der Unterschrift.

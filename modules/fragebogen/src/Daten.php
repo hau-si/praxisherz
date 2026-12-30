@@ -142,6 +142,7 @@ final class Daten {
         if (self::bogenDort((string)$t['id'])) throw new \InvalidArgumentException('Am Tablet „' . $t['name'] . '“ steht noch ein Fragebogen. Bitte erst ausfüllen lassen oder im Fragebogen vom Tablet nehmen.');
         $a = \PraxisherzDaten::auftrag($patient, self::abrechnung(), Speicher::wert('bk_versicherung') === '1');
         if (!$a) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis (Praxis → Verzeichnis).');
+        if ($a['unterschrift'] && Stiftdaten::an()) $a['stift'] = true;       // Hinweis am Feld und Strichverlauf; ein älterer Briefkasten übergeht es
         $p = $a['patient'];
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['geburtsdatum'])) throw new \InvalidArgumentException('Im Verzeichnis fehlt das Geburtsdatum; der Patient muss es am Tablet eingeben.');
         [$schluessel, $geheim] = Einladungen::schluesselPaar();
@@ -190,7 +191,8 @@ final class Daten {
             'versicherung' => is_array($a['versicherung'] ?? null) ? ['frage' => \PraxisherzDaten::VERSICHERUNG_FRAGE, 'wahl' => $a['versicherung']] : null,
             'rechnung' => $a['rechnung'], 'unterschrift' => $a['unterschrift'], 'knopf' => $a['knopf'], 'hinweis' => $a['hinweis'],
             'abrechnung' => is_array($a['abrechnung'] ?? null) ? ['name' => \PraxisherzDaten::ABRECHNUNG] + $a['abrechnung'] : null,
-            'texte' => ['handy' => $f['handy'], 'email' => $f['email']] + ($a['rechnung'] !== null ? ['rechnung_adresse' => \PraxisherzDaten::RECHNUNG_ADRESSE, 'rechnung_nein' => \PraxisherzDaten::RECHNUNG_NEIN] : [])];
+            'texte' => ['handy' => $f['handy'], 'email' => $f['email']] + ($a['rechnung'] !== null ? ['rechnung_adresse' => \PraxisherzDaten::RECHNUNG_ADRESSE, 'rechnung_nein' => \PraxisherzDaten::RECHNUNG_NEIN] : [])]
+            + (($a['stift'] ?? false) === true ? ['stift' => true] : []);
     }
 
     /** Angaben so verschlüsseln, dass sie erst mit dem Geburtsdatum (JJJJ-MM-TT) lesbar sind; Gegenstück: lesen() in briefkasten/public/daten.js. */
@@ -248,7 +250,7 @@ final class Daten {
                 unset($x['antwort']);
                 self::merken($k, (string)$alt['id'], $x);
             }
-            if ($bild !== '' && ($antwort['fragen'] || ($antwort['abrechnung'] ?? '') !== '')) self::nachweis($k, $e, $auftrag, $antwort, $bild, $zeit);
+            if ($bild !== '' && ($antwort['fragen'] || ($antwort['abrechnung'] ?? '') !== '')) self::nachweis($k, $e, $auftrag, $antwort, $bild, $zeit, ($auftrag['stift'] ?? false) === true ? $d['stift'] ?? null : null);
             $pdo->commit();
         } catch (\Throwable $x) {
             $pdo->rollBack();
@@ -258,7 +260,7 @@ final class Daten {
     }
 
     /** Unterschriebene Einwilligungen als ausgefüllter Bogen „Einwilligungen“ (Liste „Ausgefüllt“, bis er in der Akte liegt; automatisch wie die anderen). */
-    private static function nachweis(\PraxisherzModul $k, array $e, array $auftrag, array $antwort, string $bild, int $zeit): void {
+    private static function nachweis(\PraxisherzModul $k, array $e, array $auftrag, array $antwort, string $bild, int $zeit, mixed $stift = null): void {
         $b = []; $w = [];
         foreach (['handy' => ['Handynummer', $antwort['handy'] !== '' ? $antwort['handy'] : $auftrag['handy']], 'email' => ['E-Mail-Adresse', $antwort['email'] !== '' ? $antwort['email'] : $auftrag['email']]] as $f => [$name, $wert]) {
             if ($wert === '') continue;
@@ -287,6 +289,8 @@ final class Daten {
             if ($x['id'] === 'pvs') $bogen['bausteine'][$n]['frage'] = $auftrag['abrechnung']['frage'];     // ungekürzt, auch wenn sie samt Antworttext länger ist als sonst erlaubt
         }
         $inhalt = ['antworten' => Boegen::antwortenPruefen($bogen, $w), 'geburtsdatum' => $e['geburtsdatum'], 'sprache' => 'de'];
+        $inhalt['stift'] = Stiftdaten::pruefen($bogen, $inhalt['antworten'], $stift);
+        $inhalt = Stiftdaten::versiegeln($inhalt, $bogen, 'Einwilligungen', (string)$e['name'], (string)$e['geburtsdatum'], $zeit);
         Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, geschlecht, nummer, platz)
             VALUES (?, 0, \'Einwilligungen\', ?, \'\', ?, ?, \'\', \'\', \'\', \'\', \'\', \'ausgefuellt\', \'tablet\', ?, ?, \'Daten prüfen\', ?, ?, 1, ?, \'\', ?, ?)')->execute([rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
             (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $e['name'], $e['geburtsdatum'], (int)$e['ablauf'], (int)$e['erstellt'], $zeit,

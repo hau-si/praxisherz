@@ -1206,7 +1206,7 @@ final class Ansicht {
             . '<p>Der Verlauf liegt verschlüsselt im PDF des Fragebogens. Öffnen lässt er sich nur mit dem Schlüssel vom Schlüsselblatt der Sicherung' . ($s ? ' (Kennung ' . fb_h($s['kennung']) . ')' : '') . '. Der Patient sieht am Unterschriftenfeld einen Hinweis darauf.</p>'
             . ($an && !$s ? '<p class="error">Es wird noch nichts aufgezeichnet: Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung). Dabei entsteht das Schlüsselblatt mit dem Schlüssel.</p>' : '')
             . '<label class="fb-check"><input type="checkbox" name="stift_im_pdf" value="1"' . ($an ? ' checked' : '') . '> Strichverlauf aufzeichnen und verschlüsselt ins PDF legen</label>'
-            . '<p class="muted klein">Es sind biometrische Daten. Bitte klären Sie Rechtsgrundlage und Patienteninformation vor dem Einschalten mit Ihrer Datenschutzberatung. Gilt für neue Einladungen, sobald der Briefkasten auf dem Webspace ab Fassung ' . fb_h(self::STIFT_BRIEFKASTEN) . ' läuft; nicht für „Daten prüfen“.</p>'
+            . '<p class="muted klein">Es sind biometrische Daten. Bitte klären Sie Rechtsgrundlage und Patienteninformation vor dem Einschalten mit Ihrer Datenschutzberatung. Gilt für neue Einladungen, sobald der Briefkasten auf dem Webspace ab Fassung ' . fb_h(self::STIFT_BRIEFKASTEN) . ' läuft, auch für „Daten prüfen“ am Tablet.</p>'
             . '<button class="primary">Speichern</button></form>'
             . '<details class="how"><summary>Verlauf aus einem PDF öffnen</summary><p>Ohne Schlüssel sehen Sie nur, ob ein Verlauf im PDF ist, zum Beispiel bei einem PDF aus T2med. PDF und Schlüssel bleiben in Ihrem Browser.</p>'
             . '<div id="stift-oeffnen" data-nicht-merken><label for="stift-pdf">PDF des Fragebogens</label><input type="file" id="stift-pdf" accept=".pdf,application/pdf">'
@@ -1216,7 +1216,7 @@ final class Ansicht {
             . '<script src="' . fb_h(fb_basis() . '/assets/stiftdaten.js' . self::pruefwert('stiftdaten.js')) . '" defer></script>';
     }
     /** Ab dieser Fassung zeichnet der Briefkasten den Verlauf auf. */
-    public const STIFT_BRIEFKASTEN = '0.1.1-beta.1';
+    public const STIFT_BRIEFKASTEN = '0.1.1-beta.2';
 
     /** „Abrechnung über die PVS“ bei „Daten prüfen“: aus welchem Fragebogen der Einwilligungstext kommt und was dafür fehlt. */
     private static function pvsText(): string {

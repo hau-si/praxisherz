@@ -2680,13 +2680,20 @@ $amTablet = static function (string $id) use ($url, $tid, $zugang, $knoten, $km)
     check($d[1] === 'zu' && $a['art'] === 'daten' && !str_contains(json_encode($a), 'eva@') && !str_contains(json_encode($a), 'Beispiel'), 'ohne Geburtsdatum bleibt am Tablet alles verschlossen');
     return $d[0];
 };
-$antwortSenden = static function (string $id, array $daten, string $geb = '1980-05-06') use ($url, $repo): void {
+$antwortSenden = static function (string $id, array $daten, string $geb = '1980-05-06', array $mehr = []) use ($url, $repo): void {
     [$code, $auf] = bk($url, '/f/' . $id . '/oeffnen', ['code' => '']);
     check($code === 200 && ($auf['bogen'] ?? null) === ['daten' => true], 'Briefkasten kennt nur „Daten prüfen“: ' . json_encode($auf));
-    $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $id, 'geburtsdatum' => $geb, 'daten' => $daten], $auf['schluessel'], $id);
+    $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $id, 'geburtsdatum' => $geb, 'daten' => $daten] + $mehr, $auf['schluessel'], $id);
     [$code, $j] = bk($url, '/f/' . $id . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 3);
     check($code === 200 && ($j['ok'] ?? false), 'schon nach wenigen Sekunden angenommen: ' . json_encode($j));
 };
+// Strichverlauf: eingeschaltet trägt der Auftrag „stift“, der Verlauf kommt verschlüsselt in den Nachweis
+$ecS = openssl_pkey_get_details(openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']))['ec'];
+$stiftAlt = PraxisherzFragebogen\Stiftdaten::$datei;
+PraxisherzFragebogen\Stiftdaten::$datei = "$dp/stiftdaten.json";
+file_put_contents("$dp/stiftdaten.json", json_encode(['schluessel' => base64_encode("\x04" . str_pad($ecS['x'], 32, "\0", STR_PAD_LEFT) . str_pad($ecS['y'], 32, "\0", STR_PAD_LEFT)), 'kennung' => 'TEST-1']));
+Speicher::setzen('stift_im_pdf', '1');
+$stift = ['stift' => ['unterschrift' => ['art' => 'pen', 'breite' => 700, 'hoehe' => 100, 'gekuerzt' => false, 'striche' => [[[0, 10, 10, 500], [12, 40, 90, 700]]]], 'fremd' => 'x']];
 check(str_contains($D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName), 'Wartezimmer'), 'Auftrag ans Tablet');
 $st = $D::stand($k, $eva, $praxisName);
 $did = $st['laeuft']['kennung'];
@@ -2695,7 +2702,7 @@ check(!in_array($did, array_column(array_merge(...array_map(fn($r) => Einladunge
 $roh = (string)file_get_contents($bkDatei) . (string)@file_get_contents("$bkDatei-wal") . json_encode(Speicher::pdo()->query("SELECT daten FROM einladungen WHERE id = '$did'")->fetchColumn());
 check(!str_contains($roh, 'eva@example.org') && !str_contains($roh, '0170 1234567') && !str_contains($roh, '+491701234567') && !str_contains($roh, 'Eva Beispiel') && !str_contains($roh, '1980-05-06'), 'weder Briefkasten noch Moduldatenbank mit Angaben im Klartext');
 $blatt = $amTablet($did);
-check($blatt['handy'] === '0170 1234567' && $blatt['email'] === 'eva@example.org' && $blatt['fragen'] === \PraxisherzDaten::FRAGEN && $blatt['rechnung']['wert'] === '' && ($blatt['versicherung'] ?? null) === null && $blatt['knopf'] === 'Fertig' && $blatt['unterschrift'] && $blatt['titel'] === \PraxisherzDaten::TITEL
+check($blatt['handy'] === '0170 1234567' && $blatt['email'] === 'eva@example.org' && $blatt['fragen'] === \PraxisherzDaten::FRAGEN && $blatt['rechnung']['wert'] === '' && ($blatt['versicherung'] ?? null) === null && $blatt['knopf'] === 'Fertig' && $blatt['unterschrift'] && ($blatt['stift'] ?? null) === true && $blatt['titel'] === \PraxisherzDaten::TITEL
     && !isset($blatt['patient']) && $blatt['texte']['rechnung_nein'] === \PraxisherzDaten::RECHNUNG_NEIN, 'Seite am Tablet: ' . json_encode($blatt, JSON_UNESCAPED_UNICODE));
 $pr = $knoten('daten.js', 'const a = JSON.parse(process.argv[2]); const z = (o) => Object.assign({handy: "", email: "", fragen: {}, rechnung: "", unterschrift: ""}, o);'
     . ' return [t.pruefen(a, z({})), t.pruefen(a, z({handy: "030 123456"})).feld, t.pruefen(a, z({fragen: {sms: "ja"}})).feld, t.pruefen(a, z({fragen: {sms: "nein"}})), t.rechnungHinweis(a, z({rechnung: "mail", fragen: {email: "nein"}})), t.handy("0170 1234567")];', [json_encode($blatt)]);
@@ -2704,7 +2711,7 @@ $pv = $knoten('daten.js', 'const a = JSON.parse(process.argv[2]); const z = (o) 
     . ' return ["", "gesetzlich", "privat"].map((v) => [(t.pruefen(a, z({versicherung: v})) || {}).feld || "", t.zugestimmt(a, z({versicherung: v}))]);',
     [json_encode(['email' => '', 'versicherung' => ['frage' => 'F', 'wahl' => \PraxisherzDaten::VERSICHERUNG], 'abrechnung' => ['name' => 'PVS']] + $blatt)]);
 check($pv === [['', []], ['', []], ['rechnung', ['PVS']]], 'Rechnungsweg und Verrechnungsstelle zählen nur nach „Privat“: ' . json_encode($pv));
-$antwortSenden($did, ['handy' => '0171 7654321', 'email' => '', 'fragen' => ['email' => 'ja', 'sms' => 'nein'], 'rechnung' => 'mail', 'unterschrift' => $alsAdresse($klein)]);
+$antwortSenden($did, ['handy' => '0171 7654321', 'email' => '', 'fragen' => ['email' => 'ja', 'sms' => 'nein'], 'rechnung' => 'mail', 'unterschrift' => $alsAdresse($klein)], '1980-05-06', $stift);
 Speicher::setzen('daten_abgleich', '0');
 $st = $D::stand($k, $eva, $praxisName);
 check($st['laeuft'] === null && $st['vergleich']['kennung'] === $did && $st['vergleich']['zeilen'] === [['was' => 'Handy', 'bisher' => '0170 1234567', 'neu' => '0171 7654321'], ['was' => 'Rechnungen', 'bisher' => '', 'neu' => 'Per E-Mail']], 'die Karte holt die Antwort selbst ab, Vergleich: ' . json_encode($st, JSON_UNESCAPED_UNICODE));
@@ -2713,6 +2720,8 @@ $ev = $alsBasis(fn() => $V::einwilligungen($V::eintrag($rid)) + ['e' => $V::eint
 check($ev['email']['schriftlich'] && $ev['sms']['stand'] === 'nein' && $ev['erinnerung']['stand'] === '' && (int)$ev['e']['geprueft'] > time() - 60 && $ev['e']['handy'] !== '+491717654321' && $ev['e']['rechnung'] === '', 'Einwilligungen und „geprüft“ sofort, Geändertes noch nicht');
 $nw = array_values(array_filter(Einladungen::liste('ausgefuellt'), fn($e) => $e['titel'] === 'Einwilligungen'))[0] ?? null;
 check($nw !== null && str_contains(Boegen::akteText(Einladungen::eins($nw['id'])['bogen'], Einladungen::antworten($k, Einladungen::eins($nw['id'])), 'Einwilligungen'), 'Einwilligung E-Mail: Ja') && str_starts_with(Pdf::fragebogen(Einladungen::eins($nw['id']), Einladungen::antworten($k, Einladungen::eins($nw['id'])), $praxisName), '%PDF'), 'unterschriebener Nachweis für die Akte');
+$nwI = Einladungen::antworten($k, Einladungen::eins($nw['id']));
+check(!isset($nwI['stift']) && !str_contains(json_encode($nwI), 'striche') && array_keys($nwI['nachweis']['summen'] ?? []) === ['unterschrift'] && str_contains(Pdf::fragebogen(Einladungen::eins($nw['id']), $nwI, $praxisName), $nwI['nachweis']['roh']), 'Strichverlauf nur verschlüsselt, im PDF');
 check($wirft(fn() => $D::uebernehmen($k, $t2, ['nummer' => '99', 'nachname' => 'Probe'] + $eva, $did, 'anna'), 'nichts mehr'), 'fremder Patient kann nichts übernehmen');
 $einst($basisE + ['kontakt_telefon' => 'ersetzen']);      // von selbst eintragen: wartet auf den nächsten Zugang
 check(str_contains($D::uebernehmen($k, $t2, $eva, $did, 'Anna Muster'), 'Übernommen.') && $D::stand($k, $eva, $praxisName)['vergleich'] === null, 'übernommen, Vergleich ist weg');
@@ -2730,12 +2739,19 @@ $alsBasis(fn() => $V::meldungen(['fragebogen']));
 $karte = static fn(): array => $alsBasis(static fn() => array_map(static fn(array $z): array => [$z['feld'], $z['wert']], $V::t2medOffen($V::eintrag($rid))));
 check($karte() === [['email', 'eva@example.org']], 'eingetragen: die Patientenkarte fragt nicht mehr nach der Nummer: ' . json_encode($karte()));
 $einst($basisE);
-// Zweiter Lauf: nur noch die offene Frage, verwerfen; dann „Alles stimmt“
+// Zweiter Lauf: nur noch die offene Frage, verwerfen; dann „Alles stimmt“. Der Strichverlauf ist beim Auftrag aus: Ohne Hinweis am Tablet zählt auch ein mitgeschickter nicht
+Speicher::setzen('stift_im_pdf', '');
 $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);
 $did = $D::stand($k, $eva, $praxisName)['laeuft']['kennung'];
-check(array_keys($amTablet($did)['fragen']) === ['erinnerung'], 'nur die offene Frage');
-$antwortSenden($did, ['email' => 'neu@example.org', 'fragen' => ['erinnerung' => 'nein'], 'rechnung' => 'mail']);
+$blatt = $amTablet($did);
+check(array_keys($blatt['fragen']) === ['erinnerung'] && !isset($blatt['stift']), 'nur die offene Frage');
+Speicher::setzen('stift_im_pdf', '1');
+$antwortSenden($did, ['email' => 'neu@example.org', 'fragen' => ['erinnerung' => 'nein'], 'rechnung' => 'mail', 'unterschrift' => $alsAdresse($klein)], '1980-05-06', $stift);
 Einladungen::abgleichen($k, $praxisName);
+$ohneS = array_values(array_filter(Einladungen::liste('ausgefuellt'), fn($e) => $e['titel'] === 'Einwilligungen' && $e['id'] !== $nw['id']));
+check(count($ohneS) === 1 && !array_intersect(['stift', 'nachweis'], array_keys(Einladungen::antworten($k, Einladungen::eins($ohneS[0]['id'])))), 'ohne Hinweis kein Verlauf');
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneS[0]['id']]);
+Speicher::setzen('stift_im_pdf', ''); PraxisherzFragebogen\Stiftdaten::$datei = $stiftAlt;
 check($D::stand($k, $eva, $praxisName)['vergleich']['zeilen'][0]['neu'] === 'neu@example.org' && str_contains($D::verwerfen($k, $eva, $did), 'Verworfen') && $D::stand($k, $eva, $praxisName)['vergleich'] === null && Einladungen::eins($did) === null, 'verworfen');
 $alsBasis(fn() => $V::meldungen(['fragebogen']));
 $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);

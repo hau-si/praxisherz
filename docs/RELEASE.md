@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.3
+
+- Anleitung zum Fragebogen: Der Strichverlauf der Unterschrift gilt auch für „Daten prüfen“ am Tablet (Fragebogen 0.1.2-beta.2).
+
 ## 0.22.3-beta.2
 
 - `core_api` 27: Auch der Fragebogen bekommt den öffentlichen Schlüssel für die Stiftdaten (Fragebogen 0.1.2-beta.1).

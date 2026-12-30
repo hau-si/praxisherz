@@ -85,10 +85,15 @@ $js = (string)file_get_contents("$repo/briefkasten/public/formular.js");
 check(str_contains($js, 'STIFT_MAX = ' . Stiftdaten::PUNKTE_MAX . ','), 'Punkte gleich');
 check(file_get_contents("$repo/modules/signatur/public/assets/stiftdaten.js") === file_get_contents(dirname(__DIR__) . '/public/assets/stiftdaten.js'), 'stiftdaten.js in Signatur und Fragebogen gleich');
 if (trim((string)shell_exec('command -v node')) !== '') {
+    // Wie daten.js: Unterschrift steht in „daten“; nach dem Drehen (halb so groß) bleibt der zweite Strich im Maßstab des ersten
+    $gedreht = 'const flaeche = (w, h) => ({getBoundingClientRect: () => ({left: 10, top: 20, width: w, height: h})}); const ev = (t, x, y) => ({timeStamp: t, clientX: x, clientY: y, pointerType: "pen", pressure: .5});'
+        . 'let g1 = f.stiftPunkt(null, flaeche(800, 100), ev(100, 410, 70), true); g1 = f.stiftPunkt(g1, flaeche(400, 60), ev(150.4, 210, 45), true, .5); const da = {}, leer = {};'
+        . 'f.stiftDazu(da, {unterschrift: g1}, {unterschrift: "x"}); f.stiftDazu(leer, {unterschrift: g1}, {unterschrift: ""}); const gedreht = [da.stift.unterschrift, leer];';
     $p = 'require(process.argv[1] + "/pq.js"); const f = require(process.argv[1] + "/formular.js"); const v = {art: "touch", breite: 1, hoehe: 1, gekuerzt: false, striche: [[[0, 1, 1]]], ab: 5, n: 1};'
-        . 'const a = {antworten: {s: "x"}}; f.stiftDazu(a, {s: v, weg: v}); const g = {antworten: {s: "x".repeat(290000)}}; f.stiftDazu(g, {s: v}); const l = {antworten: {}}; f.stiftDazu(l, {});'
-        . 'console.log(JSON.stringify([a.stift, "stift" in g, "stift" in l, Object.values(f.WOERTER).every((w) => w.stift_hinweis)]));';
+        . 'const a = {antworten: {s: "x"}}; f.stiftDazu(a, {s: v, weg: v}); const g = {antworten: {s: "x".repeat(290000)}}; f.stiftDazu(g, {s: v}); const l = {antworten: {}}; f.stiftDazu(l, {});' . $gedreht
+        . 'console.log(JSON.stringify([a.stift, "stift" in g, "stift" in l, Object.values(f.WOERTER).every((w) => w.stift_hinweis), gedreht]));';
     $o = json_decode((string)shell_exec('node -e ' . escapeshellarg($p) . ' ' . escapeshellarg("$repo/briefkasten/public")), true);
-    check($o === [['s' => ['art' => 'touch', 'breite' => 1, 'hoehe' => 1, 'gekuerzt' => false, 'striche' => [[[0, 1, 1]]]]], false, false, true], 'Browser: ' . json_encode($o));
+    check($o === [['s' => ['art' => 'touch', 'breite' => 1, 'hoehe' => 1, 'gekuerzt' => false, 'striche' => [[[0, 1, 1]]]]], false, false, true,
+        [['art' => 'pen', 'breite' => 800, 'hoehe' => 120, 'gekuerzt' => false, 'striche' => [[[0, 4000, 500, 500]], [[50, 4000, 500, 500]]]], []]], 'Browser: ' . json_encode($o));
 }
 echo "Strichverlauf: in Ordnung\n";

@@ -3,7 +3,7 @@
  * solange unbekannt die Versicherung, bei Privatpatienten der Weg der Rechnungen, darunter nur die noch offenen Fragen mit Ja/Nein (nie vorgewählt) und, solange offen, die Abrechnung
  * über die Verrechnungsstelle mit dem ganzen Einwilligungstext der Praxis. Eine Unterschrift gilt für alles mit „Ja“; wofür, steht darüber.
  * Die Angaben kommen im verschlüsselten Auftrag des Tablets und lassen sich nur mit dem Geburtsdatum lesen (PBKDF2-SHA-256 → AES-256-GCM);
- * der Briefkasten kennt sie nie. Die Antwort geht verschlüsselt wie ein ausgefüllter Fragebogen an die Praxis. Texte nur als Text.
+ * der Briefkasten kennt sie nie. Trägt der Auftrag „stift“, geht zur Unterschrift auch ihr Verlauf mit, und ein Satz am Feld sagt es (wie in formular.js). Die Antwort geht verschlüsselt wie ein ausgefüllter Fragebogen an die Praxis. Texte nur als Text.
  */
 (function () {
   'use strict';
@@ -234,7 +234,7 @@
           z.versicherung = w;
           nurPrivat.forEach(function (e) { e.hidden = !privat(a, z); });
           window.dispatchEvent(new Event('dt-zeigen'));
-          if (nurPvs && feld) { feld.feld.hidden = !privat(a, z); wofuer.hidden = !privat(a, z); feld.richten(); }
+          if (nurPvs && feld) { [feld.feld, wofuer, hinweisStift].forEach(function (e) { if (e) e.hidden = !privat(a, z); }); feld.richten(); }
         }, 'dt-rechnung');
       }
       if (a.rechnung) {
@@ -293,8 +293,15 @@
         var ja = zugestimmt(a, z);
         wofuer.textContent = ja.length ? 'Ihre Unterschrift gilt für: ' + ja.join(', ') + (nochmal ? '. Bitte noch einmal unterschreiben.' : '') : 'Unterschrift nur nötig, wenn Sie „Ja“ wählen.';
       }
-      if (wofuer) { wofuer.setAttribute('role', 'status'); s.appendChild(wofuer); }
-      var feld = a.unterschrift ? unterschriftFeld(function () { nochmal = false; gilt(); melden('', ''); }) : null;
+      // Vor dem Feld, damit man es vor dem Unterschreiben liest: wofür die Unterschrift gilt und, wenn eingeschaltet, dass ihr Verlauf mitgeht
+      var hinweisStift = wofuer && a.stift === true ? el('p', 'dt-stift', 'Auch Verlauf, Tempo und (mit Stift) Druck der Unterschrift werden verschlüsselt gespeichert.') : null;
+      if (wofuer) {
+        var ueber = el('div', 'dt-ueber');
+        wofuer.setAttribute('role', 'status'); ueber.appendChild(wofuer);
+        if (hinweisStift) ueber.appendChild(hinweisStift);
+        s.appendChild(ueber);
+      }
+      var feld = a.unterschrift ? unterschriftFeld(function () { nochmal = false; gilt(); melden('', ''); }, a.stift === true) : null;
       if (feld) { s.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift')); }
 
       var fuss = el('div', 'dt-fuss');
@@ -305,29 +312,33 @@
       s.addEventListener('submit', async function (ev) {
         ev.preventDefault();
         if (sendet || !offen.handy() || !offen.email()) return;
+        // Bild und Verlauf vom selben Augenblick: Beim Senden könnte noch jemand ins Feld tippen
         z.unterschrift = feld ? feld.lesen() : '';
+        var verlauf = z.unterschrift ? JSON.parse(JSON.stringify(feld.verlauf())) : null;
         var f = pruefen(a, z);
         if (f) { melden(f.feld, f.text); return; }
         if (!privat(a, z)) { z.rechnung = ''; z.abrechnung = ''; }
         sendet = true; los.disabled = true;
         status.textContent = 'Wird gesendet …';
-        try { await senden(); danke(); }
+        try { await senden(verlauf); danke(); }
         catch (e) { if (e.weg) { geschlossen(); return; } status.textContent = e.message || 'Gerade keine Verbindung. Bitte noch einmal tippen.'; sendet = false; los.disabled = false; }
       });
       // Unterschrieben wird hier nur für die Verrechnungsstelle: Das Feld erscheint mit ihr
       var nurPvs = !!a.versicherung && !Object.keys(a.fragen).length;
-      if (a.versicherung) { nurPrivat.forEach(function (e) { e.hidden = true; }); if (nurPvs && feld) { feld.feld.hidden = true; wofuer.hidden = true; } }
+      if (a.versicherung) { nurPrivat.forEach(function (e) { e.hidden = true; }); if (nurPvs && feld) [feld.feld, wofuer, hinweisStift].forEach(function (e) { if (e) e.hidden = true; }); }
       main.appendChild(s);
       hinweise();
       if (feld) feld.richten();
     }
 
-    async function senden() {
+    async function senden(verlauf) {
       var d;
       try { d = await bereit; } catch (e) { bereit = laden(); d = await bereit; }      // Verbindung war weg: einmal neu öffnen
       var rest = MINDEST - (Date.now() - geoeffnet);
       if (rest > 0) await new Promise(function (ok) { setTimeout(ok, rest); });
-      var paket = await F.verschluesseln({v: 1, id: id, geburtsdatum: tablet.geb, daten: z, gesendet: new Date().toISOString()}, d.schluessel, id);
+      var inhalt = {v: 1, id: id, geburtsdatum: tablet.geb, daten: z, gesendet: new Date().toISOString()};
+      if (verlauf) F.stiftDazu(inhalt, {unterschrift: verlauf}, z);
+      var paket = await F.verschluesseln(inhalt, d.schluessel, id);
       var r = await fetch(basis + '/f/' + id + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ticket: d.ticket, zahl: d.zahl, webseite: '', paket: paket})});
       var j = await r.json().catch(function () { return {}; });
@@ -340,14 +351,15 @@
       wecken(6000);
     }
 
-    /** Unterschrift mit Finger oder Stift; lesen() = PNG auf weißem Grund oder '' ohne Strich. */
-    function unterschriftFeld(begonnen) {
+    /** Unterschrift mit Finger oder Stift; lesen() = PNG auf weißem Grund oder '' ohne Strich; verlauf() = Strichverlauf oder null (nur mit „stift“). */
+    function unterschriftFeld(begonnen, stift) {
       var feld = el('div', 'dt-unterschrift');
       var c = el('canvas');
       c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Feld für Ihre Unterschrift');
       var platz = el('span', 'dt-platz', 'Hier unterschreiben');
-      var ctx = null, strich = false, zeichnen = false, vorher = null;
-      function leerMachen() { strich = false; ctx.clearRect(0, 0, c.width, c.height); platz.hidden = false; neu.hidden = true; }
+      var ctx = null, strich = false, zeichnen = false, vorher = null, verlauf = null, mass = 1, dprVorher = 1;
+      function merken(e, neu) { if (stift) verlauf = F.stiftPunkt(verlauf, c, e, neu, mass); }
+      function leerMachen() { strich = false; zeichnen = false; verlauf = null; mass = 1; ctx.clearRect(0, 0, c.width, c.height); platz.hidden = false; neu.hidden = true; }
       var neu = knopf('Neu', 'dt-neu', leerMachen);
       neu.setAttribute('aria-label', 'Unterschrift löschen und neu schreiben');
       neu.hidden = true;
@@ -361,22 +373,25 @@
         if (strich) { alt = el('canvas'); alt.width = c.width; alt.height = c.height; alt.getContext('2d').drawImage(c, 0, 0); }
         c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
         ctx = c.getContext('2d');
-        if (alt) { var m = Math.min(c.width / alt.width, c.height / alt.height); ctx.drawImage(alt, 0, 0, alt.width * m, alt.height * m); }
+        if (alt) { var m = Math.min(c.width / alt.width, c.height / alt.height); ctx.drawImage(alt, 0, 0, alt.width * m, alt.height * m); mass *= m * dprVorher / dpr; }
+        else if (!zeichnen) verlauf = null;      // nur getippt, nichts geschrieben: im neuen Maßstab von vorn
+        dprVorher = dpr;
         ctx.scale(dpr, dpr);
         ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#10241f';
       }
       window.addEventListener('resize', richten);
       if (window.ResizeObserver) new ResizeObserver(richten).observe(c);
-      c.addEventListener('pointerdown', function (e) { if (!ctx) return; zeichnen = true; vorher = punkt(e); c.setPointerCapture(e.pointerId); e.preventDefault(); });
+      c.addEventListener('pointerdown', function (e) { if (!ctx) return; zeichnen = true; vorher = punkt(e); merken(e, true); c.setPointerCapture(e.pointerId); e.preventDefault(); });
       c.addEventListener('pointermove', function (e) {
         if (!zeichnen || !ctx) return;
         var p = punkt(e);
         ctx.beginPath(); ctx.moveTo(vorher.x, vorher.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        if (stift) F.stiftFein(e).forEach(function (x) { merken(x, false); });
         vorher = p; e.preventDefault();
         if (!strich) { strich = true; platz.hidden = true; neu.hidden = false; begonnen(); }
       });
       ['pointerup', 'pointercancel'].forEach(function (n) { c.addEventListener(n, function () { zeichnen = false; }); });
-      return {feld: feld, richten: richten, leeren: leerMachen, lesen: function () {
+      return {feld: feld, richten: richten, leeren: leerMachen, verlauf: function () { return verlauf; }, lesen: function () {
         if (!strich) return '';
         var aus = el('canvas'), faktor = Math.min(1, 600 / c.width);
         aus.width = Math.round(c.width * faktor); aus.height = Math.round(c.height * faktor);

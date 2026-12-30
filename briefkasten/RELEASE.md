@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.1-beta.2
+
+- „Stimmen Ihre Daten?“ am Tablet: Hat die Praxis es eingeschaltet, geht zur Unterschrift auch ihr Verlauf verschlüsselt mit, und ein Satz am Feld weist darauf hin. Nur in Chromium geprüft.
+
 ## 0.1.1-beta.1
 
 - Hat die Praxis es eingeschaltet, zeichnet das Unterschriftenfeld auch Verlauf und Tempo auf und weist darauf hin. Der Verlauf geht wie die Antworten verschlüsselt an die Praxis; auf dem Webspace ist er nicht lesbar.

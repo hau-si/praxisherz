@@ -75,7 +75,7 @@ Der Fragebogen speichert das Bild der Unterschrift. Auf Wunsch kommt dazu, wie s
 > Achtung: Es sind biometrische Daten. Klären Sie Rechtsgrundlage und Patienteninformation vorher mit Ihrer Datenschutzberatung.
 
 #### Einschalten
-Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen Sie den Haken und klicken Sie auf [[Speichern]]. Datensicherung und neue Fassung des Briefkastens sind Voraussetzung. Der Patient sieht am Unterschriftenfeld einen Hinweis.
+Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen Sie den Haken und klicken Sie auf [[Speichern]]. Datensicherung und neue Fassung des Briefkastens sind Voraussetzung. Der Patient sieht am Unterschriftenfeld einen Hinweis. Es gilt für alle Bögen mit Unterschrift und für „Daten prüfen“ am Tablet.
 
 #### Verlauf öffnen
 Klicken Sie an derselben Stelle auf „Verlauf aus einem PDF öffnen“. Wählen Sie das PDF aus der Akte und tippen Sie den Schlüssel vom Schlüsselblatt der Sicherung ein. PDF und Schlüssel bleiben in Ihrem Browser.

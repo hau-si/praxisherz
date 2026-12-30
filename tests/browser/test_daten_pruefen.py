@@ -9,6 +9,7 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -19,6 +20,9 @@ except ImportError:  # pragma: no cover
     sync_playwright = None
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'core/lib'))
+from praxisherz import stiftschluessel  # noqa: E402
+
 BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 FRAGEN = ('per E-Mail schicken', 'per SMS schicken', 'an Termine und Vorsorge')
 STILL = {'cwd': ROOT, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
@@ -129,8 +133,27 @@ class DatenPruefen(unittest.TestCase):
             tb.get_by_label(name).fill(t)
         tb.get_by_role('button', name='Das bin ich').click()
 
+    def stift(self, an):
+        """Strichverlauf der Unterschrift ein- oder ausschalten, mit einem Schlüssel aus einem erfundenen Passwort."""
+        pathlib.Path(f'{self.module}/stiftdaten.json').write_text(json.dumps(stiftschluessel.fuer_modul('erfunden-1')))
+        c = sqlite3.connect(f'{self.module}/fragebogen/fragebogen.db', timeout=10)
+        with c:
+            c.execute("DELETE FROM einstellungen WHERE name = 'stift_im_pdf'")
+            c.execute("INSERT INTO einstellungen (name, wert) VALUES ('stift_im_pdf', ?)", ('1' if an else '',))
+        c.close()
+
+    def nachweis(self, pc):
+        """PDF des neuesten Nachweises „Einwilligungen“."""
+        c = sqlite3.connect(f'{self.module}/fragebogen/fragebogen.db', timeout=10)
+        ident = c.execute("SELECT id FROM einladungen WHERE titel = 'Einwilligungen' ORDER BY ausgefuellt DESC, rowid DESC").fetchone()[0]
+        c.close()
+        a = pc.request.get(f'{self.url}/fragebogen/pdf/{ident}')
+        self.assertEqual((a.status, a.body()[:5]), (200, b'%PDF-'))
+        return a.body()
+
     def test_ganzer_weg(self):
         fehler, adressen = [], []
+        self.stift(True)
         ctx = self.tablet()
         tb, pc = ctx.new_page(), self.browser.new_page(viewport={'width': 1440, 'height': 1000})
         self.addCleanup(pc.close)
@@ -155,6 +178,7 @@ class DatenPruefen(unittest.TestCase):
         for t in ('Max Mustermann', '0151 23456789', 'max@example.org', 'Rechnungen', 'Per Post mit Duplikat', *FRAGEN, 'jederzeit für die Zukunft widerrufbar'):
             self.assertIn(t, text)
         self.assertEqual(tb.locator('[aria-pressed=true]').count(), tb.locator('.schrift [aria-pressed=true]').count())
+        self.assertIn('Druck der Unterschrift werden verschlüsselt gespeichert', tb.locator('.dt-stift').inner_text())
         self.bild(tb, 'offen')
         self.passt(tb)
 
@@ -200,7 +224,22 @@ class DatenPruefen(unittest.TestCase):
         for i in range(1, 30):
             tb.mouse.move(r['x'] + 60 + i * 7, r['y'] + r['height'] * (.6 if i % 2 else .3))
         tb.mouse.up()
+        # Tablet gedreht: Bild und Verlauf bleiben im selben Maßstab, danach noch ein Strich
+        tb.set_viewport_size({'width': 768, 'height': 1024})
+        tb.wait_for_timeout(300)
+        feld.scroll_into_view_if_needed()
+        q = feld.bounding_box()
+        tb.mouse.move(q['x'] + 300, q['y'] + 30)
+        tb.mouse.down()
+        tb.mouse.move(q['x'] + 400, q['y'] + 50)
+        tb.mouse.up()
         self.bild(tb, 'ausgefuellt')
+        # Ein Strich während des Sendens steht weder im Bild noch im Verlauf (unten: zwei Striche)
+        tb.evaluate("""() => { const c = document.querySelector('.dt-unterschrift canvas');
+            window.PraxisherzFormular.stiftDazu = ((alt) => function () {
+                ['pointerdown', 'pointermove'].forEach((n) =>
+                    c.dispatchEvent(new PointerEvent(n, {pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 700, bubbles: true})));
+                return alt.apply(null, arguments); })(window.PraxisherzFormular.stiftDazu); }""")
         tb.get_by_role('button', name='Fertig').click()
         tb.get_by_text('Vielen Dank!').wait_for(timeout=10000)
         self.bild(tb, 'danke')
@@ -218,6 +257,26 @@ class DatenPruefen(unittest.TestCase):
         karte.locator('.pk-vergleich').wait_for(state='detached')
         v = self.verzeichnis()
         self.assertEqual((v['handy'], v['rechnung'], v['email'], v['versicherung']), ('+491717654321', 'mail', 'max@example.org', 'privat'))
+
+        # Der Nachweis trägt den Verlauf; mit dem Schlüssel vom Blatt geht er im Browser auf
+        pdf = self.nachweis(pc)
+        self.assertIn(b'"format":"praxisherz-stiftdaten-1"', pdf)
+        werkzeug = self.browser.new_page(viewport={'width': 1024, 'height': 900})
+        self.addCleanup(werkzeug.close)
+        werkzeug.goto(f'{self.url}/fragebogen/einstellungen#stiftdaten')
+        werkzeug.locator('#stiftdaten summary').click()
+        werkzeug.locator('#stift-pdf').set_input_files({'name': 'nachweis.pdf', 'mimeType': 'application/pdf', 'buffer': pdf})
+        werkzeug.locator('#stift-schluessel').fill(stiftschluessel.fuer_blatt('erfunden-1')[0])
+        werkzeug.locator('#stift-los').click()
+        werkzeug.locator('#stift-status', has_text='Geöffnet.').wait_for()
+        striche = [[tuple(float(x) for x in p.split(',')) for p in s.get_attribute('points').split()] for s in werkzeug.locator('.stift-bild polyline').all()]
+        self.assertEqual(len(striche), 2)
+        m = min(q['width'] / r['width'], q['height'] / r['height'])
+        for (x, y), (px, py) in ((striche[0][0], (60, r['height'] * .6)), (striche[1][0], (300 / m, 30 / m)), (striche[1][-1], (400 / m, 50 / m))):
+            self.assertAlmostEqual(x / 10, px, delta=3)
+            self.assertAlmostEqual(y / 10, py, delta=3)
+        if os.environ.get('PH_BILD_TABLET'):
+            werkzeug.locator('#stiftdaten').screenshot(path=f"{os.environ['PH_BILD_TABLET']}/werkzeug.png")
 
         # Zweites Mal: nur noch die offene Frage; „Nein“ geht ohne Unterschrift
         tb.get_by_text('Hier erscheint').wait_for(timeout=15000)
@@ -268,6 +327,7 @@ class DatenPruefen(unittest.TestCase):
     def test_verrechnungsstelle(self):
         """Nach dem ganzen Weg: Nur die Abrechnung über die PVS ist noch offen – voller Text, Ja mit Unterschrift, Nachweis mit dem Text."""
         subprocess.run(['php', 'scripts/modul-vorschau/init-daten.php', self.module, 'pvs'], env=self.env, check=True, **STILL)
+        self.stift(False)
         fehler = []
         ctx = self.tablet()
         tb, pc = ctx.new_page(), self.browser.new_page(viewport={'width': 1440, 'height': 1000})
@@ -283,6 +343,7 @@ class DatenPruefen(unittest.TestCase):
         pvs = tb.locator('.dt-pvs')
         pvs.wait_for()
         self.assertIn('Abrechnung über die PVS', pvs.inner_text())
+        self.assertEqual(tb.locator('.dt-stift').count(), 0)
         self.assertNotIn('Datenschutz', tb.locator('main').inner_text())
         self.assertEqual(pvs.locator('[aria-pressed=true]').count(), 0)
         text = pvs.locator('.dt-text')
@@ -316,13 +377,10 @@ class DatenPruefen(unittest.TestCase):
         karte.locator('.pk-wartet').wait_for(state='detached', timeout=25000)
         self.assertEqual(self.verzeichnis()['einw']['abrechnung'], ['ja', True])
         # Nachweis im Fragebogen: PDF mit dem vollen Text
-        c = sqlite3.connect(next(pathlib.Path(f'{self.module}/fragebogen').glob('fragebogen.db')))
-        ident = c.execute("SELECT id FROM einladungen WHERE titel = 'Einwilligungen' ORDER BY ausgefuellt DESC, rowid DESC").fetchone()[0]
-        c.close()
-        a = pc.request.get(f'{self.url}/fragebogen/pdf/{ident}')
-        self.assertEqual((a.status, a.body()[:5]), (200, b'%PDF-'))
+        pdf = self.nachweis(pc)
+        self.assertNotIn(b'praxisherz-stiftdaten', pdf)
         if shutil.which('pdftotext'):
-            t = ' '.join(subprocess.run(['pdftotext', '-layout', '-', '-'], input=a.body(), capture_output=True, check=True).stdout.decode().split())
+            t = ' '.join(subprocess.run(['pdftotext', '-layout', '-', '-'], input=pdf, capture_output=True, check=True).stdout.decode().split())
             for teil in ('Beispiel PVS (erfunden)', '9. Dieser Absatz', 'Letzter Satz des Textes.', 'entbinde die Praxis'):
                 self.assertIn(teil, t)
         self.assertEqual(fehler, [])
