@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.2
+
+- Endversion, gleicher Stand wie 0.1.2-beta.1. Neu seit der letzten Endversion: Ausbildungsweg (Team → Ausbildung) und weitere Anträge für Arbeitskleidung, Fahrtkosten und Arzttermin (Urlaub → Weitere Anträge).
+- Der mitgelieferte Ausbildungsplan ist ein Vorschlag, kein amtlicher Ausbildungsrahmenplan; abzeichnen geht erst, wenn Sie ihn geprüft und übernommen haben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.1
 
 - **Ausbildungsweg (Team → Ausbildung):** Plan mit Bereichen und Kompetenzen, Stufe mit einem Klick abzeichnen, „im Plan“ oder „hinter Plan“ je Bereich, Zeitplan über drei Jahre zum Drucken. Auszubildende sehen ihren Stand unter „Meine Zeit“. Neues Recht „Ausbildungsplan pflegen und Stufen der Auszubildenden abzeichnen“; bitte vergeben.

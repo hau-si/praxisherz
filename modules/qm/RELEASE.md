@@ -1,5 +1,11 @@
 # Release-Notizen QM
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Schwarzes Brett, Diskussionen, Gefährdungsbeurteilung, interne Fortbildung, Wissen, Wundbehandlung (ab Werk aus) und T2med-Vorlagen.
+- Bitte vergeben Sie die neuen Rechte für Gefährdungsbeurteilung und Fortbildung.
+- Nur mit Tests geprüft, nicht auf der VM. Die ODT-Vorlagen sind nicht in einem echten T2med erprobt.
+
 ## 0.1.1-beta.1
 
 - **Kacheln auf der ersten Seite** führen zu den neuen Bereichen: Notfall, Gefährdungsbeurteilung, Interne Fortbildung, Wundbehandlung, Wissen, T2med-Vorlagen. Neue Rechte für Gefährdungsbeurteilung (auch getrennt für einzelne Personen) und Fortbildung; bitte vergeben.

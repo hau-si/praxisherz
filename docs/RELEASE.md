@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.2
+
+- Endversion, gleicher Stand wie 0.22.2-beta.1. Mit ihr erscheinen die Endversionen von QM, Personal und Kalender.
+- **Verzeichnis der Verarbeitungstätigkeiten** (Einrichtung → Übersichten → Verarbeitungen) mit eigenem Recht, das Sie vergeben.
+- **QM:** Schwarzes Brett, Diskussionen, Gefährdungsbeurteilung, interne Fortbildung, Wissen, Wundbehandlung und T2med-Vorlagen. **Personal:** Ausbildungsweg und weitere Anträge.
+- Nur mit Tests geprüft, nicht auf der VM. Einzelheiten stehen unter der Vorabversion.
+
 ## 0.22.2-beta.1
 
 - **Verzeichnis der Verarbeitungstätigkeiten (Einrichtung → Übersichten → Verarbeitungen):** Praxisherz schlägt nach Art. 30 DSGVO vor, was Basis und installierte Module verarbeiten. Löschfristen und Empfänger kommen aus Ihren Einstellungen; ändern sie sich, steht der Eintrag wieder zur Prüfung an. Eigenes wie das Lohnbüro ergänzen Sie von Hand, dazu der Ausdruck. Die Vorschläge sind keine Rechtsberatung.

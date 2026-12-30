@@ -1,5 +1,10 @@
 # Kalender – Release-Notizen
 
+## 0.1.2
+
+- Endversion, gleicher Stand wie 0.1.2-beta.1. Behoben: Ein sehr schneller Klick auf „Termin vergeben“ ließ SMS und Fragebogen aus.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.1
 
 - Behoben: Wer direkt nach der Patientenwahl sehr schnell auf „Termin vergeben“ klickte, vergab den Termin ohne SMS und ohne Fragebogen. Der Klick wartet jetzt, bis Nummer und Hinweise da sind; hat der Patient schon einen Termin, steht das erst da.
