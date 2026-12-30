@@ -1,5 +1,13 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.2-beta.1
+
+- **Ausbildungsweg (Team → Ausbildung):** Plan mit Bereichen und Kompetenzen, Stufe mit einem Klick abzeichnen, „im Plan“ oder „hinter Plan“ je Bereich, Zeitplan über drei Jahre zum Drucken. Auszubildende sehen ihren Stand unter „Meine Zeit“. Neues Recht „Ausbildungsplan pflegen und Stufen der Auszubildenden abzeichnen“; bitte vergeben.
+- Der mitgelieferte Plan ist ein Vorschlag, kein amtlicher Ausbildungsrahmenplan. Abzeichnen geht erst, wenn Sie ihn geprüft und übernommen haben.
+- **Weitere Anträge (Urlaub → Weitere Anträge):** Arbeitskleidung, Fahrtkosten und Arzttermin. Es entscheidet das Recht „Urlaub“. Beim Arzttermin wird kein Grund gespeichert. Nach einem Jahr werden Anträge gelöscht.
+- Behoben: Wer im Modul nur Bewerbungen bearbeitet, sieht auf der Startseite wieder die eigenen Fristen; die leere Ansicht „Fristen“ entfällt dort.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit der letzten Endversion: Ausstempeln sperrt die Mitarbeiterkarte. Der Kalender erfährt Abwesende (ohne Grund), Praktikanten und Tage mit weniger Personal.

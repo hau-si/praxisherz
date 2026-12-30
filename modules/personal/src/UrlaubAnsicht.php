@@ -5,7 +5,7 @@ namespace PraxisherzPersonal;
 /** Seite „Urlaub“: Urlaubsplan des Teams (Woche, Monat, Jahr), Mein Jahr, Stundenkonto, Anträge und Übersicht für die Praxisleitung. */
 final class UrlaubAnsicht {
     /** Ansicht → [Text, nur mit dem Recht „urlaub“] */
-    public const ANSICHTEN = ['plan' => ['Urlaubsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'team' => ['Übersicht', true]];
+    public const ANSICHTEN = ['plan' => ['Urlaubsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'sonst' => ['Weitere Anträge', false], 'team' => ['Übersicht', true]];
     /** Art → Klasse der Zelle im Plan */
     private const STRICHE = 5;   // höchstens so viele Striche je Tag im Jahr des Teams, der letzte steht dann für „und weitere“
     private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k', 'mutterschutz' => 'x', 'elternzeit' => 'x'];
@@ -79,7 +79,7 @@ final class UrlaubAnsicht {
         foreach (self::ANSICHTEN as $k => [$text, $nur]) {
             if (($nur && !$leitung) || ($k === 'konto' && !($ich && Konto::fuer($ich))) || ($k === 'jahr' && !$ich)) continue;
             $o .= '<a href="' . self::h(self::u(['ansicht' => $k === 'plan' ? '' : $k])) . '"' . ($k === $ansicht && !$fremd ? ' class="on" aria-current="page"' : '') . '>' . $text
-                . ($k === 'antraege' && $offen > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
+                . ($k === 'antraege' && $offen > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . ($k === 'sonst' && $leitung && ($n = Antraege::offene()) > 0 ? ' <span class="zaehler">' . $n . '</span>' : '') . '</a>';
         }
         $o .= '</nav>';
         if (($get['neu'] ?? '') === '1') return $o . self::formular($ich, $wen, $get, $leitung) . '</div>';
@@ -87,6 +87,7 @@ final class UrlaubAnsicht {
             'jahr' => self::jahr($wen, $get, $fremd),
             'konto' => self::konto($wen, $fremd),
             'antraege' => self::antraege($ich, $get),
+            'sonst' => AntragAnsicht::seite($ich, $get),
             'team' => self::team($get),
             default => self::plan($ich, $get),
         };

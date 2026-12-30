@@ -102,6 +102,27 @@ ul.pe-doks[hidden], .pe-dok-kat[hidden] { display: none; }
 a.pe-dok { white-space: nowrap; }
 a.pe-dok svg { vertical-align: -3px; }
 
+/* Ausbildungsweg: vier Punkte je Kompetenz */
+.au-jahr { margin: 0; }
+.au-stufe { display: inline-flex; gap: 5px; vertical-align: middle; }
+.au-stufe i { width: 14px; height: 14px; border: 2px solid var(--teal); border-radius: 50%; }
+.au-stufe i.voll { background: var(--teal); }
+.au-tafel td { vertical-align: middle; }
+.au-tafel td strong, .au-tafel td small { display: block; }
+.au-tafel td small { color: #5c6e69; font-size: 13px; }
+.au-tafel td .pe-knoepfe { justify-content: flex-start; }
+@media (max-width: 760px) {
+  .au-tafel tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid #eef4f1; }
+  .au-tafel th { border: 0; padding: 0; } .au-tafel th:last-child, #au-bereich .pe-fuell { display: none; }
+  .au-tafel td { padding: 0; border: 0; }
+  .au-tafel td:first-child { flex: 1 1 100%; }
+}
+.pe-form input.au-k { display: block; width: 100%; margin: 0 0 8px; }
+details.au-eigen { border-left: 4px solid #cad8d2; padding: 6px 0 6px 12px; margin: 6px 0; }
+details.au-eigen.gruen { border-left-color: var(--teal); } details.au-eigen.gelb { border-left-color: #d99a00; } details.au-eigen.blau { border-left-color: #3b7cc4; }
+details.au-eigen > summary { cursor: pointer; font-weight: 400; }
+details.au-eigen > summary small { display: block; color: #5c6e69; font-size: 13px; }
+
 /* Tabellen */
 tr.pe-gilt td { background: #f3faf7; }
 tr.pe-aus td { color: #8a9b96; }

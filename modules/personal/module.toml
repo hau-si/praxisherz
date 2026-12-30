@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.1"
+version = "0.1.2-beta.1"
 core_api = "8"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
@@ -48,12 +48,16 @@ id = "fortbildungen"
 label = "Personal: Fortbildungen, Unterweisungen und Nachweise aller eintragen"
 
 [[rights]]
+id = "ausbildung"
+label = "Personal: Ausbildungsplan pflegen und Stufen der Auszubildenden abzeichnen"
+
+[[rights]]
 id = "zeiten"
 label = "Personal: Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben"
 
 [[rights]]
 id = "urlaub"
-label = "Personal: Urlaub genehmigen, Abwesenheiten und Stundenkonten führen"
+label = "Personal: Urlaub und Anträge genehmigen, Abwesenheiten und Stundenkonten führen"
 
 [[rights]]
 id = "dienstplan"

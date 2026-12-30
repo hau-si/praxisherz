@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 27;
+    public const VERSION = 28;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -474,6 +474,25 @@ final class Speicher {
             // Qualifikationen.php: Datum JJJJ-MM-TT oder leer, Haken 0|1. Eine Zeile je Person, erst mit der ersten Angabe.
             $pdo->exec("CREATE TABLE IF NOT EXISTS qualifikationen (mitarbeiter INTEGER PRIMARY KEY REFERENCES mitarbeiter(id) ON DELETE CASCADE, naepa TEXT NOT NULL DEFAULT '', verah TEXT NOT NULL DEFAULT '', tele TEXT NOT NULL DEFAULT '',
                 geri INTEGER NOT NULL DEFAULT 0, palli_zusatz INTEGER NOT NULL DEFAULT 0, kurs40 INTEGER NOT NULL DEFAULT 0, palli_kvb TEXT NOT NULL DEFAULT '')");
+        }
+        if ($v < 28) {
+            // Ausbildung.php: Plan der Praxis (von/bis in Halbjahren 1–6) und je Abzeichnung eine Zeile. mitarbeiter.ausbildung_ab leer = der Eintritt gilt.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ausbildung_bereiche (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, von INTEGER NOT NULL, bis INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ausbildung_kompetenzen (id INTEGER PRIMARY KEY AUTOINCREMENT, bereich INTEGER NOT NULL REFERENCES ausbildung_bereiche(id) ON DELETE CASCADE, name TEXT NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ausbildung_stufen (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, '
+                . 'kompetenz INTEGER NOT NULL REFERENCES ausbildung_kompetenzen(id) ON DELETE CASCADE, stufe INTEGER NOT NULL, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, kompetenz, stufe))');
+            $b = $pdo->prepare('INSERT INTO ausbildung_bereiche (name, von, bis) VALUES (?, ?, ?)');
+            $k = $pdo->prepare('INSERT INTO ausbildung_kompetenzen (bereich, name) VALUES (?, ?)');
+            foreach (Ausbildung::GRUND as [$name, $von, $bis, $punkte]) {
+                $b->execute([$name, $von, $bis]);
+                $nr = (int)$pdo->lastInsertId();
+                foreach ($punkte as $punkt) $k->execute([$nr, $punkt]);
+            }
+            $pdo->exec("ALTER TABLE mitarbeiter ADD COLUMN ausbildung_ab TEXT NOT NULL DEFAULT ''");
+            // Antraege.php: art kleidung | fahrt | arzt; status offen | ja | nein; marke = Zufall gegen doppeltes Absenden. Beim Arzttermin bleibt „was“ immer leer.
+            $pdo->exec("CREATE TABLE IF NOT EXISTS antraege (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, art TEXT NOT NULL, datum TEXT NOT NULL DEFAULT '', von TEXT NOT NULL DEFAULT '',
+                bis TEXT NOT NULL DEFAULT '', was TEXT NOT NULL DEFAULT '', km INTEGER NOT NULL DEFAULT 0, cent INTEGER NOT NULL DEFAULT 0, marke TEXT NOT NULL UNIQUE, zeit INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'offen', antwort TEXT NOT NULL DEFAULT '', e_name TEXT NOT NULL DEFAULT '', e_zeit INTEGER NOT NULL DEFAULT 0)");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

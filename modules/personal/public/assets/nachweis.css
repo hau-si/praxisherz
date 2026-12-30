@@ -31,6 +31,10 @@ p { margin: 6px 0; }
 .zg .zg-text ul { margin: 0 0 12px; padding-left: 22px; }
 .zg .zg-ort { margin-top: 28px; font-family: Georgia, "Times New Roman", serif; font-size: 14px; }
 .nw-matrix td.rot { color: #c0392b; }
+/* Zeitplan der Ausbildung */
+.nw-plan td.voll { background: #d5ebe4; font-size: 12px; print-color-adjust: exact; }
+.nw-plan th, .nw-plan td { border-right: 1px solid #cad8d2; }
+.nw-block { break-inside: avoid; }
 /* Verbandbuch: ein Eintrag als Formular */
 .vd h2 { margin: 18px 0 6px; } .vd-kasten { display: grid; grid-template-columns: 2fr 1fr 1fr; margin: 16px 0; border: 1px solid #5c6e69; border-width: 1px 0 0 1px; }
 .vd-kasten > * { border: 1px solid #5c6e69; border-width: 0 1px 1px 0; padding: 6px 10px; margin: 0; } dl.vd-kasten > h2 { margin: 0; grid-column: 1 / -1; font-size: 14px; background: #f1f5f4; } .vd-kasten .ganz { grid-column: 1 / -1; }

@@ -40,6 +40,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Qualifikationen für Hausbesuche:** in den Stammdaten bei MFA die Genehmigung als NäPa, VERAH und Telemedizin, bei Ärztinnen und Ärzten Geriatrie und Palliativmedizin. Praxisherz bekommt sie mit dem Anmeldenamen für Hausbesuche und Ziffernvorschläge; die Person sieht ihre Angaben unter „Meine Zeit“.
 - **Mitarbeitergespräche** mit Vorlagen je Art (Leitfragen für Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch; Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF, nach Art geordnet, umbenennbar, mit Suchfeld; ein PDF lässt sich auch nachträglich einem Fortbildungseintrag zuordnen. Das unterschriebene Gesprächsprotokoll liegt als PDF am Gespräch (sichtbar nur mit dem Recht für Gespräche).
 - **Fristen** nach Datum (änderbar), auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
+- **Ausbildungsweg** (Team → Ausbildung, sobald jemand als „Auszubildende/r“ beschäftigt ist; eigenes Recht): links die Bereiche mit „im Plan“ oder „hinter Plan“, rechts die Kompetenzen. Ein Klick zeichnet die nächste von vier Stufen ab
+  (gezeigt, mit Hilfe, unter Aufsicht, selbstständig), mit Name und Datum; die letzte Stufe lässt sich zurücknehmen. Der Plan gilt für alle Auszubildenden und ist frei änderbar. Mitgeliefert ist ein Vorschlag, kein amtlicher Ausbildungsrahmenplan:
+  Sie prüfen und übernehmen ihn einmal, vorher lässt sich nichts abzeichnen. Die Person sieht ihren Stand unter „Meine Zeit“; der Zeitplan über drei Jahre lässt sich drucken. Das Berichtsheft ersetzt er nicht.
+- **Weitere Anträge** (Urlaub → Weitere Anträge): Arbeitskleidung, Fahrtkosten und Arzttermin beantragen; es entscheidet, wer Urlaub genehmigt. Beim Arzttermin gibt es kein Feld für den Grund. Ausgezahlt oder im Dienstplan geändert wird dadurch nichts.
+  Ein Jahr nach der Entscheidung löscht Praxisherz den Antrag von selbst.
 - **Checklisten Einarbeitung und Austritt:** ein Klick in den Stammdaten legt den Einarbeitungsplan (Onboarding) oder die Austritts-Checkliste als Fristen an (Datum aus dem Abstand zum Eintritt bzw. Austritt); einzelne Punkte hakt die Person selbst unter „Mein Bereich“ ab. Die Punkte sind unter Einstellungen → Checklisten anpassbar.
 - **Arbeitszeugnis:** Reiter „Zeugnis“ in der Akte – Arbeits-, Zwischen- oder Ausbildungszeugnis aus Klickvorlagen je Abschnitt (sehr gut, gut, befriedigend) in der üblichen Zeugnissprache, Fortbildungen des Zeitraums auf Wunsch genannt, Text vor dem Drucken frei änderbar. Nur eine Hilfe beim Formulieren, nicht rechtlich geprüft.
 - **Ausstempeln vergessen:** Nach der Anmeldung (als Leiste) und oben auf „Meine Zeit“ steht zum Beispiel „Gestern nicht ausgestempelt, Dienstende war 17:00.“ – ein Tipp auf „17:00 stimmt“ trägt es ein
@@ -124,7 +129,8 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 - **Fortbildungen, Unterweisungen und Nachweise aller eintragen, Meldungen bestätigen** (`fortbildungen`)
 - **Stellen ausschreiben und Bewerbungen bearbeiten** (`bewerbungen`)
 - **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
-- **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
+- **Urlaub und weitere Anträge genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
+- **Ausbildungsplan pflegen und Stufen der Auszubildenden abzeichnen** (`ausbildung`, nicht vorgewählt; genügt für sich allein, ohne Einblick in Akten. Die eigene Ausbildung kann niemand selbst abzeichnen)
 - **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)
 - **Verbandbuch – alle Einträge sehen und nächste Schritte festlegen** (`verbandbuch`, nicht vorgewählt; eintragen und die eigenen Einträge sehen dürfen alle mit Zugang)
 - **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip- oder Kartenleser)
