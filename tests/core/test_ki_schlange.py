@@ -39,6 +39,9 @@ class Schlange(unittest.TestCase):
             p = mock.patch.object(ki, was, wert)
             p.start()
             self.addCleanup(p.stop)
+        p = mock.patch.object(ki.grenzen_mod, 'monat', lambda now=None: '2026-12')   # simulierte Stunden sollen nicht in den nächsten Monat laufen
+        p.start()
+        self.addCleanup(p.stop)
         self.an = True
         self.pakete = []
         self.gefragt = []
@@ -269,6 +272,14 @@ class Schlange(unittest.TestCase):
                 self.auftrag(n, f'gut {n}', anbieter=B)
                 self.stunden(n - 19, n - 18)
         self.assertEqual(self.ergebnis(gross)['stand'], 'fehler')
+
+    def test_neuer_monat_zaehlt_von_vorn(self):
+        with mock.patch.object(ki.grenzen_mod, 'monat', lambda now=None: '2026-12' if now == 1 else '2027-01'):
+            self.assertEqual([ki.monat_zaehlen(2, 1) for _ in range(3)], [True, True, False])
+            self.assertTrue(ki.monat_voll(2, 1))
+            self.assertFalse(ki.monat_voll(2, 2))
+            self.assertTrue(ki.monat_zaehlen(2, 2))
+        self.assertEqual(self.monat(), 1)
 
     def test_langer_ausfall_kostet_nichts(self):
         """Externer Dienst ein Wochenende weg (keine Verbindung bzw. 503): nichts geht verloren, die Zähler bleiben stehen, es wird seltener gefragt."""
