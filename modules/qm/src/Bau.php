@@ -4,10 +4,10 @@ namespace PraxisherzQm;
 
 /** Bausteine der Seiten: Formulare mit CSRF-Feld, Symbolknöpfe, Auswahl von Personen, Anhänge. Aussehen aus core.css und qm.css. */
 final class Bau {
-    /** @param array<string,scalar> $felder versteckte Felder */
+    /** @param array<string,scalar> $felder versteckte Felder; „vorher“ (Prüfsumme des Gezeigten) bleibt nach einem Fehler bei den Eingaben (core.js, data-stand) */
     public static function form(string $ziel, string $aktion, array $felder, string $inhalt, string $klasse = '', string $extra = ''): string {
         $o = '<form method="post" action="' . qm_h($ziel) . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . $extra . '>' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="' . $aktion . '">';
-        foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$w) . '">';
+        foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$w) . '"' . ($k === 'vorher' || $aktion === 'vorl-speichern' && $k === 'stand' ? ' data-stand' : '') . '>';
         return $o . $inhalt . '</form>';
     }
 

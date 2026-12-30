@@ -16,6 +16,19 @@ trait Helfer {
         try { $e = $f(); $pdo->exec('COMMIT'); return $e; } catch (\Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
     }
 
+    /** Prüfsumme der Felder, die ein Formular zum Ändern zeigt; es schickt sie als „vorher“ mit ({@see schonSo}). */
+    public static function vorher(array $z, array $felder = self::FORMULAR): string { return self::summe(array_map(static fn(string $f): mixed => $z[$f], $felder)); }
+
+    private static function summe(array $werte): string { return substr(hash('sha256', (string)json_encode(array_map(static fn(mixed $w): string => is_array($w) ? implode(',', $w) : (string)$w, array_values($werte)))), 0, 32); }
+
+    /** Zwei Geräte: true = steht schon genau so da. Hat inzwischen jemand anderes geändert, was das Formular gezeigt hat, wird nichts überschrieben. */
+    private static function schonSo(array $da, array $neu, mixed $vorher, array $felder = self::FORMULAR): bool {
+        $jetzt = self::vorher($da, $felder);
+        if (self::summe($neu) === $jetzt) return true;
+        if (!is_string($vorher) || !hash_equals($jetzt, $vorher)) throw new \InvalidArgumentException('Nicht gespeichert: Das hat inzwischen jemand anderes geändert. Ihre Eingaben stehen noch hier. Bitte kopieren, was Sie brauchen, die Seite neu öffnen und dort ergänzen.');
+        return false;
+    }
+
     private static function neueId(): int { return (int)Speicher::pdo()->lastInsertId(); }
 
     /** Mehrzeiliger Text: einheitliche Zeilenenden, keine Steuerzeichen, höchstens eine Leerzeile am Stück. */

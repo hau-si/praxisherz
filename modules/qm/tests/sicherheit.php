@@ -48,7 +48,8 @@ $alt = Gefaehrdung::stand(Gefaehrdung::eine($g));
 check(Gefaehrdung::liste([]) === [], 'Entwürfe sehen nur, wer daran arbeitet');
 $frei($arzt);
 check(Gefaehrdung::eine($g)['stand'] === 'frei' && count(Gefaehrdung::liste([])) === 1, 'freigegeben, alle lesen');
-Gefaehrdung::punktSpeichern($g, $p, ['gefaehrdung' => 'Stich an benutzten Kanülen', 'risiko' => '2', 'getan' => 'Abwurfbehälter'], $anna, $qmb);
+Gefaehrdung::punktSpeichern($g, $p, ['gefaehrdung' => 'Stich an benutzten Kanülen', 'risiko' => '2', 'getan' => 'Abwurfbehälter', 'vorher' => $gezeigt = Gefaehrdung::vorher(Gefaehrdung::punkte(Gefaehrdung::eine($g))[0])], $anna, $qmb);
+wirft(static fn() => Gefaehrdung::punktSpeichern($g, $p, ['gefaehrdung' => 'Stich an benutzten Kanülen', 'risiko' => '1', 'getan' => 'Handschuhe', 'vorher' => $gezeigt], $erika, $qmb), 'zwei Geräte: keine Einstufung geht verloren', 'inzwischen');
 check(Gefaehrdung::eine($g)['stand'] === 'entwurf' && count(Gefaehrdung::liste([])) === 1, 'Änderung hebt die Freigabe auf, die Beurteilung bleibt lesbar');
 wirft(static fn() => $frei($arzt, $alt), 'freigegeben wird nur, was man vor sich hatte', 'inzwischen geändert');
 $morgen = date('Y-m-d', (int)strtotime('+1 day'));
@@ -85,6 +86,11 @@ wirft(static fn() => Dokumente::vidieren($c, $erika, 'EB'), 'auch wer nur geänd
 Dokumente::inhaltSpeichern($b, '<p>Neue Fassung</p>', '', $anna);
 Dokumente::vidieren($b, $erika, 'EB');
 check((int)Dokumente::version((int)Dokumente::dokument($b)['gueltig'])['nummer'] === 2, 'neue Fassung zählt für sich: wer nur Version 1 schrieb, darf Version 2 vidieren');
+Dokumente::inhaltSpeichern($b, '<p>Entwurf von Erika</p>', '', $erika);
+Dokumente::entwurfVerwerfen($b, $erika);
+Dokumente::inhaltSpeichern($b, '<p>Entwurf von Anna</p>', '', $anna);
+Dokumente::vidieren($b, $erika, 'EB');
+check((int)Dokumente::version((int)Dokumente::dokument($b)['gueltig'])['nummer'] === 3, 'ein verworfener Entwurf mit derselben Nummer zählt nicht');
 Kuehl::einstSetzen('vier_augen', '0');
 
 // ---- Bereiche, Notfall, Fortschritt -----------------------------------------------------------------------------------------------------

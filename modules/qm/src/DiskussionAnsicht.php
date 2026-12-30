@@ -31,7 +31,7 @@ final class DiskussionAnsicht {
         $o = '<h2>' . ($d ? 'Thema ändern' : 'Neues Thema') . '</h2><label>Thema<input name="titel" maxlength="150" required value="' . qm_h($d['titel'] ?? '') . '"></label>'
             . '<label>Worum geht es?<textarea name="text" rows="4" maxlength="' . Diskussion::MAX_TEXT . '">' . qm_h($d['text'] ?? '') . '</textarea></label><p class="muted fe-klein">Alle mit Zugang zum QM lesen mit. Bitte keine Patientennamen.</p>'
             . '<div class="actions"><button>' . ($d ? 'Speichern' : 'Beginnen') . '</button><a class="button secondary" href="' . qm_h(Ansicht::u('/diskussion', ['d' => $d['id'] ?? 0])) . '">Abbrechen</a></div>';
-        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/diskussion', $d ? ['d' => $d['id'], 'aendern' => '1'] : ['neu' => '1']), $d ? 'dis-aendern' : 'dis-neu', $d ? ['d' => $d['id']] : [], $o) . '</section>';
+        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/diskussion', $d ? ['d' => $d['id'], 'aendern' => '1'] : ['neu' => '1']), $d ? 'dis-aendern' : 'dis-neu', $d ? ['d' => $d['id'], 'vorher' => Diskussion::vorher($d)] : [], $o) . '</section>';
     }
 
     private static function thema(array $d): string {
@@ -66,7 +66,7 @@ final class DiskussionAnsicht {
     private static function umfrage(array $u, string $hier, bool $offen, bool $leitet): string {
         $laeuft = $offen && (int)$u['beendet'] === 0;
         $anonym = (int)$u['anonym'] === 1;
-        $zeigen = !$anonym || !$laeuft;   // anonyme Zwischenstände verrieten, wer gerade gewählt hat
+        $zeigen = !$anonym || (!$laeuft && !$u['wenig']);   // anonyme Zwischenstände verrieten, wer gerade gewählt hat
         $o = '<section class="card"><div class="qm-bf-kopf"><h2>' . qm_h($u['frage']) . '</h2><span class="vg-marken">' . ($anonym ? Ansicht::tag('anonym', 'opt') : '') . Ansicht::tag($laeuft ? 'läuft' : 'beendet', $laeuft ? 'info' : '') . '</span></div>';
         $max = max(1, ...array_map(static fn(array $w): int => (int)$w['stimmen'], $u['wahl']));
         $darf = $laeuft && (!$anonym || !$u['da']);
@@ -75,7 +75,7 @@ final class DiskussionAnsicht {
             . ($zeigen ? '<progress max="' . $max . '" value="' . (int)$w['stimmen'] . '" aria-label="' . qm_h($w['text']) . '"></progress><b>' . (int)$w['stimmen'] . '</b>' . ($w['namen'] ? '<small class="muted">' . qm_h(implode(', ', $w['namen'])) . '</small>' : '') : '') . '</li>';
         $inhalt .= '</ul>';
         $o .= $darf ? Bau::form($hier, 'dis-stimme', ['u' => $u['id']], $inhalt) : $inhalt;
-        $o .= '<p class="muted fe-klein">' . ($u['zahl'] === 1 ? '1 Person hat' : $u['zahl'] . ' Personen haben') . ' abgestimmt.' . ($laeuft && $anonym ? ($u['da'] ? ' Ihre Stimme zählt. Das Ergebnis steht hier, sobald die Umfrage endet.' : ' Ein Klick stimmt ab und lässt sich nicht ändern.') : ($laeuft ? ' Ein Klick stimmt ab, bis zum Ende änderbar.' : '')) . '</p>';
+        $o .= '<p class="muted fe-klein">' . ($u['zahl'] === 1 ? '1 Person hat' : $u['zahl'] . ' Personen haben') . ' abgestimmt.' . ($laeuft && $anonym ? ($u['da'] ? ' Ihre Stimme zählt. Das Ergebnis steht hier, sobald die Umfrage endet.' : ' Ein Klick stimmt ab und lässt sich nicht ändern. Das Ergebnis erscheint am Ende, ab ' . Diskussion::MINDEST_ANONYM . ' Stimmen.') : ($laeuft ? ' Ein Klick stimmt ab, bis zum Ende änderbar.' : ($u['wenig'] ? ' Das sind zu wenige für ein anonymes Ergebnis, deshalb steht hier keines.' : ''))) . '</p>';
         return $o . ($laeuft && $leitet ? '<p>' . Bau::knopf($hier, 'dis-umfrage-ende', ['u' => $u['id']], 'Umfrage beenden', '', 'secondary', 'Umfrage beenden?') . '</p>' : '') . '</section>';
     }
 }

@@ -70,14 +70,22 @@ Personal::speichern($emil, ['vorname' => 'Emil', 'nachname' => 'Muster', 'art' =
 check(A::halbjahr($m()) === 3, 'Stammdaten speichern lässt den Beginn stehen');
 
 // ---- Plan ändern ----
+$vorher = static fn(): array => ['vorher' => A::vorher(array_values(array_filter(A::plan(), static fn(array $b): bool => $b['id'] === $neu))[0])];
 check(fehler(static fn() => A::bereichSpeichern(0, ['name' => 'X', 'von' => '4', 'bis' => '3']), 'vor dem Beginn') && fehler(static fn() => A::bereichSpeichern(0, ['name' => 'X', 'von' => '0', 'bis' => '3']), 'Halbjahr') && fehler(static fn() => A::bereichSpeichern(0, ['name' => '', 'von' => '1', 'bis' => '3']), 'fehlt'), 'Prüfungen');
-check(fehler(static fn() => A::bereichSpeichern($neu, ['name' => 'Probe neu', 'von' => '2', 'bis' => '3', 'k' => [$k[0]['id'] => '']]), 'schon abgezeichnet') && fehler(static fn() => A::bereichLoeschen($neu), 'schon abgezeichnet'), 'Abgezeichnetes bleibt');
+check(fehler(static fn() => A::bereichSpeichern($neu, ['name' => 'Probe neu', 'von' => '2', 'bis' => '3', 'k' => [$k[0]['id'] => '']] + $vorher()), 'schon abgezeichnet') && fehler(static fn() => A::bereichLoeschen($neu), 'schon abgezeichnet'), 'Abgezeichnetes bleibt');
 check(array_values(array_filter(A::plan(), static fn(array $b): bool => $b['id'] === $neu))[0]['name'] === 'Probe', 'nach einem Fehler ist nichts halb gespeichert');
-A::bereichSpeichern($neu, ['name' => 'Probe', 'von' => '2', 'bis' => '3', 'k' => [$k[0]['id'] => 'Eins neu', $plan[1]['k'][0]['id'] => 'Fremd'], 'neu' => 'Drei']);
+$alt = $vorher();
+A::bereichSpeichern($neu, ['name' => 'Probe', 'von' => '2', 'bis' => '3', 'k' => [$k[0]['id'] => 'Eins neu', $plan[1]['k'][0]['id'] => 'Fremd'], 'neu' => 'Drei'] + $alt);
+check(fehler(static fn() => A::bereichSpeichern($neu, ['name' => 'Probe alt', 'von' => '2', 'bis' => '3', 'neu' => 'Drei'] + $alt), 'inzwischen geändert'), 'zwei Geräte: nichts überschrieben, nichts doppelt');
 $b = array_values(array_filter(A::plan(), static fn(array $b): bool => $b['id'] === $neu))[0];
 check(array_column($b['k'], 'name') === ['Eins neu', 'Zwei', 'Drei'] && A::plan()[1]['k'][0]['name'] === $plan[1]['k'][0]['name'], 'umbenennen, ergänzen, nur im eigenen Bereich');
-A::bereichSpeichern($neu, ['name' => 'Probe', 'von' => '2', 'bis' => '3', 'k' => [$b['k'][2]['id'] => '']]);
+A::bereichSpeichern($neu, ['name' => 'Probe', 'von' => '2', 'bis' => '3', 'k' => [$b['k'][2]['id'] => '']] + $vorher());
 check(count(array_values(array_filter(A::plan(), static fn(array $b): bool => $b['id'] === $neu))[0]['k']) === 2, 'leeres Feld entfernt');
+
+$pdoA = Speicher::pdo();
+$pdoA->exec("UPDATE mitarbeiter SET art = 'mfa' WHERE id = $emil");
+check(A::azubis() === [] && fehler(static fn() => A::bereichLoeschen($neu), 'schon abgezeichnet'), 'der Nachweis bleibt auch nach dem Ende der Ausbildung');
+$pdoA->exec("UPDATE mitarbeiter SET art = 'azubi' WHERE id = $emil");
 
 // ---- Anträge ----
 $neuA = static fn(array $d): array => $d + ['marke' => bin2hex(random_bytes(16))];
@@ -104,11 +112,11 @@ check(An::neuEntschieden($anna) === 0, 'nach einer Woche nicht mehr');
 $um('2027-12-15 09:00');
 check(An::aufraeumen() === 0, 'vor Ablauf bleibt alles');
 $um('2027-12-15 11:00');
-check(An::aufraeumen() === 2 && An::eigene($anna) === [], 'ein Jahr später gelöscht');
+check(An::aufraeumen() === 1 && An::offene() === 1, 'ein Jahr nach der Entscheidung gelöscht, Offenes bleibt');
 
 // ---- Akte löschen nimmt alles mit ----
 $um('2026-12-15 10:00');
 An::stellen(Personal::mitarbeiter($emil, Zeiten::heute()), $neuA(['art' => 'kleidung', 'was' => 'Schuhe']));
 Personal::loeschen($emil);
-check($stufen() === 0 && An::offene() === 0, 'mit der Akte sind Stufen und Anträge weg');
+check($stufen() === 0 && An::offene() === 1, 'mit der Akte sind Stufen und Anträge weg');
 echo "Ausbildung und Anträge: ok\n";

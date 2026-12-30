@@ -9,6 +9,8 @@ namespace PraxisherzQm;
 final class Brett {
     use Helfer;
 
+    private const FORMULAR = ['titel', 'text', 'link', 'bis', 'lesen', 'lesen_bis'];
+
     public const MAX_TEXT = 3000;
     /** So lange hängt eine Mitteilung, wenn nichts anderes gewählt ist. */
     public const TAGE = 30;
@@ -70,9 +72,10 @@ final class Brett {
     /** Ändern: mit dem Recht immer, sonst nur der eigene Vorschlag. */
     public static function aendern(int $id, array $p, string $login, bool $leitet, ?string $heute = null): void {
         $w = self::lesen($p, $heute ?? date('Y-m-d'));
-        self::transaktion(static function () use ($id, $w, $login, $leitet): void {
-            if (!$leitet && !self::eigener(self::muss($id), $login)) throw new \InvalidArgumentException('Ändern geht nur beim eigenen Vorschlag, solange er nicht aushängt.');
-            self::tun('UPDATE brett SET titel = ?, text = ?, link = ?, bis = ?, lesen = ?, lesen_bis = ? WHERE id = ?', [...$w, $id]);
+        self::transaktion(static function () use ($id, $w, $p, $login, $leitet): void {
+            $b = self::muss($id);
+            if (!$leitet && !self::eigener($b, $login)) throw new \InvalidArgumentException('Ändern geht nur beim eigenen Vorschlag, solange er nicht aushängt.');
+            if (!self::schonSo($b, $w, $p['vorher'] ?? null)) self::tun('UPDATE brett SET titel = ?, text = ?, link = ?, bis = ?, lesen = ?, lesen_bis = ? WHERE id = ?', [...$w, $id]);
         });
     }
 

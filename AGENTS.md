@@ -393,7 +393,8 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Besprechung: jedes Feld schickt Ausgangswert und neuen Wert (`Besprechung::mischen`); neue Teile der Live-Ansicht brauchen `data-bs-k`, neue Felder `data-bs-feld`.
 - Kühlschrank: keine Alarmanlage, keine Bewertung von Impfstoffen; fehlende Werte heißen nie „in Ordnung“. CSV nimmt Dokumente nur von eingetragenen Absendern an.
 - Gefährdungsbeurteilung (`Gefaehrdung`): Maßnahmen in `massnahmen` mit `eintrag` = −Nummer des Punkts; Beurteilungen zu Personen verschlüsselt und nur mit dem Recht `leitung`, auch in Zählern, Kacheln und Hinweisen.
-- Anonyme Umfragen (`Diskussion`): nie Person und Wahl zusammen speichern. Nicht bestandene Wissenschecks (`Lektionen`) werden nirgends gespeichert.
+- Formulare zum Ändern schicken „vorher“ mit (`Helfer::vorher`), geprüft in der Transaktion mit `Helfer::schonSo`; das versteckte Feld trägt `data-stand`, sonst überschreibt der zweite Klick nach der Meldung doch; neues Feld ⇒ auch in `FORMULAR` der Klasse.
+- Anonyme Umfragen (`Diskussion`): nie Person und Wahl zusammen speichern, unter `MINDEST_ANONYM` Stimmen kein Ergebnis. Nicht bestandene Wissenschecks (`Lektionen`) werden nirgends gespeichert.
 - Wundbehandlung (`Wunde`): keine fachlichen Inhalte mitliefern; gilt nur eingeschaltet, freigegeben und unverändert. Die Auswahl geht nie an den Server.
 - T2med-Platzhalter (`Platzhalter::GRUPPEN`): Unbekanntes ist ein Hinweis, kein Fehler. Anhänge (`Dateien`) nur über `Seiten::anhangDarf`.
 - Keine fremden Texte (Regelwerke, Fachverlage, Leitlinien) mitliefern, nur eigene Stichworte.

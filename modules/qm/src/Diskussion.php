@@ -10,6 +10,10 @@ namespace PraxisherzQm;
 final class Diskussion {
     use Helfer;
 
+    private const FORMULAR = ['titel', 'text'];
+    /** Mit weniger Stimmen verriete das Ergebnis einer anonymen Umfrage, wer was gewählt hat. */
+    public const MINDEST_ANONYM = 3;
+
     public const MAX_TEXT = 4000;
     public const MAX_ANTWORTEN = 8;
     public const MAX_BEITRAEGE = 500;
@@ -45,7 +49,11 @@ final class Diskussion {
     public static function aendern(int $id, array $p, string $login, bool $vorlegen): void {
         $titel = Befragung::zeile($p['titel'] ?? '', 150, 'Thema', true);
         $text = self::mehrzeilig($p['text'] ?? '', self::MAX_TEXT, 'Worum geht es?');
-        self::transaktion(static function () use ($id, $titel, $text, $login, $vorlegen): void { self::darf(self::offene($id), $login, $vorlegen); self::tun('UPDATE diskussionen SET titel = ?, text = ? WHERE id = ?', [$titel, $text, $id]); });
+        self::transaktion(static function () use ($id, $titel, $text, $p, $login, $vorlegen): void {
+            $d = self::offene($id);
+            self::darf($d, $login, $vorlegen);
+            if (!self::schonSo($d, [$titel, $text], $p['vorher'] ?? null)) self::tun('UPDATE diskussionen SET titel = ?, text = ? WHERE id = ?', [$titel, $text, $id]);
+        });
     }
 
     private static function darf(array $d, string $login, bool $vorlegen): void { if (!self::leitet($d, $login, $vorlegen)) throw new \InvalidArgumentException('Das darf nur, wer das Thema begonnen hat oder Dokumente vorlegen darf.'); }
@@ -76,7 +84,7 @@ final class Diskussion {
 
     // ---- Umfragen -----------------------------------------------------------------------------------------------------------
 
-    /** @return list<array> mit wahl (id, text, stimmen, namen) und mein (0 = noch nicht abgestimmt) */
+    /** @return list<array> mit wahl (id, text, stimmen, namen), mein (0 = noch nicht abgestimmt) und wenig (anonym, zu wenige Stimmen: stimmen steht auf 0) */
     public static function umfragen(int $id, string $login): array {
         $o = [];
         foreach (self::tun('SELECT * FROM umfragen WHERE diskussion = ? ORDER BY id', [$id])->fetchAll() as $u) {
@@ -85,8 +93,10 @@ final class Diskussion {
             $u['da'] = in_array($login, array_column($stimmen, 'login'), true);
             $u['zahl'] = count($stimmen);
             $u['mein'] = 0;
+            $u['wenig'] = (int)$u['anonym'] === 1 && $u['zahl'] < self::MINDEST_ANONYM;
             foreach ($u['wahl'] as &$w) {
                 $w['namen'] = [];
+                if ($u['wenig']) $w['stimmen'] = 0;
                 if ((int)$u['anonym'] === 1) continue;
                 foreach ($stimmen as $s) if ((int)$s['wahl'] === (int)$w['id']) { $w['namen'][] = $s['name']; if ($s['login'] === $login) $u['mein'] = (int)$w['id']; }
                 $w['stimmen'] = count($w['namen']);
@@ -158,7 +168,7 @@ final class Diskussion {
         if ($d['stand'] !== 'fertig') throw new \InvalidArgumentException('Bitte zuerst mit einem Ergebnis abschließen.');
         if ((int)$d['dokument'] > 0 && Dokumente::dokument((int)$d['dokument'])) return (int)$d['dokument'];
         $absatz = static fn(string $t): string => implode('', array_map(static fn(string $a): string => '<p>' . nl2br(qm_h($a)) . '</p>', preg_split('/\n\n+/', $t) ?: []));
-        $dok = Dokumente::anlegen(['titel' => $d['titel'], 'pruef_monate' => 12, 'inhalt' => '<h2>Ergebnis</h2>' . $absatz($d['ergebnis']) . ($d['text'] !== '' ? '<h2>Anlass</h2>' . $absatz($d['text']) : '')], $wer, 'diskussion:' . $id);
+        $dok = Dokumente::anlegen(['titel' => $d['titel'], 'pruef_monate' => 12, 'inhalt' => '<h2>Ergebnis</h2>' . $absatz($d['ergebnis']) . ($d['text'] !== '' ? '<h2>Anlass</h2>' . $absatz($d['text']) : '')], $wer, 'diskussion:' . $id, einmal: true);
         self::tun('UPDATE diskussionen SET dokument = ? WHERE id = ?', [$dok, $id]);
         return $dok;
     }

@@ -42,6 +42,9 @@ final class Ausbildung {
     public static function uebernommen(): bool { return Speicher::einstellung('ausbildung_plan') === '1'; }
     public static function uebernehmen(): void { Speicher::einstellen('ausbildung_plan', '1'); }
 
+    /** Prüfsumme eines Bereichs, wie ihn das Formular zeigt (Eintrag aus {@see plan}); es schickt sie als „vorher“ mit. */
+    public static function vorher(array $b): string { return substr(hash('sha256', (string)json_encode([$b['name'], $b['von'], $b['bis'], $b['k']])), 0, 32); }
+
     /** Bereich mit allen Kompetenzen speichern: k = [Nummer => Text] (leer = entfernen), neu = eine Kompetenz je Zeile. @return int Nummer des Bereichs */
     public static function bereichSpeichern(int $id, array $d): int {
         $name = Personal::zeile($d['name'] ?? '', 'Bereich', 80);
@@ -53,9 +56,10 @@ final class Ausbildung {
         return Speicher::gesperrt(static function () use ($id, $name, $von, $bis, $neu, $d): int {
             $p = self::pdo();
             if ($id > 0) {
+                $alt = array_values(array_filter(self::plan(), static fn(array $b): bool => $b['id'] === $id))[0] ?? throw new InvalidArgumentException('Diesen Bereich gibt es nicht mehr.');
+                if (!is_string($d['vorher'] ?? null) || !hash_equals(self::vorher($alt), $d['vorher'])) throw new InvalidArgumentException('Nicht gespeichert: Der Bereich wurde inzwischen geändert. Ihre Eingaben stehen noch hier. Bitte kopieren, was Sie brauchen, die Seite neu öffnen und dort ergänzen.');
                 $st = $p->prepare('UPDATE ausbildung_bereiche SET name = ?, von = ?, bis = ? WHERE id = ?');
                 $st->execute([$name, $von, $bis, $id]);
-                if ($st->rowCount() === 0) throw new InvalidArgumentException('Diesen Bereich gibt es nicht mehr.');
             } else {
                 if ((int)$p->query('SELECT COUNT(*) FROM ausbildung_bereiche')->fetchColumn() >= self::MAX_BEREICHE) throw new InvalidArgumentException('Höchstens ' . self::MAX_BEREICHE . ' Bereiche.');
                 $p->prepare('INSERT INTO ausbildung_bereiche (name, von, bis) VALUES (?, ?, ?)')->execute([$name, $von, $bis]);
@@ -75,12 +79,11 @@ final class Ausbildung {
         });
     }
 
-    /** Was bei jemandem in Ausbildung schon abgezeichnet ist, bleibt im Plan. */
+    /** Was bei irgendjemandem schon abgezeichnet ist, bleibt im Plan, auch nach dem Ende der Ausbildung: Mit der Kompetenz ginge der Nachweis verloren. */
     private static function kompetenzWeg(int $id, string $name): void {
-        $st = self::pdo()->prepare('SELECT s.mitarbeiter FROM ausbildung_stufen s WHERE s.kompetenz = ? GROUP BY s.mitarbeiter');
+        $st = self::pdo()->prepare('SELECT 1 FROM ausbildung_stufen WHERE kompetenz = ? LIMIT 1');
         $st->execute([$id]);
-        $aktiv = array_column(self::azubis(), 'id');
-        foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $ma) if (in_array((int)$ma, $aktiv, true)) throw new InvalidArgumentException('„' . $name . '“ ist schon abgezeichnet und bleibt im Plan.');
+        if ($st->fetchColumn()) throw new InvalidArgumentException('„' . $name . '“ ist schon abgezeichnet und bleibt im Plan.');
         self::pdo()->prepare('DELETE FROM ausbildung_kompetenzen WHERE id = ?')->execute([$id]);
     }
 

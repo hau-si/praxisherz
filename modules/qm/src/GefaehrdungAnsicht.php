@@ -87,7 +87,7 @@ final class GefaehrdungAnsicht {
         foreach (Gefaehrdung::RISIKO as $k => [$t]) $o .= '<label class="vg-chip"><input type="radio" name="risiko" value="' . $k . '" required' . ((int)($p['risiko'] ?? 0) === $k ? ' checked' : '') . '>' . $t . '</label>';
         $o .= '</div></fieldset><label>Was ist schon getan?<textarea name="getan" rows="2" maxlength="' . Gefaehrdung::MAX_TEXT . '">' . qm_h($p['getan'] ?? '') . '</textarea></label><div class="actions"><button class="' . ($p ? 'primary' : 'secondary') . '">Speichern</button>'
             . ($p ? '<a class="button secondary" href="' . qm_h(Ansicht::u('/gefaehrdung', ['g' => $g['id']])) . '">Abbrechen</a>' : '') . '</div>';
-        return Bau::form(Ansicht::u('/gefaehrdung', ['g' => $g['id'], 'p' => $p['id'] ?? 0]), 'gef-punkt', ['g' => $g['id'], 'p' => $p['id'] ?? 0], $o, '', (int)$g['person'] === 1 ? ' data-nicht-merken' : '');
+        return Bau::form(Ansicht::u('/gefaehrdung', ['g' => $g['id'], 'p' => $p['id'] ?? 0]), 'gef-punkt', ['g' => $g['id'], 'p' => $p['id'] ?? 0, 'vorher' => $p ? Gefaehrdung::vorher($p) : ''], $o, '', (int)$g['person'] === 1 ? ' data-nicht-merken' : '');
     }
 
     private static function massnahmeFormular(int $g, int $punkt, ?array $m, array $personen): string {

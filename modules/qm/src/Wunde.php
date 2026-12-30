@@ -10,6 +10,8 @@ namespace PraxisherzQm;
 final class Wunde {
     use Helfer;
 
+    private const FORMULAR = ['name', 'grund', 'exsudat', 'wechsel', 'produkt', 'pzn', 'hinweis', 'begruendung'];
+
     public const GRUND = ['schwarz' => 'schwarz, trocken oder abgestorben', 'gelb' => 'gelb, belegt', 'rot' => 'rot, körnig', 'rosa' => 'rosa, neue Haut'];
     public const EXSUDAT = ['wenig' => 'wenig', 'mittel' => 'mittel', 'viel' => 'viel'];
     public const MAX = 80;
@@ -34,13 +36,13 @@ final class Wunde {
         $w = [Befragung::zeile($p['name'] ?? '', 120, 'Auflage', true), $wahl($p['grund'] ?? null, self::GRUND), $wahl($p['exsudat'] ?? null, self::EXSUDAT), Befragung::zeile($p['wechsel'] ?? '', 120, 'Wechsel'), Befragung::zeile($p['produkt'] ?? '', 120, 'Produkt'), $pzn,
             self::mehrzeilig($p['hinweis'] ?? '', 500, 'Hinweis'), self::mehrzeilig($p['begruendung'] ?? '', 1000, 'Begründungstext')];
         if (empty($p['grund']) || empty($p['exsudat'])) throw new \InvalidArgumentException('Bitte ankreuzen, wofür die Auflage passt.');
-        return self::transaktion(static function () use ($id, $w): int {
+        return self::transaktion(static function () use ($id, $w, $p): int {
             if ($id > 0) {
-                if (!self::eine($id)) throw new \InvalidArgumentException('Die Auflage ist nicht mehr da.');
+                if (self::schonSo(self::eine($id) ?? throw new \InvalidArgumentException('Die Auflage ist nicht mehr da.'), $w, $p['vorher'] ?? null)) return $id;
                 self::tun('UPDATE wundauflagen SET name = ?, grund = ?, exsudat = ?, wechsel = ?, produkt = ?, pzn = ?, hinweis = ?, begruendung = ? WHERE id = ?', [...$w, $id]);
                 return $id;
             }
-            if ($da = self::tun('SELECT id FROM wundauflagen WHERE name = ? AND produkt = ?', [$w[0], $w[4]])->fetchColumn()) return (int)$da;
+            foreach (self::liste() as $da) if (self::vorher($da) === self::summe($w)) return (int)$da['id'];      // Doppelklick; gleicher Name für andere Wunden ist erlaubt
             if (count(self::liste()) >= self::MAX) throw new \InvalidArgumentException('Höchstens ' . self::MAX . ' Auflagen.');
             self::tun('INSERT INTO wundauflagen (name, grund, exsudat, wechsel, produkt, pzn, hinweis, begruendung) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', $w);
             return self::neueId();
@@ -59,7 +61,10 @@ final class Wunde {
     /** Von Hand gepflegt; ändert nichts an der Freigabe. */
     public static function lieferbar(int $id, bool $ja): void { self::tun('UPDATE wundauflagen SET lieferbar = ? WHERE id = ?', [$ja ? 1 : 0, $id]); }
 
-    public static function warnSpeichern(mixed $text): void { Kuehl::einstSetzen('wunde_warn', self::mehrzeilig($text, 1500, 'Warnzeichen', true)); }
+    public static function warnSpeichern(mixed $text, mixed $vorher): void {
+        $text = self::mehrzeilig($text, 1500, 'Warnzeichen', true);
+        self::transaktion(static function () use ($text, $vorher): void { if (!self::schonSo(['text' => self::warnText()], [$text], $vorher, ['text'])) Kuehl::einstSetzen('wunde_warn', $text); });
+    }
 
     /** Prüfsumme über alles, was freigegeben wird (ohne Lieferbarkeit). */
     public static function stand(): string { return substr(hash('sha256', (string)json_encode([self::warnText(), array_map(static function (array $z): array { unset($z['lieferbar']); return $z; }, self::liste())])), 0, 32); }

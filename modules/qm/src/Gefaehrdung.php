@@ -11,6 +11,8 @@ namespace PraxisherzQm;
 final class Gefaehrdung {
     use Helfer;
 
+    private const FORMULAR = ['gefaehrdung', 'risiko', 'getan'];
+
     public const RISIKO = [1 => ['gering', 'ok'], 2 => ['mittel', 'warn'], 3 => ['hoch', 'err']];
     public const MAX_PUNKTE = 60;
     public const MAX_TEXT = 1000;
@@ -29,7 +31,7 @@ final class Gefaehrdung {
     /** Darf die Person diese Beurteilung bearbeiten? */
     public static function darf(array $g, array $r): bool { return (int)$g['person'] === 1 ? !empty($r['leitung']) : !empty($r['gefaehrdung']); }
     public static function darfFreigeben(array $g, array $r): bool { return (int)$g['person'] === 1 ? !empty($r['leitung']) : !empty($r['vidieren']); }
-    /** Freigegebenes sehen alle, Entwürfe nur, wer sie bearbeitet oder freigibt, Personenbezogenes nur die Leitung. */
+    /** Was einmal freigegeben war, sehen alle, auch während einer Änderung (die Seite nennt den Stand); nie Freigegebenes nur, wer es bearbeitet oder freigibt, Personenbezogenes nur die Leitung. */
     public static function sichtbar(array $g, array $r): bool { return self::darf($g, $r) || self::darfFreigeben($g, $r) || ((int)$g['person'] === 0 && (int)$g['frei_am'] > 0); }
 
     private static function lesbar(array $g): array { if ((int)$g['person'] === 1) $g['titel'] = self::auf($g['titel']); return $g; }
@@ -88,10 +90,13 @@ final class Gefaehrdung {
     public static function punktSpeichern(int $id, int $punkt, array $p, array $wer, array $r): void {
         $w = [Befragung::zeile($p['gefaehrdung'] ?? '', 200, 'Gefährdung', true), (int)($p['risiko'] ?? 0), self::mehrzeilig($p['getan'] ?? '', self::MAX_TEXT, 'Was ist schon getan?')];
         if (!isset(self::RISIKO[$w[1]])) throw new \InvalidArgumentException('Bitte das Risiko wählen.');
-        self::transaktion(static function () use ($id, $punkt, $w, $wer, $r): void {
+        self::transaktion(static function () use ($id, $punkt, $w, $p, $wer, $r): void {
             $g = self::muss($id, $r);
             $da = self::punkte($g);
-            if ($punkt > 0 && !in_array($punkt, array_map('intval', array_column($da, 'id')), true)) throw new \InvalidArgumentException('Der Punkt ist nicht mehr da.');
+            if ($punkt > 0) {
+                $alt = array_values(array_filter($da, static fn(array $x): bool => (int)$x['id'] === $punkt))[0] ?? throw new \InvalidArgumentException('Der Punkt ist nicht mehr da.');
+                if (self::schonSo($alt, $w, $p['vorher'] ?? null)) return;
+            }
             if ($punkt === 0) {
                 foreach ($da as $x) if ($x['gefaehrdung'] === $w[0]) throw new \InvalidArgumentException('Diese Gefährdung steht schon da.');
                 if (count($da) >= self::MAX_PUNKTE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_PUNKTE . ' Gefährdungen je Beurteilung.');

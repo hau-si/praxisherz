@@ -113,6 +113,26 @@ class QmBereiche(unittest.TestCase):
         s.locator('p.notice', has_text='Ihre Stimme zählt').wait_for()
         self.assertEqual(s.locator('ul.qm-umfrage b').all_inner_texts(), ['0', '0', '1'], 'eine Stimme je Person')
 
+    def test_zwei_geraete(self):
+        a, b = self.seite(), self.seite()
+        for s in (a, b):
+            s.goto(self.url + '/wissen?w=1&aendern=1')
+        a.fill('[name=text]', 'Fassung von A')
+        a.locator('.fe-formular button', has_text='Speichern').click()
+        a.locator('main p.notice').wait_for()
+        b.fill('[name=text]', 'Fassung von B')
+        for _ in range(2):   # auch der zweite Klick überschreibt nichts, die Eingaben bleiben stehen
+            b.locator('.fe-formular button', has_text='Speichern').click()
+            b.wait_for_url('**fehler=**')
+            b.wait_for_load_state()
+            self.assertIn('inzwischen jemand anderes', b.locator('main p.error').inner_text())
+            self.assertEqual(b.locator('[name=text]').input_value(), 'Fassung von B')
+        b.goto(self.url + '/wissen?w=1&aendern=1')
+        self.assertEqual(b.locator('[name=text]').input_value(), 'Fassung von A')
+        b.fill('[name=text]', 'Fassung von A und B')
+        b.locator('.fe-formular button', has_text='Speichern').click()
+        b.locator('main p.notice').wait_for()
+
     def test_anhang(self):
         s = self.seite()
         s.goto(self.url + '/brett')

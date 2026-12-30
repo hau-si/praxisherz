@@ -40,7 +40,7 @@ if (Wissen::liste() === []) {
     Kuehl::einstSetzen('wunde_an', '1');
     foreach ([['Auflage A (Beispiel)', ['schwarz', 'gelb'], ['wenig'], 'täglich'], ['Auflage B (Beispiel)', ['gelb', 'rot'], ['mittel', 'viel'], 'alle 2 Tage'], ['Auflage C (Beispiel)', ['rot', 'rosa'], ['wenig', 'mittel'], 'alle 3 Tage']] as $i => [$n, $g, $x, $z])
         Wunde::speichern(0, ['name' => $n, 'grund' => $g, 'exsudat' => $x, 'wechsel' => $z, 'produkt' => 'Beispielprodukt ' . ($i + 1), 'pzn' => $i === 0 ? '12345678' : '', 'begruendung' => 'Wundgrund {grund}, Exsudat {exsudat}: {auflage}, {produkt}.']);
-    Wunde::warnSpeichern("Beispiel:\nFieber oder Schüttelfrost\nRötung breitet sich aus\nstarke neue Schmerzen");
+    Wunde::warnSpeichern("Beispiel:\nFieber oder Schüttelfrost\nRötung breitet sich aus\nstarke neue Schmerzen", Wunde::vorher(['text' => ''], ['text']));
     Wunde::freigeben(Wunde::stand(), $qnEB);
     $qnV = Vorlagen::anlegen(['titel' => 'Kurzbrief an die Facharztpraxis', 'anfang' => 'arzt'], $qnBen);
     Vorlagen::freigeben($qnV, Vorlagen::stand(Vorlagen::eine($qnV)), $qnEB);

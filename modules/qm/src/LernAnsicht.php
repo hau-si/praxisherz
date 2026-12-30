@@ -45,7 +45,7 @@ final class LernAnsicht {
             . '<p class="muted fe-klein">Eigene Inhalte. Fremde Texte, Bilder und Videos nur mit Erlaubnis. Bitte keine Patientennamen in Fallbeispielen.</p><div class="qm-felder"><label>Dokument aus dem Handbuch<select name="dokument">' . Bau::wahl($doks, (string)($l['dokument'] ?? 0)) . '</select></label>'
             . '<label>Wie oft?<select name="monate">' . Bau::wahl(Lektionen::MONATE, (string)($l['monate'] ?? 0)) . '</select></label></div><label class="check"><input type="checkbox" name="praxis" value="1"' . ((int)($l['praxis'] ?? 0) === 1 ? ' checked' : '') . '> Mit praktischem Teil. Ihn bestätigt jemand, der es kann.</label>'
             . '<div class="actions"><button>Speichern</button><a class="button secondary" href="' . qm_h(Ansicht::u('/fortbildung', ['l' => $l['id'] ?? 0])) . '">Abbrechen</a></div>' . ($l ? '' : '<p class="muted fe-klein">Anhänge und Fragen kommen nach dem Speichern dazu.</p>');
-        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/fortbildung', $l ? ['l' => $l['id'], 'aendern' => '1'] : ['neu' => '1']), 'lek-speichern', ['l' => $l['id'] ?? 0], $o) . '</section>';
+        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/fortbildung', $l ? ['l' => $l['id'], 'aendern' => '1'] : ['neu' => '1']), 'lek-speichern', ['l' => $l['id'] ?? 0, 'vorher' => $l ? Lektionen::vorher($l) : ''], $o) . '</section>';
     }
 
     private static function lektion(array $l, array $mein, array $personen, array $q): string {

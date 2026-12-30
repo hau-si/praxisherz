@@ -124,7 +124,11 @@ final class Seiten {
             case 'lek-praxis': $darf($r['fortbildung']); Lektionen::praxis($id('l'), is_string($p['login'] ?? null) ? $p['login'] : '', $k->personen(), $wer); return [$u('/fortbildung', ['l' => $id('l')]), 'lek-praxis'];
             case 'pfad-speichern': $darf($r['fortbildung']); return [$u('/fortbildung/einarbeitung', ['p' => Lesepfade::speichern($id('p'), $p)]), 'gespeichert'];
             case 'pfad-loeschen': $darf($r['fortbildung']); Lesepfade::loeschen($id('p')); return [$u('/fortbildung/einarbeitung'), 'pfad-weg'];
-            case 'pfad-schritt': $darf($r['fortbildung']); Lesepfade::schrittDazu($id('p'), $p['ziel'] ?? '', $k->personen(), $wer); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'gespeichert'];
+            case 'pfad-schritt':
+                $darf($r['fortbildung']);
+                // Titel von Entwürfen sieht nur, wer schreibt oder vidiert
+                if (!$r['schreiben'] && !$r['vidieren'] && is_string($p['ziel'] ?? null) && preg_match('/^dokument-(\d{1,9})$/D', $p['ziel'], $m) && (!($d = Dokumente::dokument((int)$m[1])) || $d['gueltig'] === null || (int)$d['archiviert'] === 1)) throw new \InvalidArgumentException('Bitte ein Dokument oder eine Lektion wählen.');
+                Lesepfade::schrittDazu($id('p'), $p['ziel'] ?? '', $k->personen(), $wer); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'gespeichert'];
             case 'pfad-hoch': case 'pfad-schritt-weg':
                 $darf($r['fortbildung']);
                 if (!is_string($p['ziel'] ?? null) || !preg_match('/^(dokument|lektion)-(\d{1,9})$/D', $p['ziel'], $m)) throw new \InvalidArgumentException('Unbekannter Schritt.');
@@ -135,7 +139,7 @@ final class Seiten {
             case 'pfad-person-weg': $darf($r['fortbildung']); Lesepfade::personWeg($id('p'), is_string($p['login'] ?? null) ? $p['login'] : ''); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'pfad-person-weg'];
             // Wundbehandlung: Standard der Praxis pflegen und freigeben
             case 'wunde-speichern': $darf($r['schreiben']); Wunde::speichern($id('a'), $p); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
-            case 'wunde-warn': $darf($r['schreiben']); Wunde::warnSpeichern($p['text'] ?? ''); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
+            case 'wunde-warn': $darf($r['schreiben']); Wunde::warnSpeichern($p['text'] ?? '', $p['vorher'] ?? null); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
             case 'wunde-loeschen': $darf($r['schreiben']); Wunde::loeschen($id('a')); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
             case 'wunde-lieferbar': $darf($r['schreiben']); Wunde::lieferbar($id('a'), ($p['an'] ?? '') === '1'); return [$u('/wunde/bearbeiten'), 'gespeichert'];
             case 'wunde-frei': $darf($r['vidieren']); Wunde::freigeben($p['stand'] ?? '', $wer); return [$u('/wunde/bearbeiten'), 'gef-frei-person'];

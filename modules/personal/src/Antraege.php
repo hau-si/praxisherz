@@ -85,10 +85,10 @@ final class Antraege {
         return (int)$st->fetchColumn();
     }
 
+    /** Ein Jahr nach der Entscheidung; Offenes bleibt, bis jemand entscheidet. */
     public static function aufraeumen(): int {
-        $st = self::pdo()->prepare('DELETE FROM antraege WHERE zeit < ? AND e_zeit < ?');
-        $grenze = (int)strtotime('-' . self::JAHRE . ' year', Zeiten::jetzt());
-        $st->execute([$grenze, $grenze]);
+        $st = self::pdo()->prepare('DELETE FROM antraege WHERE status <> \'offen\' AND e_zeit < ?');
+        $st->execute([(int)strtotime('-' . self::JAHRE . ' year', Zeiten::jetzt())]);
         return $st->rowCount();
     }
 }

@@ -93,13 +93,13 @@ Klicken Sie unter der Mitteilung auf [[Gelesen]]. An der Mitteilung steht, wer s
 Klicken Sie auf [[Teambesprechung]], dann auf [[Diskussionen]] und auf das Plus.
 
 #### Mitreden und abstimmen
-Schreiben Sie einen Beitrag und klicken Sie auf [[Beitrag senden]]. Eine Umfrage geht auch anonym: Dann ist nur zu sehen, wer abgestimmt hat, nicht wofür.
+Schreiben Sie einen Beitrag und klicken Sie auf [[Beitrag senden]]. Eine Umfrage geht auch anonym: Dann speichert Praxisherz nur, dass jemand abgestimmt hat, nicht wofür. Das Ergebnis erscheint am Ende und erst ab drei Stimmen.
 
 #### Abschließen
 Wer das Thema begonnen hat, trägt das Ergebnis ein und klickt auf [[Abschließen]]. Mit [[Als Dokumententwurf übernehmen]] wird daraus ein Entwurf im Handbuch.
 
 ## Gefährdungsbeurteilung {#gefaehrdung}
-Bearbeiten kann sie, wer das Recht dafür hat. Freigegebenes lesen alle.
+Bearbeiten kann sie, wer das Recht dafür hat. Freigegebenes lesen alle. Wird es danach geändert, bleibt es lesbar, mit dem Hinweis, dass die Änderung noch nicht freigegeben ist.
 
 #### Bereich anlegen
 Klicken Sie auf der ersten Seite auf „Gefährdungsbeurteilung“ und dann auf das Plus.

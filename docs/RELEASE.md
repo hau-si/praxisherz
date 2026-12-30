@@ -4,6 +4,7 @@
 
 - **Verzeichnis der Verarbeitungstätigkeiten (Einrichtung → Übersichten → Verarbeitungen):** Praxisherz schlägt nach Art. 30 DSGVO vor, was Basis und installierte Module verarbeiten. Löschfristen und Empfänger kommen aus Ihren Einstellungen; ändern sie sich, steht der Eintrag wieder zur Prüfung an. Eigenes wie das Lohnbüro ergänzen Sie von Hand, dazu der Ausdruck. Die Vorschläge sind keine Rechtsberatung.
 - Neues Recht „Verzeichnis der Verarbeitungstätigkeiten“, zum Beispiel für die QM-Beauftragte ohne Admin-Rechte; die Gruppe MFA hat es nicht von selbst.
+- Lehnt ein Formular ab, weil jemand anderes inzwischen etwas geändert hat, überschreibt in den neuen Bereichen von QM und Personal auch ein zweiter Klick nichts.
 - **Anleitungen und Suche** für die neuen Bereiche in QM und Personal.
 - Nur mit Tests geprüft, nicht auf der VM.
 

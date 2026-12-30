@@ -186,8 +186,8 @@
   })();
 
   // Eingaben behalten (Wunsch des Nutzers 19.12.2026): Lehnt der Server ein Formular mit einer Fehlermeldung ab, baut er die Seite neu
-  // auf und die getippten Werte wären weg. Vor dem Absenden merkt sich der Tab die Eingaben (nie Passwörter, Schlüssel, Codes, versteckte
-  // Felder oder Dateien), nach dem Laden trägt er sie wieder ein – nur wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
+  // auf und die getippten Werte wären weg. Vor dem Absenden merkt sich der Tab die Eingaben (nie Passwörter, Schlüssel, Codes, Dateien
+  // oder versteckte Felder außer data-stand), nach dem Laden trägt er sie wieder ein – nur wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
   (function eingabenBehalten() {
     const KEY = 'praxisherz.eingaben';
     const GEHEIM = /pass|pw|schluessel|schlüssel|secret|geheim|key|token|code|pin|otp|csrf/i;
@@ -196,6 +196,7 @@
       if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return !GEHEIM.test(el.name);
       if (el.tagName !== 'INPUT') return false;
       const t = (el.type || 'text').toLowerCase();
+      if (t === 'hidden' && el.hasAttribute('data-stand')) return true;   // Prüfsumme der gezeigten Fassung gehört zu den Eingaben: Mit der neuen Fassung überschriebe ein zweiter Klick sie ungesehen
       if (['password', 'hidden', 'file', 'submit', 'button', 'image', 'reset'].indexOf(t) !== -1) return false;
       return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
     });

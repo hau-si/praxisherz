@@ -279,7 +279,7 @@ final class Dokumente {
      * Neues Dokument mit Version 1 als Entwurf.
      * @param array{login:string,name:string} $wer
      */
-    public static function anlegen(array $daten, array $wer, string $quelle = '', ?int $zeit = null): int {
+    public static function anlegen(array $daten, array $wer, string $quelle = '', ?int $zeit = null, bool $einmal = false): int {
         $zeit ??= time();
         $titel = self::zeile($daten['titel'] ?? '', 'Titel', 150);
         $ordner = (int)($daten['ordner'] ?? 0) ?: null;
@@ -287,7 +287,9 @@ final class Dokumente {
         $tags = self::tagsLesen($daten['tags'] ?? '');
         $monate = self::pruefMonate($daten['pruef_monate'] ?? 12);
         $inhalt = Html::reinigen((string)($daten['inhalt'] ?? ''));
-        return self::transaktion(function () use ($titel, $ordner, $tags, $monate, $inhalt, $wer, $quelle, $zeit): int {
+        return self::transaktion(function () use ($titel, $ordner, $tags, $monate, $inhalt, $wer, $quelle, $zeit, $einmal): int {
+            // $einmal: aus dieser Quelle gibt es schon ein Dokument (Doppelklick, zweiter PC)
+            if ($einmal && ($da = self::eins('SELECT id FROM dokumente WHERE quelle = ? AND archiviert = 0 ORDER BY id DESC LIMIT 1', [$quelle])) !== null) return (int)$da['id'];
             self::tun('INSERT INTO dokumente (ordner, titel, tags, pruef_monate, quelle, erstellt, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 [$ordner, $titel, self::tagsText($tags), $monate, mb_substr($quelle, 0, 300), $zeit, $zeit]);
             $id = (int)self::pdo()->lastInsertId();
@@ -458,8 +460,10 @@ final class Dokumente {
     /** Hat diese Person an der Fassung geschrieben? Angelegt hat sie der Autor, spätere Änderungen stehen mit Namen im Verlauf. */
     public static function hatGeschrieben(int $id, array $version, array $wer): bool {
         if ($version['autor'] === $wer['login']) return true;
-        return self::eins("SELECT 1 FROM verlauf WHERE dokument = ? AND wer = ? AND (was LIKE ? OR was LIKE ?)", [$id, $wer['name'] !== '' ? $wer['name'] : $wer['login'],
-            'Entwurf Version ' . (int)$version['nummer'] . ' gespeichert%', 'Neuer Entwurf Version ' . (int)$version['nummer'] . ' %']) !== null;
+        return self::eins("SELECT 1 FROM verlauf WHERE dokument = ? AND wer = ? AND (was LIKE ? OR was LIKE ?)
+            AND id > COALESCE((SELECT MAX(id) FROM verlauf WHERE dokument = ? AND was = ?), 0)", [$id, $wer['name'] !== '' ? $wer['name'] : $wer['login'],
+            'Entwurf Version ' . (int)$version['nummer'] . ' gespeichert%', 'Neuer Entwurf Version ' . (int)$version['nummer'] . ' %',
+            $id, 'Entwurf Version ' . (int)$version['nummer'] . ' verworfen']) !== null;      // ein verworfener Entwurf hatte dieselbe Nummer
     }
 
     public static function zurueckweisen(int $id, string $grund, array $wer): void {

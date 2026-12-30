@@ -92,6 +92,6 @@ final class BrettAnsicht {
             . '<label class="check"><input type="checkbox" name="lesen" value="1"' . (!$b || (int)$b['lesen'] === 1 ? ' checked' : '') . '> Alle sollen bestätigen, dass sie es gelesen haben</label>'
             . '<div class="actions"><button>' . ($b ? 'Speichern' : ($leitet ? 'Aushängen' : 'Vorschlagen')) . '</button><a class="button secondary" href="' . qm_h(Ansicht::u('/brett', ['m' => $b['id'] ?? 0])) . '">Abbrechen</a></div>'
             . ($b ? '' : '<p class="muted fe-klein">' . ($leitet ? '' : 'Ihr Vorschlag hängt aus, sobald jemand mit dem Recht dafür zustimmt. ') . 'Anhänge und Videos fügen Sie im nächsten Schritt hinzu.</p>');
-        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/brett', $b ? ['m' => $b['id'], 'aendern' => '1'] : ['neu' => '1']), $b ? 'brett-aendern' : 'brett-neu', $b ? ['m' => $b['id']] : [], $inhalt) . '</section>';
+        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/brett', $b ? ['m' => $b['id'], 'aendern' => '1'] : ['neu' => '1']), $b ? 'brett-aendern' : 'brett-neu', $b ? ['m' => $b['id'], 'vorher' => Brett::vorher($b)] : [], $inhalt) . '</section>';
     }
 }

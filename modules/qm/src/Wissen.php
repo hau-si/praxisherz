@@ -10,6 +10,9 @@ namespace PraxisherzQm;
 final class Wissen {
     use Helfer;
 
+    private const FORMULAR = ['titel', 'text', 'fuer_uns', 'quelle', 'link', 'pruefen'];
+    public const MARKIERUNG = ['name', 'wann', 'weg', 'wer'];
+
     public const MAX_TEXT = 8000;
     /** So viele Tage gilt ein Beitrag als neu. */
     public const NEU_TAGE = 14;
@@ -26,9 +29,9 @@ final class Wissen {
     public static function speichern(int $id, array $p, array $wer): int {
         $w = [Befragung::zeile($p['titel'] ?? '', 150, 'Überschrift', true), self::mehrzeilig($p['text'] ?? '', self::MAX_TEXT, 'Text', true), self::mehrzeilig($p['fuer_uns'] ?? '', 2000, 'Was heißt das für uns?'),
             Befragung::zeile($p['quelle'] ?? '', 200, 'Quelle', true), self::adresse($p['link'] ?? ''), Befragung::datum($p['pruefen'] ?? '', 'Prüfen am')];
-        return self::transaktion(static function () use ($id, $w, $wer): int {
+        return self::transaktion(static function () use ($id, $w, $p, $wer): int {
             if ($id > 0) {
-                self::muss($id);
+                if (self::schonSo(self::muss($id), $w, $p['vorher'] ?? null)) return $id;
                 self::tun('UPDATE wissen SET titel = ?, text = ?, fuer_uns = ?, quelle = ?, link = ?, pruefen = ?, geaendert = ?, geaendert_von = ? WHERE id = ?', [...$w, time(), mb_substr($wer['name'], 0, 100), $id]);
                 return $id;
             }
@@ -46,12 +49,12 @@ final class Wissen {
 
     public static function loeschen(int $id): void { self::tun('DELETE FROM wissen WHERE id = ?', [$id]); }
 
-    /** Aus einem Beitrag eine verbindliche Regel machen: Entwurf im Handbuch mit Quelle. */
+    /** Aus einem Beitrag eine verbindliche Regel machen: Entwurf im Handbuch mit Quelle; ein zweiter Klick führt zum selben Dokument. */
     public static function alsDokument(int $id, array $wer): int {
         $w = self::muss($id);
         $absatz = static fn(string $t): string => implode('', array_map(static fn(string $a): string => '<p>' . nl2br(qm_h($a)) . '</p>', preg_split('/\n\n+/', $t) ?: []));
         return Dokumente::anlegen(['titel' => $w['titel'], 'pruef_monate' => 12, 'inhalt' => '<h2>Unsere Regel</h2>' . ($w['fuer_uns'] !== '' ? $absatz($w['fuer_uns']) : '<p>[Was gilt bei uns?]</p>') . '<h2>Hintergrund</h2>' . $absatz($w['text'])
-            . '<p>Quelle: ' . qm_h($w['quelle'] . ($w['link'] !== '' ? ', ' . $w['link'] : '')) . '</p>'], $wer, 'wissen:' . $id);
+            . '<p>Quelle: ' . qm_h($w['quelle'] . ($w['link'] !== '' ? ', ' . $w['link'] : '')) . '</p>'], $wer, 'wissen:' . $id, einmal: true);
     }
 
     /** Zahl für Kachel und Hinweis. @return array{alle:int,neu:int,faellig:int} */
@@ -74,9 +77,9 @@ final class Wissen {
 
     public static function markierungSpeichern(int $id, array $p): int {
         $w = [Befragung::zeile($p['name'] ?? '', 80, 'Name', true), self::mehrzeilig($p['wann'] ?? '', 500, 'Wann setzen?', true), self::mehrzeilig($p['weg'] ?? '', 500, 'Wann wieder entfernen?'), Befragung::zeile($p['wer'] ?? '', 120, 'Wer setzt sie?')];
-        return self::transaktion(static function () use ($id, $w): int {
+        return self::transaktion(static function () use ($id, $w, $p): int {
             if ($id > 0) {
-                if (!self::markierung($id)) throw new \InvalidArgumentException('Die Markierung ist nicht mehr da.');
+                if (self::schonSo(self::markierung($id) ?? throw new \InvalidArgumentException('Die Markierung ist nicht mehr da.'), $w, $p['vorher'] ?? null, self::MARKIERUNG)) return $id;
                 self::tun('UPDATE markierungen SET name = ?, wann = ?, weg = ?, wer = ? WHERE id = ?', [...$w, $id]);
                 return $id;
             }

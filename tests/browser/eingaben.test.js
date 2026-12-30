@@ -5,7 +5,7 @@ const assert = require('assert');
 const { chromium } = require('playwright');
 
 const js = fs.readFileSync(path.join(__dirname, '../../core/public/assets/core.js'), 'utf8');
-const FORMULAR = (host) => `<form method="post" action="/verwaltung/verbindungen"><input type="hidden" name="aktion" value="mail">
+const FORMULAR = (host) => `<form method="post" action="/verwaltung/verbindungen"><input type="hidden" name="aktion" value="mail"><input type="hidden" name="vorher" value="stand-${host}" data-stand><input type="hidden" name="anderes" value="neu-${host}">
 <input name="host" value="${host}"><input name="port" value=""><input type="password" name="passwort"><input name="api_key" value="">
 <select name="sicherheit"><option value="tls">TLS</option><option value="starttls">STARTTLS</option></select>
 <label><input type="checkbox" name="gast" value="1"> Gast</label><textarea name="notiz"></textarea><button>Speichern</button></form>
@@ -39,8 +39,11 @@ async function ablauf(browser, antwort) {
   const browser = await chromium.launch();
   try {
     // Nach einer Fehlermeldung stehen die Eingaben wieder da – ohne Passwort und Schlüssel, das andere Formular bleibt unberührt
-    let page = await ablauf(browser, seite('<p class="error" role="alert">Port: 1 bis 65535.</p>'));
+    let page = await ablauf(browser, seite('<p class="error" role="alert">Port: 1 bis 65535.</p>', 'zweiter-pc.example.org'));
     let f = page.locator('form').first();
+    // data-stand: Zu den alten Eingaben gehört auch die Fassung, die sie gezeigt haben; andere versteckte Felder kommen vom Server
+    assert.strictEqual(await f.locator('[name=vorher]').inputValue(), 'stand-');
+    assert.strictEqual(await f.locator('[name=anderes]').inputValue(), 'neu-zweiter-pc.example.org');
     assert.strictEqual(await f.locator('[name=host]').inputValue(), 'mail.example.org');
     assert.strictEqual(await f.locator('[name=port]').inputValue(), '99999');
     assert.strictEqual(await f.locator('[name=sicherheit]').inputValue(), 'starttls');

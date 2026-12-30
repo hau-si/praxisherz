@@ -9,6 +9,8 @@ namespace PraxisherzQm;
 final class Lektionen {
     use Helfer;
 
+    private const FORMULAR = ['titel', 'text', 'dokument', 'praxis', 'monate'];
+
     public const MAX_TEXT = 20000;
     public const MAX_FRAGEN = 30;
     public const MAX_ANTWORTEN = 5;
@@ -27,9 +29,9 @@ final class Lektionen {
         $w = [Befragung::zeile($p['titel'] ?? '', 150, 'Titel', true), self::mehrzeilig($p['text'] ?? '', self::MAX_TEXT, 'Text'), (int)($p['dokument'] ?? 0), ($p['praxis'] ?? '') === '1' ? 1 : 0, (int)($p['monate'] ?? 0)];
         if (!isset(self::MONATE[$w[4]])) throw new \InvalidArgumentException('Bitte wählen, wie oft.');
         if ($w[2] > 0 && (Dokumente::dokument($w[2])['gueltig'] ?? null) === null) throw new \InvalidArgumentException('Nur freigegebene Dokumente lassen sich verknüpfen.');
-        return self::transaktion(static function () use ($id, $w, $wer): int {
+        return self::transaktion(static function () use ($id, $w, $p, $wer): int {
             $von = [time(), mb_substr($wer['name'], 0, 100)];
-            if ($id > 0) { self::muss($id); self::tun('UPDATE lektionen SET titel = ?, text = ?, dokument = ?, praxis = ?, monate = ?, geaendert = ?, geaendert_von = ? WHERE id = ?', [...$w, ...$von, $id]); return $id; }
+            if ($id > 0) { if (self::schonSo(self::muss($id), $w, $p['vorher'] ?? null)) return $id; self::tun('UPDATE lektionen SET titel = ?, text = ?, dokument = ?, praxis = ?, monate = ?, geaendert = ?, geaendert_von = ? WHERE id = ?', [...$w, ...$von, $id]); return $id; }
             if ($da = self::gerade('lektionen', ['titel' => $w[0]], 'geaendert')) return $da;
             self::tun('INSERT INTO lektionen (titel, text, dokument, praxis, monate, geaendert, geaendert_von) VALUES (?, ?, ?, ?, ?, ?, ?)', [...$w, ...$von]);
             return self::neueId();
@@ -71,7 +73,10 @@ final class Lektionen {
         self::transaktion(static function () use ($lektion, $frage, $antworten): void {
             self::muss($lektion);
             $da = self::fragen($lektion);
-            if (in_array($frage, array_column($da, 'frage'), true)) return;      // Doppelklick
+            foreach ($da as $f) if ($f['frage'] === $frage) {
+                if ($f['antworten'] === $antworten) return;      // Doppelklick
+                throw new \InvalidArgumentException('Diese Frage gibt es schon mit anderen Antworten. Bitte zuerst die alte löschen.');
+            }
             if (count($da) >= self::MAX_FRAGEN) throw new \InvalidArgumentException('Höchstens ' . self::MAX_FRAGEN . ' Fragen je Lektion.');
             self::tun('INSERT INTO lektion_fragen (lektion, frage, antworten) VALUES (?, ?, ?)', [$lektion, $frage, json_encode($antworten, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
         });

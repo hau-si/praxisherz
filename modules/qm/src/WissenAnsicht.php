@@ -40,7 +40,7 @@ final class WissenAnsicht {
             . '<div class="qm-felder"><label>Quelle<input name="quelle" maxlength="200" required value="' . qm_h($w['quelle'] ?? '') . '"></label><label>Link <small>freiwillig</small><input name="link" type="url" maxlength="500" placeholder="https://" value="' . qm_h($w['link'] ?? '') . '"></label>'
             . '<label>Prüfen am<input type="date" name="pruefen" value="' . qm_h($w ? $w['pruefen'] : date('Y-m-d', (int)strtotime('+1 year'))) . '"></label></div>'
             . '<div class="actions"><button>Speichern</button><a class="button secondary" href="' . qm_h(Ansicht::u('/wissen', ['w' => $w['id'] ?? 0])) . '">Abbrechen</a></div>';
-        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/wissen', $w ? ['w' => $w['id'], 'aendern' => '1'] : ['neu' => '1']), 'wissen-speichern', ['w' => $w['id'] ?? 0], $o) . '</section>';
+        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/wissen', $w ? ['w' => $w['id'], 'aendern' => '1'] : ['neu' => '1']), 'wissen-speichern', ['w' => $w['id'] ?? 0, 'vorher' => $w ? Wissen::vorher($w) : ''], $o) . '</section>';
     }
 
     // ---- Markierungen -------------------------------------------------------------------------------------------------------
@@ -69,7 +69,7 @@ final class WissenAnsicht {
         $o = '<h2>' . ($m ? 'Markierung ändern' : 'Neue Markierung') . '</h2><div class="qm-felder"><label>Name<input name="name" maxlength="80" required value="' . qm_h($m['name'] ?? '') . '"></label><label>Wer setzt sie?<input name="wer" maxlength="120" value="' . qm_h($m['wer'] ?? '') . '"></label></div>'
             . '<label>Wann setzen?<textarea name="wann" rows="2" maxlength="500" required>' . qm_h($m['wann'] ?? '') . '</textarea></label><label>Wann wieder entfernen?<textarea name="weg" rows="2" maxlength="500">' . qm_h($m['weg'] ?? '') . '</textarea></label>'
             . '<div class="actions"><button>Speichern</button><a class="button secondary" href="' . qm_h(Ansicht::u('/wissen/markierungen')) . '">' . ($m ? 'Fertig' : 'Abbrechen') . '</a></div>';
-        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/wissen/markierungen', $m ? ['m' => $m['id']] : ['neu' => '1']), 'markierung-speichern', ['m' => $m['id'] ?? 0], $o)
+        return '<section class="card fe-formular">' . Bau::form(Ansicht::u('/wissen/markierungen', $m ? ['m' => $m['id']] : ['neu' => '1']), 'markierung-speichern', ['m' => $m['id'] ?? 0, 'vorher' => $m ? Wissen::vorher($m, Wissen::MARKIERUNG) : ''], $o)
             . ($m ? '<h3>Symbol</h3>' . Bau::anhaenge('markierung', (int)$m['id'], true, Ansicht::u('/wissen/markierungen', ['m' => $m['id']])) . Bau::hochladen('markierung', (int)$m['id']) : '<p class="muted fe-klein">Das Symbol laden Sie nach dem Speichern hoch.</p>') . '</section>';
     }
 

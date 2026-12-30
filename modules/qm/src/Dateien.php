@@ -31,7 +31,7 @@ final class Dateien {
         $kopf = (string)fread($f, 16);
         fclose($f);
         if (str_starts_with($kopf, '%PDF-')) return 'pdf';
-        if (substr($kopf, 4, 4) === 'ftyp') return 'mp4';
+        if (substr($kopf, 4, 4) === 'ftyp') return in_array(substr($kopf, 8, 4), ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'], true) ? null : 'mp4';      // HEIC und AVIF sind Bilder im selben Gehäuse
         if (str_starts_with($kopf, "\x1A\x45\xDF\xA3")) return 'webm';
         $i = @getimagesize($datei);
         return is_array($i) && $i[0] > 0 && $i[1] > 0 && $i[0] * $i[1] <= 60_000_000 ? ([IMAGETYPE_PNG => 'png', IMAGETYPE_JPEG => 'jpg', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'][$i[2]] ?? null) : null;
@@ -63,11 +63,12 @@ final class Dateien {
         $name = Befragung::zeile(basename(str_replace('\\', '/', $name)), 1000, 'Name');
         $name = mb_substr($name !== '' ? $name : 'Datei.' . $typ, -120);
         $sha = (string)hash_file('sha256', $datei);
-        return self::transaktion(static function () use ($datei, $art, $bezug, $name, $wer, $typ, $groesse, $sha): int {
+        $alte = [];
+        $id = self::transaktion(static function () use ($datei, $art, $bezug, $name, $wer, $typ, $groesse, $sha, &$alte): int {
             // Doppelt gewählt: dieselbe Datei am selben Eintrag nur einmal
             $da = (int)self::tun('SELECT id FROM dateien WHERE art = ? AND bezug = ? AND sha256 = ?', [$art, $bezug, $sha])->fetchColumn();
             if ($da > 0) return $da;
-            if ($art === 'markierung') foreach (self::liste($art, $bezug) as $alt) self::weg($alt);   // eine Markierung hat genau ein Bild
+            if ($art === 'markierung') foreach (self::liste($art, $bezug) as $alt) { self::tun('DELETE FROM dateien WHERE id = ?', [$alt['id']]); $alte[] = $alt; }   // eine Markierung hat genau ein Bild
             if ((int)self::tun('SELECT COALESCE(SUM(groesse), 0) FROM dateien')->fetchColumn() + $groesse > self::MAX_GESAMT) throw new \InvalidArgumentException('Alle Anhänge zusammen sind größer als 5 GB. Bitte zuerst alte Videos löschen.');
             self::tun('INSERT INTO dateien (art, bezug, name, typ, groesse, sha256, von, am) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$art, $bezug, $name, $typ, $groesse, $sha, $wer['name'], time()]);
             $id = self::neueId();
@@ -76,6 +77,8 @@ final class Dateien {
             @chmod($ziel, 0600);
             return $id;
         });
+        foreach ($alte as $alt) @unlink(self::pfad($alt));      // erst, wenn das neue Bild sicher liegt
+        return $id;
     }
 
     private static function weg(array $d): void { self::tun('DELETE FROM dateien WHERE id = ?', [$d['id']]); @unlink(self::pfad($d)); }
