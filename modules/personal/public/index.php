@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, Besetzungsplan, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Einspringen, Fristen, Gespraeche, Nachweise, Personal, Konto, Qualifikationen, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Verbandbuch, VerbandbuchAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, Antraege, Ausbildung, AusbildungAnsicht, Besetzungsplan, BewerbungAnsicht, Bewerbungen, HomepageAnsicht, Textvorlagen, Verdacht, LehrAnsicht, Lehrpraxis, Luecken, Umplanen, Checklisten, Dienst, DienstAnsicht, Dokumente, Einspringen, Fristen, Gespraeche, Nachweise, Personal, Konto, Qualifikationen, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Verbandbuch, VerbandbuchAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -39,8 +39,8 @@ try {
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
-        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan'), 'bewerbungen' => $k->recht('bewerbungen'), 'verbandbuch' => $k->recht('verbandbuch')];
-    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'] || $r['bewerbungen'];
+        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan'), 'bewerbungen' => $k->recht('bewerbungen'), 'verbandbuch' => $k->recht('verbandbuch'), 'ausbildung' => $k->recht('ausbildung')];
+    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'] || $r['bewerbungen'] || $r['ausbildung'];
     $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'] || $r['dienstplan'] || $r['verbandbuch'];
     $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'] || $r['dienstplan'] || $r['verbandbuch'];
     if (!$r['eigenes']) $k->verweigern();
@@ -201,6 +201,20 @@ try {
         header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
         echo Ansicht::fortbildungenDruck($k->praxis()['name']);
+        exit;
+    }
+    // ---- Zeitplan der Ausbildung zum Drucken: der eigene oder, mit dem Recht „ausbildung“, jeder ------------------------------------
+    if ($rel === '/ausbildung-druck') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $nr = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? (int)$_GET['ma'] : ($ich ? (int)$ich['id'] : 0);
+        if (!$r['ausbildung'] && !($ich && $nr === (int)$ich['id'])) $k->verweigern();
+        $m = Personal::mitarbeiter($nr, Zeiten::heute());
+        if (!$m || $m['art'] !== 'azubi' || !Ausbildung::uebernommen()) { http_response_code(404); echo 'Für diese Person gibt es keinen Ausbildungsplan.'; exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo AusbildungAnsicht::druck($m, $k->praxis()['name']);
         exit;
     }
     // ---- Arbeitszeugnis: Druckseite des gespeicherten Entwurfs und Textvorschau aus den Klickvorlagen (nur Recht „akte“) ------------
@@ -592,6 +606,42 @@ try {
                 case 'dokument-loeschen':
                     $darf($r['akte']);
                     pe_weiter($akte(Dokumente::loeschen($id, $wer), 'dokumente'), 'dok-weg');
+                // ---- Weitere Anträge: Arbeitskleidung, Fahrtkosten, Arzttermin ----
+                case 'antrag-stellen':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich || !$ich['aktiv']) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    Antraege::stellen($ich, $_POST);
+                    pe_weiter($base . '/urlaub?ansicht=sonst', 'antrag');
+                case 'antrag-zurueck':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    Antraege::zurueckziehen($id, $ich ? (int)$ich['id'] : 0);
+                    pe_weiter($base . '/urlaub?ansicht=sonst', 'antrag-zurueck');
+                case 'antrag-entscheiden':
+                    $darf($r['urlaub']);
+                    Antraege::entscheiden($id, ($_POST['ja'] ?? '') === '1', $_POST['antwort'] ?? '', $wer);
+                    pe_weiter($base . '/urlaub?ansicht=sonst', ($_POST['ja'] ?? '') === '1' ? 'antrag-ja' : 'antrag-nein');
+                // ---- Ausbildungsweg ----
+                case 'ausbildung-stufe':
+                case 'ausbildung-zurueck':
+                    $darf($r['ausbildung']);
+                    $neu = $aktion === 'ausbildung-stufe';
+                    $gut = $neu ? Ausbildung::abzeichnen($ma, $zahl('k'), $zahl('war'), $wer) : Ausbildung::zuruecknehmen($ma, $zahl('k'), $zahl('war'), $wer);
+                    pe_weiter($hier, $gut ? ($neu ? 'ausb-stufe' : 'ausb-zurueck') : 'ausb-schon');
+                case 'ausbildung-uebernehmen':
+                    $darf($r['ausbildung']);
+                    Ausbildung::uebernehmen();
+                    pe_weiter($base . '/team?ansicht=ausbildung', 'ausb-plan');
+                case 'ausbildung-bereich':
+                    $darf($r['ausbildung']);
+                    pe_weiter($base . '/team?ansicht=ausbildung&plan=1&b=' . Ausbildung::bereichSpeichern($id, $_POST), 'ausb-bereich');
+                case 'ausbildung-bereich-weg':
+                    $darf($r['ausbildung']);
+                    Ausbildung::bereichLoeschen($id);
+                    pe_weiter($base . '/team?ansicht=ausbildung&plan=1', 'ausb-bereich-weg');
+                case 'ausbildung-beginn':
+                    $darf($r['ausbildung']);
+                    Ausbildung::beginnSetzen($ma, $_POST['ab'] ?? '');
+                    pe_weiter($hier, 'ausb-beginn');
                 case 'urlaub-antrag':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
                     if ($r['urlaub'] && isset($_POST['ma']) && $ma < 1) throw new InvalidArgumentException('Bitte wählen Sie, für wen Sie eintragen.');

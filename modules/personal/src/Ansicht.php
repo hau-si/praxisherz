@@ -27,6 +27,8 @@ final class Ansicht {
         'ueberstunden' => 'Als Überstunden freigegeben. Die Zeit zählt jetzt mit.', 'ueberstunden-weg' => 'Entscheidung zurückgenommen.', 'ueberstunden-nicht' => 'Entschieden: Die Zeit wird nicht gewertet. Grund und Name stehen im Rechenweg des Tages.',
         'monat-bestaetigt' => 'Danke – Ihre Zeiten sind bestätigt. Ändert sich danach noch etwas, bestätigen Sie erneut.', 'monat-zu' => 'Monat abgeschlossen. Die Zeiten sind jetzt gesperrt.', 'monat-offen' => 'Monat wieder geöffnet.', 'krank-au' => 'Vermerkt.',
         'meldung' => 'Gemeldet. Die Praxisleitung bestätigt den Eintrag; das Zertifikat können Sie gleich als PDF dazulegen.', 'meldung-zurueck' => 'Meldung zurückgezogen.', 'meldung-ja' => 'Bestätigt und eingetragen.', 'meldung-nein' => 'Nicht bestätigt. Die Person sieht Ihre Antwort in ihrem Bereich.',
+        'ausb-stufe' => 'Abgezeichnet.', 'ausb-zurueck' => 'Letzte Stufe zurückgenommen.', 'ausb-schon' => 'Der Stand hatte sich schon geändert. Bitte noch einmal ansehen.', 'ausb-plan' => 'Plan übernommen.', 'ausb-bereich' => 'Bereich gespeichert.', 'ausb-bereich-weg' => 'Bereich gelöscht.', 'ausb-beginn' => 'Beginn gespeichert.',
+        'antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'antrag-ja' => 'Genehmigt.', 'antrag-nein' => 'Abgelehnt.', 'antrag-zurueck' => 'Antrag zurückgezogen.',
         'frist-geaendert' => 'Frist geändert.', 'checkpunkt' => 'Punkt gespeichert.', 'checkpunkt-weg' => 'Punkt gelöscht.', 'zeugnis' => 'Entwurf gespeichert.', 'zeugnis-weg' => 'Entwurf gelöscht.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
@@ -39,7 +41,7 @@ final class Ansicht {
         'dokumente' => ['Dokumente', 'akte'], 'zeugnis' => ['Zeugnis', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
     /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, urlaub, dienstplan, leitung (eines der fünf Leitungsrechte), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'verbandbuch' => false, 'leitung' => false, 'einst' => false];
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'verbandbuch' => false, 'ausbildung' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -149,7 +151,7 @@ final class Ansicht {
         if (self::$r['zeiten']) $zaehler['/team'] += count(Zeiten::antraegeOffen());
         if (self::$r['akte']) $zaehler['/team'] += Lehrpraxis::anfragen();
         if (self::$r['bewerbungen']) $zaehler['/team'] = ($zaehler['/team'] ?? 0) + Bewerbungen::neue();
-        if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
+        if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene()) + Antraege::offene();
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
         $seiten = self::leiste($route);
         // Verbandbuch als Ansicht unter „Team“: dieser Knopf ist dann der aktuelle
@@ -253,7 +255,7 @@ final class Ansicht {
             foreach ($eigene as $f) $o .= self::fristZeile(['klein' => in_array($f['art'], ['stufe', 'befristung'], true) ? '' : $f['klein']] + $f, false);
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
-        $o .= '</section></div>' . self::meineEinarbeitung($m) . '<section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::stundenZeile((int)$m['id'], self::heute())
+        $o .= '</section></div>' . self::meineEinarbeitung($m) . AusbildungAnsicht::meine($m) . '<section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::stundenZeile((int)$m['id'], self::heute())
             . '<p class="pe-knoepfe">' . self::nachweisDruck((int)$m['id'], (int)substr(self::heute(), 0, 4)) . '</p>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id']) . self::meineQualifikationen($m) . self::melden($m, $get)
             . '</section>';
         return $o . '</div>';
@@ -281,6 +283,7 @@ final class Ansicht {
     private static function leitungsStart(): string {
         $punkte = [];
         if (self::$r['urlaub'] && ($n = count(Urlaub::offene()))) $punkte[] = [$n === 1 ? '1 Urlaubsantrag' : $n . ' Urlaubsanträge', self::u('/urlaub', ['ansicht' => 'antraege']), 'Entscheiden'];
+        if (self::$r['urlaub'] && ($n = Antraege::offene())) $punkte[] = [$n === 1 ? '1 weiterer Antrag' : $n . ' weitere Anträge', self::u('/urlaub', ['ansicht' => 'sonst']), 'Entscheiden'];
         if (self::$r['dienstplan'] && ($n = count(Dienst::tauschListe(['angenommen'])))) $punkte[] = [$n === 1 ? '1 Diensttausch' : $n . ' Tauschwünsche', self::u('/dienstplan', ['ansicht' => 'tausch']), 'Bestätigen'];
         if (self::$r['zeiten'] && ($n = count(Zeiten::antraegeOffen()))) $punkte[] = [$n === 1 ? '1 Zeitkorrektur' : $n . ' Zeitkorrekturen', self::u('/team', ['ansicht' => 'zeiten']), 'Freigeben'];
         if (self::$r['leitung'] && ($n = self::dringend(Fristen::alle(self::fristRechte(), self::heute())))) $punkte[] = [$n === 1 ? '1 dringende Frist' : $n . ' dringende Fristen', self::u('/team', ['ansicht' => 'fristen']), 'Ansehen'];
@@ -377,12 +380,15 @@ final class Ansicht {
     // ---- Team ------------------------------------------------------------------------------------------------------------
 
     /** Reiter der Seite Team = große Überschrift der geöffneten Ansicht */
-    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen', 'homepage' => 'Stellen und Lehrplätze', 'verbandbuch' => 'Verbandbuch'];
+    private const TEAM = ['' => 'Akten', 'fristen' => 'Fristen', 'zeiten' => 'Zeiten', 'fortbildungen' => 'Fortbildungen', 'ausbildung' => 'Ausbildung', 'gehalt' => 'Gehalt und Kosten', 'lehrpraxis' => 'Lehrpraxis', 'bewerbungen' => 'Bewerbungen', 'homepage' => 'Stellen und Lehrplätze', 'verbandbuch' => 'Verbandbuch'];
+
+    /** Eines der Rechte, mit denen man Akten und Fristen des Teams sieht (nur „Bewerbungen“ oder „Ausbildung“ genügt nicht). */
+    private static function aktenRecht(): bool { return self::$r['akte'] || self::$r['gehalt'] || self::$r['gespraeche'] || self::$r['fortbildungen'] || self::$r['zeiten']; }
 
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen'],
+        foreach (['' => self::aktenRecht(), 'fristen' => self::aktenRecht(), 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'ausbildung' => self::$r['ausbildung'] && ($ansicht === 'ausbildung' || Ausbildung::azubis()), 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen'],
             'homepage' => self::$r['akte'] || self::$r['bewerbungen'], 'verbandbuch' => self::verbandOhneKnopf()] as $k => $darf) {
             if (!$darf) continue;
             $text = ['gehalt' => 'Gehalt', 'homepage' => 'Homepage'][$k] ?? self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
@@ -396,14 +402,15 @@ final class Ansicht {
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis', 'bewerbungen', 'homepage'], true) ? (string)$get['ansicht'] : '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'ausbildung', 'lehrpraxis', 'bewerbungen', 'homepage'], true) ? (string)$get['ansicht'] : '';
         if ($ansicht !== '' && $ansicht !== 'fristen' && !($ansicht === 'homepage' ? self::$r['akte'] || self::$r['bewerbungen'] : self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht])) $ansicht = '';
-        // Nur das Recht „Bewerbungen“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
-        if ($ansicht === '' && self::$r['bewerbungen'] && !self::$r['akte'] && !self::$r['gehalt'] && !self::$r['gespraeche'] && !self::$r['fortbildungen'] && !self::$r['zeiten']) $ansicht = 'bewerbungen';
+        // Nur das Recht „Bewerbungen“ oder „Ausbildung“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
+        if (in_array($ansicht, ['', 'fristen'], true) && !self::aktenRecht()) $ansicht = self::$r['bewerbungen'] ? 'bewerbungen' : 'ausbildung';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team', self::TEAM[$ansicht]) . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
         if ($ansicht === 'fortbildungen') return $o . self::fortbildungenSeite($get) . '</div>';
+        if ($ansicht === 'ausbildung') return $o . AusbildungAnsicht::seite($get) . '</div>';
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
         if ($ansicht === 'lehrpraxis') return $o . LehrAnsicht::seite($get) . '</div>';
@@ -1145,7 +1152,7 @@ final class Ansicht {
     }
 
     /** Anfang einer Druckseite ohne Rahmen (wie der Arbeitszeitnachweis). */
-    private static function druckKopf(string $titel, string $praxis, string $h1, string $unter): string {
+    public static function druckKopf(string $titel, string $praxis, string $h1, string $unter): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' . pe_h($titel) . '</title>'
             . '<link rel="stylesheet" href="' . pe_h(pe_basis()) . '/assets/nachweis.css' . $v('nachweis.css') . '"><script src="' . pe_h(pe_basis()) . '/assets/nachweis.js' . $v('nachweis.js') . '" defer></script></head><body>'
@@ -1361,7 +1368,7 @@ final class Ansicht {
 
     public static function hinweise(): array {
         $ich = Personal::zumLogin(self::$login, self::heute());
-        $out = array_merge(ZeitAnsicht::hinweise($ich), UrlaubAnsicht::hinweise($ich), DienstAnsicht::hinweise($ich), VerbandbuchAnsicht::hinweise());
+        $out = array_merge(ZeitAnsicht::hinweise($ich), UrlaubAnsicht::hinweise($ich), AntragAnsicht::hinweise($ich), DienstAnsicht::hinweise($ich), VerbandbuchAnsicht::hinweise());
         if (self::$r['leitung']) {
             $f = array_values(array_filter(Fristen::alle(self::fristRechte(), self::heute()), fn($x) => $x['art'] !== 'fehlt'));
             $rot = count(array_filter($f, fn($x) => $x['stufe'] === 'err'));
@@ -1385,7 +1392,10 @@ final class Ansicht {
             if (self::$r['akte'] && $m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {
                 $out[] = ['titel' => 'Erinnerung per E-Mail nicht verschickt', 'text' => mb_substr((string)$m['meldung'], 0, 160), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => self::u('/einstellungen') . '#erinnerungen'];
             }
-        } elseif (($m = Personal::zumLogin(self::$login, self::heute()))) {
+        }
+        // Eigene Fristen, wenn die Liste oben sie nicht schon enthält
+        if (!self::aktenRecht() && $ich) {
+            $m = $ich;
             $f = array_values(array_filter(Fristen::alle(['fortbildungen' => true, 'gespraeche' => true], self::heute(), 30, $m['id']), fn($x) => $x['art'] !== 'fehlt'));
             if ($f) $out[] = ['titel' => $f[0]['titel'], 'text' => $f[0]['tage'] < 0 ? 'war fällig am ' . Personal::d($f[0]['datum']) : 'am ' . Personal::d($f[0]['datum']), 'marke' => Fristen::wann($f[0]['tage']),
                 'stufe' => $f[0]['tage'] < 0 ? 'err' : 'warn', 'zahl' => count($f), 'link' => self::u('/')];
