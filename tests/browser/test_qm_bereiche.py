@@ -77,7 +77,8 @@ class QmBereiche(unittest.TestCase):
         s = self.seite(390, 844, als='carla')
         s.goto(self.url + '/wunde')
         anfragen = []
-        s.on('request', lambda r: anfragen.append(r.url))
+        # Das Seitensymbol lädt Chrome erst nach der Seite.
+        s.on('request', lambda r: r.url.endswith('/assets/favicon.svg') or anfragen.append(r.url))
         zeilen = s.locator('[data-qm-wunde] tbody tr')
         self.assertEqual(zeilen.locator('visible=true').count(), 0)
         s.locator('label.vg-chip', has_text='keine').click()
