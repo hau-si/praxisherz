@@ -392,6 +392,10 @@ try {
             } elseif ($aktion === 'druck-vorwahl' && ($darfVorlage || $k->istAdmin())) {
                 Seite::einstellungSetzen('druck_nachher', ($_POST['druck_nachher'] ?? '') === '1' ? '1' : '');
                 $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'stift-im-pdf' && $k->istAdmin()) {
+                $an = ($_POST['stift_im_pdf'] ?? '') === '1';
+                Seite::einstellungSetzen('stift_im_pdf', $an ? '1' : '0');
+                $meldung = $an ? 'Stiftdaten kommen verschlüsselt ins PDF.' : 'Stiftdaten bleiben ab jetzt beim Vorgang und werden mit ihm gelöscht.';
             } elseif ($aktion === 'einwilligung-zeit' && ($darfVorlage || $k->istAdmin())) {
                 Seite::einwilligungMonateSetzen($_POST['monate'] ?? '');
                 $meldung = 'Gültigkeit von Einwilligungen gespeichert.';
@@ -452,7 +456,7 @@ try {
     \PraxisherzSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
-    echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), $rel === '/vorgaenge' ? Seite::vorgaengeListe(Ansicht::$filter = Seite::listenFilter($_GET)) : Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+    echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), $rel === '/vorgaenge' ? Seite::vorgaengeListe(Ansicht::$filter = Seite::listenFilter($_GET)) : Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf(), $rel)]);
 } catch (Throwable $e) {
     http_response_code(500);
     echo 'Die Signatur-Seite ist gerade nicht erreichbar.';

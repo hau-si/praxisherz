@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.3-beta.1",
+    "punkte": [
+      {
+        "titel": "Unterschrift: Stiftdaten bleiben erhalten",
+        "text": "Die Stiftdaten vom Pad liegen jetzt verschlüsselt im unterschriebenen PDF, statt nach 30 Tagen gelöscht zu werden. Der Schlüssel steht auf dem Schlüsselblatt; bitte drucken Sie es neu.",
+        "link": "/hilfe/signatur#stiftdaten",
+        "modul": "signatur"
+      }
+    ]
+  },
+  {
     "version": "0.22.2-beta.1",
     "punkte": [
       {

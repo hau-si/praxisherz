@@ -484,6 +484,10 @@ vorhandenen Beurteilungen; was nicht messbar ist, wird nie grün angezeigt, sond
 2. **Verschlüsselung auf dem Server:** Repository-Passwort wird bei der Einrichtung zufällig erzeugt (mindestens
    32 Zeichen), liegt nur für root lesbar auf dem Server und auf dem ausgedruckten **Wiederherstellungsblatt**
    (Praxistresor). Nie auf dem NAS, nie im Webinterface nach der Einrichtung.
+   Auf dem Blatt steht auch der **Schlüssel für die Stiftdaten** der Unterschriften (`stiftschluessel.py`): ein P-256-Paar,
+   fest aus dem Passwort der Sicherung abgeleitet und nicht eigens gespeichert. Das Modul Signatur bekommt nur den
+   öffentlichen Teil (`/var/lib/praxisherz/sicherung/stiftdaten.json`) und verschlüsselt damit die Stiftdaten im PDF
+   (ab Werk an, abschaltbar). Wer das Passwort der Sicherung hat, kann diesen Schlüssel berechnen, umgekehrt nicht.
 3. **Ziel:** NAS mit eigenem Benutzer, der nur den Backup-Ordner sieht. Kein Gastzugriff.
    - **Empfohlen: SFTP** mit eigenem SSH-Schlüssel und fest geprüftem Server-Schlüssel des NAS.
    - Optional: restic-REST-Server im Nur-Anfügen-Modus.

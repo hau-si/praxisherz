@@ -3,11 +3,11 @@ titel: Signatur: am Pad unterschreiben
 kurz: Vertrag, Aufklärung oder Datenschutzerklärung am Unterschriftenpad unterschreiben lassen und Texte anpassen.
 gruppe: Im Praxisalltag
 reihe: 80
-suche: signatur unterschrift unterschreiben unterschriftenpad pad vertrag igel-vertrag aufklärung datenschutz einwilligung datenschutzerklärung patient dokument vorlage text ändern editor pdf
+suche: signatur unterschrift unterschreiben unterschriftenpad pad vertrag igel-vertrag aufklärung datenschutz einwilligung datenschutzerklärung patient dokument vorlage text ändern editor pdf stiftdaten biometrisch schriftgutachten gutachten nachweis bestritten
 programm: /signatur/
 symbol: unterschrift
-seiten: /signatur/editor#vorlage
-stand: 25.12.2026
+seiten: /signatur/editor#vorlage /signatur/einstellungen#stiftdaten
+stand: 30.12.2026
 ---
 Der Patient liest das Dokument auf dem Pad und unterschreibt dort. Das fertige PDF kommt in die Akte in T2med. Sie öffnen das links mit [[Signatur]].
 
@@ -46,3 +46,23 @@ Ziehen Sie links einen Baustein, zum Beispiel [[Ankreuzfeld]], an die richtige S
 Klicken Sie auf [[Speichern]]. Schon unterschriebene Dokumente ändern sich dadurch nicht.
 
 > Achtung: Die mitgelieferten Texte sind Muster. Lassen Sie sie prüfen, bevor Patienten sie unterschreiben.
+
+## Stiftdaten für ein Schriftgutachten {#stiftdaten}
+
+Das Pad merkt sich, wie der Stift geführt wurde. Das hilft, wenn jemand seine Unterschrift bestreitet. Diese Stiftdaten liegen verschlüsselt im unterschriebenen PDF und bleiben so lange erhalten wie das Dokument. Dafür muss die Datensicherung eingerichtet sein.
+
+> Achtung: Es sind biometrische Daten. Klären Sie Rechtsgrundlage und Patienteninformation mit Ihrer Datenschutzberatung. Auch PDFs, die Sie weitergeben, enthalten die Stiftdaten, aber nur verschlüsselt.
+
+#### Schlüssel ausdrucken
+Der Schlüssel steht auf dem Schlüsselblatt der Sicherung. Ist Ihr Blatt älter, öffnen Sie Einrichtung → Sicherung, klicken Sie auf „Schlüsselblatt“ und dann auf [[Schlüsselblatt neu erzeugen]]. Drucken Sie es und klicken Sie danach auf [[Blatt ist gedruckt – vom Server löschen]].
+
+#### Stiftdaten öffnen
+Klicken Sie in der Signatur auf [[Einstellungen]] und dort auf „Stiftdaten im PDF“. Wählen Sie das PDF aus der Akte, tippen Sie den Schlüssel vom Schlüsselblatt ein und klicken Sie auf [[Stiftdaten öffnen]]. PDF und Schlüssel bleiben in Ihrem Browser.
+
+#### Weitergeben
+Vergleichen Sie Text und Prüfsumme mit dem Dokument in der Akte. Laden Sie die Stiftdaten als Datei herunter und geben Sie sie dem Schriftsachverständigen.
+
+> Klappt nicht: „In diesem PDF sind keine Stiftdaten“ heißt, das Dokument ist älter als diese Funktion, sie war abgeschaltet oder ein anderes Programm hat den Anhang entfernt.
+
+#### Abschalten
+Ein Admin nimmt an derselben Stelle den Haken heraus und klickt auf [[Speichern]]. Die Stiftdaten liegen dann nur auf dem Server und werden nach 30 Tagen gelöscht.

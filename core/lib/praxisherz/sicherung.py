@@ -39,6 +39,7 @@ from pathlib import Path
 from . import manifest
 from . import ablage
 from . import dateien
+from . import stiftschluessel
 from . import t2med_geheim
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
@@ -534,6 +535,33 @@ def wartung_section(lauf=subprocess.run) -> str:
             f'<tr><td>Benutzer</td><td><code>{h(konto)}</code></td></tr><tr><td>Passwort</td><td><code>{h(pw)}</code></td></tr></table>')
 
 
+def stift_section(password: str) -> str:
+    """Abschnitt „Stiftdaten“: öffnet die biometrischen Daten, die das Modul Signatur verschlüsselt ins unterschriebene PDF legt."""
+    from html import escape as h
+    try:
+        text, kennung = stiftschluessel.fuer_blatt(password)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        print(f'Schlüsselblatt ohne Schlüssel für die Stiftdaten ({type(e).__name__}).')       # das Blatt für die Sicherung ist wichtiger
+        return ''
+    return ('<h2>Schlüssel für Stiftdaten (Unterschriftenpad)</h2><p>Öffnet die Stiftdaten, die in unterschriebenen PDFs verschlüsselt liegen, zum Beispiel für ein '
+            'Schriftgutachten: Praxisherz → Signatur → Einstellungen → Stiftdaten im PDF. Er öffnet nicht die Sicherung.</p>'
+            f'<p><code style="font-size:12pt">{h(text)}</code></p>{_qr(text)}<p>Kennung: <code style="font-size:11pt">{h(kennung)}</code>. '
+            'Sie steht auch im PDF. Hat ein älteres Blatt eine andere Kennung, bewahren Sie es ebenfalls auf: Nur damit lassen sich die PDFs aus dieser Zeit öffnen.</p>')
+
+
+def stift_freigeben() -> None:
+    """Öffentlichen Teil des Schlüssels für das Modul Signatur hinlegen, sobald es ein Passwort der Sicherung gibt. Auf den Druck eines neuen Blatts muss das nicht
+    warten: Der geheime Teil lässt sich jederzeit aus dem Passwort berechnen, das schon auf jedem Schlüsselblatt steht. Hält nie die Sicherung auf."""
+    try:
+        neu = stiftschluessel.fuer_modul((ETC / 'passwort').read_text(encoding='utf-8').strip())
+        if _json(STATE / stiftschluessel.DATEI) != neu:
+            _write(STATE / stiftschluessel.DATEI, neu, 0o644)
+    except FileNotFoundError:
+        return              # Sicherung noch nicht eingerichtet
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        print(f'Schlüssel für die Stiftdaten nicht bereitgestellt ({type(e).__name__}).')
+
+
 def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
     """Schlüsselblatt für den Admin (HTML zum Drucken): Passwort der Sicherung, Ablage, SSH-Schlüssel, Fingerabdrücke.
     Wird nach der Bestätigung „gedruckt“ vom Server gelöscht."""
@@ -547,7 +575,7 @@ def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
             'Wer dieses Blatt hat, kann die Sicherung lesen.</p>'
             f'<table><tr><td>Passwort</td><td><code>{h(password)}</code></td></tr><tr><td>Ablage</td><td>{h(where)}</td></tr>'
             f'<tr><td>Repository-ID</td><td><code>{h(repo_id)}</code></td></tr><tr><td>Programm</td><td>restic (https://restic.net)</td></tr></table>'
-            + key_section(ziel) + online_section() + wartung_section() +
+            + key_section(ziel) + online_section() + stift_section(password) + wartung_section() +
             '<h2>Nach einem Totalausfall</h2><ol><li>Neue VM mit Ubuntu Server 26.04 anlegen, Praxisherz herunterladen.</li>'
             '<li><code>sudo bash installer/install.sh --wiederherstellen</code> und die Angaben von diesem Blatt eingeben.</li></ol>'
             '<h2>Von Hand (ohne Praxisherz)</h2><p>Auf einem Rechner mit restic: <code>restic -r &lt;Ablage&gt; snapshots</code>, Passwort von oben eingeben, '
@@ -570,6 +598,7 @@ def setup(ziel: dict, practice: str) -> str:
     current = settings()
     _write(ETC / 'einstellungen.json', {**current, 'ziel': z, 'aufbewahren': current.get('aufbewahren', KEEP_DEFAULT), 'repository_id': cfg.get('id', '')}, 0o600)
     _write(STATE / 'blatt.html', sheet(password, z, cfg.get('id', ''), practice), 0o640, 'ph-core')
+    stift_freigeben()
     set_status(eingerichtet=int(time.time()))
     return 'Sicherung eingerichtet. Bitte jetzt das Schlüsselblatt drucken.'
 
@@ -581,6 +610,7 @@ def new_sheet(practice: str) -> str:
         raise Fehler('Die Sicherung ist noch nicht eingerichtet.')
     password = (ETC / 'passwort').read_text(encoding='utf-8').strip()
     _write(STATE / 'blatt.html', sheet(password, s['ziel'], s.get('repository_id', ''), practice), 0o640, 'ph-core')
+    stift_freigeben()
     return 'Schlüsselblatt erzeugt. Bitte drucken und danach als gedruckt bestätigen.'
 
 
@@ -1249,6 +1279,7 @@ def backup() -> dict:
 
 def _backup(s: dict) -> dict:
     started = time.time()
+    stift_freigeben()
     paths, excludes, notes = prepare()
     exfile = Path(tempfile.mkstemp(prefix='praxisherz-ausschluss-')[1])
     exfile.write_text('\n'.join(excludes) + '\n')

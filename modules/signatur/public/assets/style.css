@@ -314,3 +314,6 @@ select.us-sprache { width: auto; min-height: 34px; padding: 2px 6px; font-size: 
 :is(.vg-aktionen, .us-aktionen > div) .us-frage { order: 1; flex: 1 0 100%; display: grid; gap: 4px; justify-items: inherit; white-space: normal; }
 .us-aktionen > div:has(.us-frage) { flex-wrap: wrap; }
 .us-frage form { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Stiftdaten aus einem PDF (stiftdaten.js) */
+.us-lang { overflow-wrap: anywhere; }
+.us-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }

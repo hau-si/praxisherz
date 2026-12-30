@@ -25,7 +25,7 @@ Klicken Sie ein paar Mal im Jahr auf [[Probe-Wiederherstellung]]. Praxisherz pr�
 
 > Tipp: Tragen Sie unter „Benachrichtigung bei Fehlern“ eine E-Mail-Adresse ein. Dann merken Sie es, wenn eine Sicherung ausfällt.
 
-> Achtung: Haben Sie das Schlüsselblatt nicht mehr, klicken Sie weiter unten auf „Schlüsselblatt“ und dann auf [[Schlüsselblatt neu erzeugen]]. Ohne dieses Blatt lässt sich die Sicherung nach einem Schaden am Server nicht mehr öffnen.
+> Achtung: Haben Sie das Schlüsselblatt nicht mehr, klicken Sie weiter unten auf „Schlüsselblatt“ und dann auf [[Schlüsselblatt neu erzeugen]]. Auf dem Blatt steht auch der Schlüssel für die Stiftdaten der Unterschriften. Ohne dieses Blatt lässt sich die Sicherung nach einem Schaden am Server nicht mehr öffnen.
 
 > Klappt nicht: Meist ist der Netzwerkspeicher aus oder sein Passwort wurde geändert. Den Grund lesen Sie im Protokoll der Sicherung.
 

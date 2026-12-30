@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.2-beta.1
+
+- **Stiftdaten bleiben erhalten:** Die biometrischen Daten der Unterschrift liegen ab jetzt verschlüsselt im unterschriebenen PDF. Bisher wurden sie nach 30 Tagen gelöscht. Auf dem Server gibt es sie danach nicht mehr lesbar. Abschalten: Einstellungen → Stiftdaten im PDF.
+- Der Schlüssel zum Öffnen steht auf dem Schlüsselblatt der Sicherung. An derselben Stelle lässt sich ein PDF prüfen und öffnen; PDF und Schlüssel bleiben im Browser.
+- **Berichtigt:** Im PDF stand, die biometrischen Daten seien „in der Praxis gespeichert“, obwohl sie nach 30 Tagen gelöscht wurden. Ohne Einbetten steht dort jetzt „vorübergehend“.
+- **Von Hand:** Rechtsgrundlage und Patienteninformation für die biometrischen Daten mit der Datenschutzberatung klären, sonst abschalten. Das Schlüsselblatt bei Gelegenheit neu drucken (Einrichtung → Sicherung).
+- Braucht Basis 0.22.3-beta.1 und eine eingerichtete Datensicherung. Nur mit Tests geprüft, nicht mit echtem Pad und nicht, ob T2med den Anhang im PDF behält.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Beim Wechsel zu Doku bleibt der Patient erhalten, in beide Richtungen.

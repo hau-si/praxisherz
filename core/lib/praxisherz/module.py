@@ -80,6 +80,7 @@ UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg
 # Zusatzinhalte, die der Dienst praxisherz-lizenz ablegt (regelpakete.py), und der Bestand aus früheren Versionen (bestand_sichern): nur lesen
 LIZENZ_ORDNER = {'auswertung': ('/var/lib/praxisherz/lizenz/regelpakete/', '/var/lib/praxisherz/lizenz/regelpakete-bestand/'),
                  'fragebogen': ('/var/lib/praxisherz/lizenz/zusatz/fragebogen/', '/var/lib/praxisherz/lizenz/zusatz-bestand/fragebogen/')}
+STIFT_DATEI = {'signatur': ('/var/lib/praxisherz/sicherung/stiftdaten.json',)}      # nur der öffentliche Schlüssel (stiftschluessel.py)
 BESTAND = {'auswertung': ('pakete', 'regelpakete-bestand'), 'fragebogen': ('scores', 'zusatz-bestand/fragebogen/scores')}      # Ordner im Modul → unter lizenz/
 # beispiel: nur für Tests, nie installierbar.
 EXCLUDED = frozenset({'beispiel'})
@@ -666,7 +667,7 @@ def fpm_conf(m: dict) -> str:
                 f'/var/spool/praxisherz/google/{mid}/', f'/etc/praxisherz/verbindungen/google/{mid}.json',
                 '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/',
                 *patienten_ordner[1:],
-                *LIZENZ_ORDNER.get(mid, ())]
+                *LIZENZ_ORDNER.get(mid, ()), *STIFT_DATEI.get(mid, ())]
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ph-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
         '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = warning', 'daemonize = no', '',

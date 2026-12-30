@@ -1,14 +1,22 @@
+import base64
+import hashlib
+import json
 import os
 import re
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 import paddienst  # noqa: E402
+import padnachweis  # noqa: E402
 import padpdf  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'core', 'lib'))
+from praxisherz import stiftschluessel  # noqa: E402
 
 
 def texte(pdf: bytes) -> str:
@@ -61,7 +69,7 @@ class PdfTest(unittest.TestCase):
         self.assertIn(b'/Subtype /Image', pdf)
         t = texte(pdf)
         for erwartet in ('Praxis Dr. med. Erika Beispiel', 'Max Mustermann', 'geb. 01.02.1970', 'IGeL-Vereinbarung', 'Kosten: 26,23 € (GOÄ 417) – „selbst“',
-                         'Unterschriftsnachweis', 'Gerät: signotec-Pad „Empfang“', 'Vorgang: 7', 'Biometrische Daten: in der Praxis gespeichert'):
+                         'Unterschriftsnachweis', 'Gerät: signotec-Pad „Empfang“', 'Vorgang: 7', 'Stiftdaten: vorübergehend in der Praxis gespeichert'):
             self.assertIn(erwartet, t)
         seiten = int(re.search(rb'/Count (\d+)', pdf).group(1))
         self.assertGreater(seiten, 1)
@@ -71,6 +79,127 @@ class PdfTest(unittest.TestCase):
         lagen = re.findall(rb'(\d{10}) 00000 n', pdf[start:])
         for i, lage in enumerate(lagen, 1):
             self.assertTrue(pdf[int(lage):].startswith(b'%d 0 obj' % i))
+
+    def _mit_stift(self, an=None, schluessel=True):
+        """Vorgang 7 mit zwei Unterschriften; liefert (Verbindung, geheimer Teil)."""
+        from PIL import Image
+        from unittest import mock
+        c = sqlite3.connect(':memory:')
+        c.row_factory = sqlite3.Row
+        c.executescript("""CREATE TABLE pads (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT);
+            CREATE TABLE vorgaenge (id INTEGER PRIMARY KEY, titel TEXT, text TEXT, patient TEXT, status TEXT, unterschrieben INTEGER, pad_id INTEGER,
+              geburtsdatum TEXT, praxis TEXT, zweite TEXT);
+            INSERT INTO vorgaenge VALUES (7, 'IGeL-Vereinbarung', 'Text „Ä“', 'Max Mustermann', 'unterschrieben', 1795000000, 1, '01.02.1970', '', 'Ärztin');""")
+        if an is not None:      # ohne Eintrag gilt die Vorgabe: an
+            c.execute("INSERT INTO einstellungen VALUES ('stift_im_pdf', ?)", (an,))
+        for name in ('7.png', '7-2.png'):
+            Image.new('RGBA', (60, 20), (0, 0, 0, 255)).save(os.path.join(self.ordner, name))
+        for name, roh in (('7.sdb', b'erste erfunden'), ('7-2.sdb', b'zweite erfunden')):
+            with open(os.path.join(self.ordner, name), 'wb') as fh:
+                fh.write(roh)
+        datei = os.path.join(self.ordner, 'stiftdaten.json')
+        if schluessel:
+            with open(datei, 'w') as fh:
+                json.dump(stiftschluessel.fuer_modul('aaaaa-bbbbb'), fh)
+        p = mock.patch.object(padnachweis, 'SCHLUESSEL', datei)
+        p.start()
+        self.addCleanup(p.stop)
+        return c, stiftschluessel.geheim('aaaaa-bbbbb')
+
+    def _pdf(self, c):
+        with open(padpdf.vorgang_pdf(c, 7, self.ordner), 'rb') as fh:
+            return fh.read()
+
+    def test_stiftdaten_verschluesselt_im_pdf(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        c, geheim = self._mit_stift()
+        pdf = self._pdf(c)
+        d = json.loads(re.search(rb'\{"format":"praxisherz-stiftdaten-1"[^{}]*\}', pdf).group(0))
+        eigen = ec.derive_private_key(int.from_bytes(geheim, 'big'), ec.SECP256R1())
+        einmal, empf = base64.b64decode(d['einmal']), base64.b64decode(d['empfaenger'])
+        z = eigen.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), einmal))
+        k = HKDF(hashes.SHA256(), 32, None, b'praxisherz-stiftdaten-1' + einmal + empf).derive(z)
+        inhalt = json.loads(AESGCM(k).decrypt(base64.b64decode(d['nonce']), base64.b64decode(d['daten']), b'praxisherz-stiftdaten-1'))
+        self.assertEqual([(u['wer'], base64.b64decode(u['sdb'])) for u in inhalt['unterschriften']], [('Patient', b'erste erfunden'), ('Ärztin', b'zweite erfunden')])
+        self.assertEqual((inhalt['text'], inhalt['patient'], inhalt['vorgang']), ('Text „Ä“', 'Max Mustermann', 7))
+        self.assertIn(f'Stiftdaten: verschlüsselt im PDF, Kennung {d["kennung"]}', texte(pdf))
+        self.assertIn(b'/EmbeddedFiles', pdf)
+        self.assertNotIn(base64.b64encode(b'erste erfunden'), pdf)
+        # Lesbar liegt nichts mehr da; ein zweites Erzeugen nimmt denselben Nachweis samt Prüfsumme
+        self.assertFalse([f for f in os.listdir(self.ordner) if f.endswith(('.sdb', '.tmp'))])
+        self.assertEqual(os.stat(os.path.join(self.ordner, '7.nachweis')).st_mode & 0o777, 0o600)
+        noch = self._pdf(c)
+        self.assertIn(json.dumps(d, separators=(',', ':')).encode(), noch)
+        self.assertIn('Prüfsumme: ' + hashlib.sha256(b'erste erfunden').hexdigest()[:16], texte(noch).replace('\n', ' '))
+        start = int(re.search(rb'startxref\n(\d+)', pdf).group(1))
+        for i, lage in enumerate(re.findall(rb'(\d{10}) 00000 n', pdf[start:]), 1):
+            self.assertTrue(pdf[int(lage):].startswith(b'%d 0 obj' % i))
+
+    def test_zugleich_erzeugen_verliert_nichts(self):
+        """Pad-Prozess und Nachholen des Dienstes erzeugen dasselbe PDF gleichzeitig: Am Ende sind beide Unterschriften darin."""
+        import threading
+        from unittest import mock
+        echt = os.fsync
+
+        def langsam(fd):
+            time.sleep(0.03)
+            echt(fd)
+        quelle, _ = self._mit_stift()
+        zeile = quelle.execute('SELECT * FROM vorgaenge').fetchone()
+        for lauf in range(5):
+            for name, roh in (('7.sdb', b'erste erfunden'), ('7-2.sdb', b'zweite erfunden')):
+                with open(os.path.join(self.ordner, name), 'wb') as fh:
+                    fh.write(roh)
+            fehler = []
+
+            def eins(nr, fehler=fehler):
+                try:
+                    c = mock.Mock()
+                    c.execute.side_effect = lambda sql, *a: mock.Mock(fetchone=lambda: zeile if 'FROM vorgaenge' in sql else None)
+                    time.sleep(0.01 * nr)
+                    padpdf.vorgang_pdf(c, 7, self.ordner)
+                except Exception as e:  # noqa: BLE001
+                    fehler.append(repr(e))
+            with mock.patch.object(padnachweis.os, 'fsync', langsam), mock.patch('builtins.print', side_effect=lambda *a, fehler=fehler, **k: fehler.append(a)):
+                faeden = [threading.Thread(target=eins, args=(n,)) for n in range(3)]
+                [f.start() for f in faeden]
+                [f.join() for f in faeden]
+            self.assertEqual(fehler, [], lauf)
+            with open(os.path.join(self.ordner, '7.pdf'), 'rb') as fh:
+                self.assertIn(b'praxisherz-stiftdaten-1', fh.read())
+            with mock.patch.object(padnachweis, 'verschluesseln', side_effect=AssertionError):
+                self.assertTrue(padnachweis.fertig(self.ordner, 7))
+
+    def test_reste_nach_abbruch(self):
+        """Abbruch zwischen PDF und Löschen: Der Dienst räumt beim Start auf, aber nie Stiftdaten, die neuer sind als der Nachweis."""
+        c, _ = self._mit_stift()
+        self._pdf(c)
+        offen = os.path.join(self.ordner, '7.sdb')
+        for alt, weg in ((-10, 1), (10, 0)):
+            with open(offen, 'wb') as fh:
+                fh.write(b'x')
+            t = os.stat(os.path.join(self.ordner, '7.nachweis')).st_mtime + alt
+            os.utime(offen, (t, t))
+            self.assertEqual(padnachweis.reste_weg(self.ordner), weg)
+            self.assertEqual(os.path.isfile(offen), not weg)
+        self.assertEqual(padnachweis.reste_weg(os.path.join(self.ordner, 'fehlt')), 0)
+
+    def test_stiftdaten_bleiben_ohne_einbetten(self):
+        """Aus, ohne Schlüssel oder bei einem Fehler: Das PDF entsteht, die Stiftdaten bleiben beim Vorgang."""
+        from unittest import mock
+        for fall in ('aus', 'ohne schluessel', 'fehler'):
+            with self.subTest(fall):
+                c, _ = self._mit_stift(an='0' if fall == 'aus' else None, schluessel=fall != 'ohne schluessel')
+                with mock.patch.object(padnachweis, 'verschluesseln', side_effect=RuntimeError('x')) if fall == 'fehler' else mock.MagicMock(), \
+                        mock.patch('builtins.print'):
+                    pdf = self._pdf(c)
+                self.assertIn('Stiftdaten: vorübergehend in der Praxis gespeichert', texte(pdf))
+                self.assertNotIn(b'EmbeddedFiles', pdf)
+                self.assertTrue(os.path.isfile(os.path.join(self.ordner, '7.sdb')) and os.path.isfile(os.path.join(self.ordner, '7-2.sdb')))
+                os.unlink(os.path.join(self.ordner, 'stiftdaten.json')) if fall == 'aus' else None
 
     def test_fremde_schrift_eingebettet(self):
         # Sprachfassung mit Zeichen außerhalb von WinAnsi: DejaVu Sans eingebettet, Text per ToUnicode lesbar, keine „?“.

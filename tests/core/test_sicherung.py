@@ -336,6 +336,39 @@ class Schluesselblatt(Umgebung):
         for part in ('aaaaa-bbbbb', 'BEGIN OPENSSH PRIVATE KEY', 'ssh-ed25519 AAAAerfunden', 'abc123', 'Fingerabdruck des NAS', 'Schlüsselblatt für den Admin'):
             self.assertIn(part, html)
 
+    def test_schluessel_fuer_stiftdaten(self):
+        """Der Schlüssel der Stiftdaten steht nur auf dem Blatt; das Modul bekommt den öffentlichen Teil, sobald die Sicherung eingerichtet ist."""
+        from praxisherz import stiftschluessel
+        self.s.check_target = lambda z: z
+        self.s.settings = lambda: {'ziel': {'art': 'lokal', 'pfad': '/mnt/beispiel'}, 'repository_id': 'abc123'}
+        self.s.key_section = lambda z: ''
+        (self.t / 'etc/praxisherz/sicherung').mkdir(parents=True)
+        (self.t / 'etc/praxisherz/sicherung/passwort').write_text('aaaaa-bbbbb\n')
+        text, kennung = stiftschluessel.fuer_blatt('aaaaa-bbbbb')
+        self.assertRegex(text, r'^([A-Z2-7]{4}-){13}[A-Z2-7]{4}$')
+        datei = self.t / 'data/sicherung/stiftdaten.json'
+        for _ in range(2):      # ein neues Blatt trägt denselben Schlüssel: alte PDFs bleiben lesbar
+            self.s.new_sheet('Praxis Beispiel')
+            html = (self.t / 'data/sicherung/blatt.html').read_text()
+            self.assertIn(text, html)
+            self.assertIn(kennung, html)
+        self.assertEqual(json.loads(datei.read_text()), stiftschluessel.fuer_modul('aaaaa-bbbbb'))
+        self.assertEqual(stat.S_IMODE(datei.stat().st_mode), 0o644)
+        self.assertNotIn(text.replace('-', ''), datei.read_text())
+        # Auch ohne neues Blatt (Update einer eingerichteten Sicherung); Gleiches wird nicht neu geschrieben, ohne Sicherung entsteht nichts
+        datei.unlink()
+        self.s.stift_freigeben()
+        vorher = datei.stat().st_ino
+        self.s.stift_freigeben()
+        self.assertEqual(datei.stat().st_ino, vorher)
+        datei.unlink()
+        (self.t / 'etc/praxisherz/sicherung/passwort').rename(self.t / 'weg')
+        self.s.stift_freigeben()
+        self.assertFalse(datei.exists())
+        (self.t / 'weg').rename(self.t / 'etc/praxisherz/sicherung/passwort')
+        with mock.patch.object(stiftschluessel, 'OPENSSL', '/gibt/es/nicht'), mock.patch('builtins.print'):
+            self.assertIn('Schlüsselblatt erzeugt', self.s.new_sheet('Praxis Beispiel'))
+
     def test_schluessel_vom_blatt_einsetzen(self):
         with self.assertRaises(self.s.Fehler):
             self.s.install_ssh_key('kein Schlüssel')

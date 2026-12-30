@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.1
+
+- **Schlüsselblatt:** Darauf steht jetzt auch der Schlüssel für die Stiftdaten, die das Modul Signatur verschlüsselt ins unterschriebene PDF legt (Signatur 0.1.2-beta.1). Ein älteres Blatt genügt als Reserve, denn der Schlüssel wird aus dem Passwort darauf berechnet. Er bleibt auf jedem neuen Blatt gleich, solange das Passwort der Sicherung gleich bleibt.
+- `core_api` 26: öffentlicher Schlüssel für die Stiftdaten in `/var/lib/praxisherz/sicherung/stiftdaten.json`.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.2
 
 - Endversion, gleicher Stand wie 0.22.2-beta.1. Mit ihr erscheinen die Endversionen von QM, Personal und Kalender.

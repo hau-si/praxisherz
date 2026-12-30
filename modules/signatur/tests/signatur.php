@@ -123,6 +123,16 @@ check(!(int)Seite::vorgang((int)$xss['id'])['archiviert'], 'zurückgeholt');
 $nurVorlage = Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), false, true, null, null);
 check(!str_contains($nurVorlage, '<h2>Neuer Vorgang</h2>') && str_contains($nurVorlage, 'id="ed-daten"') && !str_contains($nurVorlage, 'href="/signatur/"'), 'ohne Vorgangsrecht kein Formular');
 check(str_contains(Ansicht::kopf('/signatur', 'tok'), '/signatur/assets/app.js'), 'Kopf bindet Skript ein');
+check(!str_contains(Ansicht::kopf('/signatur', 'tok'), 'stiftdaten.js') && str_contains(Ansicht::kopf('/signatur', 'tok', '/einstellungen'), 'stiftdaten.js'), 'Skript für Stiftdaten nur in den Einstellungen');
+// Schlüssel für die Stiftdaten: nur mit gültiger Kennung vom Schlüsselblatt
+Seite::$stiftDatei = sys_get_temp_dir() . '/sg-stift-' . getmypid() . '.json';
+check(Seite::stiftKennung() === '', 'ohne Schlüsselblatt keine Kennung');
+file_put_contents(Seite::$stiftDatei, '{"kennung": "<b>"}'); check(Seite::stiftKennung() === '', 'ungültige Kennung zählt nicht');
+file_put_contents(Seite::$stiftDatei, '{"kennung": "12AB-34CD"}'); check(Seite::stiftKennung() === '12AB-34CD', 'Kennung vom Schlüsselblatt');
+check(Seite::stiftImPdf() && !str_contains(json_encode(array_filter(Seite::ueberblick(), fn($p) => $p['state'] === 'open'), JSON_UNESCAPED_UNICODE), 'Stiftdaten'), 'Stiftdaten im PDF ab Werk an');
+unlink(Seite::$stiftDatei);
+check(str_contains(json_encode(Seite::ueberblick(), JSON_UNESCAPED_UNICODE), 'Datensicherung eingerichtet sein'), 'ohne Datensicherung steht der Hinweis im Überblick');
+Seite::einstellungSetzen('stift_im_pdf', '0'); check(!Seite::stiftImPdf(), 'abschaltbar'); Seite::einstellungSetzen('stift_im_pdf', '1');
 
 // Pad-Software: Upload der signotec-ZIP (Prüfung, feste Dateinamen, nur ELF x86-64)
 $elf = "\x7fELF\x02\x01\x01" . str_repeat("\0", 9) . "\x03\x00\x3e\x00" . str_repeat('x', 2000);

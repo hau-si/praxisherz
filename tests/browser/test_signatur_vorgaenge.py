@@ -1,13 +1,17 @@
 """Signatur und Kasse im echten Browser: Seite „Vorgänge“ der Signatur (bedient wie in der Kasse), Hinweis „nicht in der Akte“ und zwei Verträge
 an der Kasse. Nur erfundene Daten; ohne Playwright oder Browser übersprungen. Aufruf: python3 -B -m unittest -v tests/browser/test_signatur_vorgaenge.py"""
+import base64
 import contextlib
+import hashlib
 import json
 import os
 import pathlib
+import random
 import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -81,6 +85,66 @@ class SignaturVorgaenge(unittest.TestCase):
 
     def namen(self, pg):
         return [n.strip() for n in pg.locator('#vg-tabelle tbody tr:visible td:nth-child(2)').all_inner_texts()]
+
+    def test_stiftdaten_oeffnen(self):
+        """PDF prüfen und mit dem Schlüssel vom Blatt öffnen, auch wenn ein anderes Programm es neu geschrieben hat; nichts geht an den Server."""
+        for o in ('core/lib', 'modules/signatur/lib'):
+            sys.path.insert(0, str(ROOT / o))
+        import padnachweis
+        import padpdf
+        from praxisherz import stiftschluessel as sk
+        stift = random.Random(1).randbytes(150_000)
+        inhalt = {'vorgang': 7, 'zeit': 1795000000, 'titel': 'IGeL-Vertrag', 'patient': 'Berta Beispiel', 'geburtsdatum': '01.02.1970', 'pad': 'Empfang', 'text': 'Text „Ä“ <b>',
+                  'unterschriften': [{'wer': 'Patient', 'sha256': hashlib.sha256(stift).hexdigest(), 'sdb': base64.b64encode(stift).decode()}]}
+        pub = sk.fuer_modul('aaaaa-bbbbb')
+        roh = padnachweis.verschluesseln(base64.b64decode(pub['schluessel']), pub['kennung'], inhalt, padnachweis.kurz(stift))
+        o = pathlib.Path(self.tmp)
+        grund = {'titel': 'IGeL-Vertrag', 'text': 'x', 'patient': 'Berta Beispiel', 'zeit': 1795000000}
+        padpdf.erzeugen({**grund, 'nachweis': {'roh': roh, 'kennung': pub['kennung'], 'pruefsumme': 'x'}}, str(o / 'mit.pdf'))
+        padpdf.erzeugen(grund, str(o / 'ohne.pdf'))
+        dateien = ['mit.pdf']
+        if shutil.which('qpdf'):
+            subprocess.run(['qpdf', '--check', str(o / 'mit.pdf')], check=True, capture_output=True)
+            subprocess.run(['qpdf', '--object-streams=generate', str(o / 'mit.pdf'), str(o / 'neu.pdf')], check=True)
+            self.assertNotIn(b'praxisherz-stiftdaten-1', (o / 'neu.pdf').read_bytes())
+            # Andere Programme setzen vor „endstream“ einen Zeilenumbruch
+            (o / 'umbruch.pdf').write_bytes((o / 'neu.pdf').read_bytes().replace(b'endstream', b'\r\nendstream'))
+            dateien += ['neu.pdf', 'umbruch.pdf']
+            subprocess.run(['qpdf', '--encrypt', 'a', 'b', '256', '--', str(o / 'mit.pdf'), str(o / 'gesperrt.pdf')], check=True)
+        pg = self.seite('/signatur/einstellungen#stiftdaten')
+        pg.locator('#stift-pdf').wait_for()
+        anfragen = []
+        pg.on('request', lambda r: anfragen.append(r.method) if r.method != 'GET' else None)
+        stand, los = pg.locator('#stift-status'), pg.locator('#stift-los')
+        text, _ = sk.fuer_blatt('aaaaa-bbbbb')
+        pg.locator('#stift-pdf').set_input_files(str(o / 'ohne.pdf'))
+        los.click()
+        stand.filter(has_text='keine Stiftdaten').wait_for()
+        falsch = padnachweis.verschluesseln(base64.b64decode(pub['schluessel']), pub['kennung'], inhalt, 'andere')
+        padpdf.erzeugen({**grund, 'nachweis': {'roh': falsch, 'kennung': pub['kennung'], 'pruefsumme': 'x'}}, str(o / 'falsch.pdf'))
+        pg.locator('#stift-schluessel').fill(text)
+        for name, erwartet in (('falsch.pdf', 'Das PDF wurde verändert'), *([('gesperrt.pdf', 'mit einem Passwort geschützt')] if len(dateien) > 1 else [])):
+            pg.locator('#stift-pdf').set_input_files(str(o / name))
+            los.click()
+            stand.filter(has_text=erwartet).wait_for()
+        for name in dateien:
+            pg.locator('#stift-pdf').set_input_files(str(o / name))
+            for eingabe, erwartet in (('', 'Stiftdaten gefunden, verschlüsselt mit dem Schlüssel ' + pub['kennung']), ('ABCD', '56 Buchstaben'),
+                                      (('A' if text[0] != 'A' else 'B') + text[1:], 'Tippfehler'), (sk.fuer_blatt('anderes')[0], 'passt nicht zum PDF'),
+                                      (text.lower().replace('-', ' '), 'Geöffnet.')):
+                pg.locator('#stift-schluessel').fill(eingabe)
+                los.click()
+                stand.filter(has_text=erwartet).wait_for()
+            erg = pg.locator('#stift-ergebnis')
+            self.assertIn('Berta Beispiel, geb. 01.02.1970', erg.inner_text())
+            self.assertEqual(erg.locator('pre').text_content(), 'Text „Ä“ <b>')
+            with pg.expect_download() as lad:
+                erg.get_by_role('button', name='Stiftdaten herunterladen (Patient)').click()
+            self.assertEqual(pathlib.Path(lad.value.path()).read_bytes(), stift)
+        self.assertEqual((anfragen, self.fehler), ([], []))
+        for breite in (390, 820, 1024):
+            pg.set_viewport_size({'width': breite, 'height': 1000})
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), breite)
 
     def test_blasen_und_suche(self):
         pg = self.seite('/signatur/vorgaenge')

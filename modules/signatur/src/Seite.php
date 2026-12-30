@@ -127,6 +127,16 @@ final class Seite {
         self::pdo()->prepare('INSERT INTO einstellungen (schluessel, wert) VALUES (?, ?) ON CONFLICT(schluessel) DO UPDATE SET wert=excluded.wert')->execute([$name, $wert]);
     }
 
+    /** Öffentlicher Teil des Schlüssels vom Schlüsselblatt (schreibt die Basis, core/lib/praxisherz/stiftschluessel.py). */
+    public static string $stiftDatei = '/var/lib/praxisherz/sicherung/stiftdaten.json';
+    /** Stiftdaten verschlüsselt ins PDF: ab Werk an. */
+    public static function stiftImPdf(): bool { return self::einstellung('stift_im_pdf', '1') !== '0'; }
+    /** Kennung des Schlüssels für die Stiftdaten; '' = die Datensicherung ist noch nicht eingerichtet. */
+    public static function stiftKennung(): string {
+        $d = json_decode((string)@file_get_contents(self::$stiftDatei), true);
+        return is_array($d) && is_string($d['kennung'] ?? null) && preg_match('/^[0-9A-F]{4}-[0-9A-F]{4}$/D', $d['kennung']) ? $d['kennung'] : '';
+    }
+
     /** Wie lange Einwilligungen gelten (zentral für alle Vorlagen mit Ablauf), in Monaten. */
     public static function einwilligungMonate(): int {
         $m = (int)self::einstellung('einwilligung_monate', (string)self::MONATE_STANDARD);
@@ -871,7 +881,7 @@ final class Seite {
         self::dateienLoeschen($id);
     }
 
-    /** Ordner mit Unterschrift (PNG), Unterschriftsdaten (SDB) und PDF je Vorgang; schreibt der Pad-Dienst. */
+    /** Ordner mit Unterschrift (PNG), Stiftdaten (SDB, oder verschlüsselt als .nachweis) und PDF je Vorgang; schreibt der Pad-Dienst. */
     public static function unterschriftenOrdner(): string { return Speicher::$data . '/unterschriften'; }
 
     /** Pfad des PDFs eines Vorgangs oder null, wenn es (noch) keines gibt. */
@@ -881,7 +891,7 @@ final class Seite {
     }
 
     private static function dateienLoeschen(int $id): void {
-        foreach (['png', 'sdb', 'pdf', '-2.png', '-2.sdb'] as $endung) {
+        foreach (['png', 'sdb', 'nachweis', 'pdf', '-2.png', '-2.sdb'] as $endung) {
             $p = self::unterschriftenOrdner() . '/' . $id . ($endung[0] === '-' ? '' : '.') . $endung;
             if (is_file($p) || is_link($p)) @unlink($p);
         }
@@ -938,6 +948,10 @@ final class Seite {
             ['title' => 'Vertragstexte der Praxis anpassen', 'optional' => true, 'state' => $musterOffen > 0 ? 'open' : 'done',
              'hint' => $musterOffen > 0 ? 'Die mitgelieferten Mustertexte sind nur Beispiele. Bitte prüfen und für Ihre Praxis ändern oder abschalten.' : 'Alle aktiven Vorlagen wurden von der Praxis bearbeitet.',
              'link' => '/signatur/editor'],
+            ['title' => 'Stiftdaten verschlüsselt im PDF', 'optional' => true, 'state' => self::stiftImPdf() && self::stiftKennung() === '' ? 'open' : 'done',
+             'hint' => !self::stiftImPdf() ? 'Abgeschaltet: Die Stiftdaten werden mit dem Vorgang nach ' . self::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.'
+                 : (self::stiftKennung() === '' ? 'Dafür muss die Datensicherung eingerichtet sein. Bis dahin gehen die Stiftdaten der Unterschriften nach ' . self::AUFBEWAHRUNG_TAGE . ' Tagen verloren.'
+                 : 'Der Nachweis bleibt so lange wie das Dokument; zu öffnen nur mit dem Schlüsselblatt.'), 'link' => '/signatur/einstellungen#stiftdaten'],
         ];
     }
 }

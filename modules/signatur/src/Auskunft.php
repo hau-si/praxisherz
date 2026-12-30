@@ -11,6 +11,7 @@ final class Auskunft {
     public static function sammeln(): array {
         return ['fristen' => [
             ['was' => 'Abgeschlossene und abgebrochene Vorgänge', 'nach' => Seite::AUFBEWAHRUNG_TAGE . ' Tagen', 'link' => ''],
+            ['was' => Seite::stiftImPdf() && Seite::stiftKennung() !== '' ? 'Stiftdaten der Unterschrift (verschlüsselt, auch im PDF)' : 'Stiftdaten der Unterschrift', 'nach' => 'mit dem Vorgang', 'link' => '/signatur/einstellungen#stiftdaten'],
             ['was' => 'Abgelaufene Einwilligungen', 'nach' => '1 Jahr nach dem Ablauf', 'link' => ''],
             ['was' => 'Offene Vorgänge und Vorlagen', 'nach' => '', 'link' => '']],
             'ki' => [['aufgabe' => 'Vorlagen entwerfen', 'anbieter' => 'wird jedes Mal gewählt', 'modell' => '', 'extern' => null, 'an' => true, 'grund' => 'Ohne Patientendaten; externe Anbieter nur nach Bestätigung.', 'link' => '']], 'mails' => []];

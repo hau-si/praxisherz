@@ -4,6 +4,8 @@
   praxisherz-sicherung anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-sicherung.path)
   praxisherz-sicherung taeglich    Nächtlicher Lauf (praxisherz-sicherung.timer): sichern, sonntags aufräumen und prüfen
   praxisherz-sicherung jetzt       Sofort sichern
+  praxisherz-sicherung stiftschluessel
+                                Öffentlichen Schlüssel für die Stiftdaten der Unterschriften bereitlegen (ruft der Installer auf)
   praxisherz-sicherung status      Stand und Warnungen anzeigen
   praxisherz-sicherung komplett [--json DATEI]
                                 Nach Totalausfall alles aus der letzten Sicherung holen (ruft der Installer mit
@@ -120,6 +122,8 @@ if __name__ == '__main__':
         elif len(cmd) == 2 and cmd[0] == 'einstellungen-einspielen':
             files = s.import_settings(Path(cmd[1]), getpass.getpass('Passwort des Exports: '), True)
             print(f'{len(files)} Dateien zurückgelegt. Bitte jetzt den Installer erneut ausführen: sudo bash /opt/praxisherz/core/current/installer/install.sh')
+        elif cmd == ['stiftschluessel']:
+            s.stift_freigeben()
         elif cmd == ['status']:
             st = s.set_status()
             print(json.dumps({k: st.get(k) for k in ('letzte_sicherung', 'letzte_pruefung', 'letzte_probe', 'warnungen')}, ensure_ascii=False, indent=1))

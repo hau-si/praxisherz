@@ -7500,7 +7500,7 @@ final class Web {
         $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile'] + array_combine(array_map(static fn($i) => 'netz-' . $i, array_keys($st['netzordner'])), array_map(static fn($n) => 'Netzwerkordner ' . $n['name'], $st['netzordner']))), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
         $body .= $fold('umfang', 'Umfang', $this->umfangTeil((array)$st['umfang'], (array)$st['netzordner'], $dis));
         $body .= $fold('aufbewahrung', 'Aufbewahrung', $this->aufbewahrungTeil((array)$st['aufbewahren'], $dis));
-        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
+        $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers, Fingerabdrücke und der Schlüssel für die Stiftdaten der Unterschriften zum Ausdrucken für den Tresor.</p>'
             // Solange das Blatt auf dem Server liegt, steht hier (aufgeklappt) der einzige Ort zum Drucken – kein zweiter Kasten oben auf der Seite.
             . ($st['blatt'] ? '<p><strong>Jetzt drucken</strong> und im Praxistresor aufbewahren.</p><p><a class="button" href="/verwaltung/sicherung/blatt" target="_blank" rel="noopener">Blatt anzeigen und drucken</a> '
                 . $form('blatt-gedruckt', 'Blatt ist gedruckt – vom Server löschen', 'secondary') . '</p>' : $form('blatt-neu', 'Schlüsselblatt neu erzeugen', 'secondary')),

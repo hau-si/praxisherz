@@ -4,10 +4,11 @@ namespace PraxisherzSignatur;
 
 /** HTML der Seite „Signatur“ (Basis-Rahmen, Karten und Knöpfe kommen von core.css). */
 final class Ansicht {
-    public static function kopf(string $base, string $csrf): string {
+    public static function kopf(string $base, string $csrf, string $rel = ''): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<meta name="praxisherz-csrf" content="' . sg_h($csrf) . '"><link rel="stylesheet" href="' . sg_h($base) . '/assets/style.css' . $v('style.css') . '">'
-            . '<script src="' . sg_h($base) . '/assets/app.js' . $v('app.js') . '" defer></script><script src="' . sg_h($base) . '/assets/editor.js' . $v('editor.js') . '" defer></script>';
+            . '<script src="' . sg_h($base) . '/assets/app.js' . $v('app.js') . '" defer></script><script src="' . sg_h($base) . '/assets/editor.js' . $v('editor.js') . '" defer></script>'
+            . ($rel === '/einstellungen' ? '<script src="' . sg_h($base) . '/assets/stiftdaten.js' . $v('stiftdaten.js') . '" defer></script>' : '');
     }
 
     private static function datum(int $t): string { return $t > 0 ? date('d.m.Y H:i', $t) : '–'; }
@@ -152,7 +153,7 @@ final class Ansicht {
             if ($admin) $o .= '<section class="einst-thema" id="g-pad" data-titel="Unterschriftenpad" data-symbol="pad">' . self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad) . '</section>';
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
             if ($darfVorlage || $admin) $o .= self::druckVorwahl($csrfFeld);
-            if ($admin) $o .= self::ohneAkte();
+            if ($admin) $o .= self::ohneAkte() . self::stiftdaten($csrfFeld);
             $o .= '</div>';
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
@@ -562,6 +563,26 @@ final class Ansicht {
             . '<form method="post" action="' . self::anker('einwilligungen') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
             . '<label for="ew-monate">Einwilligungen gelten (Monate)</label><input id="ew-monate" name="monate" type="number" min="1" max="120" required value="' . $m . '">'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
+    }
+
+    /** Stiftdaten verschlüsselt ins PDF (padnachweis.py) und das Werkzeug zum Öffnen; Schlüssel und PDF bleiben im Browser (stiftdaten.js). */
+    private static function stiftdaten(string $csrfFeld): string {
+        $an = Seite::stiftImPdf(); $kennung = Seite::stiftKennung();
+        $wie = !$an ? '">aus' : ($kennung === '' ? ' warn">offen' : ' ok">an');
+        return '<details class="fold" id="stiftdaten" data-symbol="schluessel"><summary><h2>Stiftdaten im PDF' . self::hilfe('Das Pad nimmt beim Unterschreiben auch auf, wie der Stift geführt wurde. Das hilft bei einem Schriftgutachten, falls jemand die Unterschrift bestreitet. '
+            . 'Abgeschaltet liegen die Stiftdaten nur auf dem Server und werden mit dem Vorgang nach ' . Seite::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.') . '</h2><span class="tag' . $wie . '</span></summary><div class="us-body">'
+            . '<p>Die Stiftdaten liegen verschlüsselt im unterschriebenen PDF und bleiben so lange erhalten wie das Dokument. Auf dem Server gibt es sie danach nicht mehr lesbar. Öffnen lassen sie sich nur mit dem Schlüssel vom Schlüsselblatt der Sicherung.</p>'
+            . ($kennung !== '' ? '<p class="muted">Kennung des Schlüssels: <code>' . sg_h($kennung) . '</code>. Steht sie noch nicht auf Ihrem Schlüsselblatt, erzeugen und drucken Sie es bei Gelegenheit neu (Einrichtung → Sicherung). Das alte Blatt genügt dafür als Reserve: Der Schlüssel wird aus dem Passwort darauf berechnet.</p>'
+                : ($an ? '<p class="error">Es wird noch nichts eingebettet: Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung). Dabei entsteht das Schlüsselblatt mit dem Schlüssel. Bis dahin werden die Stiftdaten nach ' . Seite::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.</p>' : ''))
+            . '<form method="post" action="' . self::anker('stiftdaten') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="stift-im-pdf">'
+            . '<label class="check"><input type="checkbox" name="stift_im_pdf" value="1"' . ($an ? ' checked' : '') . '> Stiftdaten verschlüsselt ins PDF legen</label>'
+            . '<button type="submit" class="primary">Speichern</button></form>'
+            . '<p class="muted">Es sind biometrische Daten: Bitte klären Sie Rechtsgrundlage und Patienteninformation mit Ihrer Datenschutzberatung. Auch weitergegebene PDFs enthalten sie, verschlüsselt. Eine Änderung gilt für künftige Unterschriften.</p>'
+            . '<h3>Stiftdaten aus einem PDF öffnen</h3><p>Ohne Schlüssel sehen Sie nur, ob Stiftdaten im PDF sind, zum Beispiel bei einem PDF aus T2med. PDF und Schlüssel bleiben in Ihrem Browser.</p>'
+            . '<div class="us-upload" id="stift-oeffnen" data-nicht-merken><label for="stift-pdf">Unterschriebenes PDF</label><input type="file" id="stift-pdf" accept=".pdf,application/pdf">'
+            . '<label for="stift-schluessel">Schlüssel vom Schlüsselblatt</label><input type="text" id="stift-schluessel" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false">'
+            . '<div class="aktionen"><button class="secondary" type="button" id="stift-los">PDF prüfen</button></div>'
+            . '<p id="stift-status" class="muted" role="status" aria-live="polite"></p><div id="stift-ergebnis"></div></div></div></details>';
     }
 
     /** Ziel eines Formulars der Einstellungen: dieselbe Seite am selben Teil. */

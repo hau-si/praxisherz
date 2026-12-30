@@ -13,6 +13,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import padauftrag  # noqa: E402
+import padnachweis  # noqa: E402
 
 TAKT = 2.0
 LAUFEND: dict[int, tuple[subprocess.Popen, int]] = {}  # pad_id -> (Prozess, Vorgang)
@@ -44,6 +45,8 @@ def beim_start(c) -> None:
     if n:
         padauftrag.log(f'{n} Vorgang/Vorgänge zurückgesetzt.')
     padauftrag.vorschau_leeren(padauftrag.DATEN)
+    if n := padnachweis.reste_weg(os.path.join(padauftrag.DATEN, 'unterschriften')):
+        padauftrag.log(f'{n}-mal lesbare Stiftdaten entfernt; sie liegen verschlüsselt im PDF.')
 
 
 def pdf_nachholen(c, ordner: str | None = None) -> int:

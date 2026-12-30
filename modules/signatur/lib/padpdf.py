@@ -6,9 +6,11 @@ Echtes Text-PDF mit den Standardschriften Helvetica (WinAnsi, deckt Umlaute, €
 Enthält der Text Zeichen außerhalb von WinAnsi (Sprachfassungen: Türkisch, Polnisch, Rumänisch, Kyrillisch, Griechisch), wird DejaVu Sans
 eingebettet (TrueType, Identity-H, mit ToUnicode zum Suchen und Kopieren). Mit python3-fonttools nur die benutzten Zeichen
 (Glyphen-Nummern bleiben gleich), sonst die ganze Schrift.
-Ohne Zusatzpakete außer Pillow. Aufruf: padpdf.vorgang_pdf(verbindung, vorgangs_id, ordner_unterschriften)."""
+Ohne Zusatzpakete außer Pillow; verschlüsselte Stiftdaten (padnachweis) brauchen python3-cryptography.
+Aufruf: padpdf.vorgang_pdf(verbindung, vorgangs_id, ordner_unterschriften)."""
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import io
 import json
@@ -16,6 +18,8 @@ import os
 import struct
 import time
 import zlib
+
+import padnachweis
 
 SCHRIFTEN = ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
 
@@ -318,7 +322,8 @@ def _erzeugen(d: dict, ziel: str) -> None:
             'Gerät: signotec-Pad' + (' „' + d['pad'] + '“' if d.get('pad') else ''),
             'Vorgang: ' + str(d.get('vorgang', '')),
             'Prüfsumme: ' + (d.get('pruefsumme') or 'keine Unterschriftsdaten'),
-            'Biometrische Daten: in der Praxis gespeichert' if d.get('pruefsumme') else '',
+            f'Stiftdaten: verschlüsselt im PDF, Kennung {d["nachweis"]["kennung"]}' if d.get('nachweis')
+            else 'Stiftdaten: vorübergehend in der Praxis gespeichert' if d.get('pruefsumme') else '',
         ]
         for i, z in enumerate(x for x in nachweis if x):
             seite.text(RAND + 10, oben - 36 - i * 14, z, 8, farbe=GRAU)
@@ -346,7 +351,7 @@ def _erzeugen(d: dict, ziel: str) -> None:
             seite.text(RAND + 10, linie2 + 20, 'Zweite Unterschrift', 9, True)
     for i, s in enumerate(seiten):
         s.text(BREITE - RAND, 40, f'Seite {i + 1} von {len(seiten)}', 8, farbe=GRAU, rechts=True)
-    daten = _zusammensetzen(seiten, d.get('bild'), titel, patient, int(d.get('zeit') or time.time()), d.get('bild2'))
+    daten = _zusammensetzen(seiten, d.get('bild'), titel, patient, int(d.get('zeit') or time.time()), d.get('bild2'), (d.get('nachweis') or {}).get('roh'))
     tmp = ziel + '.tmp'
     with open(tmp, 'wb') as fh:
         fh.write(daten)
@@ -377,7 +382,7 @@ def _schrift_einbetten(neu, strom, f: TrueType, name: bytes) -> int:
     return neu(b'<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>' % (name, cid, tu))
 
 
-def _zusammensetzen(seiten: list[Seite], bild, titel: str, patient: str, zeit: int, bild2=None) -> bytes:
+def _zusammensetzen(seiten: list[Seite], bild, titel: str, patient: str, zeit: int, bild2=None, anhang: bytes | None = None) -> bytes:
     objekte: list[bytes] = []
 
     def neu(inhalt: bytes) -> int:
@@ -408,7 +413,13 @@ def _zusammensetzen(seiten: list[Seite], bild, titel: str, patient: str, zeit: i
         inhalt = neu(strom(b'/Filter /FlateDecode', zlib.compress(b'\n'.join(s.ops), 9)))
         kinder.append(neu(b'<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> >>'
                           % (seitenbaum, BREITE, HOEHE, inhalt, f1, f2, xobj)))
-    objekte[katalog - 1] = b'<< /Type /Catalog /Pages %d 0 R >>' % seitenbaum
+    verweis = b''
+    if anhang:      # verschlüsselte Stiftdaten als Anhang, unkomprimiert: stiftdaten.js findet sie am Format
+        name = padnachweis.NAME.encode()
+        datei = neu(strom(b'/Type /EmbeddedFile /Subtype /application#2Fjson /Params << /Size %d >>' % len(anhang), anhang))
+        angabe = neu(b'<< /Type /Filespec /F (%s) /UF (%s) /AFRelationship /Data /EF << /F %d 0 R >> >>' % (name, name, datei))
+        verweis = b' /Names << /EmbeddedFiles << /Names [(%s) %d 0 R] >> >> /AF [%d 0 R]' % (name, angabe, angabe)
+    objekte[katalog - 1] = b'<< /Type /Catalog /Pages %d 0 R%s >>' % (seitenbaum, verweis)
     objekte[seitenbaum - 1] = b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % k for k in kinder), len(kinder))
     datum = time.strftime('D:%Y%m%d%H%M%S', time.localtime(zeit))
     info = neu(b'<< /Title %s /Subject %s /Producer (Praxisherz Signatur) /CreationDate (%s) >>' % (_info_text(titel), _info_text(patient), datum.encode()))
@@ -427,6 +438,14 @@ def _zusammensetzen(seiten: list[Seite], bild, titel: str, patient: str, zeit: i
 
 
 def vorgang_pdf(c, vid: int, ordner: str) -> str:
+    """Wie _vorgang_pdf, immer nur einer zugleich: Der Pad-Prozess und das Nachholen im Dienst (pdf_nachholen) können denselben Vorgang erwischen,
+    und einer löschte sonst die Stiftdaten, während der andere das PDF ohne sie schreibt."""
+    with open(os.open(os.path.join(ordner, '.pdf-sperre'), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), 'w') as sperre:
+        fcntl.flock(sperre, fcntl.LOCK_EX)
+        return _vorgang_pdf(c, vid, ordner)
+
+
+def _vorgang_pdf(c, vid: int, ordner: str) -> str:
     """Erzeugt <ordner>/<vid>.pdf aus dem Vorgang, der Unterschrift (<vid>.png) und den Rohdaten (<vid>.sdb). Liefert den Pfad."""
     v = c.execute('SELECT * FROM vorgaenge WHERE id=?', (vid,)).fetchone()
     if not v:
@@ -440,22 +459,30 @@ def vorgang_pdf(c, vid: int, ordner: str) -> str:
         praxis = json.loads(v['praxis']) if 'praxis' in spalten and v['praxis'] else {}
     except ValueError:
         praxis = {}
+    png = os.path.join(ordner, f'{vid}.png')
+    png2 = os.path.join(ordner, f'{vid}-2.png')
+    zweite = str(v['zweite']) if 'zweite' in spalten and v['zweite'] else ''
     sdb = os.path.join(ordner, f'{vid}.sdb')
     pruefsumme = ''
     if os.path.isfile(sdb):
         with open(sdb, 'rb') as fh:
-            h = hashlib.sha256(fh.read()).hexdigest()
-        pruefsumme = h[:16] + '…' + h[-8:]
-    png = os.path.join(ordner, f'{vid}.png')
-    png2 = os.path.join(ordner, f'{vid}-2.png')
-    zweite = str(v['zweite']) if 'zweite' in spalten and v['zweite'] else ''
+            pruefsumme = padnachweis.kurz(fh.read())
+    try:
+        nachweis = padnachweis.anlegen(c, v, ordner, pad, zweite)
+    except Exception as exc:  # noqa: BLE001 - dann wie ohne Einbetten: Das Dokument entsteht, die Stiftdaten bleiben beim Vorgang
+        print(f'Vorgang {vid}: Stiftdaten nicht verschlüsselt ({type(exc).__name__}).', flush=True)
+        nachweis = None
+    if nachweis:
+        pruefsumme = nachweis['pruefsumme']
     ziel = os.path.join(ordner, f'{vid}.pdf')
     erzeugen({
         'titel': v['titel'], 'text': v['text'], 'patient': v['patient'], 'geburtsdatum': v['geburtsdatum'] if 'geburtsdatum' in spalten else '',
         'praxis': praxis if isinstance(praxis, dict) else {}, 'zeit': v['unterschrieben'], 'pad': pad, 'vorgang': vid, 'pruefsumme': pruefsumme,
         'bild': unterschriftsbild(png) if os.path.isfile(png) else None,
-        'zweite': zweite, 'bild2': unterschriftsbild(png2) if zweite and os.path.isfile(png2) else None,
+        'zweite': zweite, 'bild2': unterschriftsbild(png2) if zweite and os.path.isfile(png2) else None, 'nachweis': nachweis,
     }, ziel)
+    if nachweis:
+        padnachweis.offene_weg(ordner, vid)
     return ziel
 
 

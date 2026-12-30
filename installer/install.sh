@@ -461,6 +461,8 @@ if [ -z "$nosystemd" ]; then
     echo 'Hinweis: ufw ist aktiv. Die Firewall von Praxisherz (Einrichtung → Sicherheit → Firewall) arbeitet unabhängig davon; bitte nur eine von beiden verwenden.'
   fi
   systemctl restart praxisherz-core-php.service
+  # Öffentlicher Schlüssel für die Stiftdaten der Unterschriften (nur mit eingerichteter Sicherung; geschrieben wird nur, was fehlt).
+  /opt/praxisherz/core/current/bin/praxisherz-sicherung stiftschluessel || true
   # Einstellungen der Modul-Webdienste angleichen (nur, was abweicht), damit Module sie ohne neue Version bekommen; wirksam mit dem Neustart gleich danach.
   /opt/praxisherz/core/current/bin/praxisherz-module webdienste || echo 'Hinweis: Die Einstellungen der Modul-Webdienste ließen sich nicht angleichen; sie laufen mit den bisherigen weiter.'
   # Modul-Dienste (php-fpm) neu starten, sonst liefern sie nach einem Basis-Update noch den alten Rahmen (Seitenleiste) aus dem Zwischenspeicher.

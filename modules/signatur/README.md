@@ -29,6 +29,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **QR-Code eines Fragebogens:** Das Modul Fragebogen kann einen QR-Code auf dem Pad zeigen, den der Patient mit dem Handy scannt („Fertig“ am Pad oder „Vom Pad nehmen“ im Modul Fragebogen beendet die Anzeige;
   ein Vorgang der Signatur hat immer Vorrang).
 - **Einstellungen** im einheitlichen Aufbau: links die Themen (Unterschriftenpad mit Pads und Pad-Software, Einwilligungen, Drucken, In die Akte), rechts immer nur ein Thema.
+- **Stiftdaten im PDF (ab Werk an, abschaltbar):** Die biometrischen Stiftdaten liegen verschlüsselt im unterschriebenen PDF und bleiben so lange wie das Dokument. Öffnen lassen sie sich nur mit dem Schlüssel vom
+  Schlüsselblatt der Sicherung, unter Einstellungen → Stiftdaten im PDF; PDF und Schlüssel bleiben dabei im Browser. Die Datensicherung muss eingerichtet sein. Bitte mit der Datenschutzberatung klären.
 - **Rechnungsversand:** Eine Auswahlfrage kann festlegen, wie der Patient Rechnungen bekommt (Brief, Brief mit Duplikat, E-Mail mit Passwort per SMS oder Geburtsdatum; eine Möglichkeit lässt sich vorbelegen); die Kasse übernimmt die Wahl als Voreinstellung.
 - **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt. Nach Freigabe durch T2med auch nach mehr als 4 Stunden (Einstellung für Admins, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte).
 - **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Der Weg steht am Vorgang, wenn es nicht der einfache war.
