@@ -3,11 +3,11 @@ titel: Arbeitszeit, Urlaub und Dienstplan
 kurz: Kommen und Gehen stempeln, Urlaub beantragen und genehmigen, Dienste planen, zum Einspringen fragen, Unfälle ins Verbandbuch eintragen.
 gruppe: Team und Praxis
 reihe: 120
-suche: arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche standard standarddienstplan lücke vertretung einspringen fragen qualifikation näpa verah telemedizin geriatrie verbandbuch unfall nadelstich verletzung arbeitsunfall
+suche: ausbildung azubi auszubildende kompetenz stufe abzeichnen ausbildungsplan antrag arbeitskleidung fahrtkosten arzttermin arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche standard standarddienstplan lücke vertretung einspringen fragen qualifikation näpa verah telemedizin geriatrie verbandbuch unfall nadelstich verletzung arbeitsunfall
 programm: /personal/
 symbol: person
-seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen
-stand: 25.12.2026
+seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen /personal/urlaub?ansicht=sonst#antraege /personal/team?ansicht=ausbildung#ausbildung
+stand: 29.12.2026
 ---
 Öffnen Sie links [[Personal]]. Unter [[Meine Zeit]], [[Dienstplan]] und [[Urlaub]] stehen Ihre eigenen Angaben. „Team“ sieht nur die Praxisleitung.
 
@@ -74,6 +74,30 @@ Klicken Sie auf [[Genehmigen]] oder auf [[Ablehnen]]. Beim Ablehnen können Sie 
 Klicken Sie auf das Plus („Abwesenheit eintragen“). Wählen Sie die Person, „Krank“ und die Tage. Das Team sieht nur „abwesend“, nie den Grund. Im Dienstplan geht es auch: Feld der Person anklicken, dann „Krank“.
 
 > Danach: Geplante Dienste in dieser Zeit fallen weg. Der Dienstplan zeigt sie als Lücke.
+
+## Arbeitskleidung, Fahrtkosten, Arzttermin {#antraege}
+
+#### Antrag stellen
+Klicken Sie auf [[Urlaub]] und dann auf [[Weitere Anträge]]. Wählen Sie die Art, füllen Sie die Felder aus und klicken Sie auf [[Beantragen]]. Beim Arzttermin brauchen Sie keinen Grund zu nennen.
+
+#### Entscheiden
+Wer Urlaub genehmigt, sieht dort oben die offenen Anträge und klickt auf [[Genehmigen]] oder [[Ablehnen]].
+
+> Danach: Die Person sieht das Ergebnis auf ihrer Startseite. Im Dienstplan und bei der Auszahlung ändert sich nichts von selbst.
+
+## Ausbildung begleiten {#ausbildung}
+Den Reiter sieht, wer das Recht dafür hat und wenn jemand in der Akte als „Auszubildende/r“ beschäftigt ist.
+
+#### Einmal den Plan prüfen
+Klicken Sie auf [[Team]] und dann auf [[Ausbildung]]. Sehen Sie die Bereiche durch, ändern Sie, was nicht passt, und klicken Sie auf [[Plan übernehmen]].
+
+#### Stufe abzeichnen
+Wählen Sie links einen Bereich. Klicken Sie neben der Kompetenz auf [[Stufe abzeichnen]]. Es gibt vier Stufen: gezeigt, mit Hilfe, unter Aufsicht, selbstständig.
+
+#### Zeitplan drucken
+Mit [[Zeitplan drucken]] bekommen Sie den Plan über drei Jahre mit allen abgezeichneten Stufen.
+
+> Danach: Auszubildende sehen ihren Stand unter „Meine Zeit“. Das Berichtsheft führen sie weiter wie gewohnt.
 
 ## Dienstplan schreiben {#dienstplan}
 

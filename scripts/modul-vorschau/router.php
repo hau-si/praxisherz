@@ -147,6 +147,7 @@ if (in_array($m[1], ['dokumente', 'kalender'], true)) $_SERVER['PRAXISHERZ_PERSO
 // Aufgaben (tasks): mit ?als=carla als MFA (abhaken und Gerätebuch pflegen), sonst als Admin des Moduls.
 if ($m[1] === 'tasks' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'abhaken,geraete,vorrat'];
 // Personal: mit ?als=carla als MFA (nur der eigene Bereich), sonst als Praxisleitung.
+if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'emil') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'emil', 'PRAXISHERZ_NAME' => 'Emil%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
 if ($m[1] === 'personal' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'eigenes'];
 // Auswertung: mit ?als=carla als Person, die nur ansehen darf.
 if ($m[1] === 'auswertung' && ($_GET['als'] ?? '') === 'dmp') $_SERVER += ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'dmp'];

@@ -236,6 +236,22 @@ foreach ([['a1a1a1a1a1a1a1a1', ['platz' => 'famulatur', 'vorname' => 'Lena', 'na
 }
 $bw::einsammeln();
 
+// Ausbildungsweg: Plan übernommen, Emil im zweiten Jahr mit unterschiedlichem Stand; Anträge von Carla und Ben
+$ab = PraxisherzPersonal\Ausbildung::class;
+$ab::uebernehmen();
+foreach ($ab::plan() as $i => $b) foreach ($b['k'] as $j => $kk) {
+    $bis = [4, $j < 3 ? 4 : 2, 4, 3 - $j % 3, max(0, 3 - $j), 2 - $j % 2, 0][$i] ?? 0;
+    for ($s = 0; $s < $bis; $s++) { PraxisherzPersonal\Zeiten::$jetzt = strtotime('-' . (60 - $s * 12 - $j) . ' days'); $ab::abzeichnen($emil, $kk['id'], $s, ['login' => 'dana', 'name' => 'Dana Beispiel']); }
+}
+PraxisherzPersonal\Zeiten::$jetzt = null;
+PraxisherzPersonal\Gespraeche::speichern($emil, 0, ['datum' => $t('-4 months'), 'art' => 'ausbildung', 'mit' => 'Dana Beispiel', 'inhalt' => 'Berichtsheft geführt.', 'ziele' => 'Labor festigen', 'naechstes' => $t('+16 days')], $wer);
+$an = PraxisherzPersonal\Antraege::class;
+$antrag = static function (int $ma, array $d) use ($an): void { $an::stellen(PraxisherzPersonal\Personal::mitarbeiter($ma), $d + ['marke' => bin2hex(random_bytes(16))]); };
+$antrag($carla, ['art' => 'kleidung', 'was' => '2 Kasacks, Größe M']);
+$an::entscheiden((int)$an::alle(true)[0]['id'], true, 'Bitte selbst bestellen.', $wer);
+$antrag($carla, ['art' => 'arzt', 'datum' => $t('+6 days'), 'von' => '08:00', 'bis' => '09:30']);
+$antrag($ben, ['art' => 'fahrt', 'datum' => $t('-3 days'), 'was' => 'Kurs in Musterstadt, hin und zurück', 'km' => '42']);
+
 // Verbandbuch: drei erfundene Einträge für Carla (einer von heute mit offenen Schritten), einer für Ben; Schritte beim Nadelstich wie eine Praxis sie festlegen könnte
 $vb = PraxisherzPersonal\Verbandbuch::class;
 $vb::$zu = static fn(string $t): string => $k->verschluesseln($t, 'verbandbuch');

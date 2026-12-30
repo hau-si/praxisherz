@@ -372,6 +372,8 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Verbandbuch: nie ändern oder löschen, nur nachtragen; Name und Texte nie in Adresse, Protokoll oder Hinweis. Krankheit steht nie im Verlauf, andere sehen nur „abwesend“.
 - Einspringen (ab Werk aus): ein Ja trägt nie von selbst ein; nie nennen, wer fehlt.
 - Qualifikationen meldet das Modul an die Basis; mit Modul Personal gilt nur die Akte.
+- Ausbildung (`Ausbildung`): ein Plan für alle, mitgeliefert nur als Vorschlag; abzeichnen erst nach „Plan übernehmen“, nie für sich selbst und nur mit der Stufe, die zu sehen war (`$war`). Das Recht `ausbildung` öffnet keine Akten.
+- Weitere Anträge (`Antraege`): beim Arzttermin nie ein Textfeld; Art und Name stehen nie in Verlauf, Hinweis oder Austausch.
 - Tarife, Zeugnistexte und Fristen sind nicht rechtlich geprüft; das bleibt an den Seiten stehen (`Ansicht::OHNE_GEWAEHR`).
 
 ## Aufgaben (`modules/tasks`, `/tasks`)
