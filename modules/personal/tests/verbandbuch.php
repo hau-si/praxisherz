@@ -19,7 +19,7 @@ V::$auf = static fn(string $t): string => $k->entschluesseln($t, 'verbandbuch');
 $um = static function (string $t): void { Zeiten::$jetzt = (int)strtotime($t); };
 $um('2026-12-23 11:00');
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 27, 'Schema 27');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 28, 'Schema 28');
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
@@ -38,7 +38,7 @@ foreach (V::ARTEN as $art => [, $symbol]) {
 }
 
 // ---- Pflichtangaben ----
-$d = static fn(array $mehr = []): array => $mehr + ['art' => 'nadel', 'marke' => bin2hex(random_bytes(16)), 'wem' => "ma:$ma", 'tag' => '2026-12-23', 'um' => '10:50', 'hilfe_um' => '10:55', 'ort' => 'Labor', 'hergang' => 'Kanüle im vollen Abwurf', 'verletzung' => 'Stich in den Zeigefinger',
+$d = static fn(array $mehr = []): array => $mehr + ['art' => 'nadel', 'marke' => bin2hex(random_bytes(16)), 'wem' => "ma:$ma", 'tag' => '2026-12-23', 'um' => '10:50', 'hilfe_um' => '10:55', 'ort' => 'Laborraum', 'hergang' => 'Kanüle im vollen Abwurf', 'verletzung' => 'Stich in den Zeigefinger',
     'hilfe' => 'Wunde versorgt', 'helfer' => 'k:erika', 'zeugen' => '', 'liste' => array_combine(array_keys(V::ARTEN), array_map(V::listenMarke(...), array_keys(V::ARTEN)))];
 foreach ([['art', '', 'was passiert ist'], ['art', ['x'], 'was passiert ist'], ['wem', '', 'wem es passiert ist'], ['wem', "ma:$weg", 'wem es passiert ist'], ['wem', '-', 'wem es passiert ist'], ['tag', '', 'Tag fehlt'], ['um', '', 'Uhrzeit'], ['um', '25:00', 'Uhrzeit'], ['hilfe_um', '', 'Erste Hilfe um'], ['ort', '', 'wo es passiert ist'],
     ['ort', '-', 'wo es passiert ist'], ['hergang', ' ', 'Wie ist es passiert'], ['verletzung', '', 'Welche Verletzung'], ['hilfe', '', 'Was wurde getan'], ['helfer', '', 'wer geholfen hat'], ['marke', 'x', 'neu laden'],
@@ -53,7 +53,7 @@ check(V::eintragen($f, $personen, $anna) === $id && count(V::alle()) === 1, 'Dop
 $um('2026-12-23 11:05');
 check(V::eintragen($f, $personen, $anna) === $id, 'auch Minuten später nicht');
 $roh = implode('', array_map(static fn(string $x): string => (string)@file_get_contents($x), glob("$dir/daten/personal.db*")));
-foreach (['Kanüle', 'Zeigefinger', 'Labor', 'nadel":', '10:50'] as $wort) check(!str_contains($roh, $wort), "„{$wort}“ steht nicht lesbar in der Datei");
+foreach (['Kanüle', 'Zeigefinger', 'Laborraum', 'nadel":', '10:50'] as $wort) check(!str_contains($roh, $wort), "„{$wort}“ steht nicht lesbar in der Datei");
 $z = $pdo->query('SELECT * FROM verbandbuch')->fetch();
 check(array_keys($z) === ['id', 'marke', 'erstellt', 'inhalt'] && $z['erstellt'] === (int)strtotime('2026-12-23 11:00'), 'offen stehen nur Nummer, Zufallsmarke und Zeit');
 $e = V::lesen($id, $anna, false);
