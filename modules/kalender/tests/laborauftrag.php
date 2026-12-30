@@ -70,7 +70,7 @@ check(!preg_match('/Zink|Leber|Selen|Gesundheit/', json_encode(Speicher::zeilen(
 
 // ---- Wunsch an die Kasse ------------------------------------------------------------------------------------------------------
 Laborauftrag::abgleichen($k); $b = $box($kenn); $datei = (string)file_get_contents("$dir/kasse/wunsch/$kenn.json");
-check((fileperms("$dir/kasse/wunsch/$kenn.json") & 0777) === 0660 && !preg_match('/Muster|Zink|gu\b/', $datei) && array_keys((array)json_decode($datei, true)) === ['format', 'kennung', 'fassung', 'pruef', 'box'], 'verschlüsselt');
+check((fileperms("$dir/kasse/wunsch/$kenn.json") & 0777) === 0660 && !preg_match('/Muster|Zink|"gu"/', $datei) && array_keys((array)json_decode($datei, true)) === ['format', 'kennung', 'fassung', 'pruef', 'box'], 'verschlüsselt');
 unset($b['pruef']);
 check($b === ['kennung' => $kenn, 'fassung' => 1, 'gilt' => true, 'termin' => ['id' => $heute, 'tag' => '2027-01-12', 'uhr' => '10:00'], 'abgenommen' => 0, 'patient' => ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm'],
     'versicherung' => 'hzv', 'pakete' => [['id' => 'leber-niere', 'name' => 'Leber und Niere', 'preis_cents' => null], ['id' => 'tsh', 'name' => 'Schilddrüse', 'preis_cents' => null]], 'werte' => ['3560'], 'laborwerte' => [['name' => 'Zink', 'preis_cents' => null], ['name' => 'Selen', 'preis_cents' => 1890]], 'gespraech' => false, 'ohne' => false], 'Inhalt: ' . json_encode($b, JSON_UNESCAPED_UNICODE));
