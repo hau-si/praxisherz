@@ -54,12 +54,13 @@ check(str_contains($k, 'value="an:01413:0"') && $h->besuch($ids['ben'])['von'] =
 $c->post($p, ['aktion' => 'erledigt', 'id' => (string)$ids['ben'], 'grund' => 'Kontrolle']);
 check($h->besuch($ids['ben'])['von'] === $von && $merker($ben) === '01413', 'erledigt, Person bleibt: ' . $merker($ben));
 $h->oeffnen($ids['ada']); check($merker($ada) === '' && $merker($ben) === '01410', 'Ada wieder offen: Ben führt jetzt: ' . $merker($ben));
-$pdo = new PDO("sqlite:$dir/hausbesuche.sqlite"); $pdo->exec('UPDATE besuche SET erledigt = erledigt - 120 WHERE id = ' . $ids['ben']);
+$pdo = new PDO("sqlite:$dir/hausbesuche.sqlite"); $pdo->exec('UPDATE besuche SET erledigt = MAX(erledigt - 120, ' . strtotime('today') . ') WHERE id = ' . $ids['ben']);      // auch kurz nach Mitternacht noch heute
 $h->erledigen($ids['ada'], 'Carla', $von); check($merker($ada) === '01413', 'und umgekehrt: ' . $merker($ada));
 $k = $klick($ids['ben'], 'an:01410:0')['html']; check(str_contains($k, 'value="an:01410:1"') && $merker($ben) === '' && !str_contains($k, 'data-copy='), 'abgewählt, nichts zu kopieren');
 $klick($ids['ben'], 'an:01410:1');
 check($klick($ids['ben'], 'an:99999:1', soll: 422)['error'] !== '' && $klick($ids['ben'], 'ang:minuten:9999', soll: 422)['error'] !== '' && $klick($ids['ben'], 'ang:quatsch:1', soll: 422)['error'] !== '' && $klick($ids['ben'], 'von:', soll: 422)['error'] !== '' && $klick($ids['ben'], 'quatsch', soll: 422)['error'] !== '' && $klick(99999, 'ein:1', soll: 422)['error'] !== '', 'Ungültiges abgelehnt');
-$c->post($p, ['aktion' => 'besucht', 'id' => (string)$ids['ben'], 'besucht' => Hausbesuche::eingabeZeit(time())]); check($h->besuch($ids['ben'])['von'] === $von, 'Uhrzeit geändert, Person bleibt');
+$c->post($p, ['aktion' => 'besucht', 'id' => (string)$ids['ben'], 'besucht' => Hausbesuche::eingabeZeit(max(strtotime('today'), time() - 60))]);      // auf die Minute gerundet, immer vor Ada
+check($h->besuch($ids['ben'])['von'] === $von, 'Uhrzeit geändert, Person bleibt');
 
 // ---- „Schon abgerechnet“ von Hand, Versicherung gleich hier ----
 $v = $h->ziffernStand($ids['ben'])['v'];
