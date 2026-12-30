@@ -18,6 +18,9 @@ final class Ansicht {
         'fehler-besprochen' => 'Als besprochen abgehakt.', 'fehler-erledigt' => 'Erledigt.', 'fehler-offen' => 'Wieder offen.', 'fehler-weg' => 'Eintrag gelöscht.',
         'bs-thema' => 'Steht auf der Liste. Danke.', 'bs-termin' => 'Termin angelegt.', 'bs-termin-zu' => 'Termin angelegt. An dem Tag ist die Praxis geschlossen, deshalb gilt der nächste Praxistag.', 'bs-serie-weg' => 'Es kommen keine weiteren Termine.', 'bs-offen' => 'Wieder offen.',
         'datei-weg' => 'Datei gelöscht.', 'brett-haengt' => 'Hängt jetzt am Schwarzen Brett.', 'brett-vorschlag' => 'Vorschlag gespeichert. Danke.', 'brett-ab' => 'Abgehängt. Nachlesen geht weiter unter „Abgehängt“.', 'brett-weg' => 'Mitteilung gelöscht.',
+        'lek-ok' => 'Geschafft. Ihr Nachweis ist gespeichert.', 'lek-frei' => 'Freigeschaltet. Alle sehen die Lektion jetzt.', 'lek-entwurf' => 'Wieder ein Entwurf.', 'lek-weg' => 'Lektion gelöscht.', 'lek-frage-weg' => 'Frage gelöscht.', 'lek-praxis' => 'Praktischer Teil bestätigt.',
+        'pfad-weg' => 'Lesepfad gelöscht.', 'pfad-zugewiesen' => 'Zugewiesen. Die Dokumente liegen jetzt in der Lesemappe der Person.', 'pfad-person-weg' => 'Zuweisung beendet.', 'wunde-geaendert' => 'Gespeichert. Der Wundstandard muss neu freigegeben werden.',
+        'vorl-neu' => 'Vorlage angelegt.', 'vorl-weg' => 'Vorlage gelöscht.',
         'einstellung' => 'Gespeichert.', 'gef-weg' => 'Beurteilung gelöscht.', 'gef-punkt' => 'Gefährdung gespeichert.', 'gef-punkt-weg' => 'Gefährdung gelöscht.', 'gef-frei' => 'Freigegeben. Alle können die Beurteilung jetzt lesen.', 'gef-frei-person' => 'Freigegeben.',
         'dis-neu' => 'Thema begonnen.', 'dis-beitrag' => 'Beitrag gespeichert.', 'dis-beitrag-weg' => 'Beitrag gelöscht.', 'dis-umfrage' => 'Umfrage gestartet.', 'dis-stimme' => 'Ihre Stimme zählt. Danke.', 'dis-umfrage-ende' => 'Umfrage beendet.', 'dis-fertig' => 'Abgeschlossen.', 'dis-weg' => 'Diskussion gelöscht.', 'dis-schon' => 'Steht schon auf der Liste.',
         'wissen-weg' => 'Beitrag gelöscht.', 'markierung-weg' => 'Markierung gelöscht.',
@@ -103,7 +106,9 @@ final class Ansicht {
         [$name, $reiter] = match (true) {
             $rueck && $bf => ['Rückmeldungen', ['befragung' => ['/befragung', 'Patientenbefragung', $bfZahl], 'fehler' => ['/fehler', 'Fehler und Beschwerden', $feZahl]]],
             in_array($route, ['besprechung', 'diskussion'], true) => ['Teambesprechung', ['besprechung' => ['/besprechung', 'Besprechung', 0], 'diskussion' => ['/diskussion', 'Diskussionen', Diskussion::zahlen()['offen']]]],
+            in_array($route, ['fortbildung', 'einarbeitung', 'stand'], true) => ['Interne Fortbildung', ['fortbildung' => ['/fortbildung', 'Lektionen', count(Lektionen::offen(self::$login))], 'einarbeitung' => ['/fortbildung/einarbeitung', 'Einarbeitung', 0]] + (!empty(self::$r['fortbildung']) ? ['stand' => ['/fortbildung/stand', 'Wer kann was', 0]] : [])],
             in_array($route, ['wissen', 'markierungen'], true) => ['Wissen', ['wissen' => ['/wissen', 'Beiträge', 0], 'markierungen' => ['/wissen/markierungen', 'Markierungen in T2med', 0]]],
+            in_array($route, ['platzhalter', 'briefe', 'pruefen'], true) => ['T2med-Vorlagen', ['platzhalter' => ['/vorlagen', 'Platzhalter', 0], 'briefe' => ['/vorlagen/briefe', 'Vorlagen', 0], 'pruefen' => ['/vorlagen/pruefen', 'Prüfen', 0]]],
             default => ['', []],
         };
         $unter = '';
@@ -321,7 +326,8 @@ final class Ansicht {
         $schalter = static fn(string $was, bool $an, string $titel, string $text): string => Bau::form(self::u('/') . '#einstellungen', 'qm-einstellung', ['was' => $was, 'an' => $an ? '0' : '1'],
             '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false') . '" aria-label="' . $titel . '"></button><span><strong>' . $titel . '</strong><small>' . $text . '</small></span>', 'qm-schalt', ' data-nicht-merken');
         return '<section class="card" id="einstellungen"><h2>Einstellungen</h2>'
-            . $schalter('vier_augen', Dokumente::vierAugen(), 'Vier-Augen-Prinzip', 'Wer an einer Fassung geschrieben hat, kann sie nicht selbst vidieren.') . '</section>';
+            . $schalter('vier_augen', Dokumente::vierAugen(), 'Vier-Augen-Prinzip', 'Wer an einer Fassung geschrieben hat, kann sie nicht selbst vidieren.')
+            . $schalter('wunde_an', Wunde::an(), 'Wundbehandlung', 'Auswahl der Wundauflage nach dem Standard Ihrer Praxis. Den Inhalt tragen Sie selbst ein, eine Ärztin oder ein Arzt gibt ihn frei. Praxisherz liefert keine fachlichen Vorschläge mit. <a href="' . qm_h(self::u('/wunde/bearbeiten')) . '">Standard pflegen</a>') . '</section>';
     }
 
     /** Aufklappmenü an einem Knopf der Ordnerzeile (geht auch ohne Skript; qm.js schließt es beim Klick daneben). */

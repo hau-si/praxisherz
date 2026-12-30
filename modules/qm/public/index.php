@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Besprechung, BesprechungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis, Seiten};
+use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Besprechung, BesprechungAnsicht, Dokumente, Fehlerbuch, FehlerbuchAnsicht, Gerueste, Import, Konflikt, Kuehl, KuehlAnsicht, KuehlEingang, KuehlNachweis, Seiten, Vorlagen, VorlagenAnsicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -98,6 +98,19 @@ try {
         } catch (Throwable $e) {
             error_log('qm datei: ' . get_class($e));
             qm_json(['error' => 'Die Datei konnte nicht gespeichert werden.'], 500);
+        }
+    }
+    if (in_array($rel, ['/vorlagen/testseite.odt', '/vorlagen/odt'], true) && $methode === 'GET') Seiten::odt($rel, $_GET);
+    if ($rel === '/vorlagen/pruefen' && $methode === 'POST') {
+        // Vorlage (ODT) oder Text, roh; nur prüfen, nichts speichern
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            qm_json(['html' => VorlagenAnsicht::ergebnis(Vorlagen::pruefen(qm_eingabe(PraxisherzQm\Odt::MAX_DATEI + 1)))]);
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log('qm vorlage: ' . get_class($e));
+            qm_json(['error' => 'Die Vorlage konnte nicht geprüft werden.'], 500);
         }
     }
     if ($rel === '/import' && $methode === 'POST') {

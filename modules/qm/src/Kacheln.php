@@ -12,7 +12,10 @@ final class Kacheln {
         $g = Gefaehrdung::zahlen($r);
         return array_merge($o, [
             ['ziel' => '/gefaehrdung', 'symbol' => 'schutz', 'titel' => 'Gefährdungsbeurteilung', 'text' => 'Risiken und Maßnahmen', 'tag' => $g['spaet'] > 0 ? Ansicht::tag($g['spaet'] . ' überfällig', 'err') : ($g['pruefen'] > 0 ? Ansicht::tag($g['pruefen'] . ' zu prüfen', 'warn') : ($g['frei'] > 0 ? Ansicht::tag($g['frei'] . ' freizugeben', 'warn') : ''))],
+            ['ziel' => '/fortbildung', 'symbol' => 'haken', 'titel' => 'Interne Fortbildung', 'text' => 'Lektionen und Einarbeitung', 'tag' => ($n = count(Lektionen::offen(Ansicht::$login))) > 0 ? Ansicht::tag($n . ' offen', 'warn') : ''],
+            ...(Wunde::an() ? [['ziel' => '/wunde', 'symbol' => 'pflaster', 'titel' => 'Wundbehandlung', 'text' => 'Welche Auflage?', 'tag' => '']] : []),
             ['ziel' => '/wissen', 'symbol' => 'info', 'titel' => 'Wissen', 'text' => 'Was heißt das für uns?', 'tag' => $w['faellig'] > 0 && !empty(Ansicht::$r['schreiben']) ? Ansicht::tag($w['faellig'] . ' zu prüfen', 'warn') : ($w['neu'] > 0 ? Ansicht::tag($w['neu'] . ' neu', 'warn') : '')],
+            ['ziel' => '/vorlagen', 'symbol' => 'dokument', 'titel' => 'T2med-Vorlagen', 'text' => 'Platzhalter und Briefe', 'tag' => ''],
         ]);
     }
 

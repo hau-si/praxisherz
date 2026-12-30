@@ -492,6 +492,55 @@
     });
   });
 
+  // ---- T2med-Vorlagen: Datei oder Text prüfen lassen (roh, nichts wird gespeichert) ----
+  document.querySelectorAll('[data-qm-pruefen]').forEach((karte) => {
+    const eingabe = karte.querySelector('input[type="file"]');
+    const text = karte.querySelector('textarea');
+    const ergebnis = karte.querySelector('[data-qm-ergebnis]');
+    const pruefen = async (koerper, feld) => {
+      ergebnis.textContent = 'Wird geprüft …';
+      try {
+        if (koerper.size > 7000000) throw new Error('Die Datei ist größer als 7 MB.');
+        const r = await fetch(basis + '/vorlagen/pruefen', { method: 'POST', credentials: 'same-origin', body: koerper, headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf } });
+        const a = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+        if (!r.ok || a.error) throw new Error(a.error || 'Fehler');
+        ergebnis.innerHTML = a.html;
+      } catch (e) {
+        ergebnis.textContent = '';
+        window.Praxisherz.meldung(e.message, false, feld);
+      }
+    };
+    eingabe.addEventListener('change', async () => { if (eingabe.files[0]) await pruefen(eingabe.files[0], eingabe); eingabe.value = ''; });
+    karte.querySelector('button').addEventListener('click', () => pruefen(new Blob([text.value]), text));
+  });
+
+  // ---- Wundbehandlung: Auswahl nur hier im Browser, nichts davon geht an den Server oder in die Adresse ----
+  document.querySelectorAll('[data-qm-wunde]').forEach((w) => {
+    const wahl = (name) => w.querySelector('input[name="' + name + '"]:checked');
+    const tabelle = w.querySelector('table');
+    const leer = w.querySelector('[data-qm-wunde-leer]');
+    const zeigen = () => {
+      const [warn, grund, exsudat] = ['warn', 'grund', 'exsudat'].map(wahl);
+      const stopp = !!warn && warn.value === 'ja';
+      let n = 0;
+      tabelle.querySelectorAll('tbody tr').forEach((z) => {
+        const passt = (feld, an) => !!an && (z.dataset[feld] === '' || z.dataset[feld].split(' ').includes(an.value));
+        z.hidden = !passt('grund', grund) || !passt('exsudat', exsudat);
+        if (z.hidden) return;
+        n++;
+        const knopf = z.querySelector('[data-vorlage]');
+        if (knopf) knopf.dataset.copy = knopf.dataset.vorlage.replace(/\{(grund|exsudat|auflage|produkt)\}/g, (_, l) => ({ grund: grund.dataset.text, exsudat: exsudat.dataset.text, auflage: z.dataset.auflage, produkt: z.dataset.produkt })[l]);
+      });
+      const bereit = !!warn && !stopp && !!grund && !!exsudat;
+      w.querySelector('.qm-wunde-warn').hidden = !stopp;
+      tabelle.hidden = !bereit || n === 0;
+      leer.hidden = bereit && n > 0;
+      leer.textContent = stopp ? 'Bei Warnzeichen steht hier keine Auflage.' : (bereit ? 'Im Standard der Praxis passt keine Auflage. Bitte ärztlich klären.' : 'Bitte links Warnzeichen, Wundgrund und Exsudat wählen.');
+    };
+    w.addEventListener('change', zeigen);
+    zeigen();
+  });
+
   // ---- Teambesprechung ----
   // „Rückgängig“ nach Abschluss, Absage und Erledigen (BesprechungAnsicht::rueck): einmal zeigen, beim Neuladen nicht noch einmal.
   document.querySelectorAll('form[data-bs-rueck]').forEach((f) => {

@@ -15,7 +15,7 @@ final class Dateien {
     public const MAX_JE_EINTRAG = 10;
     /** Alle Anhänge zusammen; darüber zuerst aufräumen, damit die Sicherung nicht vollläuft. */
     public const MAX_GESAMT = 5_000_000_000;
-    public const ARTEN = ['brett', 'diskussion', 'markierung'];
+    public const ARTEN = ['brett', 'diskussion', 'markierung', 'lektion'];
     public const BILD = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
     public const VIDEO = ['mp4' => 'video/mp4', 'webm' => 'video/webm'];
 

@@ -8,7 +8,7 @@ namespace PraxisherzQm;
  */
 final class Seiten {
     /** Pfad → Recht zum Öffnen ('' = alle mit Zugang zum QM). */
-    public const PFADE = ['/notfall' => '', '/gefaehrdung' => '', '/gefaehrdung/druck' => '',
+    public const PFADE = ['/notfall' => '', '/gefaehrdung' => '', '/gefaehrdung/druck' => '', '/fortbildung' => '', '/fortbildung/einarbeitung' => '', '/fortbildung/stand' => 'fortbildung', '/fortbildung/druck' => 'fortbildung', '/wunde' => '', '/wunde/bearbeiten' => '', '/vorlagen' => '', '/vorlagen/briefe' => '', '/vorlagen/pruefen' => '',
         '/brett' => '', '/diskussion' => '', '/wissen' => '', '/wissen/markierungen' => '', '/wissen/markierungen/druck' => ''];
 
     private static function id(array $p, string $feld): int { return is_string($p[$feld] ?? null) && ctype_digit($p[$feld]) && strlen($p[$feld]) < 12 ? (int)$p[$feld] : 0; }
@@ -21,6 +21,7 @@ final class Seiten {
             case 'brett': $b = Brett::eine($bezug); return $b ? $r['vorlegen'] || Brett::eigener($b, $login) : null;
             case 'diskussion': $d = Diskussion::eine($bezug); return $d ? $d['stand'] === 'offen' && (!$loeschen || Diskussion::leitet($d, $login, $r['vorlegen'])) : null;
             case 'markierung': return Wissen::markierung($bezug) ? $r['schreiben'] : null;
+            case 'lektion': return Lektionen::eine($bezug) ? $r['fortbildung'] : null;
             default: return null;
         }
     }
@@ -28,6 +29,7 @@ final class Seiten {
     /** Darf die Person den Anhang ansehen? */
     private static function anhangSehen(array $d, array $r, string $login): bool {
         if ($d['art'] === 'brett') return ($b = Brett::eine((int)$d['bezug'])) && Brett::sichtbar($b, $login, $r['vorlegen']);
+        if ($d['art'] === 'lektion') return $r['fortbildung'] || (Lektionen::eine((int)$d['bezug'])['stand'] ?? '') === 'frei';
         return true;
     }
 
@@ -46,6 +48,25 @@ final class Seiten {
         if ($darf === null) throw new \InvalidArgumentException('Den Eintrag gibt es nicht mehr.');
         if (!$darf) throw new \DomainException('Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).');
         return Dateien::teil($bytes, (string)($kopf['HTTP_X_QM_UPLOAD'] ?? ''), (int)($kopf['HTTP_X_QM_AB'] ?? -1), (int)($kopf['HTTP_X_QM_GROESSE'] ?? 0), $art, $bezug, rawurldecode((string)($kopf['HTTP_X_QM_NAME'] ?? '')), $wer);
+    }
+
+    /** ODT-Dateien: Testseite mit Platzhaltern und die eigenen Vorlagen. */
+    public static function odt(string $rel, array $q): never {
+        if ($rel === '/vorlagen/odt') {
+            $v = is_string($q['v'] ?? null) && ctype_digit($q['v']) ? Vorlagen::eine((int)$q['v']) : null;
+            if (!$v || !VorlagenAnsicht::sichtbar($v)) { http_response_code(404); echo 'Vorlage nicht gefunden.'; exit; }
+            $name = trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', strtr($v['titel'], ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss'])), '-');
+            [$bytes, $name] = [Vorlagen::odt($v), ($name !== '' ? $name : 'Vorlage') . ((int)$v['frei_am'] > 0 ? '' : '-Entwurf')];
+        } else {
+            $g = is_string($q['g'] ?? null) && isset(Platzhalter::GRUPPEN[$q['g']]) ? $q['g'] : '';
+            [$bytes, $name] = [Vorlagen::testseite($g), 'T2med-Testseite' . ($g !== '' ? '-' . $g : '')];
+        }
+        header('Content-Type: application/vnd.oasis.opendocument.text');
+        header('Content-Length: ' . strlen($bytes));
+        header('Cache-Control: private, no-store');
+        header('Content-Disposition: attachment; filename="' . $name . '.odt"');
+        echo $bytes;
+        exit;
     }
 
     // ---- Aktionen -----------------------------------------------------------------------------------------------------------
@@ -93,11 +114,41 @@ final class Seiten {
             case 'gef-massnahme-loeschen': return [$u('/gefaehrdung', ['g' => Gefaehrdung::massnahmeLoeschen($id('p'), $id('id'), $r)]) . '#p' . $id('p'), 'massnahme-weg'];
             case 'gef-freigeben': Gefaehrdung::freigeben($id('g'), $p['pruefen'] ?? '', $p['stand'] ?? '', $wer, $r); return [$u('/gefaehrdung', ['g' => $id('g')]), (int)Gefaehrdung::eine($id('g'))['person'] === 1 ? 'gef-frei-person' : 'gef-frei'];
             case 'gef-loeschen': Gefaehrdung::loeschen($id('g'), $r); return [$u('/gefaehrdung'), 'gef-weg'];
+            // Interne Fortbildung: Theorie weist jede Person selbst nach, alles andere mit dem Recht „fortbildung“
+            case 'lek-theorie': Lektionen::theorie($id('l'), is_array($p['a'] ?? null) ? $p['a'] : [], is_string($p['marke'] ?? null) ? $p['marke'] : '', $wer); return [$u('/fortbildung', ['l' => $id('l')]), 'lek-ok'];
+            case 'lek-speichern': $darf($r['fortbildung']); return [$u('/fortbildung', ['l' => Lektionen::speichern($id('l'), $p, $wer)]), 'gespeichert'];
+            case 'lek-frei': $darf($r['fortbildung']); Lektionen::freischalten($id('l'), ($p['an'] ?? '') === '1'); return [$u('/fortbildung', ['l' => $id('l')]), ($p['an'] ?? '') === '1' ? 'lek-frei' : 'lek-entwurf'];
+            case 'lek-loeschen': $darf($r['fortbildung']); Lektionen::loeschen($id('l')); return [$u('/fortbildung'), 'lek-weg'];
+            case 'lek-frage': $darf($r['fortbildung']); Lektionen::frageSpeichern($id('l'), $p); return [$u('/fortbildung', ['l' => $id('l')]), 'gespeichert'];
+            case 'lek-frage-weg': $darf($r['fortbildung']); return [$u('/fortbildung', ['l' => Lektionen::frageLoeschen($id('f'))]), 'lek-frage-weg'];
+            case 'lek-praxis': $darf($r['fortbildung']); Lektionen::praxis($id('l'), is_string($p['login'] ?? null) ? $p['login'] : '', $k->personen(), $wer); return [$u('/fortbildung', ['l' => $id('l')]), 'lek-praxis'];
+            case 'pfad-speichern': $darf($r['fortbildung']); return [$u('/fortbildung/einarbeitung', ['p' => Lesepfade::speichern($id('p'), $p)]), 'gespeichert'];
+            case 'pfad-loeschen': $darf($r['fortbildung']); Lesepfade::loeschen($id('p')); return [$u('/fortbildung/einarbeitung'), 'pfad-weg'];
+            case 'pfad-schritt': $darf($r['fortbildung']); Lesepfade::schrittDazu($id('p'), $p['ziel'] ?? '', $k->personen(), $wer); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'gespeichert'];
+            case 'pfad-hoch': case 'pfad-schritt-weg':
+                $darf($r['fortbildung']);
+                if (!is_string($p['ziel'] ?? null) || !preg_match('/^(dokument|lektion)-(\d{1,9})$/D', $p['ziel'], $m)) throw new \InvalidArgumentException('Unbekannter Schritt.');
+                if ($aktion === 'pfad-hoch') Lesepfade::schrittHoch($id('p'), $m[1], (int)$m[2]); else Lesepfade::schrittWeg($id('p'), $m[1], (int)$m[2]);
+                return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'gespeichert'];
+            case 'pfad-zuweisen': $darf($r['fortbildung']); Lesepfade::zuweisen($id('p'), is_string($p['login'] ?? null) ? $p['login'] : '', $p['frist'] ?? '', $k->personen(), $wer); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'pfad-zugewiesen'];
+            case 'pfad-nachlegen': $darf($r['fortbildung']); Lesepfade::nachlegen($id('p'), $k->personen(), $wer); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'vorgelegt'];
+            case 'pfad-person-weg': $darf($r['fortbildung']); Lesepfade::personWeg($id('p'), is_string($p['login'] ?? null) ? $p['login'] : ''); return [$u('/fortbildung/einarbeitung', ['p' => $id('p')]), 'pfad-person-weg'];
+            // Wundbehandlung: Standard der Praxis pflegen und freigeben
+            case 'wunde-speichern': $darf($r['schreiben']); Wunde::speichern($id('a'), $p); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
+            case 'wunde-warn': $darf($r['schreiben']); Wunde::warnSpeichern($p['text'] ?? ''); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
+            case 'wunde-loeschen': $darf($r['schreiben']); Wunde::loeschen($id('a')); return [$u('/wunde/bearbeiten'), 'wunde-geaendert'];
+            case 'wunde-lieferbar': $darf($r['schreiben']); Wunde::lieferbar($id('a'), ($p['an'] ?? '') === '1'); return [$u('/wunde/bearbeiten'), 'gespeichert'];
+            case 'wunde-frei': $darf($r['vidieren']); Wunde::freigeben($p['stand'] ?? '', $wer); return [$u('/wunde/bearbeiten'), 'gef-frei-person'];
+            // T2med-Vorlagen: bauen, wer schreibt; freigeben, wer vidiert
+            case 'vorl-neu': $darf($r['schreiben']); return [$u('/vorlagen/briefe', ['v' => Vorlagen::anlegen($p, $wer), 'aendern' => '1']), 'vorl-neu'];
+            case 'vorl-speichern': $darf($r['schreiben']); Vorlagen::speichern($id('v'), $p, $wer); return [$u('/vorlagen/briefe', ['v' => $id('v'), 'aendern' => ($p['tun'] ?? '') === 'fertig' ? '' : '1']), 'gespeichert'];
+            case 'vorl-frei': $darf($r['vidieren']); Vorlagen::freigeben($id('v'), $p['stand'] ?? '', $wer); return [$u('/vorlagen/briefe', ['v' => $id('v')]), 'gef-frei-person'];
+            case 'vorl-loeschen': $darf($r['schreiben']); Vorlagen::loeschen($id('v')); return [$u('/vorlagen/briefe'), 'vorl-weg'];
             // Einstellungen des Moduls
             case 'qm-einstellung':
                 $darf($r['admin']);
-                if (($p['was'] ?? '') !== 'vier_augen') throw new \InvalidArgumentException('Unbekannte Einstellung.');
-                Kuehl::einstSetzen('vier_augen', ($p['an'] ?? '') === '1' ? '1' : '0');
+                if (!in_array($was = $p['was'] ?? '', ['vier_augen', 'wunde_an'], true)) throw new \InvalidArgumentException('Unbekannte Einstellung.');
+                Kuehl::einstSetzen($was, ($p['an'] ?? '') === '1' ? '1' : '0');
                 return [$u('/') . '#einstellungen', 'einstellung'];
             // Wissen und Markierungen
             case 'wissen-speichern': $darf($r['schreiben']); return [$u('/wissen', ['w' => Wissen::speichern($id('w'), $p, $wer)]), 'gespeichert'];
@@ -115,6 +166,7 @@ final class Seiten {
     /** Ausdruck ohne Rahmen; null = keine Druckseite. */
     public static function druck(string $seite, array $q, \PraxisherzModul $k): ?string {
         return match ($seite) {
+            '/fortbildung/druck' => LernAnsicht::druck($k->personen(), $k->praxis()),
             '/gefaehrdung/druck' => GefaehrdungAnsicht::druck($q, $k->praxis()),
             '/wissen/markierungen/druck' => WissenAnsicht::markierungenDruck($k->praxis()),
             default => null,
@@ -126,6 +178,14 @@ final class Seiten {
             '/brett' => BrettAnsicht::seite($q, $meldung, Ansicht::$r['vorlegen'] ? $k->personen() : []),
             '/diskussion' => DiskussionAnsicht::seite($q, $meldung),
             '/notfall' => Ansicht::notfall($meldung),
+            '/fortbildung' => LernAnsicht::lektionen($q, $meldung, $k->personen()),
+            '/fortbildung/einarbeitung' => LernAnsicht::einarbeitung($q, $meldung, $k->personen()),
+            '/fortbildung/stand' => LernAnsicht::stand($meldung, $k->personen()),
+            '/vorlagen' => VorlagenAnsicht::platzhalter($q, $meldung),
+            '/vorlagen/briefe' => VorlagenAnsicht::briefe($q, $meldung),
+            '/vorlagen/pruefen' => VorlagenAnsicht::pruefen($meldung),
+            '/wunde' => WundeAnsicht::seite($meldung),
+            '/wunde/bearbeiten' => WundeAnsicht::bearbeiten($q, $meldung),
             '/gefaehrdung' => GefaehrdungAnsicht::seite($q, $meldung, $k->personen()),
             '/wissen' => WissenAnsicht::seite($q, $meldung),
             '/wissen/markierungen' => WissenAnsicht::markierungen($q, $meldung),
@@ -134,7 +194,7 @@ final class Seiten {
 
     /** Beiträge zur Morgenübersicht. @return list<array> */
     public static function hinweise(array $wer, array $r, string $base): array {
-        return array_merge(Gefaehrdung::hinweise($r, $base), Brett::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
+        return array_merge(Gefaehrdung::hinweise($r, $base), Lektionen::hinweise($wer['login'], $base), Brett::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
     }
 
     /** Einmal am Tag Abgelaufenes löschen; die Startseite fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig. */
@@ -143,6 +203,7 @@ final class Seiten {
         if (is_file($f) && date('Y-m-d', (int)filemtime($f)) === date('Y-m-d')) return;
         Brett::aufraeumen();
         Diskussion::aufraeumen();
+        Lektionen::aufraeumen();
         Dateien::aufraeumen();
         @touch($f);
     }
