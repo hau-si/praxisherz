@@ -1216,7 +1216,7 @@ final class Ansicht {
             . '<script src="' . fb_h(fb_basis() . '/assets/stiftdaten.js' . self::pruefwert('stiftdaten.js')) . '" defer></script>';
     }
     /** Ab dieser Fassung zeichnet der Briefkasten den Verlauf auf. */
-    public const STIFT_BRIEFKASTEN = '0.1.1-beta.3';
+    public const STIFT_BRIEFKASTEN = '0.1.1-beta.4';
 
     /** „Abrechnung über die PVS“ bei „Daten prüfen“: aus welchem Fragebogen der Einwilligungstext kommt und was dafür fehlt. */
     private static function pvsText(): string {

@@ -295,14 +295,13 @@
       }
       // Vor dem Feld, damit man es vor dem Unterschreiben liest: wofür die Unterschrift gilt und, wenn eingeschaltet, dass ihr Verlauf mitgeht
       var hinweisStift = wofuer && a.stift === true ? el('p', 'dt-stift', 'Auch Verlauf, Tempo und (mit Stift) Druck werden verschlüsselt gespeichert.') : null;
-      if (wofuer) {
-        var ueber = el('div', hinweisStift ? 'dt-verlauf' : '');
-        wofuer.setAttribute('role', 'status'); ueber.appendChild(wofuer);
-        if (hinweisStift) ueber.appendChild(hinweisStift);
-        s.appendChild(ueber);
-      }
+      if (wofuer) { wofuer.setAttribute('role', 'status'); s.appendChild(wofuer); }
       var feld = a.unterschrift ? unterschriftFeld(function () { nochmal = false; gilt(); melden('', ''); }, a.stift === true) : null;
-      if (feld) { s.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift')); }
+      if (feld) {
+        var platz = hinweisStift ? el('div', 'dt-verlauf') : s;      // quer steht der Hinweis neben dem Feld, sonst darüber
+        if (hinweisStift) { platz.appendChild(hinweisStift); s.appendChild(platz); }
+        platz.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift'));
+      }
 
       var fuss = el('div', 'dt-fuss');
       var status = el('p', 'dt-status'); status.setAttribute('role', 'status');
