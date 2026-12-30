@@ -119,7 +119,7 @@ a.pe-dok svg { vertical-align: -3px; }
 }
 .pe-form input.au-k { display: block; width: 100%; margin: 0 0 8px; }
 details.au-eigen { border-left: 4px solid #cad8d2; padding: 6px 0 6px 12px; margin: 6px 0; }
-details.au-eigen.gruen { border-left-color: var(--teal); } details.au-eigen.gelb { border-left-color: #d99a00; } details.au-eigen.blau { border-left-color: #3b7cc4; }
+details.au-eigen.gruen { border-left-color: var(--teal); } details.au-eigen.gelb { border-left-color: #d99a00; } details.au-eigen.blau { border-left-color: #2d6aa8; }
 details.au-eigen > summary { cursor: pointer; font-weight: 400; }
 details.au-eigen > summary small { display: block; color: #5c6e69; font-size: 13px; }
 

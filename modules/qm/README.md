@@ -37,6 +37,15 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   **Kein Alarm:** Praxisherz sieht die Werte erst mit der Datei. Den Alarm gibt das Messgerät. Ob ein Impfstoff noch verwendet werden darf, bewertet Praxisherz nicht.
 - **Fehler und Beschwerden:** Beinahefehler, Fehler und Beschwerden eintragen – Art, Bereich, ein, zwei Sätze, fertig; auch am Handy. Alle mit Zugang zum QM sehen die Einträge und können daraus lernen. Auf Wunsch **ohne Namen**: Dann speichert Praxisherz weder Name noch Anmeldename noch Uhrzeit, nur den Tag; auch Sie selbst können den Eintrag danach nicht mehr als Ihren ändern. Wer zuständig ist, legt fest, was sich ändert, wer sich kümmert und bis wann (der Eintrag ist dann „In Arbeit“), setzt Punkte auf die Liste für die Teambesprechung und schließt mit einem Satz ab: „Was hat sich geändert?“ Diese Punkte stehen dann ohne Namen als Vorschlag in der Teambesprechung. Dazu die Häufung nach Bereichen in zwölf Monaten und ein Nachweis zum Drucken ohne Namen des Teams. Arbeitsunfälle gehören nicht hierher; ein Verweis führt zum Verbandbuch im Modul Personal.
   **Bitte keine Patientennamen eintragen:** Alle mit Zugang zum QM lesen mit, und der Text steht im Nachweis.
+- **Schwarzes Brett** (rechts auf der ersten Seite): Mitteilungen mit Anhang und Lesefrist; ein Klick bestätigt „Gelesen“, und Sie sehen, wer noch fehlt. Alle mit Zugang zum QM dürfen etwas vorschlagen, ausgehängt wird mit dem Recht „vorlegen“. Ein Jahr nach dem Abhängen wird die Mitteilung gelöscht.
+- **Diskussionen** (zweiter Reiter der Teambesprechung): Themen, die mehrere Sitzungen brauchen, mit Beiträgen, Unterlagen und Umfragen. Bei anonymen Umfragen speichert Praxisherz nur, dass jemand abgestimmt hat, nicht wofür. Ein Klick setzt das Thema auf die Liste der nächsten Besprechung; das Ergebnis wird auf Wunsch ein Dokumententwurf. Zwei Jahre nach dem Abschluss wird die Diskussion gelöscht.
+- **Gefährdungsbeurteilung:** je Arbeitsbereich die Gefährdungen mit Risiko, was schon getan ist und Maßnahmen mit Frist; Freigabe, nächste Prüfung und Ausdruck. Jede Änderung hebt die Freigabe auf. Beurteilungen zu einzelnen Personen (z. B. Mutterschutz) liegen verschlüsselt und sind nur mit eigenem Recht zu sehen. Mitgeliefert sind nur Stichworte zum Auswählen; die Beurteilung machen Sie selbst.
+- **Interne Fortbildung:** Lektionen mit Text, Dokument aus dem Handbuch, Anhängen (auch Video) und Wissenscheck. Theorie weist jede Person selbst nach, den praktischen Teil bestätigt jemand mit dem Recht dafür. „Wer kann was“ zeigt den Stand des Teams. **Einarbeitung:** Lesepfade für Auszubildende, MFA und Ärzte aus Dokumenten und Lektionen mit Frist. Lektionen liefert Praxisherz nicht mit.
+- **Wissen:** Neuigkeiten von außen mit Quelle, Prüfdatum und der Frage „Was heißt das für uns?“, getrennt von den verbindlichen Regeln im Handbuch. Zweiter Reiter: was die Markierungen in Ihrem T2med bedeuten, wer sie setzt und wann sie wegkommen.
+- **Wundbehandlung:** Auswahl der Auflage nach Wundgrund und Exsudat, mit Produkt, PZN, Lieferbarkeit und Begründungstext. **Ab Werk ausgeschaltet und leer:** Den Standard trägt die Praxis ein, er gilt erst nach der Freigabe und nur, solange ihn niemand ändert. Die Auswahl bleibt im Browser; gespeichert wird nichts.
+- **T2med-Vorlagen:** Platzhalter für Briefvorlagen mit Erklärung und Beispiel, Vorlagen aus Bausteinen als ODT, ein Prüfer für eigene ODT-Dateien (Tippfehler, fehlende Tabellen) und eine Testseite, die im eigenen T2med zeigt, was jeder Platzhalter liefert. Nicht in einem echten T2med erprobt.
+- **Notfall:** Dokumente mit dem Haken „Notfall“ stehen zusammen auf einer Seite, erreichbar mit einem Klick. Ersetzt nicht den Notruf 112.
+- **Handbuch nach Arbeitsplatz** filtern und **Vier-Augen-Prinzip:** Wer an einer Fassung geschrieben hat, kann sie nicht selbst vidieren (ab Werk aus, Schalter für Admins auf der ersten Seite).
 - **Wiedervorlage:** Prüffrist je Dokument; Fälliges erscheint in der Lesemappe.
 - **Hinweise:** Vorgelegtes, zu Vidierendes und Fälliges steht als Zähler in der Seitenleiste und auf der Startseite von Praxisherz; wer Fehler und Beschwerden bearbeitet, sieht die Zahl neuer Einträge und überfälliger Maßnahmen (nie den Text); wer Dokumente vorlegt, sieht dort unter „Team heute“, wer noch nicht gelesen hat. Am Tag der Teambesprechung steht sie dort mit Uhrzeit.
 
@@ -47,7 +56,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Einrichten
 
 1. Unter Einrichtung → Module das Qualitätsmanagement installieren.
-2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung, Kühlschränke, Fehler und Beschwerden).
+2. Rechte unter Einrichtung → Benutzer und Gruppen vergeben (lesen, schreiben, vidieren, vorlegen, Patientenbefragung, Kühlschränke, Fehler und Beschwerden, Gefährdungsbeurteilung, Fortbildung).
 3. Dokumente anlegen oder im Handbuch über „Import“ übernehmen, vidieren und vorlegen.
 4. Kühlschrank: QM → Kühlschrank → „Kühlschrank anlegen“ (Name, Sollbereich, Absender der E-Mails). Die erste Datei einmal prüfen: Praxisherz schlägt vor, welche Spalte der Fühler im Kühlschrank ist, Sie bestätigen; danach liest es gleich aufgebaute Dateien von selbst. War es der falsche Kühlschrank: Einstellungen → Eingelesene Dateien → zurücknehmen (nur Admins), dann noch einmal hochladen. PDF-Berichte des Geräts werden nur als Beleg abgelegt.
 
@@ -62,6 +71,11 @@ Vergeben unter Einrichtung → Benutzer und Gruppen (je Gruppe, einzelne Benutze
 - **Patientenbefragung auswerten, Ziele und Maßnahmen pflegen** (`befragung`)
 - **Kühlschränke einrichten, Messdaten einlesen, Abweichungen beantworten** (`kuehlschrank`, für MFA vorgewählt); ansehen und Nachweise drucken dürfen alle mit Zugang zum QM, einen Kühlschrank löschen nur Admins
 - **Fehler und Beschwerden bearbeiten, Maßnahmen festlegen, erledigen, löschen** (`fehlerbuch`, nicht für MFA vorgewählt); eintragen und ansehen dürfen alle mit Zugang zum QM, den eigenen Text (mit Namen) ändern, solange der Eintrag neu ist
+- **Gefährdungsbeurteilung und ihre Maßnahmen bearbeiten** (`gefaehrdung`); freigeben kann, wer vidieren darf, Freigegebenes lesen alle mit Zugang zum QM
+- **Gefährdungsbeurteilungen zu Personen bearbeiten** (`leitung`, für die Praxisleitung); nur damit sind sie überhaupt zu sehen
+- **Lektionen und Einarbeitung pflegen, Praxis bestätigen, „Wer kann was“ sehen** (`fortbildung`)
+
+Brett: vorschlagen dürfen alle, aushängen mit `vorlegen`. Diskussionen: mitreden dürfen alle. Wissen, Wundstandard und T2med-Vorlagen ändert, wer Dokumente bearbeiten darf; Wundstandard und Vorlagen gibt frei, wer vidieren darf.
 
 ## Stand
 
