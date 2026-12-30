@@ -31,6 +31,9 @@ Aktionen::tun($k, ["aktion" => "anlass-speichern", "aktiv" => "1", "symbol" => "
 Aktionen::tun($k, ["aktion" => "anlass-ki", "anbieter" => "aaaaaaaa"], "anna", "Anna");
 '''
 
+LANGSAM = r'''(() => { const f = window.fetch; window.fetch = function (u) { const a = arguments;
+    return /kalender\/patient$/.test(String(u)) ? new Promise((ja) => setTimeout(ja, 1500)).then(() => f.apply(window, a)) : f.apply(window, a); }; })()'''
+
 
 class KalenderAnlass(Basis):
     @classmethod
@@ -52,6 +55,7 @@ class KalenderAnlass(Basis):
 
     def test_stichwort_bis_antworten(self):
         s = self.seite()
+        s.add_init_script(LANGSAM)          # Auskunft zum Patienten kommt nach dem Klick auf „Termin vergeben“: Der Klick wartet auf die Nummer, sonst ginge kein Fragebogen hinaus
         s.goto(self.url + '/vergeben')
         feld = s.locator('#kal-worum')
         feld.fill('checkup')
@@ -64,6 +68,7 @@ class KalenderAnlass(Basis):
         self.waehlen(s, '[data-kal-patient]')
         self.assertTrue(s.locator('input[name=bogen]').is_checked())
         self.bild(s, 'vergeben-1400')
+        self.assertEqual(s.locator('[data-kal-handy]:not([type=hidden])').input_value(), '')
         with s.expect_navigation():
             s.get_by_role('button', name='Termin vergeben', exact=False).last.click()
         s.locator('p.notice, .notice').first.wait_for()
@@ -81,6 +86,21 @@ class KalenderAnlass(Basis):
         s.get_by_role('button', name='Gesehen').click()
         s.locator('.kal-bogen-warn').wait_for()
         self.assertEqual(s.get_by_role('button', name='Gesehen').count(), 0)
+        self.assertEqual(self.fehler, [])
+        # Er hat jetzt schon einen Termin: Der schnelle Klick vergibt keinen zweiten, sondern zeigt erst den Hinweis
+        n = self.seite()
+        n.add_init_script(LANGSAM)
+        n.goto(self.url + '/vergeben')
+        n.locator('#kal-worum').fill('checkup')
+        n.locator('.kal-suche-treffer a').first.click()
+        n.wait_for_url('**/vergeben?art=*&anlass=*')
+        self.waehlen(n, '[data-kal-patient]')
+        knopf = n.get_by_role('button', name='Termin vergeben', exact=False).last
+        knopf.click()
+        n.get_by_text('Noch nicht vergeben.').wait_for()
+        self.assertIn('Hat schon einen Termin', n.locator('[data-kal-meldungen]').first.inner_text())
+        self.assertNotIn('ok=', n.url)
+        self.assertEqual(knopf.get_attribute('data-frage'), 'Zweiter Termin?')
         self.assertEqual(self.fehler, [])
 
     def test_ki_mit_wartezeit_und_ueberspringen(self):

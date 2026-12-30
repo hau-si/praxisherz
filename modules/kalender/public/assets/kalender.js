@@ -302,7 +302,7 @@
   var ziel = eins('[data-kal-patient]');
   var formulare = alle('[data-kal-form]').filter(function (f) { return f.getAttribute('data-kal-form') !== 'ohne'; });
   if (ziel && PH.patientWahl && PH.patient) (function () {
-    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0, keine = false, selbst = false, bitte = null, uhr = 0, antwort = null, gefragt = null, laden = true, wieder = false, ohneSms = false;      // selbst = Haken von Hand gesetzt oder entfernt, antwort = zuletzt vom Server zu dieser Nummer, laden = Seite wird gerade aufgebaut, wieder = Nummer nach einer Fehlermeldung wieder eingetragen, ohneSms = der Haken „SMS“ war dabei aus und bleibt es
+    var csrf = ziel.getAttribute('data-csrf'), jetzt = null, folge = 0, keine = false, selbst = false, bitte = null, uhr = 0, antwort = null, gefragt = null, laden = true, wieder = false, ohneSms = false, wartet = 0, klick = null;      // selbst = Haken von Hand gesetzt oder entfernt, antwort = zuletzt vom Server zu dieser Nummer, laden = Seite wird gerade aufgebaut, wieder = Nummer nach einer Fehlermeldung wieder eingetragen, ohneSms = der Haken „SMS“ war dabei aus und bleibt es
     var felder = eins('[data-kal-handy]:not([type="hidden"])');
     function geteilt(p) {      // aus T2med kennt der Tab manchmal nur den ganzen Namen: Nachname = letztes Wort
       if (p.nachname) return p;
@@ -327,7 +327,7 @@
       if (p && formulare.length) nachsehen(true);      // „Woche“ zeigt nur, wer gewählt ist
     }
     /** Zu einer Nummer, die gerade getippt wird, ist noch nichts bekannt: Vorschau ohne Hinweissatz, wie sie dann auch hinausginge. */
-    function nummerWeg() { antwort = gefragt = null; ++folge; clearTimeout(uhr); alle('[data-kal-nummer]').forEach(function (x) { x.replaceChildren(); }); wortlaut(); }
+    function nummerWeg() { antwort = gefragt = klick = null; wartet = 0; ++folge; clearTimeout(uhr); alle('[data-kal-nummer]').forEach(function (x) { x.replaceChildren(); }); wortlaut(); }
     /** Vorschau: Mit dem Haken „eintragen“ gilt die Nummer beim Senden als hinterlegt. */
     function wortlaut() {
       var n = antwort && antwort.nummer, h = eins('[data-kal-nummer] [name="stimmt"]'), wie = n && (n.eigen || (h && h.checked)) ? 'eigen' : 'sonst';
@@ -358,13 +358,14 @@
     function nachsehen(neuGewaehlt) {
       if (!jetzt) return;
       gefragt = felder ? felder.value : '';
-      var nr = ++folge, k = new URLSearchParams({ 'praxisherz-csrf': csrf, handy: felder ? felder.value : '', art: felder ? (eins('#kal-form [name="terminart"]') || {}).value || '' : '' });
+      var nr = ++folge; wartet = neuGewaehlt ? nr : 0;
+      var k = new URLSearchParams({ 'praxisherz-csrf': csrf, handy: felder ? felder.value : '', art: felder ? (eins('#kal-form [name="terminart"]') || {}).value || '' : '' });
       ['nachname', 'vorname', 'geburtsdatum', 'nummer'].forEach(function (f) { k.append('patient[' + f + ']', jetzt[f] || ''); });
       fetch(ziel.getAttribute('data-ziel'), { method: 'POST', credentials: 'same-origin', body: k }).then(function (r) { return r.json(); }).then(function (d) {
         if (nr !== folge || !jetzt) return;
         var platz = alle('[data-kal-meldungen]');
         platz.forEach(function (x) { x.replaceChildren(); });
-        if (d.error) { platz.forEach(function (x) { x.appendChild(neu('p', d.error, 'error')); }); return; }
+        if (d.error) { platz.forEach(function (x) { x.appendChild(neu('p', d.error, 'error')); }); nachgeholt(false); return; }
         var stark = !!(d.fremd && d.fremd.stark);
         keine = !!d.keine;
         antwort = d;
@@ -397,8 +398,26 @@
         wortlaut();
         fragen();
         melden('patient', d);
-      }).catch(function () { /* ohne Auskunft lässt sich der Termin trotzdem vergeben */ });
+        nachgeholt(!d.termine.length && !d.fremd);
+      }).catch(function () { if (nr === folge) nachgeholt(true); /* ohne Auskunft lässt sich der Termin trotzdem vergeben */ });
     }
+    /** Wer schneller klickt, als Nummer und Hinweise zum gewählten Patienten da sind, wartet kurz: Sonst ginge der Termin ohne SMS und Fragebogen durch und niemand sähe, dass es schon einen gibt.
+     * gleich = nichts zu zeigen, der Klick gilt; sonst stehen die Hinweise da und es braucht einen zweiten. */
+    function nachgeholt(gleich) {
+      var war = klick; wartet = 0; klick = null;
+      if (!war) return;
+      if (gleich) { if (war.knopf && war.knopf.isConnected) war.form.requestSubmit(war.knopf); else war.form.requestSubmit(); return; }
+      var x = alle('[data-kal-meldungen]').filter(function (m) { return (m.closest('form') || eins('#kal-form')) === war.form; })[0] || eins('[data-kal-meldungen]'), p = neu('p', 'Noch nicht vergeben. Bitte die Hinweise ansehen und noch einmal klicken.', 'error');
+      if (x) { p.setAttribute('role', 'alert'); x.appendChild(p); p.scrollIntoView({ block: 'nearest' }); }
+    }
+    window.addEventListener('submit', function (e) {
+      if (!wartet || formulare.indexOf(e.target) < 0) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (klick) return;
+      var nr = wartet;
+      klick = { form: e.target, knopf: e.submitter };
+      setTimeout(function () { if (klick && wartet === nr) nachgeholt(true); }, 4000);      // antwortet der Server nicht: wie ohne Auskunft
+    }, true);
     if (felder) {
       // Der Haken folgt schon dem Tippen, nie erst dem Verlassen des Felds: Sonst nähme der Klick auf den Haken ihn gleich wieder weg
       felder.addEventListener('input', function () { selbst = wieder = false; nummerWeg(); smsMoeglich('neu'); if (jetzt) uhr = setTimeout(function () { nachsehen(false); }, 300); });
