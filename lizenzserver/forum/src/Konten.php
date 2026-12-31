@@ -129,7 +129,8 @@ final class Konten {
                 }
                 $z = (int)$da['id'];
                 foreach (['themen', 'beitraege', 'meldungen', 'moderation'] as $t) $this->d->tun("UPDATE $t SET konto=? WHERE konto=?", $z, $id);
-                foreach (['folgen', 'gelesen'] as $t) $this->d->tun("UPDATE OR IGNORE $t SET konto=? WHERE konto=?", $z, $id);
+                foreach (['folgen', 'gelesen', 'stimmen'] as $t) $this->d->tun("UPDATE OR IGNORE $t SET konto=? WHERE konto=?", $z, $id);
+                $this->d->tun('DELETE FROM stimmen WHERE konto=?', $id);      // dieselbe Person hat schon unter der neuen Nummer abgestimmt
                 if ($k['stand'] === 'gesperrt') {
                     $this->d->tun("UPDATE konten SET stand='gesperrt', grund=? WHERE id=?", $k['grund'], $z);
                     $this->d->tun('DELETE FROM sitzungen WHERE konto=?', $z);
@@ -137,8 +138,9 @@ final class Konten {
                 $this->entfernen($id, false);
                 $this->d->tun('DELETE FROM konten WHERE id=?', $id);
             }
-            $this->d->tun('UPDATE OR IGNORE stimmen SET praxis=? WHERE praxis=?', $neu, $alt);
-            $this->d->tun('DELETE FROM stimmen WHERE praxis=?', $alt);
+            $this->d->tun('UPDATE stimmen SET praxis=? WHERE praxis=?', $neu, $alt);
+            // Mehr als Themen::STIMMEN je Thema: die ältesten bleiben
+            $this->d->tun('DELETE FROM stimmen WHERE praxis=? AND (SELECT COUNT(*) FROM stimmen x WHERE x.thema=stimmen.thema AND x.praxis=stimmen.praxis AND x.rowid<stimmen.rowid) >= ?', $neu, Themen::STIMMEN);
             $this->d->tun('DELETE FROM praxen WHERE nr=?', $alt);
         });
     }

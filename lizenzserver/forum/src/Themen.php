@@ -10,6 +10,8 @@ use Praxisherz\Lizenzserver\Fehler;
  */
 final class Themen {
     /** Kennung => [Name, kurz in der Liste] */
+    /** Stimmen je Praxis und Wunsch */
+    public const STIMMEN = 3;
     public const BEREICHE = ['neuigkeiten' => ['Neuigkeiten', 'Neuigkeiten'], 'hilfe' => ['Hilfe', 'Hilfe'], 'fehler' => ['Fehler melden', 'Fehler'], 'wuensche' => ['Wünsche', 'Wünsche'], 'vorlagen' => ['Vorlagen tauschen', 'Vorlagen']];
     public const FILTER = ['ungelesen' => 'Ungelesen', 'offen' => 'Offen', 'eigene' => 'Meine'];
     /** Hier gibt es eine Lösung */
@@ -252,16 +254,23 @@ final class Themen {
         return (int)$t['id'];
     }
 
-    // ---- Stimmen (eine je Praxis) und Folgen
+    // ---- Stimmen (je Person, höchstens STIMMEN je Praxis und Thema) und Folgen
 
-    /** @return array{0:int,1:bool} Zahl der Praxen, eigene Praxis dabei */
-    public function stimmen(int $thema, int $praxis): array { return [$this->d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=?', $thema), $this->d->eins('SELECT 1 FROM stimmen WHERE thema=? AND praxis=?', $thema, $praxis) !== null]; }
+    /** @return array{0:int,1:bool,2:int} Zahl aller Stimmen, eigene Stimme dabei, Stimmen der eigenen Praxis */
+    public function stimmen(int $thema, array $wer): array {
+        return [$this->d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=?', $thema), $this->d->eins('SELECT 1 FROM stimmen WHERE thema=? AND konto=?', $thema, (int)$wer['id']) !== null,
+            $this->d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND praxis=?', $thema, (int)$wer['praxis'])];
+    }
 
     public function stimme(array $wer, int $thema, bool $an): void {
         $t = $this->thema($thema);
         if (!$t || $t['bereich'] !== 'wuensche' || $wer['herausgeber']) throw new Fehler('Das geht nur bei Wünschen.', 403);
-        if ($an) $this->d->tun('INSERT OR IGNORE INTO stimmen (thema, praxis, konto) VALUES (?,?,?)', $thema, (int)$wer['praxis'], (int)$wer['id']);
-        else $this->d->tun('DELETE FROM stimmen WHERE thema=? AND praxis=?', $thema, (int)$wer['praxis']);
+        $this->d->schreibend(function () use ($wer, $thema, $an): void {
+            if (!$an) { $this->d->tun('DELETE FROM stimmen WHERE thema=? AND konto=?', $thema, (int)$wer['id']); return; }
+            if ($this->d->eins('SELECT 1 FROM stimmen WHERE thema=? AND konto=?', $thema, (int)$wer['id'])) return;
+            if ($this->d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND praxis=?', $thema, (int)$wer['praxis']) >= self::STIMMEN) throw new Fehler('Ihre Praxis hat bei diesem Wunsch schon ' . self::STIMMEN . ' Stimmen.', 409);
+            $this->d->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (?,?,?)', $thema, (int)$wer['praxis'], (int)$wer['id']);
+        });
     }
 
     public function folgt(int $thema, int $konto): bool { return $this->d->eins('SELECT 1 FROM folgen WHERE thema=? AND konto=?', $thema, $konto) !== null; }

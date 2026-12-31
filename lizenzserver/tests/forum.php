@@ -205,9 +205,16 @@ pruefe($mfa->code === 403 && $mfa->hat('schreibt nur der Herausgeber'), 'Neuigke
 $mfa->senden('?s=neu', ['aktion' => 'thema', 'bereich' => 'wuensche', 'titel' => 'Kalender: Farbe je Terminart 100%', 'text' => 'Grün für Vorsorge wäre schön_er.']);
 $t2 = $d->zahl('SELECT MAX(id) FROM themen');
 foreach ([$mfa, $leitung, $paul] as $x) $x->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '1']);
-pruefe($paul->hat('2 Praxen') && $d->zahl('SELECT COUNT(*) FROM stimmen') === 2, 'eine Stimme je Praxis');
+pruefe($paul->hat('3 Stimmen') && $d->zahl('SELECT COUNT(*) FROM stimmen') === 3, 'Stimme je Person');
 $leitung->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '0']);
-pruefe($leitung->hat('1 Praxis'), 'Stimme zurück');
+pruefe($leitung->hat('2 Stimmen') && !$leitung->hat('✓ Brauchen wir auch'), 'Stimme zurück, die der anderen bleibt');
+$p = (int)$d->eins('SELECT praxis FROM stimmen WHERE thema=? AND konto>0 ORDER BY rowid LIMIT 1', $t2)['praxis'];
+$d->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (?,?,0),(?,?,0)', $t2, $p, $t2, $p);       // zwei ehemalige Mitglieder derselben Praxis
+$leitung->holen("?t=$t2");
+pruefe($leitung->hat('Ihre Praxis hat schon 3 Stimmen') && !$leitung->hat('Brauchen wir auch'), 'höchstens 3 je Praxis: kein Knopf');
+$leitung->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '1']);
+pruefe($leitung->code === 409 && $d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND praxis=?', $t2, $p) === 3, 'höchstens 3 je Praxis');
+$d->tun('DELETE FROM stimmen WHERE thema=? AND konto=0', $t2);
 foreach (['gruen vorsorge' => true, 'GRÜN' => true, '100%' => true, '%' => true, '10_%' => true, '"grün", vorsorge?' => true, 'zehn_%' => false, 'schön_er' => true, 'gruen drucker' => false] as $q => $da) { $paul->holen('?q=' . rawurlencode((string)$q)); pruefe($paul->hat('Farbe je Terminart') === $da, 'Suche: ' . $q); }
 $paul->holen('?b=wuensche');
 pruefe($paul->hat('Farbe je Terminart') && !$paul->hat('Bondrucker'), 'Bereich');
@@ -356,7 +363,11 @@ pruefe($leitung->hat('id="liste"'), 'danach geht es weiter');
 // Neue Nummer derselben Praxis: zuordnen
 $d->tun("INSERT INTO praxen (nr, name) VALUES (7, 'Praxis Vorlage neu')");
 $neu = (new Konten($d))->anlegen(7, 'paul@vorlage.example.org', 'aktiv');
+$d->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (999,2,0),(999,2,0),(999,7,0),(999,7,0)');
 (new Konten($d))->zuordnen(2, 7);
+pruefe($d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND konto=? AND praxis=7', $t2, $neu) === 1 && $d->zahl('SELECT COUNT(*) FROM stimmen WHERE praxis=2') === 0, 'Stimme geht mit zur neuen Nummer');
+pruefe($d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=999 AND praxis=7') === 3, 'zusammengelegt höchstens 3 Stimmen je Thema');
+$d->tun('DELETE FROM stimmen WHERE thema=999');
 pruefe($d->eins('SELECT 1 FROM konten WHERE id=?', $pid) === null && $d->zahl('SELECT COUNT(*) FROM beitraege WHERE konto=?', $neu) > 0 && $d->eins('SELECT 1 FROM praxen WHERE nr=2') === null, 'frühere Praxis zugeordnet');
 $d->tun('UPDATE praxen SET weg_seit=? WHERE nr=7', time() - 181 * 86400);
 $d->tun('UPDATE moderation SET zeit=?', time() - 31 * 86400);

@@ -199,7 +199,7 @@ final class Ansicht {
             [$name, $praxis] = self::person($x['kname'], $x['kstand'], $x['khg'], $x['praxis']);
             $neue = $neue || $x['neu'];
             $n = $x['bereich'] === 'wuensche' ? (int)$x['stimmen'] : (int)$x['antworten'];
-            $wort = $x['bereich'] === 'wuensche' ? ($n === 1 ? 'Praxis' : 'Praxen') : ($n === 1 ? 'Antwort' : 'Antworten');
+            $wort = $x['bereich'] === 'wuensche' ? ($n === 1 ? 'Stimme' : 'Stimmen') : ($n === 1 ? 'Antwort' : 'Antworten');
             $aus .= '<li><a href="' . $this->u(['t' => $x['id']]) . '"' . ($x['id'] === $t ? ' aria-current="page"' : '') . ($x['neu'] ? ' class="neu"' : '') . '><span class="was"><span class="titel">' . ($x['neu'] ? '<span class="punkt"></span><span class="versteckt">Ungelesen: </span>' : '')
                 . self::h($x['titel']) . '</span> ' . $this->marken($x) . '<small>' . ($praxis !== '' ? $praxis : $name) . ' · ' . self::zeit((int)$x['letzte_zeit']) . '</small></span><span class="wieviel"><b>' . $n . '</b>' . $wort . '</span></a></li>';
         }
@@ -268,9 +268,10 @@ final class Ansicht {
         $p = max(1, min($seiten, $p));
         $aus = '<h2>' . self::h($t['titel']) . ' ' . $this->marken($t) . '</h2><p class="leise">' . Themen::BEREICHE[$t['bereich']][0] . '</p><div class="reihe">';
         if ($t['bereich'] === 'wuensche') {
-            [$n, $dabei] = $this->themen->stimmen($id, (int)$w['praxis']);
-            $aus .= (!$w['herausgeber'] ? $this->form('stimme', '<button class="hell"' . ($dabei ? ' aria-pressed="true"' : '') . '>' . ($dabei ? '✓ ' : '') . 'Brauchen wir auch</button>', ['id' => $id, 'an' => $dabei ? 0 : 1], ['t' => $id]) : '')
-                . '<span class="leise">' . $n . ($n === 1 ? ' Praxis' : ' Praxen') . '</span>';
+            [$n, $dabei, $praxis] = $this->themen->stimmen($id, $w);
+            if (!$w['herausgeber']) $aus .= $dabei || $praxis < Themen::STIMMEN ? $this->form('stimme', '<button class="hell"' . ($dabei ? ' aria-pressed="true"' : '') . '>' . ($dabei ? '✓ ' : '') . 'Brauchen wir auch</button>', ['id' => $id, 'an' => $dabei ? 0 : 1], ['t' => $id])
+                : '<span class="leise">Ihre Praxis hat schon ' . Themen::STIMMEN . ' Stimmen.</span>';
+            $aus .= '<span class="leise">' . $n . ($n === 1 ? ' Stimme' : ' Stimmen') . (!$w['herausgeber'] && $praxis ? ', ' . $praxis . ' von höchstens ' . Themen::STIMMEN . ' aus Ihrer Praxis' : '') . '</span>';
         }
         $folgt = $this->themen->folgt($id, $ich);
         if (!$w['herausgeber']) $aus .= $this->form('folgen', '<button class="hell"' . ($folgt ? ' aria-pressed="true"' : '') . '>' . ($folgt ? '✓ E-Mail bei neuen Antworten' : 'E-Mail bei neuen Antworten') . '</button>', ['id' => $id, 'an' => $folgt ? 0 : 1], ['t' => $id]);

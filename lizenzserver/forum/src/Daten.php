@@ -22,6 +22,7 @@ final class Daten {
         $this->db->exec('PRAGMA secure_delete=ON');
         if ($this->fassung() < 1) $this->schreibend(function (): void { if ($this->fassung() < 1) $this->anlegen(); });
         if ($this->fassung() < 2) $this->schreibend(function (): void { if ($this->fassung() < 2) $this->dateienDazu(); });
+        if ($this->fassung() < 3) $this->schreibend(function (): void { if ($this->fassung() < 3) $this->stimmenJePerson(); });
     }
 
     private function fassung(): int { return (int)$this->db->query('PRAGMA user_version')->fetchColumn(); }
@@ -68,6 +69,17 @@ final class Daten {
         $this->db->exec("CREATE TABLE dateien (id INTEGER PRIMARY KEY AUTOINCREMENT, beitrag INTEGER NOT NULL, name TEXT NOT NULL, art TEXT NOT NULL, vorlage TEXT NOT NULL DEFAULT '', groesse INTEGER NOT NULL, pruef TEXT NOT NULL, zeit INTEGER NOT NULL, inhalt BLOB NOT NULL)");
         $this->db->exec('CREATE INDEX dateien_beitrag ON dateien (beitrag)');
         $this->db->exec('PRAGMA user_version=2');
+    }
+
+    /** Fassung 3: Stimmen je Person statt je Praxis, höchstens Themen::STIMMEN je Praxis und Thema. konto 0 = Stimme eines ehemaligen Mitglieds, sie zählt weiter. */
+    private function stimmenJePerson(): void {
+        $this->db->exec('ALTER TABLE stimmen RENAME TO stimmen_alt');
+        $this->db->exec('CREATE TABLE stimmen (thema INTEGER NOT NULL, praxis INTEGER NOT NULL, konto INTEGER NOT NULL)');
+        $this->db->exec('INSERT INTO stimmen (thema, praxis, konto) SELECT thema, praxis, konto FROM stimmen_alt');
+        $this->db->exec('DROP TABLE stimmen_alt');
+        $this->db->exec('CREATE UNIQUE INDEX stimmen_konto ON stimmen (thema, konto) WHERE konto > 0');
+        $this->db->exec('CREATE INDEX stimmen_praxis ON stimmen (thema, praxis)');
+        $this->db->exec('PRAGMA user_version=3');
     }
 
     public function dateiAnlegen(int $beitrag, string $name, string $art, string $vorlage, string $pruef, string $inhalt): void {

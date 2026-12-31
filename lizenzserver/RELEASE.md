@@ -1,5 +1,11 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.2-beta.1
+
+- **Forum: bis zu 3 Stimmen je Praxis und Wunsch.** „Brauchen wir auch“ zählt jetzt je Person. Aus einer Praxis stimmen höchstens 3 Personen für denselben Wunsch; danach steht dort „Ihre Praxis hat schon 3 Stimmen“. Liste und Thema zeigen „Stimmen“ statt „Praxen“.
+- Vorhandene Stimmen bleiben und zählen weiter als je eine Stimme. Die Datenbank `forum.sqlite` stellt sich beim ersten Aufruf selbst um.
+- **Von Hand:** Dateien auf dem Webspace ersetzen, vorher den Ordner `daten` sichern. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit 0.1.0: Dateien an Beiträgen im Forum und ein einstellbarer Abstand der erneuten Bestätigung.
