@@ -259,6 +259,7 @@ class Akuttermin(unittest.TestCase):
         s.locator('.ph-af-knopf').click()
         expect(s.locator('.ph-t-kachel')).to_contain_text('Termin heute')
         self.assertEqual(s.locator('.ph-sprachen').count(), 0)
+        s.unroute_all(behavior='ignoreErrors')       # es läuft vielleicht noch eine Abfrage der freien Zeiten
         self.kontext.close()
         for breite in (390, 1440):
             with self.subTest(breite=breite):
@@ -290,6 +291,7 @@ class Akuttermin(unittest.TestCase):
                 box.locator('.ph-t-kachel').click()
                 expect(s.locator('.ph-termin:not(.ph-arten)')).to_contain_text('Acil durum mu?')
                 self.assertEqual(s.locator('.ph-termin:not(.ph-arten) .ph-sprachen').count(), 1)
+                s.unroute_all(behavior='ignoreErrors')       # es läuft vielleicht noch eine Abfrage der freien Zeiten
                 self.kontext.close()
         self.setUp()
 
