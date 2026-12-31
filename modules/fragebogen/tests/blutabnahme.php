@@ -44,12 +44,15 @@ check(in_array('psa', $pakete($fragen(45, 'm')), true), 'PSA ab 45');
 foreach ([34 => true, 35 => false] as $a => $da) check(in_array('check-unter-35', $pakete($fragen($a, 'w')), true) === $da, "Check unter 35 mit $a");
 $psa = array_values(array_filter($x['lba0l']['optionen'], static fn(array $o): bool => ($o['paket']['id'] ?? '') === 'psa'))[0]['text'];
 check(str_contains($psa, 'Nur nach einem Gespräch mit dem Arzt.') && str_contains($psa, 'ca. '), "PSA: $psa");
-check(str_starts_with($x['lba0p']['optionen'][3]['text'], "GU plus, 31,50\u{a0}€. ") && $x['lba0p']['frage'] === 'Möchten Sie zusätzliche Werte? Rechnung von der Praxis' && str_contains($x['lba0l']['frage'], 'Rechnung vom Labor'), 'Name, Preis, Satz: ' . $x['lba0p']['optionen'][3]['text']);
-foreach ($b['bausteine'] as $y) if (($y['labor'] ?? '') === 'pakete') check(array_column(array_filter($y['optionen'], static fn(array $o): bool => isset($o['allein'])), 'text') === ['Nein, danke'] && $y['pflicht'] && !isset($y['vorwahl']) && count(array_unique(array_column(array_column(array_filter($y['optionen'], static fn(array $o): bool => isset($o['paket'])), 'paket'), 'rechnung'))) === 1, $y['id'] . ': nichts vorausgewählt, „Nein, danke“ steht dabei, jede Rechnung für sich');
+check(str_starts_with($x['lba0p']['optionen'][4]['text'], "GU plus, 31,50\u{a0}€.\n") && $x['lba0p']['frage'] === 'Möchten Sie zusätzliche Werte? Rechnung von der Praxis' && str_contains($x['lba0l']['frage'], 'Rechnung vom Labor'), 'Name, Preis, Satz: ' . $x['lba0p']['optionen'][4]['text']);
+foreach ($b['bausteine'] as $y) if (($y['labor'] ?? '') === 'pakete') check(array_column(array_filter($y['optionen'], static fn(array $o): bool => isset($o['allein'])), 'text') === ['Nein, danke'] && $y['pflicht'] && $y['vorwahl'] === 0 && $y['optionen'][0]['text'] === 'Nein, danke' && count(array_unique(array_column(array_column(array_filter($y['optionen'], static fn(array $o): bool => isset($o['paket'])), 'paket'), 'rechnung'))) === 1, $y['id'] . ': „Nein, danke“ oben und vorbelegt, sonst nichts vorausgewählt, „Nein, danke“ steht dabei, jede Rechnung für sich');
 check(!isset($x['lba2p'], $x['lbm2']) && isset($x['lbm0']) && $x['lbb0p']['wenn'] === ['id' => 'lbm0', 'wert' => 'ja'] && !array_intersect($pakete($b, '0'), array_column(array_column(array_filter($x['lbb0p']['optionen'], static fn(array $o): bool => isset($o['paket'])), 'paket'), 'id')), 'Vom Arzt angeordnet ohne Angebot; „Weitere“ zeigt nur die übrigen');
 $dazu = array_keys(array_filter($x, static fn(array $y): bool => $y['frage'] === 'Beratung und Blutabnahme'));
 check(array_slice($dazu, 0, 2) === ['lbd0v2', 'lbd0v3'] && str_contains($x['lbd0v3']['text'], "14,92\u{a0}€") && !array_filter($dazu, static fn(string $i): bool => !preg_match('/v[23]$/', $i) || str_starts_with($i, 'lbd2v')), 'Beratung und Blutabnahme nur bei privat und anderer Hausarztpraxis, nie ohne Angebot: ' . json_encode($dazu));
 check($x['lbende']['text'] === 'Das ist ein Wunsch, noch kein Vertrag. Sie unterschreiben erst in der Praxis.' && $x['lbgrund']['hilfe'] === $liste['texte']['beschwerden'] && $x['lbgrund']['labor'] === 'grund', 'Schluss und Satz zu Beschwerden');
+check(str_contains($x['lba0p']['optionen'][1]['text'], ' Enthält: GPT, GGT, Kreatinin, Harnsäure, Kalium.') && !str_contains($psa, 'Enthält'), 'alle Werte, abgekürzt: ' . $x['lba0p']['optionen'][1]['text']);
+$alt = $liste; foreach ($alt['pakete'] as &$q) unset($q['enthaelt']); unset($q); file_put_contents("$dir/kasse/labor.json", (string)json_encode($alt, JSON_UNESCAPED_UNICODE));
+check(!str_contains((string)json_encode($fragen(50, 'm'), JSON_UNESCAPED_UNICODE), 'Enthält'), 'eine ältere Kasse nennt keine Werte'); file_put_contents("$dir/kasse/labor.json", $roh);
 // Nur die Beratung bei gesetzlich Versicherten; eine ältere Kasse sagt nicht, was es ist
 foreach (['Beratung' => 'Beratung', '' => 'Beratung und Blutabnahme', '<b>x' => 'Beratung und Blutabnahme'] as $was => $soll) {
     file_put_contents("$dir/kasse/labor.json", (string)json_encode(['dazu' => ['kasse' => 1072] + $liste['dazu'], 'dazu_was' => ['kasse' => $was]] + $liste, JSON_UNESCAPED_UNICODE));
@@ -67,13 +70,14 @@ check(str_contains((string)json_encode(Entwurf::vorschau(['titel' => 'Blutabnahm
 // ---- Gleiche Regeln in formular.js: was der Patient nacheinander sieht -----------------------------------------------------------------
 if (trim((string)shell_exec('command -v node')) === '') echo "ohne Node: formular.js übersprungen\n"; else {
 $js = 'const f = require(process.argv[1]), b = JSON.parse(require("fs").readFileSync(0, "utf8")); const s = w => f.folge(b, w, {}).map(x => x.id);'
-    . 'const pak = b.bausteine.find(x => x.id === "lba0p"); process.stdout.write(JSON.stringify([s({}), s({lbgrund: 0, lbvers: 0}), s({lbgrund: 0, lbvers: 2, lbm0: "ja"}), s({lbgrund: 2, lbvers: 2}), f.mehrfachTipp(pak, [0, 1], pak.optionen.length - 1), f.mehrfachTipp(pak, [pak.optionen.length - 1], 0)]));';
+    . 'const pak = b.bausteine.find(x => x.id === "lba0p"); process.stdout.write(JSON.stringify([s({}), s({lbgrund: 0, lbvers: 0}), s({lbgrund: 0, lbvers: 2, lbm0: "ja"}), s({lbgrund: 2, lbvers: 2}), f.mehrfachTipp(pak, [1, 2], 0), f.mehrfachTipp(pak, [0], 1), f.vorgabe(pak), f.mehrfachTipp(pak, [0], 0), f.mehrfachTipp(pak, [1], 1), f.mehrfachTipp({typ: "mehrfach", optionen: [{}, {}]}, [1], 1)]));';
 $p = proc_open(['node', '-e', $js, "$repo/briefkasten/public/formular.js"], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $rohre);
 fwrite($rohre[0], (string)json_encode(Boegen::fuerBriefkasten($b), JSON_UNESCAPED_UNICODE)); fclose($rohre[0]); $o = json_decode((string)stream_get_contents($rohre[1]), true); $f = stream_get_contents($rohre[2]); proc_close($p);
-check(is_array($o), "formular.js: $f"); $nein = count($x['lba0p']['optionen']) - 1;
+check(is_array($o), "formular.js: $f");
 check($o[0] === ['nuechtern', 'lbgrund', 'lbvers', 'lbfrei', 'lbende'], 'am Anfang kein Paket: ' . json_encode($o[0]));
 check($o[1] === ['nuechtern', 'lbgrund', 'lbvers', 'lba0p', 'lba0l', 'lbm0', 'lbfrei', 'lbende'] && $o[2] === ['nuechtern', 'lbgrund', 'lbvers', 'lbd0v2', 'lba0p', 'lba0l', 'lbm0', 'lbb0p', 'lbb0l', 'lbfrei', 'lbende'] && $o[3] === ['nuechtern', 'lbgrund', 'lbvers', 'lbfrei', 'lbende'], 'je Anlass: ' . json_encode($o));
-check([$o[4], $o[5]] === [[$nein], [0]], '„Nein, danke“ und Pakete schließen sich aus');
+check([$o[4], $o[5]] === [[0], [1]], '„Nein, danke“ und Pakete schließen sich aus');
+check([$o[6], $o[7], $o[8], $o[9]] === [[0], [0], [0], []], 'vorbelegt; noch einmal angetippt bleibt es, ohne Paket gilt es wieder; ohne Vorbelegung wie bisher');
 }
 
 // ---- Nur verschlüsselt: ohne Umschlag gibt es den Bogen nicht ------------------------------------------------------------------------------
@@ -104,7 +108,7 @@ $post = static function () use ($dir, $paar, $k): array { Kurzbogen::fuerKalende
 check(!preg_match('/blut|labor|nüchtern|werte|paket/iu', $sms) && str_contains($sms, 'https://fragebogen.example.org/f/'), "SMS: $sms");
 // Die Kasse ändert inzwischen Namen und Preis: Es gilt, was der Patient gelesen hat
 file_put_contents("$dir/kasse/labor.json", str_replace(['"GU plus"', '"preis_cents":3150'], ['"Anders"', '"preis_cents":9999'], $roh));
-$antworten = ['lbgrund' => 0, 'lbvers' => 2, 'lba0p' => [3], 'lba0l' => [0], 'lbm0' => 'nein', 'lbfrei' => ' Zink ', 'lbb0p' => [0], 'lba1p' => [0]];
+$antworten = ['lbgrund' => 0, 'lbvers' => 2, 'lba0p' => [4], 'lba0l' => [1], 'lbm0' => 'nein', 'lbfrei' => ' Zink ', 'lbb0p' => [1], 'lba1p' => [1]];
 $fuelle($e['id'], $antworten, $geb(40)); $p = $post();
 check(count($p) === 1 && $p[0]['stand'] === 'pruefen' && !isset($p[0]['labor']), 'falsches Geburtsdatum: noch kein Wunsch');
 Einladungen::freigeben($e['id'], 'erika'); $p = $post()[0];
@@ -113,14 +117,16 @@ check($p['stand'] === 'da' && $p['labor'] === ['stand' => $liste['stand'], 'anla
     'pakete' => [['id' => 'gu-plus', 'name' => 'GU plus', 'rechnung' => 'praxis', 'preis_cents' => 3150], ['id' => 'vitamin-d', 'name' => $vd['name'], 'rechnung' => 'labor', 'preis_cents' => $vd['preis_cents']]], 'frei' => 'Zink'], 'Wunsch; ausgeblendete Fragen zählen nicht: ' . json_encode($p['labor'] ?? null, JSON_UNESCAPED_UNICODE));
 file_put_contents("$dir/kasse/labor.json", $roh);
 // „Nein, danke“ und ein Bogen zusammen mit einem anderen
-[$a, $e] = $schicken(); $x = array_column($e['bogen']['bausteine'], null, 'id'); $n = static fn(string $i): int => count($x[$i]['optionen']) - 1;
+[$a, $e] = $schicken(); $x = array_column($e['bogen']['bausteine'], null, 'id'); $n = static fn(string $i): int => array_search('Nein, danke', array_column($x[$i]['optionen'], 'text'), true);
 $fuelle($e['id'], ['lbgrund' => 0, 'lbvers' => 0, 'lba0p' => [$n('lba0p')], 'lba0l' => [$n('lba0l')]], $geb(50)); $p = $post()[0]; check($p['labor']['pakete'] === [] && $p['labor']['frei'] === '', '„Nein, danke“ ist kein Wunsch');
 // Zum Ergänzen noch einmal: anderer Satz in der SMS, und der Bogen sagt, dass nur die neue Antwort gilt
 [$a, $e] = $schicken(['ergaenzen' => true]); $sms = json_decode((string)file_get_contents(glob("$dir/ausgang/*.json")[0]), true)['text'];
 check(str_contains($sms, 'noch etwas ergänzen?') && !preg_match('/blut|labor|nüchtern|werte|paket/iu', $sms) && $e['bogen']['bausteine'][1]['text'] === Laborwahl::ERSETZT && $e['bogen']['bausteine'][2]['id'] === 'lbgrund', "Ergänzen: $sms");
+$e2 = array_filter($e['bogen']['bausteine'], static fn(array $y): bool => ($y['labor'] ?? '') === 'pakete');
+check($e2 && !array_filter($e2, static fn(array $y): bool => isset($y['vorwahl']) || $y['optionen'][0]['text'] !== 'Nein, danke'), 'beim Ergänzen nichts vorbelegt: Weitertippen löscht keinen früheren Wunsch');
 $check = Boegen::speichern(0, 'Zweiter Bogen', '', true, ['bausteine' => [['id' => 'lbgrund', 'typ' => 'text', 'frage' => 'Etwas anderes?']]], 'erika');
 [$a, $e] = $schicken(['boegen' => [$check, $id], 'titel' => 'neutral']); $ids = [];
 foreach ($e['bogen']['bausteine'] as $y) if (isset($y['labor'])) $ids[$y['labor']][] = $y['id'];
-$fuelle($e['id'], [$ids['grund'][0] => 0, $ids['versicherung'][0] => 0, $ids['pakete'][0] => [3], $ids['pakete'][1] => [$n('lba0l')]], $geb(50)); $p = $post()[0]; check($p['stand'] === 'da' && array_column($p['labor']['pakete'], 'id') === ['gu-plus'], 'zwei Bögen in einem Link: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
+$fuelle($e['id'], [$ids['grund'][0] => 0, $ids['versicherung'][0] => 0, $ids['pakete'][0] => [4], $ids['pakete'][1] => [$n('lba0l')]], $geb(50)); $p = $post()[0]; check($p['stand'] === 'da' && array_column($p['labor']['pakete'], 'id') === ['gu-plus'], 'zwei Bögen in einem Link: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
 foreach (Speicher::pdo()->query('SELECT antworten FROM einladungen')->fetchAll(PDO::FETCH_COLUMN) as $z) check(!str_contains((string)$z, 'Zink') && !str_contains((string)$z, 'lba0p'), 'Antworten nur verschlüsselt gespeichert');
 echo "Fragebogen Blutabnahme ok\n";

@@ -442,7 +442,7 @@ final class Boegen {
     private static function optionText(array $b, mixed $i, bool $kurz = false): string {
         if (is_string($i)) return self::SONSTIGES . ': ' . $i;
         $o = is_int($i) ? ($b['optionen'][$i] ?? null) : null;
-        return $o === null ? '' : (string)($kurz ? ($o['kurz'] ?? $o['text']) : $o['text']);
+        return $o === null ? '' : strtr((string)($kurz ? ($o['kurz'] ?? $o['text']) : $o['text']), "\n", ' ');
     }
 
     /** Grenzen für das Bild einer Unterschrift. Das Formular liefert höchstens 600 Pixel Breite; die Datei ist klein, weil fast alles weiß ist. */

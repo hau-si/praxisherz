@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.2-beta.1
+
+- Auch bei Fragen mit mehreren Antworten kann eine schon gewählt sein: „Nein, danke“ bei den Zusatzwerten zur Blutabnahme. Wählt der Patient alles wieder ab, gilt sie wieder.
+- Lange Antworten sind besser zu lesen: Name und Preis stehen fett oben, die Erklärung kleiner darunter. Nur in Chromium geprüft.
+
 ## 0.1.1
 
 - Mit dieser Fassung zeichnet das Unterschriftenfeld auch Verlauf und Tempo auf, verschlüsselt wie die Antworten. Im Modul Fragebogen ist das ab Werk an und lässt sich abschalten (Einstellungen → Strichverlauf der Unterschrift).

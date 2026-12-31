@@ -7,7 +7,7 @@ suche: kasse kassieren bezahlen zahlung rechnung privatrechnung karte kartenzahl
 programm: /kasse/
 symbol: euro
 seiten: /kasse/igel#igel /kasse/zusatzwerte#zusatzwerte /kasse/vorgaenge#storno /kasse/briefe#briefe
-stand: 26.12.2026
+stand: 31.12.2026
 ---
 Die Kasse öffnen Sie links mit [[Kasse]]. Offene Rechnungen stehen in der Liste, die neueste zuoberst. Rechts kassieren Sie.
 
@@ -64,7 +64,7 @@ Klicken Sie in der Kasse oben auf [[IGeL]] und dann auf [[Zusatzwerte zur Blutab
 Klicken Sie links auf ein Paket. Mit dem Schalter daneben legen Sie fest, ob es zur Auswahl gehört. Am Griff ziehen Sie es an eine andere Stelle.
 
 #### Werte und Texte ändern
-Suchen Sie bei „Werte“ nach Name oder Ziffer. Der Preis rechnet gleich mit. Rechts sehen Sie, was der Patient liest.
+Suchen Sie bei „Werte“ nach Name oder Ziffer. Der Preis rechnet gleich mit. Rechts sehen Sie, was der Patient liest, auch die enthaltenen Werte („Enthält: GPT, GGT …“).
 
 #### Speichern
 Klicken Sie auf [[Speichern]].
@@ -72,7 +72,7 @@ Klicken Sie auf [[Speichern]].
 #### Festlegen, wer was sieht
 Unter „Wer sieht was“ steht je Anlass eine Karte, zum Beispiel „Gesundheitsuntersuchung“. Mit [[Paket]] fügen Sie ein Paket hinzu. Mit der Maus ziehen Sie es in eine andere Karte. Das ist sofort gespeichert. Bei „Werte für die Kasse“ tragen Sie ein, was Sie bei diesem Anlass immer abnehmen. Das steht nur auf der [Laborliste](/hilfe/kalender#laborliste).
 
-> Gut zu wissen: Der Patient sagt zuerst, wofür die Blutabnahme ist. Dann sieht er nur die Pakete dieser Karte und kann auf Wunsch weitere ansehen. Ohne Paket gibt es dort kein Angebot. Nichts ist vorausgewählt.
+> Gut zu wissen: Der Patient sagt zuerst, wofür die Blutabnahme ist. Dann sieht er nur die Pakete dieser Karte und kann auf Wunsch weitere ansehen. Ohne Paket gibt es dort kein Angebot. „Nein, danke“ steht oben und ist schon gewählt, ein Paket nie.
 
 > Danach: Unter „Vorschau“ probieren Sie mit Alter, Geschlecht und Versicherung aus, welche Pakete erscheinen und was sie zusammen kosten. Berechnen Sie Beratung oder Blutabnahme mit, steht das dort und im Fragebogen vor den Paketen, im Vertrag am Pad mit Ziffer und Betrag.
 

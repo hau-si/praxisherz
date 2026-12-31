@@ -36,7 +36,7 @@
 
   /** Ein Paket, wie es der Patient sieht. */
   const patientKarte = (p, tag = 'div') => {
-    const k = el(tag, 'lp-karte', el('span', 'lp-karte-kopf', el('strong', '', p.name || 'Name'), el('span', 'lp-preis', preisText(p, p.preis_cents !== undefined ? p.preis_cents : p.preis))), el('span', 'lp-satz', p.satz));
+    const k = el(tag, 'lp-karte', el('span', 'lp-karte-kopf', el('strong', '', p.name || 'Name'), el('span', 'lp-preis', preisText(p, p.preis_cents !== undefined ? p.preis_cents : p.preis))), el('span', 'lp-satz', p.satz), p.enthaelt ? el('span', 'lp-satz', 'Enthält: ' + p.enthaelt + '.') : null);
     for (const t of [p.gespraech ? D.texte.gespraech : '', p.hinweis]) if (t) k.append(el('span', 'lp-satz lp-hinweis', t));
     return k;
   };
@@ -112,7 +112,7 @@
       try {
         const j = await api('labor', {was: 'rechnen', ...eingaben()});
         if (n !== lauf || e !== entwurf) return;
-        const sauber = !geaendert(); entwurf.preis = j.preis; if (sauber) gemerkt = JSON.stringify(entwurf); else { const g = JSON.parse(gemerkt); g.preis = j.preis; gemerkt = JSON.stringify(g); }
+        const sauber = !geaendert(); entwurf.preis = j.preis; entwurf.enthaelt = j.enthaelt; if (sauber) gemerkt = JSON.stringify(entwurf); else { const g = JSON.parse(gemerkt); g.preis = j.preis; g.enthaelt = j.enthaelt; gemerkt = JSON.stringify(g); }
         const leer = entwurf.werte.length === 0;
         if (preisBox) preisBox.textContent = j.preis === null ? '–' : euro(j.preis);
         if (preisEingabe) preisEingabe.placeholder = j.gerechnet === null ? 'Preis eintragen' : (j.gerechnet / 100).toFixed(2).replace('.', ',');
@@ -360,6 +360,10 @@
     const o = el('div', 'lp-handy', el('h3', '', D.texte.frage), D.texte.einleitung ? el('p', 'lp-klein', D.texte.einleitung) : null);
     // Wortlaut wie im Fragebogen (Laborwahl::fragen)
     if (vorab && vorab.cent > 0 && alle.length) o.append(el('p', 'lp-klein lp-vorab', el('strong', '', vorab.was + ': '), 'Wählen Sie zusätzliche Werte, kommen einmal ' + euro(vorab.cent) + ' für ' + vorab.was + ' dazu. Die Rechnung darüber stellt unsere Praxis.'));
+    // „Nein, danke“ oben und vorbelegt, wie im Fragebogen
+    const n = wahl ? knopf('lp-karte lp-nein', '', D.texte.nein, () => wahl(null)) : el('div', 'lp-karte lp-nein', D.texte.nein);
+    if (wahl) n.setAttribute('aria-pressed', String(!liste.some(p => p.gewaehlt)));
+    o.append(n);
     for (const [r, , gruppe] of praxisZuerst(liste)) {
       if (!gruppe.length) continue;
       o.append(el('p', 'lp-gruppe', D.texte['titel_' + r]));
@@ -372,9 +376,7 @@
     }
     if (!liste.length) o.append(el('p', 'muted leerstand', 'Für diesen Patienten gibt es kein passendes Paket.'));
     if (weitere) o.append(knopf('secondary lp-weitere', '', 'Weitere Pakete ansehen', mehr.auf));
-    const n = wahl ? knopf('lp-karte lp-nein', '', D.texte.nein, () => wahl(null)) : el('div', 'lp-karte lp-nein', D.texte.nein);
-    if (wahl) n.setAttribute('aria-pressed', String(!liste.some(p => p.gewaehlt) && !!wahl.nein));
-    o.append(n, el('p', 'lp-klein lp-beschwerden', D.texte.beschwerden));
+    o.append(el('p', 'lp-klein lp-beschwerden', D.texte.beschwerden));
     return o;
   };
 
@@ -400,7 +402,7 @@
   // ---- Vorschau ----
   const vorschau = () => {
     ort.className = 'lp-drei';
-    const wer = {alter: 40, geschlecht: 'w', versicherung: 'kasse', anlass: ''}; let ids = [], nein = false, lauf = 0, mehrOffen = false;
+    const wer = {alter: 40, geschlecht: 'w', versicherung: 'kasse', anlass: ''}; let ids = [], lauf = 0, mehrOffen = false;
     const links = el('div', 'lp-links'), mitte = el('div', 'lp-mitte'), rechts = el('div', 'lp-rechts'); ort.append(links, mitte, rechts); rechts.setAttribute('aria-live', 'polite');
     const blasen = (titel, name, werte) => {
       const g = el('fieldset', 'lp-blasen', el('legend', '', titel));
@@ -414,7 +416,7 @@
     const anlass = document.createElement('select'); anlass.name = 'anlass';
     const offen = D.anlaesse.filter(a => a.an && (a.frei || a.pakete.some(id => D.pakete.some(p => p.id === id && p.aktiv && p.preis !== null))));
     anlass.append(...offen.map(a => new Option(a.name, a.id)), new Option('alle Pakete zeigen', '')); wer.anlass = anlass.value;
-    anlass.addEventListener('change', () => { wer.anlass = anlass.value; ids = []; nein = mehrOffen = false; holen(); });
+    anlass.addEventListener('change', () => { wer.anlass = anlass.value; ids = []; mehrOffen = false; holen(); });
     links.append(el('h3', '', 'Patient'), feld('Wofür ist die Blutabnahme?', anlass), feld('Alter in Jahren', alter, 'lp-kurz'), blasen('Geschlecht', 'geschlecht', {w: 'weiblich', m: 'männlich', d: 'divers'}), blasen('Versicherung', 'versicherung', D.versicherungen));
     const zeile = (text, betrag, klasse) => el('div', 'lp-zeile2' + (klasse ? ' ' + klasse : ''), el('span', '', text), el('span', 'lp-preis', betrag));
     const holen = async () => {
@@ -423,13 +425,13 @@
       try { j = await api('labor', {was: 'auswahl', ids, ...wer, alter: String(wer.alter)}); } catch (e) { if (n === lauf) fehler(e, links); return; }
       if (n !== lauf) return;
       ids = j.pakete.filter(p => p.gewaehlt).map(p => p.id);
-      const tippen = id => { nein = id === null; ids = id === null ? [] : ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; holen(); }; tippen.nein = nein;
+      const tippen = id => { ids = id === null ? [] : ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; holen(); };
       const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : '';
       mitte.replaceChildren(j.angebot ? patientAuswahl(j.pakete, tippen, {offen: mehrOffen || j.pakete.some(p => p.weitere && p.gewaehlt), auf: () => { mehrOffen = true; holen(); }}, j.vorab)
         : el('div', 'lp-handy', el('p', 'muted leerstand', 'Bei diesem Anlass gibt es kein Angebot.'), el('p', 'lp-klein lp-beschwerden', D.texte.beschwerden)));
       if (j.frei) mitte.append(el('p', 'lp-klein', 'Danach darf der Patient einen anderen Wert nennen.')); if (fokus) { const k = mitte.querySelector('[data-id="' + fokus + '"]'); if (k) k.focus(); }
       const o = [el('h3', '', 'Ihr Wunsch')];
-      if (!ids.length) o.push(el('p', 'muted leerstand', nein ? 'Keine zusätzlichen Werte.' : 'Pakete antippen, dann steht hier die Summe.'));
+      if (!ids.length) o.push(el('p', 'muted leerstand', 'Keine zusätzlichen Werte. Pakete antippen, dann steht hier die Summe.'));
       const praxis = j.pakete.filter(p => p.gewaehlt && p.rechnung === 'praxis'), labor = j.labor;
       if (praxis.length || j.dazu.length) {
         o.push(el('p', 'lp-gruppe', D.texte.titel_praxis), ...praxis.map(p => zeile(p.name, euro(p.preis_cents))));

@@ -22,7 +22,7 @@ final class Laborpakete {
     /** Texte für den Patienten: Schlüssel → [Beschriftung im Editor, Vorschlag, höchste Länge, Pflicht]. */
     public const TEXTE = [
         'frage' => ['Überschrift', 'Möchten Sie zusätzliche Werte?', 80, true],
-        'einleitung' => ['Einleitung', 'Diese Werte sind freiwillig, und Sie bezahlen sie selbst. Nichts ist vorausgewählt.', 400, false],
+        'einleitung' => ['Einleitung', 'Diese Werte sind freiwillig, und Sie bezahlen sie selbst.', 400, false],
         'beschwerden' => ['Hinweis bei Beschwerden', 'Neue Beschwerden? Bitte vereinbaren Sie zuerst einen Arzttermin. Der Arzt entscheidet, ob und welche Werte medizinisch notwendig sind.', 400, true],
         'titel_praxis' => ['Zwischenüberschrift Praxis', 'Rechnung von der Praxis', 80, true],
         'titel_labor' => ['Zwischenüberschrift Labor', 'Rechnung vom Labor, Richtwerte', 80, true],
@@ -77,6 +77,10 @@ final class Laborpakete {
         '3908' => ['PSA', 'prostata'], '4030' => ['TSH', 'schilddrüse'], '4138' => ['Vitamin D', '25-oh'], '4140' => ['Vitamin B12 oder Folsäure', 'folat'],
         '4381' => ['Hepatitis-B-Antikörper', 'anti-hbs impfschutz titer'], '4385' => ['Masern-Antikörper', 'impfschutz titer'], '4387' => ['Röteln-Antikörper', 'impfschutz titer'], '4388' => ['Windpocken-Antikörper', 'varizellen impfschutz titer'],
     ];
+    /** Abkürzungen für den Patienten („Enthält: GPT, GGT, …“); ohne Eintrag gilt der Name von oben. */
+    private const KURZ = ['3550' => 'kleines Blutbild (Hb, Hkt, Ery, Leuko, Thrombo)', '3551' => 'Differenzialblutbild', '3574' => 'Eiweiß-Elektrophorese', '3587' => 'AP (alkalische Phosphatase)', '3592' => 'GGT', '3730' => 'Lp(a)', '4138' => '25-OH-Vitamin D'];
+    /** Eine Ziffer steht für mehrere Werte: welcher es ist, sagt das mitgelieferte Paket, solange es seinen Namen behält. */
+    private const GENAU = ['vitamin-b12' => ['4140' => 'Vitamin B12'], 'folsaeure' => ['4140' => 'Folsäure'], 'pflanzliche-ernaehrung' => ['4140' => 'Vitamin B12']];
     private const HOECHSTENS = 60;
     private const HOECHSTPREIS = 100000;
 
@@ -119,10 +123,10 @@ final class Laborpakete {
     }
     /** @return list<string> Kennungen in der Reihenfolge der Liste */
     public function reihe(): array { return array_column($this->pakete(), 'id'); }
-    /** Eingeschaltete Pakete mit Preis, ohne Werte und Ziffern (Laboranlaesse::austausch). */
+    /** Eingeschaltete Pakete mit Preis, Werte nur als Text, ohne Ziffern (Laboranlaesse::austausch). */
     public function fuerPatienten(): array {
         $o = [];
-        foreach ($this->pakete() as $p) if ($p['aktiv'] && ($preis = self::preis($p)) !== null) $o[] = ['id' => $p['id'], 'name' => $p['name'], 'satz' => $p['satz'], 'hinweis' => $p['hinweis'], 'rechnung' => $p['rechnung'], 'preis_cents' => $preis,
+        foreach ($this->pakete() as $p) if ($p['aktiv'] && ($preis = self::preis($p)) !== null) $o[] = ['id' => $p['id'], 'name' => $p['name'], 'satz' => $p['satz'], 'enthaelt' => self::enthaelt($p), 'hinweis' => $p['hinweis'], 'rechnung' => $p['rechnung'], 'preis_cents' => $preis,
             'alter_von' => $p['alter_von'], 'alter_bis' => $p['alter_bis'], 'geschlecht' => $p['geschlecht'], 'gespraech' => (bool)$p['gespraech']];
         return $o;
     }
@@ -153,6 +157,13 @@ final class Laborpakete {
         if (isset(self::NAMEN[$ziffer])) return self::NAMEN[$ziffer][0];
         $text = (string)(self::wert($ziffer)['text'] ?? $ziffer);
         return mb_strimwidth(trim((string)preg_split('/, | \(| [-–]/u', $text, 2)[0]), 0, 60, '…', 'UTF-8');
+    }
+
+    /** Alle Werte des Pakets für den Patienten, meist abgekürzt und immer aus der Auswahl selbst; '' = keine Ziffer oder nur, was der Name schon sagt. */
+    public static function enthaelt(array $p): string {
+        $genau = ($p['name'] ?? '') === (self::VORGABEN[$p['vorlage'] ?? ''][0] ?? null) ? self::GENAU[$p['vorlage']] ?? [] : [];
+        $o = array_map(static fn(string $z): string => $genau[$z] ?? self::KURZ[$z] ?? self::wertName($z), $p['werte']);
+        return $o === [$p['name'] ?? ''] ? '' : implode(', ', $o);
     }
 
     /** Alle Werte für die Suche: [Ziffer, Name, Text und Suchwörter, Basislabor]. */
@@ -201,7 +212,7 @@ final class Laborpakete {
      * @param list<string> $werte einzelne Werte des Basislabors (Ziffern), die das Team für diesen Termin dazunimmt; anderes zählt nicht
      * @param bool $weitere weitere Werte mit Rechnung vom Labor sind gewählt (ohne Betrag hier): Beratung und Blutabnahme fallen dann auch an
      * @return array{pakete:list<array>,werte:list<array{ziffer:string,name:string,preis_cents:int}>,labor:list<array>,positionen:list<array>,dazu:list<array>,abzug_cents:int,doppelt:bool,hoechstwert:bool,summe_cents:int}
-     *   pakete: id, name, satz, hinweis, gespraech, rechnung, preis_cents (Labor: Richtwert), gewaehlt; labor: siehe laborRichtwerte(); positionen: GOÄ-Zeilen der Praxis; dazu: Beratung und Blutabnahme;
+     *   pakete: id, name, satz, enthaelt, hinweis, gespraech, rechnung, preis_cents (Labor: Richtwert), gewaehlt; labor: siehe laborRichtwerte(); positionen: GOÄ-Zeilen der Praxis; dazu: Beratung und Blutabnahme;
      *   summe_cents: nur, was die Praxis berechnet. Ein Wert in zwei Paketen zählt einmal (mit dem niedrigeren Faktor).
      */
     public function auswahl(array $gewaehlt, ?int $alter, string $geschlecht, string $versicherung, array $werte = [], bool $weitere = false): array {
@@ -211,7 +222,7 @@ final class Laborpakete {
             $preis = self::preis($p);
             if (!$p['aktiv'] || $preis === null || !self::passt($p, $alter, $geschlecht)) continue;
             $ja = in_array($p['id'], $gewaehlt, true);
-            $pakete[] = array_intersect_key($p, array_flip(['id', 'name', 'satz', 'hinweis', 'rechnung'])) + ['gespraech' => (bool)$p['gespraech'], 'preis_cents' => $preis, 'gewaehlt' => $ja];
+            $pakete[] = array_intersect_key($p, array_flip(['id', 'name', 'satz', 'hinweis', 'rechnung'])) + ['enthaelt' => self::enthaelt($p), 'gespraech' => (bool)$p['gespraech'], 'preis_cents' => $preis, 'gewaehlt' => $ja];
             if (!$ja) continue;
             $an = true;
             if ($p['rechnung'] !== 'praxis') { $labor[] = $p; continue; }
@@ -307,7 +318,7 @@ final class Laborpakete {
     }
     private static function sicht(array $p): array {
         return ['werte' => array_map(static fn(string $z): array => ['ziffer' => $z, 'name' => self::wertName($z), 'basis' => self::basislabor($z)], $p['werte']),
-            'faktor' => strtr($p['faktor'], '.', ','), 'preis' => self::preis($p), 'stand' => self::paketStand($p), 'eigener_preis' => $p['preis_cents'] === null ? '' : strtr(Money::format($p['preis_cents']), ['.' => '', ' €' => ''])]
+            'enthaelt' => self::enthaelt($p), 'faktor' => strtr($p['faktor'], '.', ','), 'preis' => self::preis($p), 'stand' => self::paketStand($p), 'eigener_preis' => $p['preis_cents'] === null ? '' : strtr(Money::format($p['preis_cents']), ['.' => '', ' €' => ''])]
             + array_diff_key($p, ['preis_cents' => 1, 'updated_at' => 1]);
     }
 
@@ -344,8 +355,8 @@ final class Laborpakete {
 
     /** Preis zu den Eingaben im Formular; $meldung nennt, was so nicht geht. */
     private function rechnen(array $in): array {
-        try { $p = self::pruefen(['name' => 'Preis', 'satz' => 'Preis', 'aktiv' => false, 'begruendung' => 'Preis'] + $in); } catch (Problem $e) { return ['preis' => null, 'gerechnet' => null, 'meldung' => $e->getMessage()]; }
-        return ['preis' => self::preis($p), 'gerechnet' => self::preis(['preis_cents' => null] + $p), 'meldung' => ''];
+        try { $p = self::pruefen(['name' => 'Preis', 'satz' => 'Preis', 'aktiv' => false, 'begruendung' => 'Preis'] + $in); } catch (Problem $e) { return ['preis' => null, 'gerechnet' => null, 'enthaelt' => '', 'meldung' => $e->getMessage()]; }
+        return ['preis' => self::preis($p), 'gerechnet' => self::preis(['preis_cents' => null] + $p), 'enthaelt' => self::enthaelt(['name' => $in['name'] ?? '', 'vorlage' => is_string($in['vorlage'] ?? null) ? $in['vorlage'] : ''] + $p), 'meldung' => ''];
     }
 
     /** Ändernde Aufrufe der Seite; Antwort mit „message“ und der neuen Übersicht. */

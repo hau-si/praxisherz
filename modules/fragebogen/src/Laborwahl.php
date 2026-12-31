@@ -5,7 +5,7 @@ namespace PraxisherzFragebogen;
 /**
  * Zusatzwerte zur Blutabnahme im Fragebogen: Ein Baustein mit `quelle: labor` wird beim Anlegen der Einladung durch fertige Fragen ersetzt: Grund, Versicherung, je Grund die Pakete mit Preis,
  * „Weitere Pakete ansehen?“ und ein anderer Wert. Pakete, Preise und Texte kommen fertig aus der Kasse (fragebogen_kasse/labor.json, docs/MODUL-SCHNITTSTELLE.md); gerechnet wird hier nie.
- * Alter und Geschlecht entscheiden schon hier, welche Pakete dastehen; der Briefkasten erfährt beides nie. Nichts ist vorausgewählt, „Nein, danke“ steht gleichwertig dabei.
+ * Alter und Geschlecht entscheiden schon hier, welche Pakete dastehen; der Briefkasten erfährt beides nie. Kein Paket ist vorausgewählt: „Nein, danke“ steht oben und ist vorbelegt (vorbelegt ab Briefkasten 0.1.2).
  * Was der Patient angekreuzt hat, liest wunsch() aus dem verschickten Bogen: Namen und Preise, wie er sie gesehen hat, auch wenn die Kasse sie inzwischen geändert hat.
  */
 final class Laborwahl {
@@ -38,7 +38,7 @@ final class Laborwahl {
         $pakete = $anlaesse = $dazu = $was = $texte = [];
         foreach (array_slice($liste($d['pakete'] ?? null), 0, 100) as $p) {
             if (!$id($p['id'] ?? null) || !in_array($p['rechnung'] ?? '', ['praxis', 'labor'], true) || !is_int($p['preis_cents'] ?? null) || $p['preis_cents'] < 0 || ($name = Boegen::text($p['name'] ?? '', 80)) === '') continue;
-            $pakete[$p['id']] = ['id' => $p['id'], 'name' => $name, 'satz' => Boegen::text($p['satz'] ?? '', 160), 'hinweis' => Boegen::text($p['hinweis'] ?? '', 200), 'rechnung' => $p['rechnung'], 'preis_cents' => $p['preis_cents'],
+            $pakete[$p['id']] = ['id' => $p['id'], 'name' => $name, 'satz' => Boegen::text($p['satz'] ?? '', 160), 'enthaelt' => Boegen::text(mb_substr(is_string($p['enthaelt'] ?? null) ? $p['enthaelt'] : '', 0, 1200), 1200), 'hinweis' => Boegen::text($p['hinweis'] ?? '', 200), 'rechnung' => $p['rechnung'], 'preis_cents' => $p['preis_cents'],
                 'alter_von' => is_int($p['alter_von'] ?? null) ? $p['alter_von'] : null, 'alter_bis' => is_int($p['alter_bis'] ?? null) ? $p['alter_bis'] : null, 'geschlecht' => in_array($p['geschlecht'] ?? '', ['m', 'w'], true) ? $p['geschlecht'] : '', 'gespraech' => ($p['gespraech'] ?? false) === true];
         }
         foreach (array_slice($liste($d['anlaesse'] ?? null), 0, 12) as $a) if ($id($a['id'] ?? null) && ($name = Boegen::text($a['name'] ?? '', 60)) !== '')
@@ -67,14 +67,14 @@ final class Laborwahl {
             if (($b['quelle'] ?? '') !== self::QUELLE) { $aus[] = $b; continue; }
             foreach (array_keys($bogen['sprachen'] ?? []) as $s) unset($bogen['sprachen'][$s]['bausteine'][$b['id']]);
             if (!$drin && $ersetzt) $aus[] = ['id' => $vor . 'neu', 'typ' => 'info', 'frage' => 'Möchten Sie noch etwas ergänzen?', 'text' => self::ERSETZT];
-            if (!$drin) array_push($aus, ...self::fragen(self::angebot(), $alter, $geschlecht, $vor));
+            if (!$drin) array_push($aus, ...self::fragen(self::angebot(), $alter, $geschlecht, $vor, !$ersetzt));
             $drin = true;
         }
         return ['bausteine' => $aus] + $bogen;
     }
 
     /** @return list<array> */
-    private static function fragen(?array $a, ?int $alter, string $geschlecht, string $vor): array {
+    private static function fragen(?array $a, ?int $alter, string $geschlecht, string $vor, bool $vorbelegt): array {
         $nein = ['pflicht' => false, 'akte' => false];
         $t = $a['texte'] ?? ['beschwerden' => self::BESCHWERDEN];
         $grund = ['id' => $vor . 'grund', 'frage' => 'Wofür ist die Blutabnahme?', 'hilfe' => $t['beschwerden'], 'kurz' => 'Grund', 'labor' => 'grund', 'pflicht' => true, 'akte' => false];
@@ -89,10 +89,10 @@ final class Laborwahl {
             // Beratung und Blutabnahme nur dort, wo auch etwas zu wählen ist („und“ kennt jeder Briefkasten, der diesen Bogen annimmt)
             foreach (array_keys(self::VERSICHERUNG) as $n => $v) if ($a['dazu'][$v] > 0) $o[] = ['id' => $vor . 'd' . $i . 'v' . $n, 'typ' => 'info', 'frage' => $a['was'][$v],
                 'text' => 'Wählen Sie zusätzliche Werte, kommen einmal ' . self::euro($a['dazu'][$v]) . ' für ' . $a['was'][$v] . ' dazu. Die Rechnung darüber stellt unsere Praxis.', 'wenn' => ['id' => $vor . 'grund', 'wert' => $i], 'und' => ['id' => $vor . 'vers', 'wert' => $n]];
-            array_push($o, ...self::pakete($t, $hier, $vor . 'a' . $i, ['id' => $vor . 'grund', 'wert' => $i]));
+            array_push($o, ...self::pakete($t, $hier, $vor . 'a' . $i, ['id' => $vor . 'grund', 'wert' => $i], $vorbelegt));
             if (!($mehr = array_diff_key($passend, $hier))) continue;
             $o[] = ['id' => $vor . 'm' . $i, 'typ' => 'janein', 'frage' => 'Weitere Pakete ansehen?', 'kurz' => 'Weitere Pakete', 'wenn' => ['id' => $vor . 'grund', 'wert' => $i]] + $nein;
-            array_push($o, ...self::pakete($t, $mehr, $vor . 'b' . $i, ['id' => $vor . 'm' . $i, 'wert' => 'ja']));
+            array_push($o, ...self::pakete($t, $mehr, $vor . 'b' . $i, ['id' => $vor . 'm' . $i, 'wert' => 'ja'], $vorbelegt));
         }
         $alle = !array_filter($a['anlaesse'], static fn(array $x): bool => !$x['frei']);
         $frei = ['typ' => 'text', 'frage' => 'Möchten Sie einen anderen Wert?', 'hilfe' => 'Freiwillig. Wir sagen Ihnen vorher, ob es geht und was es kostet.', 'kurz' => 'Anderer Wert', 'labor' => 'frei'] + $nein;
@@ -102,19 +102,18 @@ final class Laborwahl {
         return $o;
     }
 
-    /** Je Rechnung eine Frage: zuerst die der Praxis, dann die des Labors. @return list<array> */
-    private static function pakete(array $t, array $pakete, string $id, array $wenn): array {
+    /** Je Rechnung eine Frage: zuerst die der Praxis, dann die des Labors. $vorbelegt: „Nein, danke“ ist schon gewählt; nie beim Ergänzen, dort löschte bloßes Weitertippen den früheren Wunsch. @return list<array> */
+    private static function pakete(array $t, array $pakete, string $id, array $wenn, bool $vorbelegt): array {
         $o = [];
         foreach (['praxis' => [$t['titel_praxis'], trim($t['einleitung'] . ' Doppelte Werte zählen nur einmal. Den genauen Betrag lesen Sie vor der Unterschrift.')], 'labor' => [$t['titel_labor'], $t['laborhinweis']]] as $r => [$titel, $hilfe]) {
             $hier = array_filter($pakete, static fn(array $p): bool => $p['rechnung'] === $r);
             if (!$hier) continue;
-            $opt = [];
+            $opt = [['text' => $t['nein'], 'punkte' => 0, 'allein' => true]];      // oben und vorbelegt (Wahl des Herausgebers): Wer nichts möchte, geht einfach weiter
             foreach ($hier as $p) {
                 $preis = ($r === 'labor' ? 'ca. ' : '') . self::euro($p['preis_cents']);
-                $opt[] = ['text' => implode(' ', array_filter([$p['name'] . ', ' . $preis . '.', $p['satz'], $p['gespraech'] ? $t['gespraech'] : '', $p['hinweis']])), 'kurz' => mb_substr($p['name'], 0, 40), 'punkte' => 0, 'paket' => ['id' => $p['id'], 'name' => $p['name'], 'rechnung' => $r, 'preis_cents' => $p['preis_cents']]];
+                $opt[] = ['text' => $p['name'] . ', ' . $preis . ".\n" . implode(' ', array_filter([$p['satz'], $p['enthaelt'] !== '' ? 'Enthält: ' . $p['enthaelt'] . '.' : '', $p['gespraech'] ? $t['gespraech'] : '', $p['hinweis']])), 'kurz' => mb_substr($p['name'], 0, 40), 'punkte' => 0, 'paket' => ['id' => $p['id'], 'name' => $p['name'], 'rechnung' => $r, 'preis_cents' => $p['preis_cents']]];
             }
-            $opt[] = ['text' => $t['nein'], 'punkte' => 0, 'allein' => true];
-            $o[] = ['id' => $id . $r[0], 'typ' => 'mehrfach', 'frage' => $t['frage'] . ' ' . $titel, 'hilfe' => $hilfe, 'kurz' => $titel, 'labor' => 'pakete', 'pflicht' => true, 'akte' => false, 'optionen' => $opt, 'wenn' => $wenn];
+            $o[] = ['id' => $id . $r[0], 'typ' => 'mehrfach', 'frage' => $t['frage'] . ' ' . $titel, 'hilfe' => $hilfe, 'kurz' => $titel, 'labor' => 'pakete', 'pflicht' => true, 'akte' => false, 'optionen' => $opt, 'wenn' => $wenn] + ($vorbelegt ? ['vorwahl' => 0] : []);
         }
         return $o;
     }

@@ -829,10 +829,18 @@
     var a = folge(bogen, antworten, offen).map(function (b) { return stoppArt(b, antworten[b.id]); });
     return a.indexOf('112') >= 0 ? '112' : (a.indexOf('heute') >= 0 ? 'heute' : '');
   }
-  /** Mehrfachauswahl nach einem Tipp auf x: „Nichts davon“ (allein) wählt die anderen ab, jede andere Antwort wählt „Nichts davon“ ab. */
+  /** Vorbelegte Antwort der Praxis, bei Mehrfachauswahl als Liste; undefined = keine. */
+  function vorgabe(b) {
+    if ((b.typ !== 'auswahl' && b.typ !== 'mehrfach') || typeof b.vorwahl !== 'number' || !(b.optionen || [])[b.vorwahl]) return undefined;
+    return b.typ === 'mehrfach' ? [b.vorwahl] : b.vorwahl;
+  }
+  /** Mehrfachauswahl nach einem Tipp auf x: „Nichts davon“ (allein) wählt die anderen ab, jede andere Antwort wählt „Nichts davon“ ab. Bliebe nichts übrig, gilt wieder die Vorbelegung. */
   function mehrfachTipp(b, gewaehlt, x) {
     var allein = function (i) { return !!((b.optionen || [])[i] || {}).allein; };
-    if (gewaehlt.indexOf(x) >= 0) return gewaehlt.filter(function (i) { return i !== x; });
+    if (gewaehlt.indexOf(x) >= 0) {
+      var rest = gewaehlt.filter(function (i) { return i !== x; }), vor = vorgabe(b);
+      return rest.length || vor === undefined ? rest : vor;
+    }
     return (allein(x) ? [] : gewaehlt.filter(function (i) { return !allein(i); })).concat([x]);
   }
 
@@ -1950,7 +1958,7 @@
       z.ziel = '';
       melden(ziel || teil.liste.filter(function (b) { return b.typ !== 'info'; })[0].id);
       var liste = teil.liste.filter(function (b) { return !schonDa(b) || b.id === ziel; });      // steht schon auf der ersten Seite
-      liste.forEach(function (b) { if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) z.antworten[b.id] = b.vorwahl; });
+      liste.forEach(function (b) { if (z.antworten[b.id] === undefined && vorgabe(b) !== undefined) z.antworten[b.id] = vorgabe(b); });
       leeren();
       stand(teil.von);
       var s = el('section', 'inhalt seite'), gitter = el('div', 's-gitter'), zeilen = {}, name = abschnitt(bg, teil.liste[0]);
@@ -2152,7 +2160,7 @@
       var bewusst = function () { if (istBekannt(b)) z.offen[b.id] = true; };
       var setzen = function (w) { if (w !== z.antworten[b.id]) bewusst(); if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w; };
       // Vorbelegte Antwort der Praxis: gilt, solange der Patient nichts anderes gewählt hat.
-      if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) setzen(b.vorwahl);
+      if (z.antworten[b.id] === undefined && vorgabe(b) !== undefined) setzen(vorgabe(b));
       var wert = z.antworten[b.id];
       var lesen = null;
       var sofort = false;
@@ -2229,7 +2237,9 @@
         var gewaehlt = Array.isArray(wert) ? wert.slice() : [];
         var ml = el('div', 'wahl'), mehrKnoepfe = [];
         (b.optionen || []).forEach(function (o, i) {
-          var k = el('button', 'option mehr', optText(bg, b, i));
+          var k = el('button', 'option mehr'), zeilig = optText(bg, b, i).split('\n');
+          if (zeilig.length < 2) k.textContent = zeilig[0];
+          else { var inhalt = el('span', '', zeilig[0]); inhalt.appendChild(el('small', '', zeilig.slice(1).join(' '))); k.appendChild(inhalt); }     // Name und Preis, darunter die Erklärung
           k.type = 'button';
           k.setAttribute('aria-pressed', String(gewaehlt.indexOf(i) >= 0));
           k.addEventListener('click', function () {
@@ -2517,7 +2527,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, stiftFein: stiftFein, verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, vorgabe: vorgabe, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

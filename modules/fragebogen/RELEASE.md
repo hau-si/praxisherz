@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.3-beta.1
+
+- **Blutabnahme:** Bei den Zusatzwerten steht „Nein, danke“ jetzt ganz oben und ist schon gewählt. Wer nichts möchte, tippt einfach auf „Weiter“; ein Paket ist nie vorausgewählt.
+- Bei jedem Paket stehen alle enthaltenen Werte, meist abgekürzt, zum Beispiel „Enthält: GPT, GGT, Kreatinin“ (mit Kasse 2.3.6-beta.1).
+- Fragt die Praxis vor dem Termin noch einmal nach, ist nichts vorbelegt, damit Weitertippen keinen früheren Wunsch löscht.
+- Vorbelegt ist es erst mit dem Briefkasten 0.1.2-beta.1 auf dem Webspace. Mit einem älteren steht „Nein, danke“ schon oben, der Patient tippt es aber selbst an. Nur in Chromium geprüft.
+
 ## 0.1.2
 
 - **Strichverlauf der Unterschrift:** Verlauf und Tempo, mit einem Stift auch der Druck, liegen verschlüsselt im PDF, auch bei „Daten prüfen“ am Tablet.

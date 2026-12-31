@@ -68,7 +68,7 @@ button.lp-karte:hover { background: #f3faf7; filter: none; }
 .lp-preis { white-space: nowrap; }
 .lp-satz { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: #5c6e69; overflow-wrap: anywhere; }
 .lp-hinweis { margin-top: 6px; color: #203c43; }
-.lp-handy > .lp-nein { margin-top: 16px; }
+.lp-handy > .lp-nein { margin: 12px 0 16px; }
 .lp-beschwerden { padding-top: 10px; border-top: 1px solid #e3ebe8; }
 
 .lp fieldset.lp-blasen { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; padding: 0; border: 0; }

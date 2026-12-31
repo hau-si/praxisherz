@@ -217,6 +217,7 @@ class KasseLabor(unittest.TestCase):
         # Der Patient liest es vor den Paketen wie im Fragebogen, rechts stehen die Ziffern wie im Vertrag
         expect(s.locator('.lp-mitte .lp-vorab')).to_contain_text('einmal 14,92 € für Beratung und Blutabnahme dazu')
         expect(s.locator('.lp-rechts')).to_contain_text('Beratung (GOÄ 1)')
+        expect(karte('GU plus')).to_contain_text('Enthält: GPT, GGT, Kreatinin')
         expect(karte('PSA')).to_have_count(0)
         s.get_by_text('männlich', exact=True).click()
         s.locator('input[name=alter]').fill('45')
@@ -228,6 +229,8 @@ class KasseLabor(unittest.TestCase):
         s.locator('input[name=alter]').fill('45')
         expect(karte('PSA')).to_have_count(1)
         s.get_by_role('button', name='Nein, danke').click()
+        expect(s.get_by_role('button', name='Nein, danke')).to_have_attribute('aria-pressed', 'true')
+        expect(s.locator('.lp-mitte button.lp-karte').first).to_have_text('Nein, danke')
         expect(summe).to_have_count(0)
         expect(s.locator('.lp-rechts')).to_contain_text('Keine zusätzlichen Werte')
 

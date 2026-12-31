@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.2",
+    "punkte": [
+      {
+        "titel": "Blutabnahme: „Nein, danke“ oben, alle Werte genannt",
+        "text": "Bei den Zusatzwerten im Fragebogen ist „Nein, danke“ schon gewählt (mit Briefkasten 0.1.2 auf dem Webspace). Bei jedem Paket stehen jetzt alle enthaltenen Werte, zum Beispiel GPT, GGT.",
+        "link": "/hilfe/kasse#zusatzwerte",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.1",
     "punkte": [
       {

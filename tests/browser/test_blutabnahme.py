@@ -1,5 +1,5 @@
-"""Blutabnahme im echten Browser: Der Patient wählt am Handy (390 px) Grund, Versicherung und Zusatzwerte mit Preis. Nichts ist vorausgewählt,
-„Nein, danke“ steht gleichwertig dabei, am Ende steht, dass es nur ein Wunsch ist.
+"""Blutabnahme im echten Browser: Der Patient wählt am Handy (390 px) Grund, Versicherung und Zusatzwerte mit Preis. Kein Paket ist vorausgewählt,
+„Nein, danke“ steht oben und ist vorbelegt, am Ende steht, dass es nur ein Wunsch ist.
 In der Praxis: Terminart mit einem Klick anlegen, der Wunsch steht am Termin, am PC und am Handy. Die Pakete kommen aus der Kasse selbst.
 Nur erfundene Daten. Ohne Playwright übersprungen. Aufruf: python3 -B -m unittest -v tests/browser/test_blutabnahme.py"""
 import json
@@ -73,10 +73,12 @@ class Blutabnahme(karten.unittest.TestCase):
                 pg.locator('.option', has_text='Gesundheitsuntersuchung').click()
                 pg.locator('.option', has_text='Gesetzlich').first.click()
                 pg.locator('.option', has_text='GU plus').wait_for()
-                # Nichts vorausgewählt, „Nein, danke“ sieht aus wie jede andere Antwort
-                self.assertEqual(pg.locator('.option[aria-pressed=true]').count(), 0)
-                stil = "e => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.color, s.backgroundColor, s.borderColor].join('|'); }"
-                self.assertEqual(pg.locator('.option', has_text='Nein, danke').evaluate(stil), pg.locator('.option', has_text='GU plus').evaluate(stil))
+                # „Nein, danke“ steht oben und ist vorbelegt, kein Paket; noch einmal angetippt bleibt es gewählt
+                an = pg.locator('.option[aria-pressed=true]:visible')
+                self.assertEqual((pg.locator('.option:visible').first.inner_text(), an.all_inner_texts()), ('Nein, danke', ['Nein, danke']))
+                self.bild(pg, f'{name}-vorbelegt')
+                pg.locator('.option', has_text='Nein, danke').click()
+                self.assertEqual(an.all_inner_texts(), ['Nein, danke'])
                 pg.locator('.option', has_text='GU plus').click()
                 self.passt(pg)
                 self.bild(pg, f'{name}-auswahl')

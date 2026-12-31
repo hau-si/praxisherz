@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.6-beta.1
+
+- **Zusatzwerte zur Blutabnahme:** Die Vorschau zeigt „Nein, danke“ wie im Fragebogen ganz oben und schon gewählt.
+- Der Patient sieht bei jedem Paket alle enthaltenen Werte, meist abgekürzt. Sie kommen aus der Auswahl unter „Werte“ und stimmen auch, wenn Sie ein Paket ändern.
+
 ## 2.3.5
 
 - Endversion, gleicher Stand wie 2.3.5-beta.3. Neu seit der letzten Endversion: Zusatzwerte zur Blutabnahme zeigen in der Vorschau auch, was für Beratung und Blutabnahme dazukommt. Beim Wechsel zu Doku bleibt der Patient erhalten.

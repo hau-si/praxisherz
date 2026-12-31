@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.2
+
+- Anleitung und „Neu in dieser Version“: „Nein, danke“ bei den Zusatzwerten zur Blutabnahme steht oben und ist vorbelegt.
+
 ## 0.22.4-beta.1
 
 - **Kalender in die Akte:** Unter Einrichtung → T2med gibt es jetzt auch den Kalender (Zugang je Modul und GDT-Gerät „Praxisherz Kalender“). Er gibt Anlass, Rezept- und AU-Wunsch eines Termins auf Klick an T2med; dafür das Gerät einmal in T2med importieren.
