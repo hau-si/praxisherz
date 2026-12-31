@@ -24,7 +24,7 @@ final class T2medZugang {
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'fragebogen-geri' => 'FG', 'sono' => 'SO', 'sono-archiv' => 'SA',
-        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK', 'auswertung-offen' => 'AO', 'doku' => 'GD'];
+        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK', 'auswertung-offen' => 'AO', 'doku' => 'GD', 'kalender' => 'KL'];
 
     /** Einstiege, die nur einen Patienten öffnen: nie Ersatzgerät für ein Ergebnis (Praxen haben dafür womöglich kein Gerät in T2med eingerichtet). */
     public const NUR_HIN = ['telefon-patient', 'auswertung-offen'];
@@ -40,7 +40,7 @@ final class T2medZugang {
      * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten), das Telefon schreibt die Dokumentation der Hausbesuche, Doku den
      * Entwurf zum Gespräch (gleich Akte::GDT_ZEILEN dort). Höchstwert in T2med nicht bekannt.
      */
-    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99, 'telefon' => 99, 'doku' => 99];
+    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99, 'telefon' => 99, 'doku' => 99, 'kalender' => 99];
     public const ZEILEN_VORGABE = 5;
 
 

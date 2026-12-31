@@ -157,6 +157,7 @@ if ($m[1] === 'kalender' && ($_GET['als'] ?? '') === 'carla') $_SERVER += ['PRAX
 // Kalender mit Dienstplan (VORSCHAU_KALENDER_DIENST=1 beim Anlegen): Bereiche der Praxis
 if ($m[1] === 'kalender' && is_file($daten . '/bereiche-kalender.json')) $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode((string)json_encode(['bereiche' => json_decode((string)file_get_contents($daten . '/bereiche-kalender.json'), true), 'bereiche_uebernommen' => true]));
 // Verbandbuch: Bereiche der Praxis als Orte zur Auswahl (sonst ohne, damit der Dienstplan der Vorschau seine eigenen Arbeitsplätze behält)
+if ($m[1] === 'kalender' && getenv('VORSCHAU_KALENDER_AKTE') === '1') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode((string)json_encode(['id' => '0123456789abcdef', 'name' => 'Anmeldung', 'online' => true]));
 if ($path === '/personal/verbandbuch') $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode(json_encode(['bereiche' => [['id' => 1, 'name' => 'Labor'], ['id' => 2, 'name' => 'Sprechzimmer 1'], ['id' => 3, 'name' => 'Anmeldung']]]));
 // Zuständigkeiten der Basis (init-tasks.php) mit der Karte zum Abarbeiten in „Mein Tag“ und „Zuständig für …“ in der Personalakte
 if (in_array($m[1], ['tasks', 'personal'], true) && !isset($_SERVER['PRAXISHERZ_ARBEITSPLATZ']) && is_file($daten . '/zustaendig.json')) $_SERVER['PRAXISHERZ_ARBEITSPLATZ'] = rawurlencode((string)json_encode([

@@ -465,6 +465,7 @@ final class Termine {
         Klaeren::umziehen((int)$alt['id'], $neu);
         Mehrere::umziehen((int)$alt['id'], $neu);
         Terminbogen::umziehen((int)$alt['id'], $neu);
+        Akte::umziehen((int)$alt['id'], $neu);
         Speicher::tun('DELETE FROM klaeren_lassen WHERE termin = ?', [$alt['id']]);                  // „So lassen“ galt der alten Zeit
         if ($tag === $alt['tag']) Speicher::tun('UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?', [$neu, $alt['id']]);
     }
@@ -536,6 +537,7 @@ final class Termine {
             Klaeren::umziehen($neu, (int)$alt['id'], true);
             Mehrere::umziehen($neu, (int)$alt['id']);
             Terminbogen::umziehen($neu, (int)$alt['id']);
+            Akte::umziehen($neu, (int)$alt['id']);
             foreach (['UPDATE nachrichten SET termin = ? WHERE termin = ?', 'UPDATE verlauf SET termin = ? WHERE termin = ?', 'UPDATE vorgaenge SET termin = ? WHERE termin = ?', 'UPDATE menue SET termin = ? WHERE termin = ?', 'UPDATE anrufe SET termin = ? WHERE termin = ?', 'UPDATE online_eingang SET termin = ? WHERE termin = ?', 'UPDATE OR REPLACE verzug_info SET termin = ? WHERE termin = ?'] as $sql) Speicher::tun($sql, [$alt['id'], $neu]);
             foreach (['termin_anliegen', 'erinnerungen', 'klaeren_lassen'] as $tabelle) Speicher::tun("DELETE FROM $tabelle WHERE termin = ?", [$neu]);      // „So lassen“ galt der neuen Zeit
             Ausfall::loesen($neu);                                                                    // „Behalten“ in der Zeit eines Ausfalls ebenso

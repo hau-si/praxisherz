@@ -1,5 +1,12 @@
 # Kalender – Release-Notizen
 
+## 0.1.3-beta.1
+
+- **In die Akte:** Was bei der Buchung gewählt wurde (Anlass, eigene Worte, Rezept, Krankschreibung mit Zeitraum), geht mit einem Klick am Termin in die Patientenakte, als GDT-Datei an den PC, an dem Sie arbeiten. Von selbst geht nichts hinaus; Notiz und Telefonnummer bleiben im Kalender.
+- Ein zweiter Klick schreibt nichts doppelt. Ändern sich die Angaben, steht dort „Neu in die Akte“. Ist unklar, ob der Eintrag angekommen ist, fragt der Kalender nach.
+- Vorbereitet: Hat T2med die Schnittstelle freigegeben und ist „ohne Aufruf“ eingeschaltet, wird daraus ein Eintrag der Art Anamnese.
+- Braucht Basis 0.22.4-beta.1. Vorher in T2med das Gerät „Praxisherz Kalender“ importieren (Einrichtung → T2med). Nur mit Tests geprüft, nicht mit einem echten T2med.
+
 ## 0.1.2
 
 - Endversion, gleicher Stand wie 0.1.2-beta.1. Behoben: Ein sehr schneller Klick auf „Termin vergeben“ ließ SMS und Fragebogen aus.

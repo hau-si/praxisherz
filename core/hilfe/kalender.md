@@ -3,11 +3,11 @@ titel: Kalender: Termine vergeben
 kurz: Akutzeiten eintragen, Termine vergeben, online und am Telefon buchen lassen, absagen, wenn der Arzt ausfällt, und an Termine erinnern.
 gruppe: Im Praxisalltag
 reihe: 50
-suche: neue patienten neupatient aufnahmebogen zweitbesuch quartal versicherung kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage besondere wochen quartalsanfang quartalsende vor dem urlaub nach dem urlaub terminlink patient wählt selbst warteliste vormerken wartezeit wartet höchstens frühestens ab noch aktuell arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms automatischer anruf automatisch anrufen t2med sperren
+suche: in die akte gdt karteikarte anlass übernehmen neue patienten neupatient aufnahmebogen zweitbesuch quartal versicherung kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage besondere wochen quartalsanfang quartalsende vor dem urlaub nach dem urlaub terminlink patient wählt selbst warteliste vormerken wartezeit wartet höchstens frühestens ab noch aktuell arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms automatischer anruf automatisch anrufen t2med sperren
 programm: /kalender/
 symbol: kalender
 seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/warteliste#warteliste /kalender/einstellungen#akutzeiten /kalender/laborliste#laborliste /kalender/labor#laborwerte
-stand: 29.12.2026
+stand: 31.12.2026
 ---
 Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
 
@@ -62,6 +62,24 @@ Klicken Sie auf das runde Plus oben rechts („Termin vergeben“). Dort sehen S
 > Danach: Oben steht „Termin vergeben.“ Mit [[Rückgängig]] nehmen Sie ihn einige Sekunden lang zurück; erst danach geht die SMS hinaus. Der Anlass steht nie in der SMS.
 
 > Klappt nicht: Steht dort „Bitte zuerst den Patienten wählen.“, ist oben noch niemand ausgewählt. Nach jedem Termin ist das Feld mit Absicht wieder leer, damit niemand den Termin des vorigen Anrufers bekommt.
+
+## Angaben in die Akte übernehmen {#akte}
+Anlass, eigene Worte, Rezept- und AU-Wunsch aus der Buchung kommen mit einem Klick in die Akte, auch bei Online-Terminen.
+
+#### Einmal in T2med einrichten
+Der Admin öffnet **Einrichtung → T2med** und dort „GDT“, lädt die Gerätedatei für den Kalender und importiert sie in T2med.
+
+#### Auf „In die Akte“ klicken
+Am Tag des Termins steht unter [[Tag]] beim Patienten der Knopf [[In die Akte]]. Halten Sie die Maus darauf, sehen Sie den genauen Text. An Tagen davor finden Sie ihn unter „…“ als „Angaben in die Akte“.
+
+#### In T2med übernehmen
+Der Eintrag geht an den PC, an dem Sie gerade arbeiten. Bestätigen Sie dort das Gerät in der Akte des Patienten.
+
+> Danach: Am Termin steht „An die Akte übergeben“ mit Uhrzeit und Name. Ein zweiter Klick schreibt nichts doppelt. Ändern Sie später die Angaben, erscheint [[Neu in die Akte]].
+
+> Gut zu wissen: Es geht nur hinaus, was Sie anklicken. Die interne Notiz und die Telefonnummer bleiben im Kalender. Der Eintrag nennt Wünsche des Patienten, keine Diagnose.
+
+> Klappt nicht: Steht dort „Für die Akte fehlt die Patientennummer.“, wählen Sie unter „…“ → „Angaben ändern“ den Patienten aus dem Verzeichnis. Kennt Praxisherz diesen PC nicht, öffnen Sie es einmal über das Herz neben der Uhr. Mehr dazu: [Es kommt nichts in der Akte an](/hilfe/t2med#nichts-in-akte).
 
 ## Stichwort eintippen statt suchen {#anliegen}
 Der Anrufer sagt „Vorsorge“ oder „Knie“, und der Kalender weiß, welcher Termin passt, wie lange er dauert und ob ein Fragebogen dazugehört.
@@ -125,7 +143,7 @@ Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie
 Hat jemand den Code weitergegeben, klicken Sie auf [[Neuer QR-Code]] und hängen den Aushang neu auf.
 
 ## Andere Sprachen {#sprachen}
-Auf Wunsch wählt der Patient über den Terminformularen der Homepage Englisch, Türkisch, Ukrainisch oder Russisch.
+Auf Wunsch wählt der Patient auf der Homepage Englisch, Türkisch, Ukrainisch oder Russisch: gleich auf der Übersicht, für Termine und für Rezept, Überweisung und Sonstiges.
 
 #### Einschalten
 Klicken Sie auf [[Einstellungen]], wählen Sie [[Online buchen]] und klicken Sie unter „Andere Sprachen“ auf [[Einschalten]].

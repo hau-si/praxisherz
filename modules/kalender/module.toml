@@ -4,7 +4,7 @@
 [module]
 id = "kalender"
 name = "Kalender"
-version = "0.1.2"
+version = "0.1.3-beta.1"
 core_api = "20"
 description = "Termine der Praxis: Akuttermine und andere Terminarten vergeben, verlegen und absagen, mit Tagesliste, Bestätigung per SMS und Schutz vor doppelter Vergabe."
 
@@ -68,6 +68,16 @@ required = false
 [[connections]]
 id = "texte"
 purpose = "Was Nachrichten nennen dürfen und die Dauer von „Rückgängig“ (Praxis → Texte und Signatur)"
+required = false
+
+[[connections]]
+id = "t2med"
+purpose = "Adresse und Zertifikat von T2med (FHIR), um Angaben der Buchung auf Klick in die Akte zu legen"
+required = false
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Angaben der Buchung (Anlass, Rezept- und AU-Wunsch) auf Klick in die Akte legen; ohne Freigabe von T2med als GDT-Datei"
 required = false
 
 [[connections]]

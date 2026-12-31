@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.1
+
+- **Kalender in die Akte:** Unter Einrichtung → T2med gibt es jetzt auch den Kalender (Zugang je Modul und GDT-Gerät „Praxisherz Kalender“). Er gibt Anlass, Rezept- und AU-Wunsch eines Termins auf Klick an T2med; dafür das Gerät einmal in T2med importieren.
+- Anleitung zum Kalender ergänzt: Angaben in die Akte, Sprachwahl schon auf der Übersicht der Homepage.
+- Nur mit Tests geprüft, nicht mit einem echten T2med.
+
 ## 0.22.3
 
 - Endversion, am Programm gleicher Stand wie 0.22.3-beta.7, neu ist die Anleitung zum Strichverlauf im Fragebogen (jetzt ab Werk an). Mit ihr erscheinen die Endversionen von Signatur, Fragebogen, Telefon und Dokumente.

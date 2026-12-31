@@ -5,6 +5,8 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
 ## Was es kann
 
 - **Terminarten:** „Akuttermin“ ist dabei, weitere legen Sie selbst an. Zeiten je Wochentag und Dauer stehen in den Einstellungen und sind anfangs leer.
+- **In die Akte:** Anlass, eigene Worte, Rezept- und AU-Wunsch einer Buchung gehen auf Klick am Termin in die T2med-Akte, als GDT-Datei an den PC, an dem geklickt wurde (Gerät „Praxisherz Kalender“ einmal in T2med importieren). Nichts geht von selbst hinaus,
+  nichts doppelt; Notiz und Telefonnummer bleiben hier. Mit freigegebener T2med-Schnittstelle wird daraus ein Eintrag der Art Anamnese.
 - **Andere Zeiten** (Einstellungen → Terminzeiten → „Andere Zeiten“): an einem Tag, nach oder vor dem Praxisurlaub, am Quartalsanfang oder Quartalsende (je 1 bis 4 Wochen oder 1 bis 20 Praxistage lang) oder ab einem Datum. Alles steht in einer Liste,
   es gilt immer die oberste passende Zeile; „gilt heute“ zeigt, welche das gerade ist. Beim Tippen steht darunter, wie viele Termine es werden, wann es das nächste Mal gilt und welche vergebenen Termine dann außerhalb liegen. Vergebene Termine bleiben immer.
   „Nach dem Praxisurlaub“ heißt: ab dem ersten Tag, an dem wieder geöffnet ist. Danach gelten von selbst wieder die gewohnten Zeiten.
@@ -217,6 +219,8 @@ angetippten Anlässe (als Nummer) und die Kennung des Anliegens, aus dem ein Ter
 Bei „Arzt fällt aus“ wird nirgends gefragt oder gespeichert, warum jemand fehlt; Notizen der Telefonliste sind verschlüsselt und werden mit dem Termin gelöscht, offene Zeilen bleiben bis zu 14 Tage länger.
 Gezählte Termine (nur wenn eingeschaltet) bleiben 12 Monate, auch wenn der Termin schon gelöscht ist: Tag, Art und Terminart. So lange bleiben auch die Angaben zur Person verschlüsselt gespeichert.
 
+**In die Akte:** Zum Termin merkt sich der Kalender nur, wann und von wem übergeben wurde, und einen Prüfwert der Angaben, nie den Text. Der Vermerk wird mit dem Termin gelöscht.
+
 **Automatischer Anruf:** Das Telefon erfährt die Nummer erst kurz vor dem Wählen und Tag, Uhrzeit und Terminart erst nach dem richtigen Geburtsdatum, alles verschlüsselt. Gespeichert wird am Termin nur, wie der Anruf ausging. Die Zustimmung steht als Prüfwert
 mit Name des Teams und Datum im Kalender und gilt drei Jahre. Ob diese Form der Zustimmung genügt, bitte selbst rechtlich prüfen lassen.
 
@@ -239,6 +243,7 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 |---|---|
 | `Tagesplan` | `tag($k, $tag)` Zeilen (Termine und freie Zeiten), Zahlen, Schließung · `naechsterTag($k, $nach)` · `woche($k, $tag)` sieben Tage ab Montag |
 | `Termine` | `vergeben($k, $in, $wer)` → id, neu, hinweise · `verlegen($k, $id, $in, $wer)` · `absagen` · `zurueckholen` · `stand($k, $id, da\|fertig\|nicht_erschienen, $wer)` · `standZurueck` · `angabenAendern` · `eins($k, $id)` · `amTag($k, $tag, $auchWeg)` · `fuerPatient($k, $patient)` · `klaeren($k)` |
+| `Akte` | Angaben der Buchung in die Akte über `PraxisherzRueckweg`: `text($termin)` einzige Stelle für den Wortlaut · `lage` für die Anzeige (schreibt nie) · `eintragen` · `nachgesehen` · `quittungen` · `umziehen` beim Verlegen. Knöpfe `AkteAnsicht`, `AkteAktionen` |
 | `Terminarten` | `liste` · `eine` · `speichern($k, $kennung, $in)` · `zeiten` · `zeitenSpeichern($k, $kennung, $texte, $hoechstens)` · `zeitenText` · `ausserhalb` (nicht in der Sprechzeit) · `anliegen…`. Spalte `nr` = einzige Nummer nach außen (Link in der SMS, Homepage): fest, nie ein zweites Mal vergeben |
 | `T2medSperre` | „In T2med gesperrt“ je Zeile und Zeitraum (`t2med_gesperrt`): `bestaetigt` · `gilt` · `amTag` · `unbestaetigt` · `bestaetigen` · `bestaetigenPosten` nur, was gezeigt wurde (Prüfwert); bei anderen Zeiten zählt die bestätigte gewöhnliche Woche nur, solange die Zeit dort noch steht · `offen` · `hinweis`; niemand liest die Bestätigungen sonst |
 | `Zeitplan` | nur lesen: `fuer($kennung, $tag, $paket)` und `fenster(…)` **welche Zeile an einem Tag gilt** – Rang Tag > nach dem Urlaub > vor dem Urlaub > Quartalsanfang > Quartalsende > jede Woche (jüngster Stand) · `zeilen` für die Liste · `text` · `zahl`. Zeiten eines Tages nie an anderer Stelle bestimmen |

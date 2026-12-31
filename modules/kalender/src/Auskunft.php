@@ -8,7 +8,7 @@ final class Auskunft {
     public static function sammeln(): array {
         $t = Pflege::tage();
         return ['fristen' => [
-            ['was' => 'Termine mit Patient, Anlass, AU und Handynummer', 'nach' => $t === 1 ? '1 Tag' : $t . ' Tagen', 'link' => '/kalender/einstellungen#aufbewahrung'],
+            ['was' => 'Termine mit Patient, Anlass, AU, Handynummer und Vermerk „in der Akte“', 'nach' => $t === 1 ? '1 Tag' : $t . ' Tagen', 'link' => '/kalender/einstellungen#aufbewahrung'],
             ['was' => 'Kennungen der Online-Buchungen (ohne Patienten, gegen doppelte Übernahme)', 'nach' => '45 Tagen', 'link' => ''],
             ...Zaehler::fristen(),
             ['was' => 'Warteliste: Einträge, die erledigt oder zurückgezogen sind', 'nach' => Warteliste::BLEIBT . ' Tagen', 'link' => ''],

@@ -39,7 +39,7 @@ final class Pflege {
             Anliegen::loeschen($alt, $grenze);
             Menue::loeschen($alt, $grenze);
             Laborauftrag::loeschen($alt, $grenze);
-            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'anrufe' => 'termin', 'warteliste' => 'angebot', 'terminboegen' => 'termin', 'bogen_faellig' => 'termin', 'klaeren_lassen' => 'termin', 'laborwuensche' => 'termin'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
+            foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'anrufe' => 'termin', 'warteliste' => 'angebot', 'terminboegen' => 'termin', 'bogen_faellig' => 'termin', 'klaeren_lassen' => 'termin', 'laborwuensche' => 'termin', 'akte' => 'termin'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun("DELETE FROM termine WHERE id IN ($alt)", $grenze);
             Online::loeschen();
             foreach (['verbund_schritte' => 'verbund', 'verbund' => 'id'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld NOT IN (SELECT verbund FROM termine WHERE verbund IS NOT NULL)");
@@ -70,6 +70,7 @@ final class Pflege {
         Terminbogen::einsammeln($k);
         Blutabnahme::erinnern($k);
         Terminbogen::nachholen($k, true);
+        Akte::quittungen($k);
         $n = self::loeschen();
         Laborauftrag::abgleichen($k, true);
         Anliegen::abgleichen($k);

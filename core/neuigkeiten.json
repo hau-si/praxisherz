@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.1",
+    "punkte": [
+      {
+        "titel": "Kalender: Angaben in die Akte",
+        "text": "Anlass, Rezept- und AU-Wunsch eines Termins gehen mit einem Klick auf „In die Akte“ an T2med. Dafür importieren Sie einmal das Gerät „Praxisherz Kalender“ in T2med.",
+        "link": "/hilfe/kalender#akte",
+        "modul": "kalender"
+      }
+    ]
+  },
+  {
     "version": "0.22.3",
     "punkte": [
       {

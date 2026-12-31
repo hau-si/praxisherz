@@ -12,9 +12,11 @@ $personen = getenv('VORSCHAU_KALENDER_PERSONEN') === '1';
 // VORSCHAU_KALENDER_WOCHEN=1: Praxisurlaub in vier Wochen und die Tabelle „Besondere Wochen“ mit vier Terminarten
 $wochenAn = getenv('VORSCHAU_KALENDER_WOCHEN') === '1';
 $andere = $personen || getenv('VORSCHAU_KALENDER_ZEITEN') === '1';
+// VORSCHAU_KALENDER_AKTE=1: GDT für den Kalender an, am Termin steht „In die Akte“
+$akte = getenv('VORSCHAU_KALENDER_AKTE') === '1' ? ['t2med_zugang' => ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => false, 'ordner' => "$ziel/kalender-platz"]] : [];
 $montag = KalenderZeit::plus(KalenderZeit::montag(KalenderZeit::heute()), 28);
 if (!is_file("$ziel/verbindungen/kalender.json")) file_put_contents("$ziel/verbindungen/kalender.json", json_encode(['zeiten' => ['format' => 1, 'woche' => ['sprech' => $sprech], 'ereignisse' => $andere || $wochenAn ? [['id' => 'urlaub', 'art' => 'urlaub', 'von' => $montag, 'bis' => KalenderZeit::plus($montag, 11), 'titel' => 'Praxisurlaub']] : [], 'feiertage' => ['tage' => []]],
-    'nachrichten' => ['ausgang' => "$ziel/kalender-ausgang", 'sms' => true, 'mail' => false], 'arbeitsplatz' => ['ordner' => "$ziel/kalender-platz"], 'texte' => ['rueck' => 10]], JSON_UNESCAPED_UNICODE));
+    'nachrichten' => ['ausgang' => "$ziel/kalender-ausgang", 'sms' => true, 'mail' => false], 'arbeitsplatz' => ['ordner' => "$ziel/kalender-platz"], 'texte' => ['rueck' => 10]] + $akte, JSON_UNESCAPED_UNICODE));
 KalenderSpeicher::$data = "$ziel/kalender";
 KalenderSpeicher::zuruecksetzen();
 if (is_file("$ziel/kalender/kalender.db")) return;
@@ -36,7 +38,7 @@ for ($tag = $heute; $tage < 3; $tag = KalenderZeit::plus($tag, 1)) {
     foreach ($plan as $platz => $wer) {
         if ($tage && ($platz + $tage) % 3 === 0) continue;
         [$nach, $vor, $geb, $anlass, $mehr] = $leute[($wer + 2 * $tage) % 7];
-        Termine::vergeben($kk, $mehr + ['terminart' => 'akut', 'beginn' => $plaetze[$platz]['beginn'], 'patient' => ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'anliegen' => $anlass, 'handy' => $platz % 2 ? '0151 2345678' . $platz : ''], 'Carla Muster');
+        Termine::vergeben($kk, $mehr + ['terminart' => 'akut', 'beginn' => $plaetze[$platz]['beginn'], 'patient' => ['nummer' => $akte && $platz !== 0 ? (string)(4701 + ($wer + 2 * $tage) % 7) : '', 'nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb], 'anliegen' => $anlass, 'handy' => $platz % 2 ? '0151 2345678' . $platz : ''], 'Carla Muster');
     }
     $tage++;
 }

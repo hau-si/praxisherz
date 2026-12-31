@@ -470,7 +470,8 @@ class UnterwegsAusdrucke(Unterwegs):
         x = self.s.evaluate(SPEICHER)
         self.assertEqual(len([k for k in x['keys'] if k.startswith('d:')]), 4, 'Erika 2 + 1, Max 1')
         self.assertTrue(all(f == 'ct iv' for k, f in x['felder'].items() if k.startswith('d:')))
-        for wort in ('PNG', 'Musterfrau', 'Medikationsplan', 'plan'):
+        # ganze Dateikennung, 0x89 liest der Browser als ‰: Die drei Buchstaben allein stehen ab und zu zufällig im Verschlüsselten
+        for wort in ('‰PNG\r\n', 'Musterfrau', 'Medikationsplan', 'plan'):
             self.assertNotIn(wort, x['alles'], 'nichts davon im Klartext')
         self.assertFalse([p for p in x['pfade'] if 'api' in p])
         self.netz(False)
