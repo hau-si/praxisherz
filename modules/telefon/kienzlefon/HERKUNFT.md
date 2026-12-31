@@ -14,6 +14,9 @@ Die Tests, die diese Installer aufrufen, lässt `tests/run-all.sh` aus.
 Planungspapiere zu anderen Projekten). Weder der Code noch die Tests lesen ihn. Verweise auf `docs/…` in `README.md`, `CHANGELOG.md`, `webinterface/README.md` und den
 Vorlagen unter `config/` führen deshalb ins Leere; die Dateien stehen im ursprünglichen Repository.
 
+**Weggelassen seit dem 31.12.2026:** die Paketliste `scripts/kokoro/requirements-cpu.lock.txt`. Benutzt wird nur die Liste des Moduls mit den
+Sicherheitsupdates, `../lib/kokoro/requirements-cpu.lock.txt`; `lib/kokoro-einrichten` legt sie dem unveränderten `scripts/kokoro/install.py` hin.
+
 **Einbau ohne Änderung am Code:** Kienzlefon setzt wie bisher auf die Kienzlefax-Dateien der Anlage auf
 (`extensions-kfx-telefonie.conf`, `queues-kfx.conf`, Kontexte `kfx-*`). Das Modul erzeugt diese im Kienzlefax-Format und
 ersetzt in den von Kienzlefon geschriebenen Asterisk-Dateien die festen Pfade (`/etc/asterisk`, `/etc/kienzlefon`,

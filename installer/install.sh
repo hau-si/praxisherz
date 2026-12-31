@@ -191,17 +191,22 @@ getent group ph-patienten >/dev/null 2>&1 || groupadd --system ph-patienten
 usermod -aG ph-patienten ph-core
 install -d -m 0755 -o root -g root /etc/praxisherz /var/lib/praxisherz /opt/praxisherz /opt/praxisherz/core /opt/praxisherz/core/releases
 install -d -m 0750 -o root -g ph-core /etc/praxisherz/core
-install -d -m 0700 -o ph-core -g ph-core /var/lib/praxisherz/core /var/lib/praxisherz/core/anfragen
+install -d -m 0700 -o ph-core -g ph-core /var/lib/praxisherz/core
+# Unterordner in Ordnern eines Dienstes legt er selbst an (install -d als root folgt Verweisen).
+runuser -u ph-core -- install -d -m 0700 /var/lib/praxisherz/core/anfragen
 install -d -m 0755 -o root -g root /var/lib/praxisherz/firewall /var/lib/praxisherz/update /var/lib/praxisherz/lizenz /var/lib/praxisherz/verbindungen
 install -d -m 0755 -o root -g root /etc/praxisherz/verbindungen /etc/praxisherz/verbindungen/module /etc/praxisherz/schluessel /var/spool/praxisherz /var/spool/praxisherz/ablage
 install -d -m 0755 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage
 install -d -m 0755 -o root -g root /var/spool/praxisherz/nachrichten /var/spool/praxisherz/google
 install -d -m 0755 -o ph-nachrichten -g ph-nachrichten /var/lib/praxisherz/nachrichten
+# SMS des Mobilfunkanbieters: nur die Weboberfläche liest mit
+install -d -m 2750 -o ph-nachrichten -g ph-core /var/lib/praxisherz/sms-dienst
+rm -f /var/lib/praxisherz/nachrichten/sms-dienst.json
 install -d -m 0755 -o root -g root /var/spool/praxisherz/ki
 install -d -m 0755 -o ph-ki -g ph-ki /var/lib/praxisherz/ki
 install -d -m 0700 -o root -g root /etc/praxisherz/sicherung /var/cache/praxisherz-sicherung
 install -d -m 0755 -o root -g root /var/lib/praxisherz/sicherung /var/lib/praxisherz/ueberblick /var/lib/praxisherz/servername /var/lib/praxisherz/module /var/lib/praxisherz/wartung /etc/praxisherz/module
-install -d -m 0700 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage/.ssh
+runuser -u ph-ablage -- install -d -m 0700 /var/lib/praxisherz/ablage/.ssh
 install -d -m 2750 -o ph-core -g ph-patienten /var/lib/praxisherz/patienten
 install -d -m 3770 -o ph-core -g ph-patienten /var/spool/praxisherz/patienten
 # Eigener SSH-Schlüssel des Netzwerkspeicher-Dienstes (für SFTP-Ziele; der öffentliche Teil steht unter Einrichtung → Verbindungen).

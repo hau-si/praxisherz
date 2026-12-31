@@ -99,7 +99,8 @@ class Grund(unittest.TestCase):
         self.t = Path(tempfile.mkdtemp())
         (self.t / 'state').mkdir()
         (self.t / 'spool' / 'telefon' / 'eingang').mkdir(parents=True)
-        for m, a in ((g, {'STATE': self.t / 'state', 'SPOOL': self.t / 'spool'}), (h, {'PAUSE': 0.01, 'WARTEN': 0.05}),
+        (self.t / 'dienst').mkdir()
+        for m, a in ((g, {'DIENST': self.t / 'dienst', 'STATE': self.t / 'state', 'SPOOL': self.t / 'spool'}), (h, {'PAUSE': 0.01, 'WARTEN': 0.05}),
                      (n, {'STATE': self.t / 'state', 'SPOOL': self.t / 'spool', 'CONFIG': self.t / 'nachrichten.json'})):
             for k, w in a.items():
                 p = mock.patch.object(m, k, w)
@@ -401,7 +402,7 @@ class MitStick(Grund):
         for dt in (1, 50):
             g.lauf(c, j + dt)
         self.assertEqual((b.weg, list(b.sms)), ([(NR2, 'Nicht gelesen')], ['/s/10']))
-        self.assertEqual(json.loads((g.STATE / 'sms-dienst.json').read_text())['liste'][0]['text'], 'Tarifhinweis')
+        self.assertEqual(json.loads((g.DIENST / 'liste.json').read_text())['liste'][0]['text'], 'Tarifhinweis')
         s = json.loads((g.STATE / 'geraet.json').read_text())
         self.assertEqual((s['ok'], s['netz'], s['signal']), (True, 'Beispielnetz', 61))
 
@@ -664,7 +665,7 @@ class MitHuawei(Grund):
         for dt in (1, 50):
             g.lauf(c, j + dt)
         self.assertEqual(([x[:2] for x in s.weg], [x[2] for x in s.ordner[1]]), ([(NR2, 'Nicht gelesen')], ['noch nicht ganz']))
-        self.assertEqual(json.loads((g.STATE / 'sms-dienst.json').read_text())['liste'][0]['text'], 'Tarifhinweis')
+        self.assertEqual(json.loads((g.DIENST / 'liste.json').read_text())['liste'][0]['text'], 'Tarifhinweis')
         self.assertTrue(json.loads((g.STATE / 'geraet.json').read_text())['ok'])
         for i in range(45):
             s.rein(NR2, f'Nr. {i}', wann(-20))

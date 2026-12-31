@@ -8,9 +8,11 @@ Das Verzeichnis selbst pflegt die Basis in PHP (core/php/Verzeichnis.php, als ph
 import grp
 import os
 import pwd
-import shutil
 import subprocess
+import sys
 from pathlib import Path
+
+from . import dateien
 
 E = os.environ.get
 DATA = Path(E('PRAXISHERZ_PATIENTEN_DATA', '/var/lib/praxisherz/patienten'))
@@ -27,10 +29,11 @@ def _gibt(gruppe: str) -> bool:
         return False
 
 
-def _besitz(pfad: Path, modus: int) -> None:
-    os.chmod(pfad, modus)
+def _besitz(pfad: Path, modus: int, ordner: bool = False) -> bool:
+    besitz = None
     if CHOWN and os.geteuid() == 0:
-        shutil.chown(pfad, 'ph-core', GRUPPE if _gibt(GRUPPE) else 'ph-core')
+        besitz = (pwd.getpwnam('ph-core').pw_uid, grp.getgrnam(GRUPPE if _gibt(GRUPPE) else 'ph-core').gr_gid)
+    return dateien.rechte(pfad, modus, besitz, ordner)
 
 
 def ordner() -> None:
@@ -39,10 +42,11 @@ def ordner() -> None:
         if pfad.is_symlink():
             raise RuntimeError(f'{pfad} ist ein Verweis.')
         pfad.mkdir(mode=0o750, parents=True, exist_ok=True)
-        _besitz(pfad, modus)
+        if not _besitz(pfad, modus, True):
+            raise RuntimeError(f'{pfad} ist kein Ordner.')
     for datei in DATA.glob('patienten.sqlite*'):
-        if datei.is_file() and not datei.is_symlink():
-            _besitz(datei, 0o640)
+        if not _besitz(datei, 0o640) and os.path.lexists(datei):      # -wal und -shm verschwinden jederzeit
+            print(f'{datei.name} im Patientenverzeichnis ist keine gewöhnliche Datei, ihre Rechte bleiben unverändert.', file=sys.stderr)
 
 
 def mitglied(benutzer: str, soll: bool) -> None:

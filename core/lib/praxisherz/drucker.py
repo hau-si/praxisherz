@@ -725,10 +725,9 @@ def set_fileshare(key: str, on: bool, password: str = '') -> str:
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         if path.is_symlink():
             raise Fehler('Freigabeordner ungültig.')
-        if E('PRAXISHERZ_DRUCKER_CHOWN', '1') == '1':
-            pw = pwd.getpwnam(f['user'])
-            os.chown(path, pw.pw_uid, pw.pw_gid)
-        os.chmod(path, 0o700)
+        pw = pwd.getpwnam(f['user']) if E('PRAXISHERZ_DRUCKER_CHOWN', '1') == '1' else None
+        if not dateien.rechte(path, 0o700, (pw.pw_uid, pw.pw_gid) if pw else None, True):
+            raise Fehler('Freigabeordner ungültig.')
         if password:
             run('smbpasswd', '-a', '-s', f['user'], data=f'{password}\n{password}\n'.encode(), timeout=20)
     if on:

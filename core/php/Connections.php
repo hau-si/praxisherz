@@ -12,6 +12,7 @@ final class Connections {
     public static string $unit = '/etc/systemd/system/praxisherz-verbindungen.path';
     /** Stand des Nachrichten-Ausgangs der Module (core/lib/praxisherz/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
     public static string $nachrichtenStand = '/var/lib/praxisherz/nachrichten/stand.json';
+    public static string $smsDienst = '/var/lib/praxisherz/sms-dienst/liste.json';
     /** Stand des KI-Dienstes (core/lib/praxisherz/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
     public static string $kiStand = '/var/lib/praxisherz/ki/stand.json';
     /** Stand der KI-Rechner vom KI-Dienst (ki_rechner.py): an/aus, wartende Aufträge, Zeiten, öffentlicher SSH-Schlüssel – keine Inhalte. */
@@ -102,7 +103,7 @@ final class Connections {
         $dir = dirname(self::$nachrichtenStand);
         $g = json_decode((string)@file_get_contents($dir . '/geraet.json'), true);
         if (!is_array($g) || $this->status()['sms_geraet'] === null) return [];
-        $d = json_decode((string)@file_get_contents($dir . '/sms-dienst.json'), true);
+        $d = json_decode((string)@file_get_contents(self::$smsDienst), true);
         return ['ok' => ($g['ok'] ?? false) === true, 'meldung' => mb_substr((string)($g['meldung'] ?? ''), 0, 300), 'seit' => (int)($g['seit'] ?? 0),
             'dienst' => array_values(array_filter((array)($d['liste'] ?? []), fn($x) => is_array($x) && is_string($x['von'] ?? null) && is_string($x['text'] ?? null)))]
             + array_intersect_key($g, ['akku' => 1, 'laedt' => 1, 'netz' => 1, 'signal' => 1]);

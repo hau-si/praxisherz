@@ -16,6 +16,7 @@ import stat
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 SQLITE = re.compile(r'\.(db|sqlite|sqlite3)$')
 SQLITE_KOPF = b'SQLite format 3\x00'
@@ -190,6 +191,25 @@ def besitz_setzen(ordner: Path, uid: int, gid: int, nur_von: int | None = None) 
         os.close(fd)
 
 
+def rechte(pfad: Path, mode: int, besitz: tuple[int, int] | None = None, ordner: bool = False) -> bool:
+    """Besitzer und Rechte einer vorhandenen Datei (ordner: eines Ordners) setzen, die in einem fremden Ordner liegt: über die geöffnete Datei,
+    nie durch einen Verweis und nie an einer Datei mit weiteren Namen. False, wenn dort etwas anderes liegt oder nichts mehr."""
+    try:
+        fd = os.open(pfad, ORDNER if ordner else os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        st = os.fstat(fd)
+        if not ordner and (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1):
+            return False
+        if besitz:
+            os.fchown(fd, *besitz)
+        os.fchmod(fd, mode)
+        return True
+    finally:
+        os.close(fd)
+
+
 def frei(pfad: Path) -> int:
     """Freier Platz (Bytes, wie ihn Dienste ohne root bekommen) auf dem Datenträger des nächsten vorhandenen Ordners."""
     while not pfad.exists() and pfad != pfad.parent:
@@ -254,9 +274,10 @@ def kopie_holen(pfad: Path, ziel: Path, grenze: int) -> int:
     return da
 
 
-def schreiben(ordner: Path, name: str, inhalt: bytes | Path, mode: int) -> None:
+def schreiben(ordner: Path, name: str, inhalt: bytes | Path | BinaryIO, mode: int, besitz: tuple[int, int] | None = None) -> None:
     """Datei in einem fremden Ordner atomar ersetzen: neue Datei mit zufälligem Namen (O_EXCL) über den geöffneten Ordner, dann umbenennen.
-    Weder ein untergeschobener Verweis noch eine Pipe unter dem Namen wird beschrieben. inhalt: Bytes oder Pfad einer eigenen Datei."""
+    Weder ein untergeschobener Verweis noch eine Pipe unter dem Namen wird beschrieben.
+    inhalt: Bytes, geöffnete Datei oder Pfad einer eigenen Datei. besitz: (uid, gid) der neuen Datei."""
     dfd = os.open(ordner, ORDNER)
     try:
         neu = f'.{name}.{secrets.token_hex(8)}.neu'
@@ -265,10 +286,14 @@ def schreiben(ordner: Path, name: str, inhalt: bytes | Path, mode: int) -> None:
             with open(fd, 'wb') as f:
                 if isinstance(inhalt, bytes):
                     f.write(inhalt)
+                elif not isinstance(inhalt, Path):
+                    shutil.copyfileobj(inhalt, f, 1 << 20)
                 else:
                     with open(inhalt, 'rb') as q:
                         shutil.copyfileobj(q, f, 1 << 20)
                 f.flush()
+                if besitz:
+                    os.fchown(fd, *besitz)           # vor den Rechten: chown nimmt Sonderbits weg
                 os.fchmod(fd, mode)
             os.rename(neu, name, src_dir_fd=dfd, dst_dir_fd=dfd)
         except BaseException:

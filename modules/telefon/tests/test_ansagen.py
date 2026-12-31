@@ -92,16 +92,16 @@ class Kokoro(unittest.TestCase):
                                                                          True, '{"modell": "test"}'], 'Paketliste des Moduls, Modellliste von Kienzlefon')
 
     def test_paketliste(self):
-        """Die Paketliste des Moduls weicht von Kienzlefon nur in den Sicherheitsupdates (und deren neuen Abhängigkeiten) ab."""
-        def pakete(p):
-            return dict(z.split('==', 1) for z in p.read_text().splitlines() if '==' in z and not z.startswith('#'))
-        alt = pakete(MODUL / 'kienzlefon/scripts/kokoro/requirements-cpu.lock.txt')
-        neu = pakete(MODUL / 'lib/kokoro/requirements-cpu.lock.txt')
-        self.assertEqual(set(neu) - set(alt), {'httpcore2', 'httpx2', 'kernels', 'tomlkit', 'truststore'}, 'neue Abhängigkeiten von transformers 5')
-        self.assertEqual(set(alt) - set(neu), set())
-        self.assertEqual({k: v for k, v in neu.items() if k in alt and alt[k] != v},
-                         {'certifi': '2026.10.18', 'filelock': '4.4.2', 'setuptools': '84.1.0', 'tokenizers': '0.23.3', 'transformers': '5.27.0',
-                          'torch': '2.15.0+cpu', 'huggingface-hub': '2.6.0', 'hf-xet': '1.8.2'})
+        """Es gibt nur die Paketliste des Moduls (die von Kienzlefon ist weggelassen), mit festen Versionen und den Sicherheitsupdates."""
+        self.assertFalse((MODUL / 'kienzlefon/scripts/kokoro/requirements-cpu.lock.txt').exists())
+        zeilen = [z for z in (MODUL / 'lib/kokoro/requirements-cpu.lock.txt').read_text().splitlines() if z and not z.startswith(('#', '--'))]
+        for z in zeilen:
+            self.assertRegex(z, r'^[A-Za-z0-9_.-]+(==[0-9][A-Za-z0-9.+]*| @ git\+https://\S+)$')
+        neu = dict(z.split('==', 1) for z in zeilen if '==' in z)
+        mindestens = {'certifi': '2026.10.19', 'filelock': '4.4.2', 'setuptools': '84.1.0', 'tokenizers': '0.23.3', 'transformers': '5.27.0', 'torch': '2.15.0',
+                      'huggingface-hub': '2.6.0', 'hf-xet': '1.8.2'}
+        for name, v in mindestens.items():
+            self.assertGreaterEqual([int(x) for x in neu[name].split('+')[0].split('.')], [int(x) for x in v.split('.')], name)
 
     def test_entfernen(self):
         t = Path(tempfile.mkdtemp())

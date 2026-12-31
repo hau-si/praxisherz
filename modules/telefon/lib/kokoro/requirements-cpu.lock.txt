@@ -1,4 +1,4 @@
-# Kokoro-Pakete des Moduls telefon: wie kienzlefon/scripts/kokoro/requirements-cpu.lock.txt (Kienzlefon 2.7), aber mit
+# Kokoro-Pakete des Moduls telefon: die Liste von Kienzlefon 2.7, aber mit
 # Sicherheitsupdates (certifi, filelock, setuptools, torch 2.15, transformers 5.27 mit huggingface-hub 2.6, tokenizers 0.23). Benutzt von lib/kokoro-einrichten.
 addict==2.4.0
 annotated-doc==0.0.5
@@ -8,7 +8,7 @@ attrs==26.1.0
 babel==2.18.0
 blis==1.3.3
 catalogue==2.0.10
-certifi==2026.10.18
+certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.2
 click==8.5.0

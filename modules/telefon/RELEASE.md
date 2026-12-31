@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.2-beta.1
+
+- **Sicherheitsupdate:** Strengere Prüfung bei der Suche im Telefonbuch der Tischtelefone.
+- Patienten findet diese Suche nur an Telefonen, die gerade an der Anlage angemeldet sind, und höchstens 400-mal am Tag je Telefon. Telefone der Praxis und feste Einträge findet sie wie bisher.
+- Sprachausgabe Kokoro: Paket certifi erneuert. Die unbenutzte Paketliste im Ordner von Kienzlefon ist weggefallen.
+- Nur mit Tests geprüft, nicht an einem echten Telefon.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit der letzten Endversion: Die Leitung meldet sich nach einer Störung von selbst wieder an, dazu der Knopf „Neu verbinden“. Die Therapie aus Hausbesuchen wird in T2med ein Eintrag „Therapie“ (nur über die T2med-API).

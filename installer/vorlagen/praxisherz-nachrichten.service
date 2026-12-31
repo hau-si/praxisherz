@@ -32,4 +32,4 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/spool/praxisherz/nachrichten /var/lib/praxisherz/nachrichten
+ReadWritePaths=/var/spool/praxisherz/nachrichten /var/lib/praxisherz/nachrichten -/var/lib/praxisherz/sms-dienst

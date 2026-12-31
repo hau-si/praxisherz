@@ -1461,10 +1461,17 @@ class ProvDienst(unittest.TestCase):
                 dienst = SourceFileLoader('prov_dienst_buch', str(HERE.parent / 'lib' / 'prov-dienst')).load_module()
                 self.assertIsNone(dienst.buch_xml(schluessel, '192.0.2.1', 'kli'))      # ausgeschaltet
                 intern = [['201', 'Empfang & <Tresen>']]
+                # Patienten findet nur ein Telefon, das gerade an der Anlage angemeldet ist
+                falsch = Path(d) / 'asterisk-falsch'
+                falsch.write_text('#!/bin/sh\n[ -e "$0.aus" ] && exit 1\ncat <<E\n  Contact:  201/sip:201@192.0.2.21:5060;line=abc    1a2b Avail  12.1\n'
+                                  '  Contact:  201/sip:201@192.0.2.22:49152;tran    1a2c Avail  12.1\n  Contact:  leitung1/sip:sip.example.org    1a2d Avail  1\nE\n')
+                falsch.chmod(0o755)
+                os.environ['PRAXISHERZ_ASTERISK'] = str(falsch)
+                telefon = ['192.0.2.22']
 
                 def suche(art: str, q: str) -> list:
                     (ordner / 'telefonbuch.json').write_text(json.dumps({'art': art, 'intern': intern}), encoding='utf-8')
-                    x = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', q).encode())
+                    x = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', q, telefon=telefon[0]).encode())
                     return [(e.findtext('Name'), e.findtext('Telephone')) for e in x.iter('DirectoryEntry')]
                 self.assertEqual(suche('fest', ''), [('Empfang & <Tresen>', '201'), ('Klinik Beispielstadt – Labor', '08000001')])   # nie Fax
                 self.assertEqual(suche('fest', 'LABOR'), [('Klinik Beispielstadt – Labor', '08000001')])
@@ -1474,6 +1481,16 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual(suche('patienten', 'ös')[0][0], 'Nichts gefunden')     # erst ab drei Zeichen
                 self.assertEqual(suche('patienten', '%%%%')[0][0], 'Nichts gefunden')   # Platzhalter liefern nie die ganze Liste
                 self.assertEqual(len(suche('patienten', '')), 2)
+                self.assertEqual(dienst.telefone_angemeldet(), {'192.0.2.21', '192.0.2.22'})
+                telefon[0] = '192.0.2.99'                       # kennt den Schlüssel, ist aber kein Telefon der Praxis
+                self.assertEqual(suche('patienten', 'öster')[0][0], 'Patienten: hier gerade nicht möglich')
+                self.assertEqual(suche('patienten', 'labor'), [('Klinik Beispielstadt – Labor', '08000001')])
+                telefon[0] = '192.0.2.21'
+                with mock.patch.object(dienst, 'TAG_MAX', 1):
+                    self.assertEqual([suche('patienten', 'öster')[0][0] for _ in range(2)], ['Österreich-Muster, Max', 'Patienten: hier gerade nicht möglich'])
+                Path(f'{falsch}.aus').touch()                   # Anlage antwortet nicht: nie Patienten
+                dienst.angemeldet = (float('-inf'), frozenset())
+                self.assertEqual(suche('patienten', 'öster')[0][0], 'Patienten: hier gerade nicht möglich')
                 maske = ET.fromstring(dienst.buch_xml(schluessel, '192.0.2.1', None).encode())
                 self.assertEqual((maske.tag, maske.findtext('InputItem/QueryStringParam')), ('SnomIPPhoneInput', 'q'))
                 # Viele Suchen in kurzer Zeit bremst der Dienst; die Suchmaske selbst bleibt

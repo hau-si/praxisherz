@@ -1474,6 +1474,25 @@ class Einstellungen(Umgebung):
         self.s.clean_exports(-1)
         self.assertIsNone(self.status()['export'])
 
+    def test_benutzer_nie_durch_verweise(self):
+        core, fremd, zwischen = self.t / 'data/core', self.t / 'fremd', self.t / 'zwischen'
+        core.mkdir(parents=True, exist_ok=True)
+        zwischen.mkdir()
+        fremd.write_text('fremd')
+        for n in ('.core.sqlite.import', '.core.sqlite.neu'):
+            (core / n).symlink_to(fremd)
+        quelle = self.t / 'quelle.sqlite'
+        con = sqlite3.connect(quelle)
+        con.execute('CREATE TABLE users (id INTEGER)')
+        con.commit()
+        con.close()
+        with open(quelle, 'rb') as q:
+            self.s._restore_users(q, zwischen)
+        self.assertEqual(fremd.read_text(), 'fremd')
+        self.assertFalse((core / 'core.sqlite').is_symlink())
+        self.assertEqual(stat.S_IMODE((core / 'core.sqlite').stat().st_mode), 0o600)
+        self.assertEqual((core / 'core.sqlite').read_bytes(), quelle.read_bytes())
+
     def test_unerwartete_eintraege(self):
         import io
         import subprocess

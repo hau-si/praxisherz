@@ -22,7 +22,7 @@ class Vorlagen(unittest.TestCase):
                     '/var/lib/praxisherz/patienten/'):
             self.assertLess(liste.index(oft), 12, oft)
         # Prüfsumme der sortierten Liste: Kommt ein Ordner bewusst dazu oder fällt weg, Anzahl und Prüfsumme hier mitziehen.
-        self.assertEqual((len(liste), hashlib.sha256('\n'.join(sorted(liste)).encode()).hexdigest()), (56, '07d04e9511f1b40906f4111d7161dad20c6799e4803d7caa78a1583d81b92d9d'))
+        self.assertEqual((len(liste), hashlib.sha256('\n'.join(sorted(liste)).encode()).hexdigest()), (58, 'd26b1c71e2fc1afa99af15fea76ffc3e1a530e3c234349e16a6ab89e97a38e46'))
 
     def test_modul_webdienste_vor_dem_neustart_angeglichen(self):
         """Vorhandene Module bekommen neue Einstellungen ohne eigene neue Version, wirksam mit dem ohnehin fälligen Neustart; ein Fehler bricht nichts ab."""
@@ -30,6 +30,23 @@ class Vorlagen(unittest.TestCase):
         zeile = next((z for z in text.splitlines() if 'praxisherz-module webdienste' in z and not z.lstrip().startswith('#')), '')
         self.assertRegex(zeile, r'praxisherz-module webdienste \|\| echo ')
         self.assertLess(text.index(zeile or 'fehlt'), text.index("for u in $(systemctl list-unit-files 'praxisherz-*-php.service'"))
+
+    def test_sms_des_anbieters_lesbar_fuer_die_basis(self):
+        basis = re.search(r'open_basedir\] = (.*)$', (VORLAGEN / 'php-fpm-core.conf').read_text(), re.M).group(1).split(':')
+        for p in ('/var/lib/praxisherz/nachrichten/geraet.json', '/var/lib/praxisherz/sms-dienst/'):
+            self.assertIn(p, basis)
+        self.assertIn('install -d -m 2750 -o ph-nachrichten -g ph-core /var/lib/praxisherz/sms-dienst', INSTALL)
+        self.assertIn(' -/var/lib/praxisherz/sms-dienst', (VORLAGEN / 'praxisherz-nachrichten.service').read_text())
+
+    def test_unterordner_der_dienste_nie_als_root(self):
+        """install -d folgt Verweisen: Unterordner in einem Ordner, der einem Dienst gehört, legt dieser selbst an."""
+        fremd = set()
+        for zeile in INSTALL.splitlines():
+            m = re.match(r'install -d (?:-m \d+ )?-o (\S+) -g \S+ (.+)', zeile)
+            for p in m.group(2).split() if m else ():
+                self.assertFalse([f for f in fremd if p.startswith(f + '/')], p)
+                if m.group(1) != 'root':
+                    fremd.add(p)
 
     def test_jede_vorlage_wird_verwendet(self):
         for f in VORLAGEN.iterdir():

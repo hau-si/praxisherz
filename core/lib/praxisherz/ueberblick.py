@@ -99,15 +99,12 @@ def _write(path: Path, data: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     if dateien.unveraendert(path, data):
         return
-    tmp = path.with_name('.' + path.name + '.neu')
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
     # Die Auskunft nennt Empfänger von E-Mails: nur die Basis (ph-core) liest die Datei, nicht jedes Modul.
+    text = json.dumps(data, ensure_ascii=False).encode('utf-8')
     try:
-        os.chown(tmp, 0, grp.getgrnam('ph-core').gr_gid)
-        os.chmod(tmp, 0o640)
+        dateien.schreiben(path.parent, path.name, text, 0o640, (0, grp.getgrnam('ph-core').gr_gid))
     except (KeyError, PermissionError):
-        os.chmod(tmp, 0o644 if not RUNAS else 0o600)
-    os.replace(tmp, path)
+        dateien.schreiben(path.parent, path.name, text, 0o644 if not RUNAS else 0o600)
 
 
 def collect() -> int:

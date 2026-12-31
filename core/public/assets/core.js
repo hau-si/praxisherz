@@ -2212,6 +2212,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!a) return;
     try { d = JSON.parse(sessionStorage.getItem('ph-rueck') || 'null'); } catch (e) { /* ohne sessionStorage */ }
     if (!d || String(d.rid) !== a.getAttribute('data-ph-rueck') || Date.now() - Number(d.zeit) > 3600000 || !/^\/(?!\/)/.test(d.weg || '')) return;
+    try { if (new URL(d.weg, location.origin).origin !== location.origin) return; } catch (e) { return; }
     a.href = d.weg; a.hidden = false; a.querySelector('span').textContent = 'Zurück' + (d.name ? ' zu ' + d.name : '');
     a.addEventListener('click', function () { try { sessionStorage.removeItem('ph-rueck'); } catch (e) { /* bleibt bis zum Ablauf */ } });
   })();

@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.6
+
+- **Sicherheitsupdate:** Strengere Dateirechte bei den Diensten auf dem Server.
+- **SMS-Gerät:** Die Seite Verbindungen zeigt wieder den Zustand des Handys oder USB-Sticks und die SMS des Mobilfunkanbieters.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.3-beta.5
 
 - Anleitung zum Strichverlauf im Fragebogen: „Daten prüfen“ am Tablet zeigt keinen Hinweis, er gehört in die Datenschutzinformation der Praxis.

@@ -741,9 +741,9 @@ def _halt_setzen() -> None:
     fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'w', encoding='utf-8') as h:
         h.write(f'{int(time.time())}\n')
-    if os.geteuid() == 0:
-        st = DATA.stat()
-        os.chown(f, st.st_uid, st.st_gid)
+        if os.geteuid() == 0:
+            st = DATA.stat()
+            os.fchown(h.fileno(), st.st_uid, st.st_gid)
 
 
 def healthy(version: str) -> bool:

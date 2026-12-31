@@ -466,7 +466,7 @@ function test_sms_geraet(): void {
     check(\Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g])['sms']['noetig'] === false && \Praxisherz\Core\Avv::bedarf(['sms_geraet' => $g, 'sms' => ['x' => 1]])['sms']['noetig'], 'AVV nur für seven.io');
     [$env, $c] = con_env(['sms_geraet' => ['art' => 'stick', 'an' => true, 'ersatz' => false, 'empfang' => 'anliegen', 'passwort_gesetzt' => true], 'sms_bereit' => true, 'sms_stick' => ['zustand' => 'laeuft']]);
     file_put_contents($env->dir . '/geraet.json', json_encode(['ok' => true, 'netz' => 'Netz<b>', 'signal' => 60]));
-    file_put_contents($env->dir . '/sms-dienst.json', json_encode(['liste' => [['von' => 'Anbieter', 'text' => 'Tarif <script>', 'zeit' => time()]]]));
+    file_put_contents(Connections::$smsDienst, json_encode(['liste' => [['von' => 'Anbieter', 'text' => 'Tarif <script>', 'zeit' => time()]]]));
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $r = $b->get('/verwaltung/verbindungen?v=sms');

@@ -125,16 +125,13 @@ def app_uid() -> int:
     return pwd.getpwnam('ph-core').pw_uid
 
 
-def _write(path: Path, data, mode: int, group: str | None = None) -> None:
+def _write(path: Path, data, mode: int, group: str | None = None, user: str = 'root') -> None:
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    tmp = path.with_name('.' + path.name + '.neu')
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
-    with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        f.write(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1))
-    os.chmod(tmp, mode)
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1)
+    besitz = None
     if group and E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
-        shutil.chown(tmp, 'root', group)
-    os.replace(tmp, path)
+        besitz = (pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+    dateien.schreiben(path.parent, path.name, text.encode('utf-8'), mode, besitz)
 
 
 def settings() -> dict:
@@ -1734,9 +1731,7 @@ def install_ssh_key(text: str) -> None:
     if not re.fullmatch(r'-----BEGIN OPENSSH PRIVATE KEY-----\n[A-Za-z0-9+/=\n]{100,5000}\n-----END OPENSSH PRIVATE KEY-----', text):
         raise Fehler('Das ist kein privater SSH-Schlüssel im OpenSSH-Format.')
     IDENTITY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _write(IDENTITY, text + '\n', 0o600)
-    if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
-        shutil.chown(IDENTITY, 'ph-ablage', 'ph-ablage')
+    _write(IDENTITY, text + '\n', 0o600, 'ph-ablage', 'ph-ablage')
     keygen = shutil.which('ssh-keygen')
     if keygen:
         r = subprocess.run([keygen, '-y', '-f', str(IDENTITY)], capture_output=True, text=True, timeout=30)
@@ -2030,9 +2025,10 @@ def export_settings(password: str, with_backup_password: bool = False, with_user
     return f'Einstellungen exportiert ({len(listing)} Dateien). Die Datei liegt {EXPORT_HOURS} Stunden zum Herunterladen bereit.'
 
 
-def _restore_users(src) -> None:
-    """Datenbank der Basis aus dem Export einsetzen (nach Prüfung). Der Installer startet die Dienste danach neu."""
-    tmp = DATA / 'core' / '.core.sqlite.import'
+def _restore_users(src, zwischen: Path) -> None:
+    """Datenbank der Basis aus dem Export einsetzen (nach Prüfung). Der Installer startet die Dienste danach neu.
+    zwischen: eigener Ordner für die Prüfung; der Ordner der Basis gehört ph-core."""
+    tmp = zwischen / 'benutzer.sqlite'
     (DATA / 'core').mkdir(parents=True, exist_ok=True)
     with open(tmp, 'wb') as f:
         shutil.copyfileobj(src, f)
@@ -2045,14 +2041,11 @@ def _restore_users(src) -> None:
     except sqlite3.DatabaseError:
         ok = False
     if not ok:
-        tmp.unlink(missing_ok=True)
         raise Fehler('Die Benutzerdatenbank im Export ist beschädigt.')
     for side in ('-wal', '-shm'):
         (DATA / 'core' / ('core.sqlite' + side)).unlink(missing_ok=True)
-    os.chmod(tmp, 0o600)
-    if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
-        shutil.chown(tmp, 'ph-core', 'ph-core')
-    os.replace(tmp, DATA / 'core' / 'core.sqlite')
+    besitz = (pwd.getpwnam('ph-core').pw_uid, grp.getgrnam('ph-core').gr_gid) if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1' else None
+    dateien.schreiben(DATA / 'core', 'core.sqlite', tmp, 0o600, besitz)
 
 
 def _exists(fn, name: str) -> bool:
@@ -2092,24 +2085,18 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
                     if m.name == 'praxisherz-einstellungen.json' and apply:
                         continue
                     if m.name == USERS_ARC and apply:
-                        _restore_users(tar.extractfile(m))
+                        _restore_users(tar.extractfile(m), tmp)
                         done.append(str(DATA / 'core' / 'core.sqlite'))
                         continue
                     dest = (dest_root / m.name)
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    src = tar.extractfile(m)
-                    tmpfile = dest.with_name('.' + dest.name + '.neu')
-                    with open(os.open(tmpfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'wb') as f:
-                        shutil.copyfileobj(src, f)
-                    os.chmod(tmpfile, m.mode & 0o777)
+                    besitz = None
                     if apply and E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1':
                         # Nach Namen, nicht nach Nummer: Auf einer neuen VM haben die Benutzer andere Nummern.
-                        import grp
-                        import pwd
                         user = m.uname if m.uname and _exists(pwd.getpwnam, m.uname) else 'root'
                         group = m.gname if m.gname and _exists(grp.getgrnam, m.gname) else 'root'
-                        shutil.chown(tmpfile, user, group)
-                    os.replace(tmpfile, dest)
+                        besitz = (pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+                    dateien.schreiben(dest.parent, dest.name, tar.extractfile(m), m.mode & 0o777, besitz)
                     done.append('/' + m.name)
                 if apply and str(TARGETS) in done:
                     (TARGETS.parent / t2med_geheim.DATEI).unlink(missing_ok=True)      # es gilt nur, was im Export steht

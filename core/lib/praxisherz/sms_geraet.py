@@ -30,6 +30,7 @@ from pathlib import Path
 
 E = os.environ.get
 STATE = Path(E('PRAXISHERZ_NACHRICHTEN_STATE', '/var/lib/praxisherz/nachrichten'))
+DIENST = Path(E('PRAXISHERZ_SMS_DIENST', '/var/lib/praxisherz/sms-dienst'))      # 2750 ph-nachrichten:ph-core: nur die Basis liest mit
 SPOOL = Path(E('PRAXISHERZ_NACHRICHTEN_SPOOL', '/var/spool/praxisherz/nachrichten'))
 ARTEN = ('handy', 'stick')
 EMPFANG = ('aus', 'antwort', 'anliegen')
@@ -378,10 +379,13 @@ def holen(c: dict, m: Merkzettel, jetzt: float | None = None) -> dict:
 
 
 def dienst_merken(x: dict) -> None:
-    """SMS des Mobilfunkanbieters (z. B. zum Tarif) für die Seite Verbindungen: STATE/sms-dienst.json, höchstens DIENST_ZAHL."""
-    alt = _lesen(STATE / 'sms-dienst.json').get('liste')
+    """SMS des Mobilfunkanbieters (z. B. zum Tarif) für die Seite Verbindungen: DIENST/liste.json (0640), höchstens DIENST_ZAHL."""
+    alt = _lesen(DIENST / 'liste.json').get('liste')
     neu = {'von': STEUER.sub('', str(x['von'] or ''))[:30], 'text': STEUER.sub('', x['text'])[:500], 'zeit': int(x['zeit'])}
-    _schreiben(STATE / 'sms-dienst.json', {'liste': [neu, *(alt if isinstance(alt, list) else [])][:DIENST_ZAHL]}, 0o644)
+    try:
+        _schreiben(DIENST / 'liste.json', {'liste': [neu, *(alt if isinstance(alt, list) else [])][:DIENST_ZAHL]}, 0o640)
+    except OSError:                                         # Ordner fehlt noch (legt install.sh an): die übrigen SMS nicht aufhalten
+        print('nachrichten: SMS des Mobilfunkanbieters ließ sich nicht merken.', flush=True)
 
 
 def _frisch(m: Merkzettel, jetzt: float) -> set:

@@ -11,6 +11,7 @@ function con_env(array $status = []): array {
     Connections::$unit = $env->dir . '/praxisherz-verbindungen.path'; touch(Connections::$unit);
     Connections::$ablageStand = $env->dir . '/ablage-stand.json';
     Connections::$nachrichtenStand = $env->dir . '/nachrichten-stand.json';
+    Connections::$smsDienst = $env->dir . '/sms-dienst.json';
     // Freigeschaltete T2med-API ist hier die Vorgabe; gesperrt prüft t2med_api.php
     file_put_contents(Connections::$state . '/status.json', json_encode($status + ['t2med_api' => ['frei' => true, 'wann' => 1700000000],
         't2med' => ['base_url' => 'https://t2med.example.org:16567/fhir', 'launch_urls' => ['https://t2med.example.org:16567/fhir'], 'pin' => false, 'api_key_gesetzt' => true, 'zertifikat' => ''],

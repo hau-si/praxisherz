@@ -10,15 +10,15 @@ für das Webinterface und die nginx-Konfiguration, prüft sie mit „nginx -t“
 Bei einem Fehler bleibt die bisherige Konfiguration aktiv.
 Rückgabe: 0 = geschrieben, 1 = Fehler, 2 = falscher Aufruf.
 """
+import grp
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-from praxisherz import apparmor, manifest, nginx  # noqa: E402
+from praxisherz import apparmor, dateien, manifest, nginx  # noqa: E402
 
 E = os.environ.get
 CONFIG = E('PRAXISHERZ_CORE_CONFIG', '/etc/praxisherz/core/core.json')
@@ -32,14 +32,9 @@ PROGRAMS = E('PRAXISHERZ_MODULE_PROGRAMME', '/opt/praxisherz')
 
 
 def write(path: Path, text: str, mode: int, group: str | None = None) -> None:
-    tmp = path.with_name('.' + path.name + '.neu')
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
-    with os.fdopen(fd, 'w', encoding='utf-8') as f:
-        f.write(text)
-    os.chmod(tmp, mode)
-    if group and os.geteuid() == 0:
-        shutil.chown(tmp, 'root', group)
-    os.replace(tmp, path)
+    # Zwei der Ordner gehören der Weboberfläche: nur über die geöffnete Datei mit zufälligem Namen.
+    besitz = (0, grp.getgrnam(group).gr_gid) if group and os.geteuid() == 0 else None
+    dateien.schreiben(path.parent, path.name, text.encode('utf-8'), mode, besitz)
 
 
 def main(argv: list[str]) -> int:
