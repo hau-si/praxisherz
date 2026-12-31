@@ -14,7 +14,7 @@ final class Rueckfrage extends \RuntimeException {
 final class Eingang {
     /** Jede Aktion mit dem Recht, das sie braucht. Was hier fehlt, gibt es nicht. */
     public const AKTIONEN = [
-        'code' => 'offen', 'anmelden' => 'offen', 'waehlen' => 'offen', 'ablehnen' => 'offen', 'zurueck' => 'offen', 'ab' => 'offen', 'eintritt' => 'marke',
+        'code' => 'offen', 'anmelden' => 'offen', 'waehlen' => 'offen', 'ablehnen' => 'offen', 'zurueck' => 'offen', 'ab' => 'offen', 'eintritt' => 'marke', 'einsprung' => 'marke',
         'bestaetigen' => 'sitzung', 'abmelden' => 'sitzung', 'konto-weg' => 'sitzung', 'daten' => 'sitzung',
         'aehnlich' => 'mitglied', 'thema' => 'mitglied', 'antwort' => 'mitglied', 'aendern' => 'mitglied', 'loeschen' => 'mitglied', 'loesung' => 'mitglied', 'stimme' => 'mitglied', 'folgen' => 'mitglied',
         'gelesen' => 'mitglied', 'melden' => 'mitglied', 'name' => 'mitglied', 'news' => 'mitglied', 'ueberall-abmelden' => 'mitglied',
@@ -27,7 +27,7 @@ final class Eingang {
     private const OFFEN = ['datenschutz', 'kontakt', 'ab'];
     private const MELDUNGEN = ['gesendet' => 'Gesendet.', 'inzwischen' => 'Gesendet. Es gibt neue Antworten, die Sie noch nicht gesehen haben.', 'abgelehnt' => 'Die Einladung ist abgelehnt.', 'geaendert' => 'Geändert.', 'geloescht' => 'Gelöscht.', 'gemeldet' => 'Danke, Ihre Meldung ist beim Herausgeber.', 'gespeichert' => 'Gespeichert.', 'eingeladen' => 'Die Einladung ist unterwegs.',
         'entfernt' => 'Entfernt. Der Zugang ist beendet.', 'gesperrt' => 'Gesperrt. Die Person bekommt den Grund per E-Mail.', 'erledigt' => 'Erledigt.', 'abgemeldet' => 'Sie sind abgemeldet.', 'kontoweg' => 'Ihr Konto ist gelöscht.',
-        'gelesen' => 'Alles als gelesen markiert.', 'ab' => 'Abbestellt. Sie bekommen dazu keine E-Mails mehr.'];
+        'gelesen' => 'Alles als gelesen markiert.', 'verknuepfen' => 'Bitte melden Sie sich dieses eine Mal mit Ihrer E-Mail-Adresse an. Danach öffnet Praxisherz das Forum direkt.', 'ab' => 'Abbestellt. Sie bekommen dazu keine E-Mails mehr.'];
     private const DATEIEN = ['forum.css' => ['text/css', 'style'], 'forum.js' => ['text/javascript', 'script']];
     /** Ohne fastcgi_finish_request dauert jede Code-Anfrage gleich lang (Sekunden) */
     private const GLEICH_LANG = 4;
@@ -268,6 +268,7 @@ final class Eingang {
             case 'ablehnen': $this->zugang->ablehnen((int)self::feld('praxis')); $this->weiter(['s' => 'waehlen'], 'abgelehnt'); return;
             case 'zurueck': $this->zugang->abbrechen(); $this->weiter([]); return;
             case 'eintritt': $this->zugang->eintreten(self::feld('marke')); $this->weiter([]); return;
+            case 'einsprung': $this->zugang->einspringen(self::feld('marke')) ? $this->weiter([]) : $this->weiter([], 'verknuepfen'); return;
             case 'ab':
                 $k = $this->boten->abpruefen(self::feld('k')) ?? throw new Fehler('Dieser Link gilt nicht.');
                 $this->boten->abbestellen(...$k);

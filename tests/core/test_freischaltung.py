@@ -137,6 +137,30 @@ class Freischaltung(test_lizenz.Lizenz):
         self.assertEqual((self.zugang.exists(), json.loads(self.hersteller('liste'))), (False, []))
         self.assertEqual(self.auftrag('stand')['fehler'], 'keine')
 
+    def test_forum_einsprung(self):
+        """„Forum öffnen“: Zum Lizenzserver geht nur der Prüfwert der Marke; der Stand für die Seite sagt nur ok oder den Grund."""
+        marke = 'ab' * 32
+        req = {'id': 'f' * 16, 'marke': hashlib.sha256(marke.encode()).hexdigest(), 'nutzer': 'cd' * 32}
+
+        def forum(**x):
+            self.liz.REQUEST.parent.mkdir(parents=True, exist_ok=True)
+            self.liz.REQUEST.write_text(json.dumps({'action': 'forum', **req, **x}))
+            self.liz.handle()
+            return json.loads((self.t / 'lstate' / 'forum-stand.json').read_text())
+        self.assertEqual(forum(), {'id': 'f' * 16, 'ok': False, 'fehler': 'keine', 'text': ''}, 'ohne Freischaltung')
+        self.frei()
+        self.assertEqual(forum(nutzer='kurz')['fehler'], 'antwort')
+        self.assertEqual(forum(), {'id': 'f' * 16, 'ok': False, 'fehler': 'text', 'text': 'Das Forum ist gerade geschlossen.'})
+        cfg = self.t / 'ls-daten' / 'config.php'      # Forum an; es braucht ein Salz mit mindestens 16 Zeichen
+        subprocess.run([test_lizenz.PHP, '-r', '$f = $argv[1]; $c = require $f; $c["forum"] = ["an" => true, "adresse" => "https://praxisherz.example.org/forum"]; '
+                        '$c["salz"] = str_pad($c["salz"], 32, "s"); '
+                        'file_put_contents($f, "<?php\\nreturn " . var_export($c, true) . ";\\n");', str(cfg)], check=True)
+        time.sleep(3)      # der eingebaute PHP-Server hält config.php bis zu 2 Sekunden im opcache
+        s = forum()
+        self.assertEqual((s['ok'], s['fehler'], s['text']), (True, '', ''))
+        self.assertNotIn(marke, (self.t / 'lstate' / 'forum-stand.json').read_text())
+        self.assertEqual(self.stand()['stand'], 'aktiv', 'der Stand der Freischaltung bleibt, wie er ist')
+
     def test_bestaetigen(self):
         self.hersteller('zuordnung', DEMO)
         self.frei()

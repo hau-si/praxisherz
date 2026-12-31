@@ -3,10 +3,10 @@ titel: Praxisherz und T2med
 kurz: Praxisherz aus der Akte öffnen, die Akte aus Praxisherz öffnen und Hilfe, wenn etwas nicht in der Akte ankommt.
 gruppe: Für Admins: einrichten
 reihe: 165
-suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter quelle woher kommen die daten aus der sicherung per fhir per gdt unterschied steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen freischaltung freischalten code anfrage zusatzinhalte regelpakete hzv-verträge zuordnung laden bestätigen
+suche: t2med akte funktionsleiste knopf öffnen patient übernehmen zurückschreiben fhir gdt schnittstelle kommt nicht in der akte an verbindung drittanbieter quelle woher kommen die daten aus der sicherung per fhir per gdt unterschied steht der eintrag in t2med doppelt unklar kontaktdaten ersetzen freischaltung freischalten code anfrage zusatzinhalte regelpakete hzv-verträge zuordnung laden bestätigen forum öffnen forum anmelden einsprung
 programm: /verwaltung/t2med
 symbol: herz
-stand: 29.12.2026
+stand: 31.12.2026
 seiten: /verwaltung/t2med?reiter=fhir#quelle /verwaltung/t2med?reiter=zugang#nichts-in-akte /verwaltung/t2med?reiter=funktionsleiste#knopf /verwaltung/t2med?reiter=gdt#akte-oeffnen
 ---
 Die Verbindung selbst richten Sie einmal ein: [T2med verbinden](/hilfe/installation#teil-5). Hier geht es um die tägliche Arbeit damit.
@@ -64,6 +64,13 @@ Den Zugang zum Praxisherz Forum, die Zuordnungsdatei und die Zusatzinhalte gibt 
 
 #### Code eingeben
 Der Hersteller prüft die Anfrage persönlich. Den Code schickt er an die E-Mail-Adresse der Praxis. Tragen Sie ihn an derselben Stelle ein und klicken Sie auf [[Laden]]. Zuordnung und Zusatzinhalte kommen gleich mit. Der Code gilt 14 Tage und nur einmal.
+
+#### Forum öffnen {#forum}
+Ist Ihre Praxis freigeschaltet, steht unter [Hilfe](/hilfe) und auf der Karte der Knopf [[Forum öffnen]]. Ihn hat jede Person, nicht nur Admins. Er meldet Sie im Forum an, ohne Code.
+
+Beim ersten Mal melden Sie sich im Forum einmal mit Ihrer E-Mail-Adresse und dem Code aus der E-Mail an. Danach öffnet der Knopf das Forum direkt, für Ihren Benutzer in Praxisherz. Jede Person braucht dafür einen eigenen Benutzer und eine eigene Einladung im Forum.
+
+> Klappt nicht: Steht dort „Das Forum ist gerade geschlossen“, versuchen Sie es später noch einmal. Kommt keine Antwort, prüfen Sie die Internetverbindung des Servers.
 
 #### Neue Fassungen laden
 Später brauchen Sie keinen Code mehr. Gibt es etwas Neues, steht dort „Neue Fassung verfügbar“. Klicken Sie auf [[Zusatzinhalte laden]] oder [[Zuordnung laden]].

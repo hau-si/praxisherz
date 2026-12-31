@@ -19,7 +19,7 @@ final class Texte {
             . "7. Hinweise im Forum sind Erfahrungen anderer Praxen. Sie ersetzen keine ärztliche, rechtliche oder steuerliche Beratung.\n"
             . '8. Der Herausgeber kann Beiträge entfernen und Personen sperren. Er nennt den Grund. Sie können widersprechen: Seite „Kontakt“.',
         'datenschutz' => "Verantwortlich: [Name und Anschrift].\n\n"
-            . "Wir speichern:\n- Ihre E-Mail-Adresse, Ihren Anzeigenamen und Ihre Praxis,\n- Ihre Beiträge samt Dateien, Stimmen und Meldungen,\n- welche Themen Sie gelesen haben und welchen Sie folgen,\n- in welchem Monat Sie sich zuletzt angemeldet haben,\n- wann Sie Regeln und Datenschutzhinweis bestätigt haben.\n\n"
+            . "Wir speichern:\n- Ihre E-Mail-Adresse, Ihren Anzeigenamen und Ihre Praxis,\n- Ihre Beiträge samt Dateien, Stimmen und Meldungen,\n- welche Themen Sie gelesen haben und welchen Sie folgen,\n- ob Sie das Forum direkt aus Praxisherz öffnen (nur ein Prüfwert, keine Daten aus Praxisherz),\n- in welchem Monat Sie sich zuletzt angemeldet haben,\n- wann Sie Regeln und Datenschutzhinweis bestätigt haben.\n\n"
             . "Wer sieht was: Anzeigename, Praxis, Beiträge und Dateien sehen alle angemeldeten Praxen. Ihre E-Mail-Adresse sehen nur die Leitung Ihrer Praxis und der Herausgeber.\n\n"
             . "Wozu: für den Betrieb des Forums und den Schutz vor Missbrauch. Keine Werbung, keine Auswertung, keine fremden Dienste auf diesen Seiten.\n\n"
             . "Cookies: einer für die Anmeldung, einer kurz beim Eingeben des Codes und einer, der dieses Gerät nach einer Anmeldung 90 Tage wiedererkennt. Er verhindert, dass Fremde Sie durch viele Anfragen aussperren.\n\n"

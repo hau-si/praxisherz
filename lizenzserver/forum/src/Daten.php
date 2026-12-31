@@ -23,6 +23,7 @@ final class Daten {
         if ($this->fassung() < 1) $this->schreibend(function (): void { if ($this->fassung() < 1) $this->anlegen(); });
         if ($this->fassung() < 2) $this->schreibend(function (): void { if ($this->fassung() < 2) $this->dateienDazu(); });
         if ($this->fassung() < 3) $this->schreibend(function (): void { if ($this->fassung() < 3) $this->stimmenJePerson(); });
+        if ($this->fassung() < 4) $this->schreibend(function (): void { if ($this->fassung() < 4) $this->einsprungDazu(); });
     }
 
     private function fassung(): int { return (int)$this->db->query('PRAGMA user_version')->fetchColumn(); }
@@ -80,6 +81,20 @@ final class Daten {
         $this->db->exec('CREATE UNIQUE INDEX stimmen_konto ON stimmen (thema, konto) WHERE konto > 0');
         $this->db->exec('CREATE INDEX stimmen_praxis ON stimmen (thema, praxis)');
         $this->db->exec('PRAGMA user_version=3');
+    }
+
+    /**
+     * Fassung 4: Einsprung aus Praxisherz. nutzer = Prüfwert über Praxis und Benutzer in Praxisherz; am Konto erst, nachdem die Person sich einmal mit Code angemeldet hat.
+     * eintritte.praxis 0 = Herausgeber; anmeldungen.praxis/nutzer = Verknüpfung, die mit dieser Anmeldung entsteht.
+     */
+    private function einsprungDazu(): void {
+        foreach (['konten' => ['nutzer' => "TEXT NOT NULL DEFAULT ''"], 'eintritte' => ['praxis' => 'INTEGER NOT NULL DEFAULT 0', 'nutzer' => "TEXT NOT NULL DEFAULT ''"],
+            'anmeldungen' => ['praxis' => 'INTEGER NOT NULL DEFAULT 0', 'nutzer' => "TEXT NOT NULL DEFAULT ''"]] as $t => $spalten) {
+            $da = array_column($this->db->query("PRAGMA table_info($t)")->fetchAll(\PDO::FETCH_ASSOC), 'name');
+            foreach ($spalten as $n => $art) if (!in_array($n, $da, true)) $this->db->exec("ALTER TABLE $t ADD COLUMN $n $art");
+        }
+        $this->db->exec("CREATE INDEX IF NOT EXISTS konten_nutzer ON konten (nutzer) WHERE nutzer<>''");
+        $this->db->exec('PRAGMA user_version=4');
     }
 
     public function dateiAnlegen(int $beitrag, string $name, string $art, string $vorlage, string $pruef, string $inhalt): void {

@@ -204,6 +204,8 @@ final class Web {
             'POST /konto/passkey' => fn() => $this->passkeyRegister($r),
             'POST /konto/passkey/entfernen' => fn() => $this->passkeyRemove($r),
             'GET /bestaetigen' => fn() => $this->confirmPage($r->get('weiter')),
+            'GET /forum' => fn() => $this->forumSeite($r),
+            'POST /forum' => fn() => $this->forumStarten(),
             'POST /bestaetigen' => fn() => $this->confirm($r),
             'POST /bestaetigen/passkey/optionen' => fn() => $this->passkeyConfirmOptions(),
             'POST /bestaetigen/passkey' => fn() => $this->passkeyConfirm($r),
@@ -238,7 +240,40 @@ final class Web {
     }
 
     private function hilfeUebersicht(string $suche): Response {
-        return Response::html(V::page('Hilfe', $this->hilfe()->uebersicht($suche), $this->nav(), $this->config->practice));
+        $forum = trim($suche) === '' && $this->frei()->forumDa() ? '<section class="card"><h2>Praxisherz Forum</h2><p>Fragen an andere Praxen, Wünsche und Vorlagen. „Forum öffnen“ meldet Sie dort an; beim ersten Mal einmal mit Ihrer E-Mail-Adresse und einem Code.</p>'
+            . '<form method="post" action="/forum" target="_blank">' . $this->hidden('forum') . '<button class="primary">Forum öffnen</button></form></section>' : '';
+        return Response::html(V::page('Hilfe', $forum . $this->hilfe()->uebersicht($suche), $this->nav(), $this->config->practice));
+    }
+
+    // ---- Einsprung ins Forum (Freischaltung::einsprung, docs/LIZENZ.md) – für jede angemeldete Person ------------------------
+
+    /** Ablage der Marke: je Sitzung, nur bis sie gelesen ist */
+    private function forumAblage(): string { return 'forum-einsprung:' . substr(hash('sha256', (string)$this->token), 0, 24); }
+
+    private function forumStarten(): Response {
+        try {
+            $this->db->query("DELETE FROM settings WHERE key LIKE 'forum-einsprung:%' AND updated_at < ?", [time() - 600]);
+            return Response::redirect('/forum?w=' . $this->frei()->einsprung((int)$this->session['user_id'], $this->forumAblage()));
+        } catch (Problem $e) { return $this->forumHinweis($e->getMessage()); }
+    }
+
+    private function forumHinweis(string $fehler): Response {
+        return Response::html(V::page('Praxisherz Forum', V::error($fehler) . '<form method="post" action="/forum">' . $this->hidden('forum') . '<button class="primary">Noch einmal versuchen</button></form>', $this->nav(), $this->config->practice), 409);
+    }
+
+    /** Wartet auf den Lizenz-Dienst; dann schickt ein Formular die Marke ans Forum (core.js: form[data-sofort]). Nur diese Seite darf ein Formular dorthin schicken. */
+    private function forumSeite(Request $r): Response {
+        $id = $r->get('w', 16);
+        if (!preg_match('/^[0-9a-f]{16}$/D', $id)) return $this->forumHinweis('Bitte auf „Forum öffnen“ klicken.');
+        $s = $this->frei()->einsprungStand($this->forumAblage(), $id);
+        if ($s === null) return Response::html(V::page('Praxisherz Forum', '<section class="card"><p>Einen Moment, Praxisherz meldet Sie im Forum an …</p></section>', $this->nav(), $this->config->practice))->with('Refresh', '1; url=/forum?w=' . $id);
+        if (isset($s['fehler'])) return $this->forumHinweis($s['fehler']);
+        $ziel = Freischaltung::FORUM;
+        $ursprung = (string)preg_replace('#^(https://[^/]+).*$#', '$1', $ziel);
+        return Response::html(V::page('Praxisherz Forum', '<section class="card"><p>Weiter zum Forum …</p><form method="post" action="' . V::h($ziel) . '" data-sofort><input type="hidden" name="aktion" value="einsprung"><input type="hidden" name="marke" value="' . V::h($s['marke']) . '">'
+            . '<button class="primary">Weiter zum Forum</button></form></section>', $this->nav(), $this->config->practice))
+            ->with('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self' " . $ursprung . "; frame-ancestors 'none'; base-uri 'none'")
+            ->with('Referrer-Policy', 'no-referrer')->with('Cache-Control', 'no-store');
     }
 
     private function hilfeSeite(string $name): Response {

@@ -90,7 +90,7 @@ final class Konten {
             if ($beitraegeAuch) $this->texteEntfernen($id);
             foreach (['sitzungen', 'folgen', 'gelesen', 'post'] as $t) $this->d->tun("DELETE FROM $t WHERE konto=?", $id);
             $this->d->tun('UPDATE stimmen SET konto=0 WHERE konto=?', $id);
-            $this->d->tun("UPDATE konten SET email='weg:' || id, praxis=0, name='', stand='weg', grund='', news_mail=0, angemeldet='', war_leitung=0 WHERE id=?", $id);
+            $this->d->tun("UPDATE konten SET email='weg:' || id, praxis=0, name='', stand='weg', grund='', news_mail=0, angemeldet='', war_leitung=0, nutzer='' WHERE id=?", $id);
             // Wer nie angemeldet war, braucht keine Nachricht
             if ($k['regeln'] > 0) $boten?->legen('ende', 0, ['an' => $k['email'], 'kennung' => $this->kennung($id), 'texte' => $beitraegeAuch]);
         });
@@ -165,7 +165,7 @@ final class Konten {
         $k = $this->eins($id) ?? throw new Fehler('Dieses Konto gibt es nicht.');
         $zeit = static fn(int $t): string => $t > 0 ? date('c', $t) : '';
         $aus = ['erstellt' => date('c'), 'konto' => ['anzeigename' => $k['name'], 'email' => $k['email'], 'praxis' => $this->d->eins('SELECT name FROM praxen WHERE nr=?', (int)$k['praxis'])['name'] ?? '', 'angelegt' => $zeit((int)$k['seit']),
-            'stand' => $k['stand'], 'grund_der_sperre' => $k['grund'], 'regeln_bestaetigt' => $zeit((int)$k['regeln_zeit']), 'zuletzt_angemeldet' => $k['angemeldet'], 'neuigkeiten_per_email' => (bool)$k['news_mail']]];
+            'stand' => $k['stand'], 'grund_der_sperre' => $k['grund'], 'regeln_bestaetigt' => $zeit((int)$k['regeln_zeit']), 'zuletzt_angemeldet' => $k['angemeldet'], 'neuigkeiten_per_email' => (bool)$k['news_mail'], 'mit_praxisherz_verknuepft' => $k['nutzer'] !== '']];
         $aus['themen'] = $this->d->alle('SELECT id AS nr, bereich, titel, zeit FROM themen WHERE konto=? ORDER BY id', $id);
         $aus['beitraege'] = $this->d->alle('SELECT id AS nr, thema, text, zeit, geaendert, weg AS entfernt, vermerk FROM beitraege WHERE konto=? ORDER BY id', $id);
         $aus['dateien'] = [];

@@ -139,7 +139,7 @@ final class Ansicht {
                 . '<details><summary>Kein Code angekommen?</summary><p>Bitte sehen Sie auch im Spam-Ordner nach. Es gehen nur wenige Codes je Stunde heraus; warten Sie sonst eine Stunde.</p>' . self::ZUGANG . '</details>'
                 . $this->form('zurueck', '<button class="hell">Andere Adresse oder neuer Code</button>', [], $mit);
         } else {
-            $i = '<h2>Anmelden</h2><p>Für Praxen, die schon freigeschaltet sind. Tragen Sie die E-Mail-Adresse ein, mit der Ihre Praxis freigeschaltet wurde oder mit der Sie eingeladen sind. Dorthin schicken wir einen Anmeldecode. Ein Passwort brauchen Sie nicht.</p>'
+            $i = '<h2>Anmelden</h2>' . ($this->zugang->verknuepfen() ? '<p><strong>Sie kommen aus Praxisherz.</strong> Melden Sie sich dieses eine Mal mit Ihrer E-Mail-Adresse und dem Code an. Danach öffnet „Forum öffnen“ in Praxisherz das Forum direkt, für Ihren Benutzer dort.</p>' : '') . '<p>Für Praxen, die schon freigeschaltet sind. Tragen Sie die E-Mail-Adresse ein, mit der Ihre Praxis freigeschaltet wurde oder mit der Sie eingeladen sind. Dorthin schicken wir einen Anmeldecode. Ein Passwort brauchen Sie nicht.</p>'
                 . $this->form('code', '<label>E-Mail-Adresse<input type="email" name="email" autocomplete="email" maxlength="200" required value="' . self::h(self::alt('email')) . '"></label><button>Anmeldecode schicken</button>', [], $mit, 'stapel')
                 . '<h3>Noch keinen Zugang?</h3>' . self::ZUGANG;
         }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * Praxisherz-Lizenzserver: Eingang für alle Anfragen.
  *   POST /v1/pruefen             Lizenz prüfen (signierte Antwort)
- *   POST /v1/freischaltung       Freischaltung anfragen, Code einlösen, Stand, bestätigen, löschen (signierte Antwort, ohne Lizenzschlüssel)
+ *   POST /v1/freischaltung       Freischaltung anfragen, Code einlösen, Stand, bestätigen, löschen, Einsprung ins Forum (signierte Antwort, ohne Lizenzschlüssel)
  *   GET  /v1/zuordnung[/stand]   Zuordnungsdatei für „Zahlen aus T2med“ bzw. welche gilt (signierte Antwort, mit Freischaltung oder gültiger Lizenz: Zugang::fuer)
  *   GET  /v1/regelpakete[/stand] Regelpakete der Auswertung und Zusatzinhalte für den Fragebogen bzw. ob es neue gibt (ebenso)
  *   /verwaltung                  Schlüssel ausstellen und sperren (mit Passwort)
@@ -145,7 +145,7 @@ try {
             $roh = (string)file_get_contents('php://input', false, null, 0, 8193);
             $a = strlen($roh) <= 8192 ? json_decode($roh, true, 8) : null;
             $art = is_array($a) ? $a['art'] ?? '' : '';
-            if ($methode !== 'POST' || $z === '' || !preg_match('/^[0-9a-f]{32}$/D', $server) || !in_array($art, ['anfrage', 'code', 'stand', 'bestaetigen', 'loeschen'], true)
+            if ($methode !== 'POST' || $z === '' || !preg_match('/^[0-9a-f]{32}$/D', $server) || !in_array($art, ['anfrage', 'code', 'stand', 'bestaetigen', 'loeschen', 'forum'], true)
                 || !is_string($a['nonce'] ?? null) || !preg_match('/^[0-9a-f]{32}$/D', $a['nonce'])) json(400, ['fehler' => 'Anfrage ungültig.']);
             $aufraeumen();
             switch ($art) {
@@ -162,6 +162,16 @@ try {
                     break;
                 case 'bestaetigen': $protokoll->schreiben('praxis', 'Freischaltung Nr. ' . $frei->bestaetigen($z, $server) . ': Angaben bestätigt.'); break;
                 case 'loeschen': foreach ($frei->vergessen($z) as $nr) $protokoll->schreiben('praxis', 'Freischaltung Nr. ' . $nr . ': von der Praxis gelöscht.'); break;
+                case 'forum':
+                    // Einsprung aus Praxisherz: Die Marke behält der Praxisserver, hier liegt nur ihr SHA-256-Wert (forum/src/Zugang.php, einsprungAnlegen)
+                    $hex = static fn(string $k): bool => is_string($a[$k] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $a[$k]) === 1;
+                    if (!$hex('marke') || !$hex('nutzer')) json(400, ['fehler' => 'Anfrage ungültig.']);
+                    if ($lizenzen->versuch('frf:' . $ip, 60, 3600) === 0) json(429, ['fehler' => 'Zu viele Anfragen. Bitte in einer Stunde erneut versuchen.']);
+                    $nr = $frei->aktivNr($z, $server);
+                    if ($nr === 0) json(409, ['fehler' => 'Ihre Praxis ist nicht freigeschaltet.']);
+                    if (empty($config['forum']['an']) || empty($config['forum']['adresse']) || strlen((string)($config['salz'] ?? '')) < 16) json(409, ['fehler' => 'Das Forum ist gerade geschlossen.']);
+                    \Praxisherz\Forum\Zugang::einsprungAnlegen(new \Praxisherz\Forum\Daten($daten . '/' . \Praxisherz\Forum\Daten::DATEI, (string)$config['salz']), $nr, $a['marke'], $a['nutzer']);
+                    break;
             }
             // Danach, wenn die Praxis ihre Antwort schon hat: höchstens eine E-Mail. Nach einem Fehler erst in zehn Minuten wieder.
             register_shutdown_function(static function () use ($config, $lizenzen, $frei): void {

@@ -88,11 +88,26 @@ $tun('code', ['code' => 'AAAA-AAAA-AAAA']); $dienst(); check(str_contains($h = $
 $tun('stand'); $dienst(); check(str_contains($karte(), 'Code eingeben') && str_contains($karte(), 'gilt bis ' . date('d.m.Y', time() + 14 * 86400)) && !str_contains($karte(), 'stimmt nicht'), 'nachgesehen');
 check($tun('code', ['code' => ' ' . strtolower(str_replace('-', ' ', $code))])->status === 303, 'Schreibweise egal'); $dienst(); $voll(); $h = $karte(); $bild('frei');
 check(str_contains($h, 'aktiv') && str_contains($h, 'Neue Fassungen bekommen Sie ohne neuen Code') && !str_contains($h, 'Alles stimmt noch') && str_contains($h, 'Zuletzt geladen am') && str_contains($h, 'eine Datei') && !str_contains($h, 'class="error"'), 'freigeschaltet: ' . $h);
-check(str_contains($uebersicht(), '✓ aktiv') && str_contains($h, 'href="' . Freischaltung::FORUM . '"') && str_contains($h, '<strong>praxis@example.org</strong>'), 'fertig: Kachel grün, Weg ins Forum');
+check(str_contains($uebersicht(), '✓ aktiv') && str_contains($h, '<form method="post" action="/forum" target="_blank">') && str_contains($h, 'Forum öffnen</button>') && str_contains($h, '<strong>praxis@example.org</strong>'), 'fertig: Kachel grün, Weg ins Forum');
 check(str_contains($voll(), 'Geladen: <strong>Fassung 26.12.2026') && !str_contains($voll(), 'Zuordnung laden</button>'), 'Zuordnung geladen');
 $x = $auswertung(); check($x === ['Bund, neue Fassung', $werk + 1, true, []], 'die Auswertung benutzt das geladene Paket: ' . json_encode($x));
 $spur = $env->db->directory; $alles = ''; foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($spur, FilesystemIterator::SKIP_DOTS)) as $f) if ($f->isFile() && preg_match('/audit|protokoll|\.log$/', $f->getFilename())) $alles .= file_get_contents($f->getPathname());
 check(str_contains($alles, 't2med-freischaltung') && !str_contains($alles, 'example.org"') && !str_contains($alles, 'Erika') && !str_contains($alles, $code), 'Protokoll ohne Angaben und Code');
+
+// ---- Forum öffnen: Marke bleibt hier, der Lizenzserver legt mit ihrem Prüfwert einen Einsprung an; die Seite schickt sie ans Forum
+check(str_contains($b->get('/hilfe')->body, 'Forum öffnen</button>'), 'Forum öffnen unter Hilfe');
+$einsprung = static function () use ($b, $dienst): Response { $r = $b->post('/forum'); check($r->status === 303 && preg_match('#^/forum\?w=[0-9a-f]{16}$#D', (string)$r->header('Location')) === 1, 'Einsprung beauftragt'); $w = $b->follow(); check(str_contains((string)$w->header('Refresh'), '/forum?w='), 'wartet auf den Dienst'); $dienst(); return $b->get((string)$r->header('Location')); };
+$r = $einsprung(); check($r->status === 409 && str_contains($r->body, 'Das Forum ist gerade geschlossen.') && str_contains($r->body, 'Noch einmal versuchen'), 'Forum zu: ' . $r->body);
+$lsc = require "$t/ls/config.php"; file_put_contents("$t/ls/config.php", "<?php\nreturn " . var_export(['forum' => ['an' => true, 'adresse' => 'https://praxisherz.example.org/forum'], 'salz' => str_repeat('s', 32)] + $lsc, true) . ";\n"); sleep(3);      // opcache des eingebauten Servers
+$r = $einsprung();
+check($r->status === 200 && preg_match('#<form method="post" action="' . preg_quote(Freischaltung::FORUM, '#') . '" data-sofort><input type="hidden" name="aktion" value="einsprung"><input type="hidden" name="marke" value="([0-9a-f]{64})">#', $r->body, $mk) === 1, 'Formular mit Marke ans Forum: ' . $r->body);
+check(str_contains((string)$r->header('Content-Security-Policy'), "form-action 'self' https://praxisherz.de;") && $r->header('Referrer-Policy') === 'no-referrer', 'nur diese Seite darf ans Forum schicken, ohne Referrer');
+check(!str_contains((string)json_encode($env->db->query("SELECT * FROM settings")->fetchAll()), $mk[1]) && !str_contains((string)file_get_contents("$t/lizenz/forum-stand.json"), $mk[1]), 'Marke nach dem Lesen nirgends mehr gespeichert');
+foreach (['Daten', 'Praxen', 'Text', 'Konten', 'Zugang'] as $k) require_once "$repo/lizenzserver/forum/src/$k.php";
+$fd = new Praxisherz\Forum\Daten("$t/ls/forum.sqlite", str_repeat('s', 32));
+check($fd->zahl('SELECT COUNT(*) FROM eintritte WHERE praxis=1 AND id=?', $fd->pruefwert('einsprung', hash('sha256', $mk[1]))) === 1, 'Einsprung im Forum für Freischaltung 1');
+$z = $b->get('/forum?w=' . str_repeat('0', 16)); check($z->status === 409 && str_contains($z->body, 'abgelaufen'), 'fremde oder alte Kennung');
+file_put_contents("$t/ls/config.php", "<?php\nreturn " . var_export($lsc, true) . ";\n"); sleep(3); unset($fd);
 
 // ---- Neue Fassung: gemeldet, geladen auf Klick. Eine fehlerhafte ändert nichts.
 $hoch(['name' => 'Bund, noch neuer', 'fassung' => $werk + 2]); $dienst('pruefen'); check(str_contains($karte(), 'Neue Fassung verfügbar') && str_contains($karte(), 'Zusatzinhalte laden</button>') && $auswertung()[1] === $werk + 1, 'neue Fassung gemeldet');

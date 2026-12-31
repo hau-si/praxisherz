@@ -127,6 +127,8 @@ const ROUTEN = [
     'POST /konto/passkey/entfernen' => [['POST', '/konto/passkey/entfernen', K_ANGEMELDET, ['ok' => [303, 400, 403, 404]]]],
     'GET /bestaetigen' => [['GET', '/bestaetigen', K_ANGEMELDET]],
     'POST /bestaetigen' => [['POST', '/bestaetigen', K_ANGEMELDET, ['ausgelassen' => 'zählt Fehlversuche des Kontos']]],
+    'GET /forum' => [['GET', '/forum', K_ANGEMELDET, ['ok' => [200, 409]]]],
+    'POST /forum' => [['POST', '/forum', K_ANGEMELDET, ['ok' => [303, 409]]]],
     'POST /bestaetigen/passkey/optionen' => [['POST', '/bestaetigen/passkey/optionen', K_ANGEMELDET, ['ok' => [200, 400, 403, 404, 409]]]],
     'POST /bestaetigen/passkey' => [['POST', '/bestaetigen/passkey', K_ANGEMELDET, ['ok' => [400, 401, 403]]]],
     // -- Öffnungszeiten: Basis-Recht core:zeiten --

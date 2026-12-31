@@ -186,7 +186,7 @@ $a->tun('DROP TABLE dateien');
 $a->tun('PRAGMA user_version=1');
 unset($a);
 $a = new Daten($alt, str_repeat('s', 32));
-pruefe($a->zahl('PRAGMA user_version') === 3 && $a->zahl('SELECT COUNT(*) FROM dateien') === 0 && $a->eins('SELECT text FROM beitraege')['text'] === 'Bestand', 'Bestand übernommen');
+pruefe($a->zahl('PRAGMA user_version') === 4 && $a->zahl('SELECT COUNT(*) FROM dateien') === 0 && $a->eins('SELECT text FROM beitraege')['text'] === 'Bestand', 'Bestand übernommen');
 
 // ---- Fassung 2 mit einer Stimme je Praxis: Stimmen bleiben, gelten danach je Person
 $a->tun('DROP TABLE stimmen');
@@ -198,7 +198,7 @@ $a = new Daten($alt, str_repeat('s', 32));
 $a->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (1,1,6),(1,2,0)');
 $doppelt = false;
 try { $a->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (1,1,5)'); } catch (\PDOException) { $doppelt = true; }
-pruefe($a->zahl('PRAGMA user_version') === 3 && $a->zahl('SELECT COUNT(*) FROM stimmen') === 5 && $doppelt, 'Stimmen übernommen, je Person');
+pruefe($a->zahl('PRAGMA user_version') === 4 && $a->zahl('SELECT COUNT(*) FROM stimmen') === 5 && $doppelt, 'Stimmen übernommen, je Person');
 
 // Sicherung: beim Ausgeben liegt keine Kopie mehr im Ordner
 $d->sicherung(static function ($h) use ($w): void { pruefe(glob($w->ordner . '/daten/forum-sicherung-*') === [] && fread($h, 15) === 'SQLite format 3', 'Sicherung ohne Rest'); });

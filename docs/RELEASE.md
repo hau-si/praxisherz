@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.1
+
+- **Forum öffnen:** Unter Hilfe und auf der Karte „Freischaltung und Forum“ meldet ein Knopf jede angemeldete Person im Praxisherz Forum an. Beim ersten Mal meldet sie sich dort einmal mit E-Mail und Code an, danach geht es ohne Code. Braucht Lizenzserver 0.1.2-beta.1.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.3
 
 - Endversion, am Programm gleicher Stand wie 0.22.3-beta.7, neu ist die Anleitung zum Strichverlauf im Fragebogen (jetzt ab Werk an). Mit ihr erscheinen die Endversionen von Signatur, Fragebogen, Telefon und Dokumente.

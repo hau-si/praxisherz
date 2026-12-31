@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Praxisherz\Lizenzserver;
 
 require __DIR__ . '/hilfe.php';
+require_once __DIR__ . '/../forum/src/Daten.php';
 
 $z1 = str_repeat('1a', 32); $s1 = str_repeat('a', 32);
 $z2 = str_repeat('2b', 32); $s2 = str_repeat('b', 32);
@@ -134,6 +135,22 @@ $F = new Freischaltungen($d . '/daten/lizenzen.sqlite', $config['salz']);
 $key = $lizenzen->ausstellen('Praxis Probe', 'voll', 0); $lid = (int)$lizenzen->liste()[0]['id'];
 $wer = static fn(string $k, string $s, string $z): ?string => Zugang::fuer($F, $lizenzen, $k, $s, $z);
 pruefe($wer('', $s1, '') === null && $wer('', $s1, $z1) === 'F1' && $wer('', $s2, $z1) === null && $wer('', $s2, $z2) === null && $wer($key, $s1, '') === 'L' . $lid && $wer($key, $s1, $z1) === 'F1' && $wer($key, $s2, '') === null, 'Zugang: keine, frei, Lizenz, beides');
+
+// Einsprung ins Forum: nur aktive Freischaltung, nur mit eingeschaltetem Forum, hier liegt nur der Prüfwert der Marke
+$mh = hash('sha256', 'marke-aus-praxisherz'); $nu = str_repeat('c', 64);
+pruefe($frei('forum', $z1, $s1, ['marke' => 'zu-kurz', 'nutzer' => $nu])[0] === 400 && $frei('forum', $z1, $s1, ['marke' => $mh])[0] === 400, 'Einsprung: Marke und Nutzer geprüft');
+pruefe($frei('forum', $z1, $s1, ['marke' => $mh, 'nutzer' => $nu]) === [409, null, 'Das Forum ist gerade geschlossen.'], 'Einsprung: Forum aus');
+$vorher = require $d . '/daten/config.php';
+file_put_contents($d . '/daten/config.php', "<?php\nreturn " . var_export(array_replace($vorher, ['forum' => ['an' => true, 'adresse' => 'https://praxisherz.example.org/forum']]), true) . ";\n");
+sleep(3);      // der eingebaute Server hält config.php bis zu 2 Sekunden im opcache
+pruefe($frei('forum', $z2, $s2, ['marke' => $mh, 'nutzer' => $nu]) === [409, null, 'Ihre Praxis ist nicht freigeschaltet.'] && $frei('forum', $z1, $s2, ['marke' => $mh, 'nutzer' => $nu])[0] === 409, 'Einsprung: nur mit aktiver Freischaltung dieses Servers');
+[$c, $x] = $frei('forum', $z1, $s1, ['marke' => $mh, 'nutzer' => $nu]);
+$fd = new \Praxisherz\Forum\Daten($d . '/daten/forum.sqlite', (string)$config['salz']);
+pruefe($c === 200 && $x['darf'] && $fd->zahl('SELECT COUNT(*) FROM eintritte WHERE praxis=1 AND bis>?', time()) === 1 && !str_contains((string)json_encode($fd->alle('SELECT * FROM eintritte')), $mh) && !str_contains((string)json_encode($fd->alle('SELECT * FROM eintritte')), $nu), 'Einsprung: Marke für Freischaltung 1 angelegt, nur als Prüfwert');
+file_put_contents($d . '/daten/config.php', "<?php\nreturn " . var_export($vorher, true) . ";\n");
+sleep(3);
+unset($fd);
+
 $lizenzen->sperren($lid, true);
 pruefe($wer($key, $s1, '') === null && $wer($key, $s1, $z1) === 'F1', 'Zugang: gesperrte Lizenz, Freischaltung zählt');
 pruefe(holen('/v1/zuordnung', $s1, '', $key) === [403, ['fehler' => 'Lizenz nicht gültig (gesperrt).']], 'Meldung zur Lizenz wie bisher');
