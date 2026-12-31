@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.2-beta.2
+
+- **Ablauf in den Einstellungen:** Der Baustein „Akuttermin buchen“ zeigt wieder seinen Namen statt „<“.
+
 ## 0.1.2-beta.1
 
 - **Sicherheitsupdate:** Strengere Prüfung bei der Suche im Telefonbuch der Tischtelefone.

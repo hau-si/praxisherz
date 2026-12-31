@@ -540,7 +540,7 @@ final class EinstAnsicht extends Ansicht {
         $anliegen = static fn(string $farbe) => [
             $t['rezept'] !== '' ? $knoten('e-rezept', 'notiz', $taste('rezept', 'Rezept oder Überweisung'), '', $farbe) : '',
             $t['termin'] !== '' ? $knoten('e-termin', 'kalender', $taste('termin', 'Terminwunsch'), '', $farbe) : '',
-            $knoten('e-akut', 'kalender', $teile['e-akut'][0] ?? '', '', $farbe),
+            $knoten('e-akut', 'kalender', $titelVon['e-akut'] ?? '', '', $farbe),
             $knoten('e-person', 'person', 'Name, je nach Nummer Geburtsdatum', ''),
             $knoten('', 'notiz', 'Anliegen aufnehmen', 'steht danach unter „Anliegen“ mit Aufnahme und Text', '', tf_basis() . '/'),
         ];

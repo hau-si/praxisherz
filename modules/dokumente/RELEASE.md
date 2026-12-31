@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.1-beta.1
+
+- Der E-Mail-Abruf verlangt ausdrücklich mindestens TLS 1.2. Bisher galt dafür die Vorgabe des Systems.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.96. Auch Server im stabilen Kanal bekommen sie.

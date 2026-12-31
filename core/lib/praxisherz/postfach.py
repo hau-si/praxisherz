@@ -179,6 +179,7 @@ def nur_praxisnetz(host: str, port: int) -> None:
 
 def kontext(abdruck: str) -> ssl.SSLContext:
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if abdruck:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE

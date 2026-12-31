@@ -1208,6 +1208,7 @@ WebSocket.prototype.send = function (d) {
                 'Sec-WebSocket-Protocol: sip\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{x}\r\n')
         for x, code in (('Origin: https://127.0.0.1:{p}\r\n', '401'), ('Origin: https://boese.example.org\r\nCookie: sitzung=an\r\n', '403'), ('Cookie: sitzung=an\r\n', '403')):
             tls = ssl.create_default_context(cafile=str(self.t / 'c.pem'))
+            tls.minimum_version = ssl.TLSVersion.TLSv1_2
             with socket.create_connection(('127.0.0.1', self.port), 10) as roh, tls.wrap_socket(roh, server_hostname='localhost') as v:
                 v.sendall(kopf.format(p=self.port, x=x.format(p=self.port)).encode())
                 self.assertRegex(v.recv(4096).decode(errors='replace').split('\r\n')[0], rf' {code}\b')

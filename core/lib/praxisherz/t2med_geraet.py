@@ -120,10 +120,13 @@ def _pem(t2: dict, g: dict | None) -> str:
 def _kontext(t2: dict, g: dict | None = None) -> ssl.SSLContext:
     if _pem(t2, g):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE                  # nur der Fingerabdruck zählt (unten geprüft)
         return ctx
-    return ssl.create_default_context(cadata=t2['ca_pem']) if t2.get('ca_pem') else ssl.create_default_context()
+    ctx = ssl.create_default_context(cadata=t2['ca_pem']) if t2.get('ca_pem') else ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
 
 
 def _post(t2: dict, url: str, felder: dict, client_id: str, secret: str, g: dict | None = None) -> tuple[int, dict]:

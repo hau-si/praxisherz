@@ -275,6 +275,7 @@ $mitKalender = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' =
 check(!str_contains(aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue'), 'Akuttermin buchen'), 'ohne Kalender kein Baustein');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue', 'benutzer', [], 0, $mitKalender);
 check(str_contains($o, 'href="/telefon/sprachmenue?b=e-akut#tf-bereich" aria-current="true"') && str_contains($o, 'href="/kalender/einstellungen#telefonmenue"') && str_contains($o, '<small>ausgeschaltet</small>')
+    && str_contains($o, '<strong>Akuttermin buchen</strong><small>') && !str_contains($o, '<strong>&lt;</strong>')
     && strpos($o, 'b=e-termin#') < strpos($o, 'b=e-akut#') && str_contains($o, 'name="aktion" value="akut-speichern"'), 'Baustein Akuttermin unter dem Terminwunsch');
 $o = aufruf($dir, '/telefon/sprachmenue?b=e-akut', 'sprachmenue', 'benutzer', ['aktion' => 'akut-speichern', 'praxisherz-csrf' => $csrf, 'text' => ['akut_frei' => 'Diese Zeiten sind frei:']], 0, $mitKalender);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, '>Diese Zeiten sind frei:</textarea>') && str_contains((string)file_get_contents("$dir/daten/kienzlefon/akut.json"), 'Diese Zeiten sind frei:'), 'Text gespeichert und an die Anlage gegeben');

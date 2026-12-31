@@ -115,6 +115,9 @@ def _zeichen(m: re.Match) -> str:
     return chr(n) if n <= 0x10ffff else ''
 
 
+VERBOTEN = dict.fromkeys([z for z in range(32) if z not in (9, 10, 13)] + [0xfffe, 0xffff])   # in XML nicht erlaubte Zeichen
+
+
 def lesen(roh: bytes) -> ET.Element:
     """Antwort als XML. Eine empfangene SMS darf den Empfang nie lahmlegen: Verbotene Zeichen fallen weg, Ersatzpaare werden ein Zeichen."""
     try:
@@ -123,7 +126,7 @@ def lesen(roh: bytes) -> ET.Element:
         t = roh.decode('utf-8', 'replace')
     t = re.sub(r'&#([xX][0-9a-fA-F]{1,8}|[0-9]{1,8});', _zeichen, t.lstrip('\ufeff').strip())
     t = t.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
-    t = re.sub('[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]', '', t)
+    t = t.translate(VERBOTEN)
     if '<!DOCTYPE' in t or '<!ENTITY' in t:
         raise Fehler('Der Stick hat etwas Unerwartetes geantwortet.')
     try:

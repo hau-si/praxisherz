@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.7
+
+- **Verbindungen nach außen:** T2med, E-Mail und Adresssuche verlangen ausdrücklich mindestens TLS 1.2. Bisher galt dafür die Vorgabe des Systems.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.3-beta.6
 
 - **Sicherheitsupdate:** Strengere Dateirechte bei den Diensten auf dem Server.

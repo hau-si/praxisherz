@@ -1247,6 +1247,7 @@ def fetch_certificate(base_url: str) -> str:
     """Zertifikat des T2med-Servers abrufen (ungeprüft; der Admin bestätigt es anhand des Fingerabdrucks)."""
     url = urllib.parse.urlparse(base_url)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     try:
@@ -1273,6 +1274,7 @@ def test_t2med(c: dict) -> str:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     url = urllib.parse.urlparse(c['base_url'])
     try:
         with socket.create_connection((url.hostname, url.port or 443), timeout=10) as raw, ctx.wrap_socket(raw, server_hostname=url.hostname) as s:
@@ -1291,6 +1293,7 @@ def test_t2med(c: dict) -> str:
 
 def _smtp(c: dict, action) -> None:
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     if E('PRAXISHERZ_SMTP_CAFILE'):                       # nur Tests: eigener Test-Server
         ctx.load_verify_locations(E('PRAXISHERZ_SMTP_CAFILE'))
     smtp = smtplib.SMTP_SSL(c['host'], c['port'], timeout=15, context=ctx) if c['sicherheit'] == 'smtps' else smtplib.SMTP(c['host'], c['port'], timeout=15)

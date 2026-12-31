@@ -29,7 +29,9 @@ class Spaeter(Exception):
 
 
 def verbindung():
-    return http.client.HTTPSConnection(HOST, timeout=ZEIT, context=ssl.create_default_context())
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    return http.client.HTTPSConnection(HOST, timeout=ZEIT, context=ctx)
 
 
 def fragen(teile):
