@@ -12,8 +12,8 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_ablaeufe import BROWSER, ROOT, freier_port, sync_playwright, warten_auf  # noqa: E402
 
-SEITEN = ['/', '/brett', '/diskussion', '/wissen', '/wissen/markierungen', '/gefaehrdung', '/notfall', '/fortbildung', '/fortbildung/einarbeitung', '/fortbildung/stand', '/wunde',
-          '/wunde/bearbeiten', '/vorlagen', '/vorlagen?g=Karteikarte', '/vorlagen/briefe', '/vorlagen/briefe?v=1&aendern=1', '/vorlagen/pruefen',
+SEITEN = ['/', '/brett', '/teamecke', '/diskussion', '/wissen', '/wissen/markierungen', '/gefaehrdung', '/notfall', '/fortbildung', '/fortbildung/einarbeitung',
+          '/fortbildung/stand', '/wunde', '/wunde/bearbeiten', '/vorlagen', '/vorlagen?g=Karteikarte', '/vorlagen/briefe', '/vorlagen/briefe?v=1&aendern=1', '/vorlagen/pruefen',
           '/brett?neu=1', '/gefaehrdung?neu=1', '/fortbildung?neu=1', '/wunde/bearbeiten?neu=1']
 
 
@@ -92,6 +92,24 @@ class QmBereiche(unittest.TestCase):
         self.assertEqual(zeilen.locator('visible=true').count(), 0, 'mit Warnzeichen kein Vorschlag')
         self.assertEqual(anfragen, [], 'die Auswahl geht nicht an den Server')
         self.assertTrue(s.url.endswith('/wunde'))
+
+    def test_teamecke(self):
+        s = self.seite(390, 844, als='carla')
+        s.goto(self.url + '/teamecke')
+        s.locator('#danke select[name="an"]').select_option('emil')
+        s.locator('#danke input[name="text"]').fill('für die gute Laune')
+        s.locator('#danke').get_by_role('button', name='Danke sagen').click()
+        s.get_by_text('Danke an Emil Muster: für die gute Laune').wait_for()
+        s.locator('#raten input[name="text"]').fill('200')
+        s.locator('#raten').get_by_role('button', name='Tippen').click()
+        s.locator('#raten').get_by_role('button', name='Ändern').wait_for()
+        self.assertEqual(s.locator('#raten').get_by_text('180').count(), 0, 'fremde Tipps bleiben verdeckt')
+        s.goto(self.url + '/')
+        s.locator('#team').get_by_role('button', name='Freut mich').click()
+        s.locator('#team .te-freut').wait_for(state='detached')
+        s.locator('#team input[name="text"]').fill('Der alte Garten.')
+        s.locator('#team').get_by_role('button', name='Antworten').click()
+        s.locator('#team').get_by_text('3 Antworten lesen').wait_for()
 
     def test_wissenscheck_und_umfrage(self):
         s = self.seite(als='carla')

@@ -24,6 +24,7 @@ $pdo = Speicher::pdo();
 check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'neue Datenbank hat die aktuelle Fassung');
 $schema = static fn(PDO $p): array => $p->query("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")->fetchAll(PDO::FETCH_NUM);
 $sollSchema = $schema($pdo);
+$pdo->exec('DROP TABLE team_danke; DROP TABLE team_fragen; DROP TABLE team_antworten; DROP TABLE team_held; DROP TABLE team_ziele; DROP TABLE team_steck; DROP TABLE team_vorrat;');      // Fassung 7
 $pdo->exec('DROP TABLE dateien; DROP TABLE brett; DROP TABLE brett_gelesen; DROP TABLE diskussionen; DROP TABLE diskussion_beitraege; DROP TABLE umfragen; DROP TABLE umfrage_wahl; DROP TABLE umfrage_stimmen; DROP TABLE wissen; DROP TABLE markierungen; DROP TABLE gefaehrdungen; DROP TABLE gefaehrdung_punkte; DROP TABLE lektionen; DROP TABLE lektion_fragen; DROP TABLE lektion_nachweise; DROP TABLE pfade; DROP TABLE pfad_schritte; DROP TABLE pfad_personen; DROP TABLE wundauflagen; DROP TABLE t2vorlagen; ALTER TABLE dokumente DROP COLUMN bereiche; ALTER TABLE dokumente DROP COLUMN notfall');      // Fassung 6
 $pdo->exec('DROP TABLE besprechungen; DROP TABLE besprechung_serien; DROP TABLE besprechung_themen; DROP TABLE besprechung_aufgaben; DROP TABLE besprechung_anwesend; DROP TABLE besprechung_lesen; DROP TABLE besprechung_nachtrag;
     DROP TABLE fehlerbuch; DROP INDEX massnahmen_eintrag; ALTER TABLE massnahmen DROP COLUMN eintrag;
