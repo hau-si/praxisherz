@@ -39,7 +39,7 @@ final class Verarbeitungen {
         'auswertung' => ['Auswertung der Abrechnung und von Behandlungsprogrammen', 'Abrechnung prüfen, fehlende Leistungen und Chroniker-Programme erkennen', self::PATIENTEN, 'Name, Diagnosen, Ziffern, Beträge, Teilnahme an Programmen'],
         'personal' => ['Personalverwaltung, Arbeitszeit und Bewerbungen', 'Beschäftigung durchführen, Arbeitszeit aufzeichnen, Urlaub und Dienste planen, Bewerbungen und Lehrpraxis bearbeiten', self::TEAM . ', Bewerberinnen und Bewerber, Studierende', 'Stammdaten, Vertrag und Gehalt, Arbeitszeiten, Abwesenheiten, Nachweise, Gespräche, Arbeitsunfälle, Bewerbungsunterlagen'],
         'tasks' => ['Aufgaben und Geräte', 'Wiederkehrende Aufgaben verteilen und nachweisen', self::TEAM, 'Name, erledigte Aufgaben mit Zeitpunkt'],
-        'qm' => ['Qualitätsmanagement', 'Anweisungen führen, Kenntnisnahme und Fortbildung nachweisen, Besprechungen und Verbesserungen festhalten', self::TEAM, 'Name, Lesebestätigungen, Nachweise über Fortbildung, Protokolle, Einträge im Fehlerbuch'],
+        'qm' => ['Qualitätsmanagement', 'Anweisungen führen, Kenntnisnahme und Fortbildung nachweisen, Besprechungen und Verbesserungen festhalten', self::TEAM, 'Name, Lesebestätigungen, Nachweise über Fortbildung, Protokolle, Einträge im Fehlerbuch; freiwillig in der Team-Ecke: Danke-Karten, Antworten auf Teamfragen, Steckbriefe'],
         'homepage' => ['Anfragen über die Homepage', 'Online-Anfragen und Bewerbungen entgegennehmen', self::PATIENTEN . ', Besucher der Homepage', 'Name, Kontaktdaten, Inhalt der Anfrage'],
     ];
 

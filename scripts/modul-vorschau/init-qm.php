@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Vorschau-Daten des QM-Moduls: Schwarzes Brett, Diskussion mit Umfrage, Wissen, Markierungen, Gefährdungsbeurteilung, Fortbildung mit Lesepfad, Wundstandard und T2med-Vorlage.
 // Wird von init.php geladen. Alles erfunden; die Wundauflagen sind Platzhalter ohne fachliche Aussage.
-use PraxisherzQm\{Brett, Diskussion, Dokumente, Gefaehrdung, Kuehl, Lektionen, Lesepfade, Vorlagen, Wissen, Wunde};
+use PraxisherzQm\{Brett, Diskussion, Dokumente, Gefaehrdung, Kuehl, Lektionen, Lesepfade, Teamecke, Vorlagen, Wissen, Wunde};
 
 $qnZone = date_default_timezone_get();
 date_default_timezone_set('Europe/Berlin');   // wie im Betrieb
@@ -15,6 +15,15 @@ if (Wissen::liste() === []) {
     Brett::anlegen(['titel' => 'Weihnachtsfeier am 18.', 'text' => 'Treffpunkt 18 Uhr vor der Praxis. Bitte bis Freitag sagen, wer mitkommt.', 'bis' => $qnTag(20)], $qnEB, true);
     Brett::anlegen(['titel' => 'Neue Schließzeiten der Tiefgarage', 'text' => 'Ab sofort schließt das Tor um 20 Uhr.', 'bis' => $qnTag(30), 'lesen' => '1', 'lesen_bis' => $qnTag(5)], $qnEB, true);
     Brett::anlegen(['titel' => 'Obstkorb für die Teeküche?', 'text' => 'Ich würde mich darum kümmern.', 'bis' => $qnTag(14)], $qnBen, false);
+    $qnVon = static fn(string $l): array => array_values(array_filter($qnLeute, static fn(array $p): bool => $p['login'] === $l))[0];
+    foreach ([['carla', 'dana', 'für die Ruhe am vollen Montag'], ['ben', 'g:alle', 'für das schnelle Aufräumen nach dem Wasserschaden'], ['dana', 'ben', 'fürs Reparieren der Kaffeemaschine'], ['emil', 'carla', 'fürs geduldige Erklären im Labor'], ['ben', 'anna', 'für den Kuchen']] as [$a, $b, $c]) Teamecke::danken(['an' => $b, 'text' => $c], $qnLeute, $qnVon($a));
+    Teamecke::amtSetzen(['login' => 'dana', 'bis' => $qnTag(120)], $qnLeute);
+    Teamecke::wocheNeu(['frage' => 'Welcher Ort in der Nähe wird völlig unterschätzt?'], $qnVon('dana'));
+    foreach (['ben' => 'Der kleine See hinter dem Bahnhof.', 'emil' => 'Die Eisdiele am Markt.'] as $a => $b) Teamecke::antworten((int)Teamecke::aktuelle('woche')['id'], $b, $qnVon($a));
+    Teamecke::ratenNeu(['vorrat' => (string)array_values(array_filter(Teamecke::vorrat(), static fn(array $v): bool => $v['art'] === 'wissen'))[0]['id'], 'gewinn' => 'ein Kaffee nach Wahl', 'bis' => $qnTag(9)], $qnVon('dana'));
+    Teamecke::antworten((int)Teamecke::aktuelle('raten')['id'], '180', $qnVon('ben'));
+    Teamecke::zielNeu(['titel' => 'Alle Mitteilungen rechtzeitig gelesen', 'belohnung' => 'Pizza am Freitag', 'art' => 'lesen']);
+    Teamecke::steckSpeichern(['als' => 'Auszubildender seit August', 'freue' => 'Blutdruck messen und mit Leuten reden', 'weiss' => 'Ich spiele Tuba.'], $qnVon('emil'));
     $qnD = Diskussion::beginnen(['titel' => 'Blutabnahme schon ab 7 Uhr?', 'text' => 'Viele fragen nach Terminen vor der Arbeit. Lohnt sich das für uns?'], $qnBen);
     Diskussion::schreiben($qnD, 'Ich könnte dienstags und donnerstags früher anfangen.', ['login' => 'carla', 'name' => 'Carla Muster']);
     Diskussion::umfrageNeu($qnD, ['frage' => 'An welchen Tagen?', 'antworten' => "Dienstag und Donnerstag\nJeden Tag\nGar nicht"], 'ben', false);

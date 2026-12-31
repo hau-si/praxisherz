@@ -15,6 +15,7 @@ final class Auskunft {
             ['was' => 'Protokolle der Teambesprechung mit Nachträgen, Aufgaben und Lesebestätigungen', 'nach' => '', 'link' => ''],
             ['was' => 'Fehler und Beschwerden mit Maßnahmen (löschen mit dem Recht dafür)', 'nach' => '', 'link' => ''],
             ['was' => 'Schwarzes Brett: abgehängte Mitteilungen mit Anhängen und Lesebestätigungen', 'nach' => Brett::JAHRE . ' Jahr', 'link' => ''],
+            ['was' => 'Team-Ecke: Danke-Karten, Fragen mit Antworten, Ziehungen, Ziele und Steckbriefe', 'nach' => Teamecke::JAHRE . ' Jahr', 'link' => ''],
             ['was' => 'Abgeschlossene Diskussionen mit Beiträgen, Umfragen und Unterlagen', 'nach' => Diskussion::JAHRE . ' Jahre', 'link' => ''],
             ['was' => 'Nachweise der internen Fortbildung', 'nach' => Lektionen::JAHRE . ' Jahre', 'link' => ''],
             ['was' => 'Gefährdungsbeurteilungen mit Maßnahmen (löschen mit dem Recht dafür)', 'nach' => '', 'link' => ''],

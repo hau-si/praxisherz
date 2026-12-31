@@ -18,6 +18,7 @@ final class Ansicht {
         'fehler-besprochen' => 'Als besprochen abgehakt.', 'fehler-erledigt' => 'Erledigt.', 'fehler-offen' => 'Wieder offen.', 'fehler-weg' => 'Eintrag gelöscht.',
         'bs-thema' => 'Steht auf der Liste. Danke.', 'bs-termin' => 'Termin angelegt.', 'bs-termin-zu' => 'Termin angelegt. An dem Tag ist die Praxis geschlossen, deshalb gilt der nächste Praxistag.', 'bs-serie-weg' => 'Es kommen keine weiteren Termine.', 'bs-offen' => 'Wieder offen.',
         'datei-weg' => 'Datei gelöscht.', 'brett-haengt' => 'Hängt jetzt am Schwarzen Brett.', 'brett-vorschlag' => 'Vorschlag gespeichert. Danke.', 'brett-ab' => 'Abgehängt. Nachlesen geht weiter unter „Abgehängt“.', 'brett-weg' => 'Mitteilung gelöscht.',
+        'team-danke' => 'Ihre Danke-Karte hängt.', 'team-antwort' => 'Gespeichert. Danke fürs Mitmachen.', 'team-frage' => 'Die neue Frage steht.', 'team-geloest' => 'Aufgelöst. Es gibt jemanden zu beglückwünschen.', 'team-niemand' => 'Aufgelöst. Diesmal lag niemand richtig.', 'team-gezogen' => 'Gezogen.', 'team-ziel-ok' => 'Ziel geschafft. Glückwunsch!', 'team-weg' => 'Gelöscht.',
         'lek-ok' => 'Geschafft. Ihr Nachweis ist gespeichert.', 'lek-frei' => 'Freigeschaltet. Alle sehen die Lektion jetzt.', 'lek-entwurf' => 'Wieder ein Entwurf.', 'lek-weg' => 'Lektion gelöscht.', 'lek-frage-weg' => 'Frage gelöscht.', 'lek-praxis' => 'Praktischer Teil bestätigt.',
         'pfad-weg' => 'Lesepfad gelöscht.', 'pfad-zugewiesen' => 'Zugewiesen. Die Dokumente liegen jetzt in der Lesemappe der Person.', 'pfad-person-weg' => 'Zuweisung beendet.', 'wunde-geaendert' => 'Gespeichert. Der Wundstandard muss neu freigegeben werden.',
         'vorl-neu' => 'Vorlage angelegt.', 'vorl-weg' => 'Vorlage gelöscht.',
@@ -105,6 +106,7 @@ final class Ansicht {
         // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum.
         [$name, $reiter] = match (true) {
             $rueck && $bf => ['Rückmeldungen', ['befragung' => ['/befragung', 'Patientenbefragung', $bfZahl], 'fehler' => ['/fehler', 'Fehler und Beschwerden', $feZahl]]],
+            in_array($route, ['brett', 'team'], true) && Teamecke::an() => ['Schwarzes Brett', ['brett' => ['/brett', 'Mitteilungen', 0], 'team' => ['/teamecke', 'Team-Ecke', 0]]],
             in_array($route, ['besprechung', 'diskussion'], true) => ['Teambesprechung', ['besprechung' => ['/besprechung', 'Besprechung', 0], 'diskussion' => ['/diskussion', 'Diskussionen', Diskussion::zahlen()['offen']]]],
             in_array($route, ['fortbildung', 'einarbeitung', 'stand'], true) => ['Interne Fortbildung', ['fortbildung' => ['/fortbildung', 'Lektionen', count(Lektionen::offen(self::$login))], 'einarbeitung' => ['/fortbildung/einarbeitung', 'Einarbeitung', 0]] + (!empty(self::$r['fortbildung']) ? ['stand' => ['/fortbildung/stand', 'Wer kann was', 0]] : [])],
             in_array($route, ['wissen', 'markierungen'], true) => ['Wissen', ['wissen' => ['/wissen', 'Beiträge', 0], 'markierungen' => ['/wissen/markierungen', 'Markierungen in T2med', 0]]],
@@ -179,7 +181,7 @@ final class Ansicht {
                 . qm_h($e['autor_name']) . ' · ' . self::d((int)$e['geaendert']) . '</span>' . ($e['notiz'] !== '' ? '<br><span class="muted">' . qm_h($e['notiz']) . '</span>' : '')
                 . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
-        $o .= '</section><div>' . BrettAnsicht::karte() . '<section class="card"><h2>Zuletzt freigegeben</h2>';
+        $o .= '</section><div>' . BrettAnsicht::karte() . TeameckeAnsicht::karte() . '<section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
         // Ganz leer: der erste Schritt als Knopf. Gibt es schon Entwürfe, ist das Vidieren dran.
         if (!$neu) $o .= !self::$r['schreiben'] || $entw ? '<p class="muted leerstand">Noch keine freigegebenen Dokumente.</p>'
@@ -327,6 +329,7 @@ final class Ansicht {
             '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false') . '" aria-label="' . $titel . '"></button><span><strong>' . $titel . '</strong><small>' . $text . '</small></span>', 'qm-schalt', ' data-nicht-merken');
         return '<section class="card" id="einstellungen"><h2>Einstellungen</h2>'
             . $schalter('vier_augen', Dokumente::vierAugen(), 'Vier-Augen-Prinzip', 'Wer an einer Fassung geschrieben hat, kann sie nicht selbst vidieren.')
+            . $schalter('team_an', Teamecke::an(), 'Team-Ecke', 'Danke-Karten, Frage der Woche, Schätzfrage und mehr neben dem Schwarzen Brett. Mitmachen ist freiwillig.')
             . $schalter('wunde_an', Wunde::an(), 'Wundbehandlung', 'Auswahl der Wundauflage nach dem Standard Ihrer Praxis. Den Inhalt tragen Sie selbst ein, eine Ärztin oder ein Arzt gibt ihn frei. Praxisherz liefert keine fachlichen Vorschläge mit. <a href="' . qm_h(self::u('/wunde/bearbeiten')) . '">Standard pflegen</a>') . '</section>';
     }
 
