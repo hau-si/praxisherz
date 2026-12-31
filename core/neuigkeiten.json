@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.3",
+    "punkte": [
+      {
+        "titel": "QM: Team-Ecke am Schwarzen Brett",
+        "text": "Sagen Sie jemandem Danke, beantworten Sie die Frage der Woche oder raten Sie mit. Mitmachen ist freiwillig; ein Admin kann die Team-Ecke ausschalten.",
+        "link": "/hilfe/qm#teamecke",
+        "modul": "qm"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.2",
     "punkte": [
       {

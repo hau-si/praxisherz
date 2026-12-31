@@ -3,11 +3,11 @@ titel: QM: Handbuch und Teambesprechung
 kurz: Anweisungen fürs Team schreiben, freigeben, lesen lassen – und die Teambesprechung mit Protokoll führen.
 gruppe: Team und Praxis
 reihe: 130
-suche: qm qualitätsmanagement handbuch dokument anweisung arbeitsanweisung hygieneplan freigeben vidieren vorlegen lesen lassen gelesen bestätigen lesemappe version prüfen word importieren teambesprechung besprechung teamsitzung thema vorschlagen protokoll tagesordnung anwesend schwarzes brett aushang mitteilung diskussion umfrage gefährdungsbeurteilung gefährdung maßnahme fortbildung lektion wissenscheck einarbeitung lesepfad wissen markierung wundbehandlung wundauflage platzhalter briefvorlage odt notfall vier augen
+suche: qm qualitätsmanagement handbuch dokument anweisung arbeitsanweisung hygieneplan freigeben vidieren vorlegen lesen lassen gelesen bestätigen lesemappe version prüfen word importieren teambesprechung besprechung teamsitzung thema vorschlagen protokoll tagesordnung anwesend schwarzes brett aushang mitteilung team-ecke danke sagen frage der woche schätzfrage quiz held des alltags steckbrief spaßamt diskussion umfrage gefährdungsbeurteilung gefährdung maßnahme fortbildung lektion wissenscheck einarbeitung lesepfad wissen markierung wundbehandlung wundauflage platzhalter briefvorlage odt notfall vier augen
 programm: /qm/
 symbol: ordner
-seiten: /qm/besprechung#teambesprechung /qm/import#dokument /qm/brett#brett /qm/diskussion#diskussion /qm/gefaehrdung#gefaehrdung /qm/fortbildung#fortbildung /qm/fortbildung/einarbeitung#einarbeitung /qm/wissen#wissen /qm/wunde#wunde /qm/vorlagen#vorlagen /qm/notfall#notfall
-stand: 29.12.2026
+seiten: /qm/besprechung#teambesprechung /qm/import#dokument /qm/brett#brett /qm/teamecke#teamecke /qm/diskussion#diskussion /qm/gefaehrdung#gefaehrdung /qm/fortbildung#fortbildung /qm/fortbildung/einarbeitung#einarbeitung /qm/wissen#wissen /qm/wunde#wunde /qm/vorlagen#vorlagen /qm/notfall#notfall
+stand: 31.12.2026
 ---
 Im QM liegen alle Anweisungen der Praxis an einer Stelle. Das Programm merkt sich, wer was gelesen hat. Öffnen Sie links [[QM]].
 
@@ -86,6 +86,20 @@ Wer Dokumente vorlegen darf, öffnet den Vorschlag und klickt auf [[Aushängen]]
 Klicken Sie unter der Mitteilung auf [[Gelesen]]. An der Mitteilung steht, wer schon gelesen hat.
 
 > Gut zu wissen: Was dauerhaft gilt, gehört ins Handbuch. Ein Jahr nach dem Abhängen wird die Mitteilung gelöscht.
+
+## Team-Ecke {#teamecke}
+Hier geht es ums Miteinander. Mitmachen ist freiwillig. Alle mit Zugang zum QM lesen mit; Patientennamen gehören nicht hinein.
+
+#### Danke sagen
+Klicken Sie auf der ersten Seite des QM auf „Team-Ecke“. Wählen Sie eine Person oder eine Gruppe, schreiben Sie wofür und klicken Sie auf [[Danke sagen]]. Wer eine Karte bekommt, antwortet mit [[Freut mich]].
+
+#### Frage der Woche und Raten
+Antworten Sie mit einem Satz oder geben Sie einen Tipp ab. Tipps und Lösung sehen alle erst nach der Auflösung.
+
+#### Spaßamt übergeben
+Wer Dokumente vorlegen darf, klickt auf „Spaßamt übergeben“ und wählt Person und Datum. Das Spaßamt stellt die Fragen, setzt das Team-Ziel und lost einmal im Monat den Helden des Alltags aus den Danke-Karten.
+
+> Gut zu wissen: Beiträge werden nach einem Jahr gelöscht. Ein Admin schaltet die Team-Ecke unter „Einstellungen“ auf der ersten Seite aus.
 
 ## Thema über mehrere Besprechungen {#diskussion}
 

@@ -398,6 +398,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Gefährdungsbeurteilung (`Gefaehrdung`): Maßnahmen in `massnahmen` mit `eintrag` = −Nummer des Punkts; Beurteilungen zu Personen verschlüsselt und nur mit dem Recht `leitung`, auch in Zählern, Kacheln und Hinweisen.
 - Formulare zum Ändern schicken „vorher“ mit (`Helfer::vorher`), geprüft in der Transaktion mit `Helfer::schonSo`; das versteckte Feld trägt `data-stand`, sonst überschreibt der zweite Klick nach der Meldung doch; neues Feld ⇒ auch in `FORMULAR` der Klasse.
 - Anonyme Umfragen (`Diskussion`): nie Person und Wahl zusammen speichern, unter `MINDEST_ANONYM` Stimmen kein Ergebnis. Nicht bestandene Wissenschecks (`Lektionen`) werden nirgends gespeichert.
+- Team-Ecke (`Teamecke`): Tipps und Lösung stehen vor der Auflösung nie in der Seite, auch nicht beim Spaßamt; keine Rangliste, keine Zahl je Person. Ansehen schreibt nichts, Hinweise nennen weder Namen noch Text.
 - Wundbehandlung (`Wunde`): keine fachlichen Inhalte mitliefern; gilt nur eingeschaltet, freigegeben und unverändert. Die Auswahl geht nie an den Server.
 - T2med-Platzhalter (`Platzhalter::GRUPPEN`): Unbekanntes ist ein Hinweis, kein Fehler. Anhänge (`Dateien`) nur über `Seiten::anhangDarf`.
 - Keine fremden Texte (Regelwerke, Fachverlage, Leitlinien) mitliefern, nur eigene Stichworte.
