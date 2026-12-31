@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.2
+
+- Endversion, gleicher Stand wie 0.1.2-beta.5.
+- **Strichverlauf der Unterschrift (ab Werk aus):** Auf Wunsch liegen Verlauf und Tempo, mit einem Stift auch der Druck, verschlüsselt im PDF, auch bei „Daten prüfen“ am Tablet.
+- Zum Einschalten den Briefkasten 0.1.1 auf den Webspace laden und Rechtsgrundlage und Patienteninformation mit der Datenschutzberatung klären. Ohne den Strichverlauf ist nichts zu tun.
+- Nur mit Tests in Chromium geprüft, nicht mit Safari, iPad oder echtem Stift, und nicht, ob T2med den Anhang im PDF behält.
+
 ## 0.1.2-beta.5
 
 - „Daten prüfen“ am Tablet zeigt keinen Satz zum Strichverlauf mehr. Wer den Verlauf eingeschaltet hat, nennt ihn in der Datenschutzinformation an der Anmeldung; die Einstellungen weisen darauf hin. In den Fragebögen bleibt der Hinweis am Feld. **Von Hand:** Briefkasten 0.1.1-beta.5 auf den Webspace laden.

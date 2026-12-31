@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.2
+
+- Endversion, gleicher Stand wie 0.1.2-beta.2.
+- **Sicherheitsupdate:** Strengere Prüfung bei der Suche im Telefonbuch der Tischtelefone.
+- Patienten findet diese Suche nur an Telefonen, die gerade an der Anlage angemeldet sind, und höchstens 400-mal am Tag je Telefon.
+- Nur mit Tests geprüft, nicht an einem echten Telefon.
+
 ## 0.1.2-beta.2
 
 - **Ablauf in den Einstellungen:** Der Baustein „Akuttermin buchen“ zeigt wieder seinen Namen statt „<“.

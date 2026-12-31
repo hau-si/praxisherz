@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.2
+
+- Endversion, gleicher Stand wie 0.1.2-beta.2.
+- **Stiftdaten bleiben erhalten:** Die biometrischen Daten der Unterschrift liegen verschlüsselt im unterschriebenen PDF, statt nach 30 Tagen gelöscht zu werden. Abschalten: Einstellungen → Stiftdaten im PDF.
+- **Von Hand:** Rechtsgrundlage und Patienteninformation für die biometrischen Daten mit der Datenschutzberatung klären, sonst abschalten. Das Schlüsselblatt bei Gelegenheit neu drucken (Einrichtung → Sicherung).
+- Nur mit Tests geprüft, nicht mit echtem Pad und nicht, ob T2med den Anhang im PDF behält.
+
 ## 0.1.2-beta.2
 
 - **Stiftdaten im PDF:** Das Werkzeug zum Öffnen liest auch PDFs des Fragebogens mit Strichverlauf und zeichnet die Unterschrift daraus nach.

@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.1: Der E-Mail-Abruf verlangt ausdrücklich mindestens TLS 1.2.
+
 ## 0.1.1-beta.1
 
 - Der E-Mail-Abruf verlangt ausdrücklich mindestens TLS 1.2. Bisher galt dafür die Vorgabe des Systems.

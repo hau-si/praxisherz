@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.3
+
+- Endversion, gleicher Stand wie 0.22.3-beta.7. Mit ihr erscheinen die Endversionen von Signatur, Fragebogen, Telefon und Dokumente.
+- **Sicherheitsupdate:** Strengere Dateirechte bei den Diensten auf dem Server.
+- **Schlüsselblatt:** Darauf steht auch der Schlüssel für die Stiftdaten im unterschriebenen PDF. Bitte bei Gelegenheit neu drucken (Einrichtung → Sicherung).
+- **SMS-Gerät:** Die Seite Verbindungen zeigt wieder den Zustand des Handys oder USB-Sticks. Verbindungen nach außen verlangen ausdrücklich mindestens TLS 1.2.
+- Nur mit Tests geprüft, nicht auf der VM. Einzelheiten stehen unter den Vorabversionen.
+
 ## 0.22.3-beta.7
 
 - **Verbindungen nach außen:** T2med, E-Mail und Adresssuche verlangen ausdrücklich mindestens TLS 1.2. Bisher galt dafür die Vorgabe des Systems.

@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.1
+
+- Endversion, gleicher Stand wie 0.1.1-beta.5. Nur nötig, wenn Sie im Fragebogen den Strichverlauf der Unterschrift einschalten. Ältere Fassungen laufen weiter.
+
 ## 0.1.1-beta.5
 
 - „Stimmen Ihre Daten?“ am Tablet: ohne den Satz zum Strichverlauf, das Unterschriftenfeld ist wieder so groß wie vorher.
