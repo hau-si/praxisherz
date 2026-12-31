@@ -298,7 +298,8 @@ if (version_compare(PRAXISHERZ_HINWEISE_VERSION, '0.19.0', '>=')) {
     check($nichts['ok'] === true && $nichts['bis'] === 0 && $nichts['zeiten'] === [] && $nichts['anruf'] === false, 'geraten: ' . json_encode($nichts));
     foreach (['', '[]', '{"link":["x"]}', '{"link":"' . $link . '"}', (string)json_encode(['link' => hash('sha256', $wert($link))]), str_repeat('x', 5000)] as $x) check($post('link', $x) === $nichts, 'dieselbe Antwort: ' . substr($x, 0, 40));
     $gilt = $post('link', (string)json_encode(['link' => $wert($link)]));
-    check(array_keys($gilt) === array_keys($nichts) && $gilt['bis'] > time() && count($gilt['zeiten']) > 3 && !preg_match('/Blut|Eva|Beispiel/', (string)json_encode($gilt)), 'der echte Link nennt nur Zeiten');
+    check(array_keys($gilt) === array_keys($nichts) && $gilt['bis'] > time() && count($gilt['zeiten']) > 3 && $gilt['schluessel'] === $nichts['schluessel']
+        && !preg_match('/Blut|Eva|Beispiel/', (string)json_encode(array_diff_key($gilt, ['schluessel' => 1]))), 'der echte Link nennt nur Zeiten: ' . json_encode($gilt));      // im Schlüssel stehen drei Buchstaben auch zufällig
     $sendet = static function (array $was) use ($url): array { $p = proc_open(['node', '-e', 'const a = require(process.argv[1]), r = process.argv[2], [d, w, s] = JSON.parse(process.argv[3]); (async () => console.log(await a.terminSenden(r, a.ticketVorrat(r), s, d, d.platz, "", w)))().catch(e => { console.error(e); process.exit(1); });',
         (string)realpath(PLUGIN . '/anfrage.js'), "$url/?rest_route=/praxisherz/v1", (string)json_encode($was)], [1 => ['pipe', 'w']], $r); return [$p, $r[1]]; };
     $antwort = static function (array $x): string { $t = trim((string)stream_get_contents($x[1])); fclose($x[1]); proc_close($x[0]); return $t; };
