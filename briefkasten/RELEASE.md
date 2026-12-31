@@ -1,5 +1,9 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.1-beta.5
+
+- „Stimmen Ihre Daten?“ am Tablet: ohne den Satz zum Strichverlauf, das Unterschriftenfeld ist wieder so groß wie vorher.
+
 ## 0.1.1-beta.4
 
 - „Stimmen Ihre Daten?“ am quer gehaltenen Tablet: Der Hinweis zum Strichverlauf steht neben dem Unterschriftenfeld. So passt mit jeder geprüften Schrift alles auf eine Seite, quer und hochkant.

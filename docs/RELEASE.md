@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.3-beta.5
+
+- Anleitung zum Strichverlauf im Fragebogen: „Daten prüfen“ am Tablet zeigt keinen Hinweis, er gehört in die Datenschutzinformation der Praxis.
+
 ## 0.22.3-beta.4
 
 - Symbol in den Einstellungen: „Stiftdaten“ und „Strichverlauf“ stehen als eigenes Thema in der gemeinsamen Tabelle.

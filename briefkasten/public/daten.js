@@ -234,7 +234,7 @@
           z.versicherung = w;
           nurPrivat.forEach(function (e) { e.hidden = !privat(a, z); });
           window.dispatchEvent(new Event('dt-zeigen'));
-          if (nurPvs && feld) { [feld.feld, wofuer, hinweisStift].forEach(function (e) { if (e) e.hidden = !privat(a, z); }); feld.richten(); }
+          if (nurPvs && feld) { [feld.feld, wofuer].forEach(function (e) { if (e) e.hidden = !privat(a, z); }); feld.richten(); }
         }, 'dt-rechnung');
       }
       if (a.rechnung) {
@@ -293,15 +293,10 @@
         var ja = zugestimmt(a, z);
         wofuer.textContent = ja.length ? 'Ihre Unterschrift gilt für: ' + ja.join(', ') + (nochmal ? '. Bitte noch einmal unterschreiben.' : '') : 'Unterschrift nur nötig, wenn Sie „Ja“ wählen.';
       }
-      // Vor dem Feld, damit man es vor dem Unterschreiben liest: wofür die Unterschrift gilt und, wenn eingeschaltet, dass ihr Verlauf mitgeht
-      var hinweisStift = wofuer && a.stift === true ? el('p', 'dt-stift', 'Auch Verlauf, Tempo und (mit Stift) Druck werden verschlüsselt gespeichert.') : null;
+      // Vor dem Feld, damit man es vor dem Unterschreiben liest
       if (wofuer) { wofuer.setAttribute('role', 'status'); s.appendChild(wofuer); }
       var feld = a.unterschrift ? unterschriftFeld(function () { nochmal = false; gilt(); melden('', ''); }, a.stift === true) : null;
-      if (feld) {
-        var platz = hinweisStift ? el('div', 'dt-verlauf') : s;      // quer steht der Hinweis neben dem Feld, sonst darüber
-        if (hinweisStift) { platz.appendChild(hinweisStift); s.appendChild(platz); }
-        platz.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift'));
-      }
+      if (feld) { s.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift')); }
 
       var fuss = el('div', 'dt-fuss');
       var status = el('p', 'dt-status'); status.setAttribute('role', 'status');
@@ -324,7 +319,7 @@
       });
       // Unterschrieben wird hier nur für die Verrechnungsstelle: Das Feld erscheint mit ihr
       var nurPvs = !!a.versicherung && !Object.keys(a.fragen).length;
-      if (a.versicherung) { nurPrivat.forEach(function (e) { e.hidden = true; }); if (nurPvs && feld) [feld.feld, wofuer, hinweisStift].forEach(function (e) { if (e) e.hidden = true; }); }
+      if (a.versicherung) { nurPrivat.forEach(function (e) { e.hidden = true; }); if (nurPvs && feld) [feld.feld, wofuer].forEach(function (e) { if (e) e.hidden = true; }); }
       main.appendChild(s);
       hinweise();
       if (feld) feld.richten();

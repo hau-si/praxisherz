@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.2-beta.5
+
+- „Daten prüfen“ am Tablet zeigt keinen Satz zum Strichverlauf mehr. Wer den Verlauf eingeschaltet hat, nennt ihn in der Datenschutzinformation an der Anmeldung; die Einstellungen weisen darauf hin. In den Fragebögen bleibt der Hinweis am Feld. **Von Hand:** Briefkasten 0.1.1-beta.5 auf den Webspace laden.
+
 ## 0.1.2-beta.4
 
 - Kennt den Briefkasten 0.1.1-beta.4 („Stimmen Ihre Daten?“ passt mit dem Hinweis zum Strichverlauf auf eine Seite). **Von Hand:** diese Fassung auf den Webspace laden.

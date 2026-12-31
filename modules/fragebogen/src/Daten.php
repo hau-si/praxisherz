@@ -142,7 +142,7 @@ final class Daten {
         if (self::bogenDort((string)$t['id'])) throw new \InvalidArgumentException('Am Tablet „' . $t['name'] . '“ steht noch ein Fragebogen. Bitte erst ausfüllen lassen oder im Fragebogen vom Tablet nehmen.');
         $a = \PraxisherzDaten::auftrag($patient, self::abrechnung(), Speicher::wert('bk_versicherung') === '1');
         if (!$a) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis (Praxis → Verzeichnis).');
-        if ($a['unterschrift'] && Stiftdaten::an()) $a['stift'] = true;       // Hinweis am Feld und Strichverlauf; ein älterer Briefkasten übergeht es
+        if ($a['unterschrift'] && Stiftdaten::an()) $a['stift'] = true;       // Strichverlauf ohne Hinweis auf der Seite (steht in der Datenschutzinformation der Praxis); ein älterer Briefkasten übergeht es
         $p = $a['patient'];
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['geburtsdatum'])) throw new \InvalidArgumentException('Im Verzeichnis fehlt das Geburtsdatum; der Patient muss es am Tablet eingeben.');
         [$schluessel, $geheim] = Einladungen::schluesselPaar();

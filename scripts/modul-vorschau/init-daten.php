@@ -17,7 +17,8 @@ if ($was === 'melden') {
     echo json_encode(array_intersect_key($e, array_flip(['handy', 'email', 'rechnung', 'geprueft', 'versicherung'])) + ['einw' => array_map(static fn($x) => [$x['stand'], $x['schriftlich']], $v::einwilligungen($e))]);
     exit;
 }
-if ($was === 'pvs') {       // eingeschalteter Aufnahmebogen mit erfundenem Einwilligungstext der Verrechnungsstelle
+if ($was === 'pvs') {       // eingeschalteter Aufnahmebogen mit erfundenem Einwilligungstext der Verrechnungsstelle; Versicherung noch unbekannt: Das Tablet fragt sie, erst mit „Privat“ kommen Text und Unterschrift
+    $v::versicherungSetzen($rid, '', 'Vorschau');
     require $root . '/modules/fragebogen/src/bootstrap.php';
     PraxisherzFragebogen\Speicher::$data = "$module/fragebogen";
     $text = "Sehr geehrte Patientin, sehr geehrter Patient,\n\ndie Beispiel PVS (erfunden), Musterstraße 1, 12345 Musterstadt, rechnet die Leistungen der Praxis ab. Dafür gibt die Praxis Name, Anschrift, Geburtsdatum, Diagnosen und Leistungen weiter.\n\n"

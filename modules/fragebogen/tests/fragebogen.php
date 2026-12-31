@@ -2739,7 +2739,7 @@ $alsBasis(fn() => $V::meldungen(['fragebogen']));
 $karte = static fn(): array => $alsBasis(static fn() => array_map(static fn(array $z): array => [$z['feld'], $z['wert']], $V::t2medOffen($V::eintrag($rid))));
 check($karte() === [['email', 'eva@example.org']], 'eingetragen: die Patientenkarte fragt nicht mehr nach der Nummer: ' . json_encode($karte()));
 $einst($basisE);
-// Zweiter Lauf: nur noch die offene Frage, verwerfen; dann „Alles stimmt“. Der Strichverlauf ist beim Auftrag aus: Ohne Hinweis am Tablet zählt auch ein mitgeschickter nicht
+// Zweiter Lauf: nur noch die offene Frage, verwerfen; dann „Alles stimmt“. Der Strichverlauf ist beim Auftrag aus: Dann zählt auch ein mitgeschickter nicht
 Speicher::setzen('stift_im_pdf', '');
 $D::starten($k, $eva, "tablet:$tid", 'anna', $praxisName);
 $did = $D::stand($k, $eva, $praxisName)['laeuft']['kennung'];

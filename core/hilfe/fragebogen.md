@@ -75,7 +75,10 @@ Der Fragebogen speichert das Bild der Unterschrift. Auf Wunsch kommt dazu, wie s
 > Achtung: Es sind biometrische Daten. Klären Sie Rechtsgrundlage und Patienteninformation vorher mit Ihrer Datenschutzberatung.
 
 #### Einschalten
-Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen Sie den Haken und klicken Sie auf [[Speichern]]. Datensicherung und neue Fassung des Briefkastens sind Voraussetzung. Der Patient sieht am Unterschriftenfeld einen Hinweis. Es gilt für alle Bögen mit Unterschrift und für „Daten prüfen“ am Tablet.
+Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen Sie den Haken und klicken Sie auf [[Speichern]]. Datensicherung und neue Fassung des Briefkastens sind Voraussetzung. Es gilt für alle Bögen mit Unterschrift und für „Daten prüfen“ am Tablet. In den Bögen sieht der Patient am Unterschriftenfeld einen Hinweis, bei „Daten prüfen“ nicht: Nennen Sie den Verlauf dafür in der Datenschutzinformation, die an der Anmeldung ausliegt.
+
+#### Wo der Verlauf liegt
+Er steckt verschlüsselt im PDF und geht mit ihm in die T2med-Akte. Dort bleibt er als Nachweis. Praxisherz löscht seine eigene Kopie erst, wenn das PDF abgelegt und die eingestellte Zeit unter „Aufbewahrung“ vorbei ist. Prüfen Sie nach dem Einschalten einmal ein PDF aus der Akte.
 
 #### Verlauf öffnen
 Klicken Sie an derselben Stelle auf „Verlauf aus einem PDF öffnen“. Wählen Sie das PDF aus der Akte und tippen Sie den Schlüssel vom Schlüsselblatt der Sicherung ein. PDF und Schlüssel bleiben in Ihrem Browser.

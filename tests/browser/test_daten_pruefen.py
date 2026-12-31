@@ -178,7 +178,6 @@ class DatenPruefen(unittest.TestCase):
         for t in ('Max Mustermann', '0151 23456789', 'max@example.org', 'Rechnungen', 'Per Post mit Duplikat', *FRAGEN, 'jederzeit für die Zukunft widerrufbar'):
             self.assertIn(t, text)
         self.assertEqual(tb.locator('[aria-pressed=true]').count(), tb.locator('.schrift [aria-pressed=true]').count())
-        self.assertIn('Druck werden verschlüsselt gespeichert', tb.locator('.dt-stift').inner_text())
         self.bild(tb, 'offen')
         self.passt(tb)
 
@@ -325,7 +324,7 @@ class DatenPruefen(unittest.TestCase):
 
 
     def test_verrechnungsstelle(self):
-        """Nach dem ganzen Weg: Nur die Abrechnung über die PVS ist noch offen – voller Text, Ja mit Unterschrift, Nachweis mit dem Text."""
+        """Nach dem ganzen Weg: Nur Versicherung und Abrechnung über die PVS sind noch offen – voller Text, Ja mit Unterschrift, Nachweis mit dem Text."""
         subprocess.run(['php', 'scripts/modul-vorschau/init-daten.php', self.module, 'pvs'], env=self.env, check=True, **STILL)
         self.stift(False)
         fehler = []
@@ -341,9 +340,13 @@ class DatenPruefen(unittest.TestCase):
         tb.get_by_text('Kurze Prüfung').wait_for(timeout=15000)
         self.geburtsdatum(tb, '01', '04', '1970')
         pvs = tb.locator('.dt-pvs')
+        privat = tb.get_by_role('button', name='Privat', exact=True)
+        privat.wait_for()
+        self.assertFalse(pvs.is_visible() or tb.locator('.dt-unterschrift').is_visible() or tb.locator('.dt-gilt').is_visible(), 'erst nach „Privat“')
+        privat.click()
         pvs.wait_for()
+        self.assertTrue(tb.locator('.dt-unterschrift').is_visible())
         self.assertIn('Abrechnung über die PVS', pvs.inner_text())
-        self.assertEqual(tb.locator('.dt-stift').count(), 0)
         self.assertNotIn('Datenschutz', tb.locator('main').inner_text())
         self.assertEqual(pvs.locator('[aria-pressed=true]').count(), 0)
         text = pvs.locator('.dt-text')

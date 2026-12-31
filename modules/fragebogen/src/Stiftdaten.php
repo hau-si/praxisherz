@@ -4,7 +4,7 @@ namespace PraxisherzFragebogen;
 
 /**
  * Strichverlauf der Unterschrift (Weg, Tempo, bei einem Stift auch Druck): biometrische Angaben, ab Werk aus. Der Browser zeichnet ihn nur auf, wenn der Bogen
- * „stift“ trägt, und sagt es dem Patienten am Feld. Er kommt wie alle Antworten verschlüsselt hierher und wird vor dem ersten Speichern mit dem öffentlichen
+ * „stift“ trägt, und sagt es dem Patienten am Feld (nicht bei „Daten prüfen“ am Tablet). Er kommt wie alle Antworten verschlüsselt hierher und wird vor dem ersten Speichern mit dem öffentlichen
  * Schlüssel vom Schlüsselblatt verschlüsselt; lesbar steht er nirgends. Im PDF liegt er als Anhang.
  * Format und Schlüssel wie im Modul Signatur (modules/signatur/lib/padnachweis.py), geöffnet mit assets/stiftdaten.js (dieselbe Datei wie dort, Test).
  */
