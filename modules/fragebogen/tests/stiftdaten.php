@@ -19,12 +19,15 @@ $bild = imagecreatetruecolor(200, 60); imagefilledrectangle($bild, 0, 0, 199, 59
 $ant = ['ja' => 'ja', 'sign' => $png, 'zwei' => $png];
 $v = ['art' => 'pen', 'breite' => 340, 'hoehe' => 200, 'gekuerzt' => false, 'striche' => [[[0, 100, 200, 300], [12, 150, 210, 450]], [[80, -5, 220, 0]]]];
 
-// Ab Werk aus; ohne Datensicherung wird auch eingeschaltet nichts aufgezeichnet
-check(Stiftdaten::fuerBogen($bogen) === [] && Stiftdaten::pruefen($bogen, $ant, ['sign' => $v]) === [], 'ab Werk aus');
-Speicher::setzen('stift_im_pdf', '1');
-check(!Stiftdaten::an() && Stiftdaten::fuerBogen($bogen) === [], 'ohne Datensicherung aus');
+// Ab Werk an; ohne Datensicherung wird nichts aufgezeichnet, abgeschaltet auch mit ihr nicht
+check(Stiftdaten::fuerBogen($bogen) === [] && Stiftdaten::pruefen($bogen, $ant, ['sign' => $v]) === [], 'ohne Datensicherung nichts');
+check(Stiftdaten::gewuenscht() && !Stiftdaten::an() && Stiftdaten::fuerBogen($bogen) === [], 'ohne Datensicherung aus');
 $schluessel = json_decode((string)shell_exec('cd ' . escapeshellarg("$repo/core/lib") . ' && python3 -B -c ' . escapeshellarg('import json; from praxisherz import stiftschluessel as s; print(json.dumps([s.fuer_modul("erfunden-Passwort-1"), s.geheim("erfunden-Passwort-1").hex()]))')), true);
 file_put_contents(Stiftdaten::$datei, json_encode($schluessel[0]));
+check(Stiftdaten::an() && Stiftdaten::fuerBogen($bogen) === ['stift' => true], 'ab Werk an');
+Speicher::setzen('stift_im_pdf', '');
+check(!Stiftdaten::an() && Stiftdaten::fuerBogen($bogen) === [] && Stiftdaten::pruefen($bogen, $ant, ['sign' => $v]) === [], 'abgeschaltet bleibt aus');
+Speicher::setzen('stift_im_pdf', '1');
 check(Stiftdaten::fuerBogen($bogen) === ['stift' => true] && Stiftdaten::fuerBogen(['bausteine' => [['id' => 'a', 'typ' => 'text']]]) === [], 'an, nur mit Unterschrift');
 
 // Prüfung: Unpassendes fehlt einzeln
@@ -80,7 +83,7 @@ unlink(Stiftdaten::$datei);
 ini_set('error_log', '/dev/null');
 check(Stiftdaten::versiegeln($inhalt, $bogen, 'T', 'N', '', 1) === ['antworten' => $ant], 'nie lesbar gespeichert');
 
-// Browser: gleiche Grenze, Hinweis in jeder Sprache, zu Großes ohne Verlauf; das Werkzeug zum Öffnen ist in beiden Modulen dasselbe
+// Browser: gleiche Grenze, kein Hinweis am Feld, zu Großes ohne Verlauf; das Werkzeug zum Öffnen ist in beiden Modulen dasselbe
 $js = (string)file_get_contents("$repo/briefkasten/public/formular.js");
 check(str_contains($js, 'STIFT_MAX = ' . Stiftdaten::PUNKTE_MAX . ','), 'Punkte gleich');
 check(file_get_contents("$repo/modules/signatur/public/assets/stiftdaten.js") === file_get_contents(dirname(__DIR__) . '/public/assets/stiftdaten.js'), 'stiftdaten.js in Signatur und Fragebogen gleich');
@@ -91,7 +94,7 @@ if (trim((string)shell_exec('command -v node')) !== '') {
         . 'f.stiftDazu(da, {unterschrift: g1}, {unterschrift: "x"}); f.stiftDazu(leer, {unterschrift: g1}, {unterschrift: ""}); const gedreht = [da.stift.unterschrift, leer];';
     $p = 'require(process.argv[1] + "/pq.js"); const f = require(process.argv[1] + "/formular.js"); const v = {art: "touch", breite: 1, hoehe: 1, gekuerzt: false, striche: [[[0, 1, 1]]], ab: 5, n: 1};'
         . 'const a = {antworten: {s: "x"}}; f.stiftDazu(a, {s: v, weg: v}); const g = {antworten: {s: "x".repeat(290000)}}; f.stiftDazu(g, {s: v}); const l = {antworten: {}}; f.stiftDazu(l, {});' . $gedreht
-        . 'console.log(JSON.stringify([a.stift, "stift" in g, "stift" in l, Object.values(f.WOERTER).every((w) => w.stift_hinweis), gedreht]));';
+        . 'console.log(JSON.stringify([a.stift, "stift" in g, "stift" in l, Object.values(f.WOERTER).every((w) => !w.stift_hinweis), gedreht]));';
     $o = json_decode((string)shell_exec('node -e ' . escapeshellarg($p) . ' ' . escapeshellarg("$repo/briefkasten/public")), true);
     check($o === [['s' => ['art' => 'touch', 'breite' => 1, 'hoehe' => 1, 'gekuerzt' => false, 'striche' => [[[0, 1, 1]]]]], false, false, true,
         [['art' => 'pen', 'breite' => 800, 'hoehe' => 120, 'gekuerzt' => false, 'striche' => [[[0, 4000, 500, 500]], [[50, 4000, 500, 500]]]], []]], 'Browser: ' . json_encode($o));

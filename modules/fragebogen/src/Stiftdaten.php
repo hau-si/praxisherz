@@ -3,8 +3,8 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Strichverlauf der Unterschrift (Weg, Tempo, bei einem Stift auch Druck): biometrische Angaben, ab Werk aus. Der Browser zeichnet ihn nur auf, wenn der Bogen
- * „stift“ trägt, und sagt es dem Patienten am Feld (nicht bei „Daten prüfen“ am Tablet). Er kommt wie alle Antworten verschlüsselt hierher und wird vor dem ersten Speichern mit dem öffentlichen
+ * Strichverlauf der Unterschrift (Weg, Tempo, bei einem Stift auch Druck): biometrische Angaben, ab Werk an, abschaltbar. Der Browser zeichnet ihn nur auf, wenn der Bogen
+ * „stift“ trägt; am Feld steht davon nichts, es gehört in die Datenschutzinformation der Praxis. Er kommt wie alle Antworten verschlüsselt hierher und wird vor dem ersten Speichern mit dem öffentlichen
  * Schlüssel vom Schlüsselblatt verschlüsselt; lesbar steht er nirgends. Im PDF liegt er als Anhang.
  * Format und Schlüssel wie im Modul Signatur (modules/signatur/lib/padnachweis.py), geöffnet mit assets/stiftdaten.js (dieselbe Datei wie dort, Test).
  */
@@ -17,7 +17,7 @@ final class Stiftdaten {
     public const PUNKTE_MAX = 4000;
     private const SPKI = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
-    public static function gewuenscht(): bool { return Speicher::wert('stift_im_pdf') === '1'; }
+    public static function gewuenscht(): bool { return Speicher::wert('stift_im_pdf', '1') === '1'; }
 
     /** @return array{pub:string, kennung:string}|null null = Datensicherung nicht eingerichtet */
     public static function schluessel(): ?array {

@@ -256,7 +256,7 @@ class Zeichnung(unittest.TestCase):
         self.assertEqual(self.fehler, [])
 
     def test_strichverlauf(self):
-        """Unterschrift mit Verlauf: Hinweis am Feld, verschlüsselt ins PDF, im Browser geöffnet; ausgeschaltet geht nichts davon hinaus."""
+        """Unterschrift mit Verlauf: ohne Hinweis am Feld, verschlüsselt ins PDF, im Browser geöffnet; ausgeschaltet geht nichts davon hinaus."""
         import base64
         sys.path.insert(0, str(ROOT / 'core/lib'))
         from praxisherz import stiftschluessel as sk
@@ -274,7 +274,7 @@ class Zeichnung(unittest.TestCase):
             feld = pg.locator('.unterschrift canvas')
             feld.wait_for()
             pg.wait_for_timeout(200)
-            self.assertEqual(pg.locator('.stift-hinweis').count(), 1 if an else 0)
+            self.assertNotIn('Tempo', pg.locator('body').inner_text())        # steht in der Datenschutzinformation der Praxis
             self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), 390)
 
             def strich(punkte, art='pen', pg=pg, feld=feld):

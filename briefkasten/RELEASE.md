@@ -2,7 +2,9 @@
 
 ## 0.1.1
 
-- Endversion, gleicher Stand wie 0.1.1-beta.5. Nur nötig, wenn Sie im Fragebogen den Strichverlauf der Unterschrift einschalten. Ältere Fassungen laufen weiter.
+- Mit dieser Fassung zeichnet das Unterschriftenfeld auch Verlauf und Tempo auf, verschlüsselt wie die Antworten. Im Modul Fragebogen ist das ab Werk an und lässt sich abschalten (Einstellungen → Strichverlauf der Unterschrift).
+- Am Feld steht kein Hinweis darauf. Nehmen Sie den Verlauf vor dem Hochladen in die Datenschutzinformation Ihrer Praxis auf oder schalten Sie ihn ab.
+- Ältere Fassungen laufen weiter und zeichnen nichts auf (0.1.0) oder zeigen den Hinweis noch (0.1.1-beta). Nur in Chromium geprüft.
 
 ## 0.1.1-beta.5
 

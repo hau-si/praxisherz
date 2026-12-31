@@ -2,9 +2,9 @@
 
 ## 0.1.2
 
-- Endversion, gleicher Stand wie 0.1.2-beta.5.
-- **Strichverlauf der Unterschrift (ab Werk aus):** Auf Wunsch liegen Verlauf und Tempo, mit einem Stift auch der Druck, verschlüsselt im PDF, auch bei „Daten prüfen“ am Tablet.
-- Zum Einschalten den Briefkasten 0.1.1 auf den Webspace laden und Rechtsgrundlage und Patienteninformation mit der Datenschutzberatung klären. Ohne den Strichverlauf ist nichts zu tun.
+- **Strichverlauf der Unterschrift:** Verlauf und Tempo, mit einem Stift auch der Druck, liegen verschlüsselt im PDF, auch bei „Daten prüfen“ am Tablet.
+- **Neu gegenüber 0.1.2-beta.5:** Das ist jetzt ab Werk an. Aufgezeichnet wird erst mit dem Briefkasten 0.1.1 auf dem Webspace und einer eingerichteten Datensicherung. Am Unterschriftenfeld steht kein Hinweis mehr.
+- **Von Hand:** Es sind biometrische Daten. Vor dem Hochladen des Briefkastens 0.1.1 Rechtsgrundlage mit der Datenschutzberatung klären und den Verlauf in die Datenschutzinformation der Praxis aufnehmen, sonst abschalten: Einstellungen → Strichverlauf der Unterschrift.
 - Nur mit Tests in Chromium geprüft, nicht mit Safari, iPad oder echtem Stift, und nicht, ob T2med den Anhang im PDF behält.
 
 ## 0.1.2-beta.5
