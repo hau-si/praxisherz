@@ -4,9 +4,9 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.1"
+version = "0.1.2-beta.1"
 core_api = "8"
-description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP). Teambesprechung mit Protokoll, Schwarzes Brett, Gefährdungsbeurteilung und interne Fortbildung."
+description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP). Teambesprechung mit Protokoll, Schwarzes Brett mit Team-Ecke, Gefährdungsbeurteilung und interne Fortbildung."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-zip", "php-xml"]

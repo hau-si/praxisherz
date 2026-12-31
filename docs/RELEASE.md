@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.3
+
+- Anleitung, Suche und Verarbeitungsverzeichnis kennen die neue Team-Ecke im QM.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.2
 
 - Anleitung und „Neu in dieser Version“: „Nein, danke“ bei den Zusatzwerten zur Blutabnahme steht oben und ist vorbelegt.

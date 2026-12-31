@@ -1,5 +1,13 @@
 # Release-Notizen QM
 
+## 0.1.2-beta.1
+
+- **Team-Ecke (Schwarzes Brett → Team-Ecke, dazu eine Karte auf der ersten Seite):** Danke-Karten an Kolleginnen, Kollegen oder ganze Gruppen, Frage der Woche, Schätz- und Quizfrage, Team-Ziel, Held des Alltags und Steckbriefe. Mitmachen ist freiwillig, es gilt die normale Anmeldung.
+- Beim Schätzen bleiben Tipps und Lösung bis zur Auflösung verdeckt. Der Held des Alltags wird einmal im Monat aus den Danke-Karten gelost; eine Rangliste gibt es nicht.
+- **Spaßamt:** Eine Person stellt auf Zeit die Fragen und lost aus. Das Amt vergibt, wer Dokumente vorlegen darf. 30 Startfragen liegen bei, eigene kommen dazu.
+- Beiträge werden nach einem Jahr gelöscht. Ein Admin schaltet die Team-Ecke unter „Einstellungen“ auf der ersten Seite des QM aus.
+- Die Datenbank bekommt neue Tabellen. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Schwarzes Brett, Diskussionen, Gefährdungsbeurteilung, interne Fortbildung, Wissen, Wundbehandlung (ab Werk aus) und T2med-Vorlagen.
