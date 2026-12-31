@@ -1,7 +1,7 @@
 === Praxisherz-Hinweise ===
 Requires at least: 5.3
 Requires PHP: 7.4
-Stable tag: 0.26.0
+Stable tag: 0.27.0
 License: MIT
 
 Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage der Praxis an.
@@ -72,6 +72,8 @@ Seit 0.23.0 kann ein Link auch einen letzten Tag haben: Spätere Zeiten zeigt di
 Seit 0.24.0 fragt der Akuttermin nicht mehr nach „Beratung“; Rezept und Krankschreibung sind freiwillig.
 Seit 0.25.0 fragt das Formular bei Terminen, an die die Praxis erinnert, ob der Patient eine Erinnerung per SMS möchte. Die Antwort ist freiwillig.
 Seit 0.26.0 kann ein Code auf einem gedruckten Terminzettel mehrere Termine enthalten: Die Seite fragt dann zuerst „Welchen Termin?“. Auch dabei bleibt alles hinter „#“ im Browser.
+Seit 0.27.0 wählen Patienten die Krankschreibung beim Akuttermin in einem Kalender: ersten und letzten Tag antippen, frühestens drei Tage vor dem Termin, höchstens 14 Tage.
+Seit 0.27.0 steht die Sprachwahl (im Kalender einzuschalten) auch auf der Übersicht und gilt für Rezept, Überweisung und Sonstiges mit.
 Der bisherige Link zur Terminbuchung bleibt daneben stehen und heißt dann „Andere Termine“. [praxisherz_termin] zeigt weiter den Akuttermin.
 
 == Direktlinks ==

@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.1-beta.1
+
+- **Krankschreibung beim Akuttermin (Plugin 0.27.0):** Statt „Ab wann?“ und „Wie viele Tage?“ steht dort ein Kalender. Patienten tippen den ersten und den letzten Tag an, auch einen einzelnen vergangenen Tag. Frühestens drei Tage vor dem Termin, höchstens 14 Tage.
+- **Sprachwahl schon auf der Übersicht (Plugin 0.27.0):** Ist sie im Kalender eingeschaltet, steht sie im Fenster gleich über den Kacheln und gilt im Akuttermin weiter. Auch das Formular für Rezept, Überweisung und Sonstiges ist übersetzt. Eigene Texte der Praxis bleiben deutsch.
+- Der Satz nach der Wahl eines anderen Termintags erscheint jetzt auch in den übrigen Sprachen.
+- Mit Tests in Chromium geprüft, nicht auf einer echten Homepage oder einem echten Handy.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.74. Auch Server im stabilen Kanal bekommen sie.

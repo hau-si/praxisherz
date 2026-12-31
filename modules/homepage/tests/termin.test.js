@@ -93,6 +93,19 @@ assert.deepStrictEqual([a.zeitenZu(f, 3).length, a.zeitenZu(f, 5), a.zeitenZu({z
 assert.deepStrictEqual([a.regelZu(f, 3).vor, a.regelZu(f, 9), a.regelZu({}, 3), a.regelZu({regeln: {3: 'x'}}, 3)], ['Bitte nüchtern kommen.', {}, {}, {}]);
 assert.strictEqual(a.satzZeit(t0, false), 'Montag, 4. Januar um 11:00\u00a0Uhr');
 assert.strictEqual(a.satzZeit(t0, true), 'Montag, 4. Januar ab 11:00\u00a0Uhr');
+// Krankschreibung im Kalender: Grenzen wie im Modul Kalender; Folge der angetippten Tage → von, bis, Tage
+const angabenPhp = require('fs').readFileSync(__dirname + '/../../kalender/src/Angaben.php', 'utf8');
+assert.deepStrictEqual(a.AU, [Number(angabenPhp.match(/AU_ZURUECK = (\d+)/)[1]), Number(angabenPhp.match(/AU_TAGE = (\d+)/)[1])]);
+for (const [tippen, von, bis, tage] of [
+  [['2027-03-01'], '2027-03-01', '2027-03-01', 1], [['2027-02-26'], '2027-02-26', '2027-02-26', 1],              // ein Tag, auch drei Tage zurück
+  [['2027-02-26', '2027-02-27'], '2027-02-26', '2027-02-27', 2], [['2027-02-26', '2027-03-11'], '2027-02-26', '2027-03-11', 14],
+  [['2027-02-26', '2027-03-12'], '2027-02-26', '2027-02-26', 1],                                                 // mehr als 14 Tage: bleibt
+  [['2027-03-03'], '2027-03-01', '2027-03-03', 3], [['2027-03-03', '2027-02-28'], '2027-02-28', '2027-03-03', 4],  // letzter Tag zuerst, dann der erste
+  [['2027-03-14', '2027-02-26'], '2027-02-26', '2027-02-26', 1], [['2027-03-03', '2027-02-28', '2027-02-28'], '2027-02-28', '2027-02-28', 1],
+  [['2027-02-26', '2027-02-28', '2027-02-27'], '2027-02-27', '2027-02-27', 1], [['2027-02-26', '2027-03-05', '2027-03-04'], '2027-02-26', '2027-03-04', 7]]) {
+  const w = tippen.reduce((x, d) => a.auWahl(x, d, '2027-03-01'), {von: '', bis: ''});
+  assert.deepStrictEqual([w.von, w.bis, a.tageZahl(w.von, w.bis)], [von, bis, tage], tippen.join(' '));
+}
 // Handykalender: genau diese Zeilen, Weltzeit, nur „Termin“
 assert.strictEqual(a.kalenderDatei(t0, 'abc', zeit('2027-01-02T09:00:00+01:00') + .7), ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Praxis//Termin//DE', 'BEGIN:VEVENT', 'UID:abc', 'DTSTAMP:20270102T080000Z',
   'DTSTART:20270104T100000Z', 'DURATION:PT30M', 'SUMMARY:Termin', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));

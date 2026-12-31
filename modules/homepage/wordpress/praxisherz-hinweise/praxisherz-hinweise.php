@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.26.0
+ * Version: 0.27.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -52,7 +52,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.26.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.27.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -1762,7 +1762,7 @@ function praxisherz_termin_formular(string $p, array $wege, string $termin = '',
         // Schritt 2: Zeit wählen
         . '<div class="ph-t-seite" data-seite="2" hidden><p class="ph-t-meldung" role="status"></p><div class="ph-t-naechster"></div><div class="ph-t-zeiten"></div></div>'
         // Krankschreibung noch einmal fragen, wenn der gewählte Termin an einem anderen Tag liegt
-        . '<div class="ph-t-seite" data-seite="au" hidden><p class="ph-t-meldung">Ihr Termin ist an einem anderen Tag. Ab wann soll die Krankschreibung gelten?</p><div class="ph-t-auplatz"></div><div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="button" class="ph-t-haupt ph-t-auweiter"><span>Weiter</span>' . praxisherz_anfrage_symbol('weiter') . '</button></div></div>'
+        . '<div class="ph-t-seite" data-seite="au" hidden><p class="ph-t-meldung">Ihr Termin ist an einem anderen Tag. Bitte prüfen Sie die Tage der Krankschreibung.</p><div class="ph-t-auplatz"></div><div class="ph-t-fuss"><p class="ph-t-fehlt" role="status"></p><button type="button" class="ph-t-haupt ph-t-auweiter"><span>Weiter</span>' . praxisherz_anfrage_symbol('weiter') . '</button></div></div>'
         // Schritt 3: Für wen?
         . '<div class="ph-t-seite" data-seite="3" hidden><p class="ph-t-gewaehlt">' . praxisherz_anfrage_symbol('termin') . '<b></b><button type="button" class="ph-t-aendern">ändern</button></p>'
         . praxisherz_termin_person($p . '-t') . '</div>'

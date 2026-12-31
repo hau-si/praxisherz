@@ -170,13 +170,14 @@
     var plus = teil.querySelector('.ph-af-plus');
     if (!box || !plus) return function () {};
     var max = parseInt(box.getAttribute('data-max'), 10) || 10;
+    var muster = box.querySelector('.ph-af-zeile').cloneNode(true);     // vor der Sprachwahl: eine Kopie von später stünde schon übersetzt da
     var pruefen = function () {
       var z = box.querySelectorAll('.ph-af-zeile');
       z.forEach(function (x, i) { x.querySelector('.ph-af-weg').hidden = z.length < 2; x.querySelector('input').required = i === 0; });
       plus.hidden = z.length >= max;
     };
     plus.addEventListener('click', function () {
-      var neu = box.querySelector('.ph-af-zeile').cloneNode(true);
+      var neu = muster.cloneNode(true);
       neu.querySelectorAll('input').forEach(function (i) { i.value = ''; });
       box.appendChild(neu);
       pruefen();
@@ -201,6 +202,20 @@
   function tagPlus(iso, n) {
     var t = iso.split('-'), d = new Date(Number(t[0]), Number(t[1]) - 1, Number(t[2]) + n);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function tageZahl(von, bis) { var n = 1; for (var d = von; d < bis && n < 400; d = tagPlus(d, 1)) n++; return n; }
+  // Krankschreibung: gleich Angaben::AU_ZURUECK und AU_TAGE im Kalender (Test)
+  var AU_VOR = 3, AU_TAGE = 14;
+  /**
+   * Tag im Kalender der Krankschreibung angetippt. w = {von, bis} oder leer, d = der Tag, termin = Tag des Termins.
+   * Nach dem Termin kann sie nur enden, nie beginnen: Solche Tage sind immer der letzte; ohne ersten Tag gilt sie ab dem Termin.
+   */
+  function auWahl(w, d, termin) {
+    var eins = {von: d, bis: d}, passt = function (von, bis) { return bis <= tagPlus(von, AU_TAGE - 1); };
+    if (d > termin) { var von = w.von || termin; return passt(von, d) ? {von: von, bis: d} : w; }
+    if (!w.von) return eins;
+    if (w.bis > termin) return d !== w.von && passt(d, w.bis) ? {von: d, bis: w.bis} : eins;      // der letzte Tag steht schon: neuer erster Tag
+    return w.von === w.bis && d > w.von ? {von: w.von, bis: d} : eins;
   }
   function wochentag(iso) { var t = iso.split('-'); return new Date(Number(t[0]), Number(t[1]) - 1, Number(t[2])).getDay(); }
   function tagText(iso, jahr) { var t = iso.split('-'); return t[2] + '.' + t[1] + '.' + (jahr ? t[0] : ''); }
@@ -1121,7 +1136,7 @@
     var alle = function (s) { return Array.prototype.slice.call(box.querySelectorAll(s)); };
     var vorrat = ticketVorrat(route);
     var frei = null, geladen = 0, stand = '', seite = 'anruf', platz = null, lauf = 0, sendet = false, uhr = null;
-    var verneint = {}, auTag = '', auPlatz = eins('.ph-t-au'), zStand = '';
+    var verneint = {}, auTag = '', au = {von: '', bis: ''}, auPlatz = eins('.ph-t-au'), zStand = '';
     var beantwortet = '';                                // Frage der Praxis, die schon richtig beantwortet ist
     var abgelehnt = false;                               // „Bitte rufen Sie uns an“ kam erst beim Buchen: Die Eingaben stehen noch da
     var jetzt = function () { return frei ? frei.jetzt + (Date.now() - geladen) / 1000 : Date.now() / 1000; };
@@ -1220,41 +1235,55 @@
     var zurAnfrage = function (art) { anfrageZeigen(huelle, eigen, andere, art); };
 
     // ---- Krankschreibung ----
-    var auWerte = function () { return {ab: angehakt('au_ab')[0] || '', tage: Number(angehakt('au_tage')[0] || 0)}; };
-    var auBis = function () {
-      var w = auWerte(), b = auPlatz.querySelector('.ph-t-bis');
-      if (b) b.textContent = w.ab && w.tage ? 'bis einschließlich ' + tagKurz(tagPlus(w.ab, w.tage - 1)) : '';
+    var auBox = null;                                    // {tasten: {Tag: Knopf}, wahl: Zeile „Di 12.01. – Do 14.01.“, zahl: „3 Tage“}
+    var auZeigen = function () {
+      if (!auBox) return;
+      var letzter = tagPlus(au.von || auTag, AU_TAGE - 1), n = 0;
+      Object.keys(auBox.tasten).forEach(function (d) {
+        var b = auBox.tasten[d], an = au.von !== '' && d >= au.von && d <= au.bis;
+        if (an) n++;
+        b.disabled = d > letzter;
+        b.classList.toggle('ph-t-an', an);
+        b.setAttribute('aria-pressed', an ? 'true' : 'false');
+      });
+      auBox.wahl.textContent = !n ? '' : au.von === au.bis ? tagKurz(au.von) : tagKurz(au.von) + ' – ' + tagKurz(au.bis);
+      auBox.zahl.textContent = !n ? '' : n === 1 ? '1 Tag' : n + ' Tage';
     };
+    /** Kalender für die Krankschreibung: von drei Tagen vor dem Termin an, höchstens 14 Tage, alle Wochen auf einmal. */
     var auZeichnen = function (tag) {
       if (tag === auTag && auPlatz.firstChild) return;
-      var alt = auWerte(), abTag = alt.ab && alt.ab <= tag && alt.ab >= tagPlus(tag, -3) ? alt.ab : tag;     // Gewähltes bleibt, soweit es noch passt
+      if (au.von && (au.von > tag || au.von < tagPlus(tag, -AU_VOR))) au = {von: '', bis: ''};     // Gewähltes bleibt, soweit es noch passt
       auTag = tag;
       auPlatz.textContent = '';
-      auPlatz.appendChild(el('p', 'ph-t-frage', 'Ab wann?'));
-      var ab = el('div', 'ph-t-ab');
-      ab.setAttribute('role', 'radiogroup');
-      ab.setAttribute('aria-label', 'Krankschreibung ab wann?');
-      [0, 1, 2, 3].forEach(function (n) {
-        var d = tagPlus(tag, -n), l = wahlFeld('radio', 'au_ab', d), t = el('span'), wort = tagWort(d, heute());
-        l.firstChild.checked = d === abTag;
-        t.appendChild(el('b', '', n === 0 ? 'ab dem Termin' : n === 1 ? '1 Tag vorher' : n + ' Tage vorher'));
-        t.appendChild(el('small', '', (/^(heute|morgen|gestern)$/.test(wort) ? wort + ', ' : '') + tagKurz(d)));
-        l.appendChild(t);
-        ab.appendChild(l);
-      });
-      auPlatz.appendChild(ab);
-      auPlatz.appendChild(el('p', 'ph-t-frage', 'Wie viele Tage?'));
-      var tage = el('div', 'ph-t-tage');
-      tage.setAttribute('role', 'radiogroup');
-      tage.setAttribute('aria-label', 'Wie viele Tage?');
-      for (var n = 1; n <= 14; n++) { var l = wahlFeld('radio', 'au_tage', String(n)); l.firstChild.checked = n === alt.tage; l.appendChild(el('span', '', String(n))); tage.appendChild(l); }
-      auPlatz.appendChild(tage);
-      var bis = el('p', 'ph-t-bis');
-      bis.setAttribute('role', 'status');
-      auPlatz.appendChild(bis);
+      auPlatz.appendChild(el('p', 'ph-t-frage', 'Von wann bis wann?'));
+      auPlatz.appendChild(el('p', 'ph-t-klein', 'Ersten und letzten Tag antippen. Nur ein Tag? Einmal antippen.'));
+      var erster = tagPlus(tag, -AU_VOR), letzter = tagPlus(tag, AU_TAGE - 1), m1 = MONATE[Number(erster.slice(5, 7)) - 1], m2 = MONATE[Number(letzter.slice(5, 7)) - 1];
+      var kasten = el('div', 'ph-z-kalender ph-t-aukal'), gitter = el('div', 'ph-z-gitter'), ergebnis = el('p', 'ph-t-bis');
+      auBox = {tasten: {}, wahl: el('b'), zahl: el('span')};
+      kasten.setAttribute('role', 'group');
+      kasten.setAttribute('aria-label', 'Krankschreibung: von wann bis wann?');
+      kasten.appendChild(el('p', 'ph-t-aumonat', m1 === m2 ? m1 : m1 + ' – ' + m2));
+      [1, 2, 3, 4, 5, 6, 0].forEach(function (n) { var s = el('span', 'ph-z-wt', WOCHENTAGE[n].slice(0, 2)); s.setAttribute('aria-hidden', 'true'); gitter.appendChild(s); });
+      for (var i = (wochentag(erster) + 6) % 7; i > 0; i--) gitter.appendChild(el('span'));
+      for (var d = erster; d <= letzter; d = tagPlus(d, 1)) (function (x) {
+        var b = el('button', 'ph-z-frei');
+        b.type = 'button';
+        b.setAttribute('aria-label', tagLang(x));
+        b.appendChild(el('span', '', String(Number(x.slice(8)))));
+        if (x === heute()) b.appendChild(el('small', '', 'heute'));
+        b.addEventListener('click', function () { au = auWahl(au, x, auTag); auZeigen(); alle('.ph-t-fehlt').forEach(function (f) { f.textContent = ''; }); });
+        auBox.tasten[x] = b;
+        gitter.appendChild(b);
+      })(d);
+      kasten.appendChild(gitter);
+      auPlatz.appendChild(kasten);
+      ergebnis.setAttribute('role', 'status');
+      ergebnis.appendChild(auBox.wahl);
+      ergebnis.appendChild(auBox.zahl);
+      auPlatz.appendChild(ergebnis);
+      auPlatz.appendChild(el('p', 'ph-t-klein', 'Frühestens 3 Tage vor dem Termin, höchstens 14 Tage.'));
       auPlatz.appendChild(el('p', 'ph-t-klein', 'Ihr Wunsch. Ob und wie lange, entscheidet die Ärztin oder der Arzt.'));
-      malen();
-      auBis();
+      auZeigen();
     };
     var auGewuenscht = function () { return angehakt('bedarf').indexOf('au') >= 0; };
     var fehlt = function (nr, text) { var f = eins('[data-seite="' + nr + '"] .ph-t-fehlt'); f.textContent = text; return false; };
@@ -1264,7 +1293,7 @@
       if (!angehakt('anlass').length && !form.elements.text.value.trim()) return fehlt(1, 'Bitte tippen Sie an, worum es geht, oder schreiben Sie es kurz.');
       // Der Teil liegt am Handy unter der Taste „Weiter“: einmal darauf hinweisen, beim zweiten Mal geht es ohne weiter
       if (!angehakt('bedarf').length && !bedarfGezeigt) { bedarfGezeigt = true; eins('.ph-t-bedarf').scrollIntoView({block: 'center'}); return fehlt(1, 'Nur wenn Sie es brauchen: Rezept oder Krankschreibung antippen. Sonst noch einmal auf „Weiter“.'); }
-      if (auGewuenscht() && !auWerte().tage) { auPlatz.scrollIntoView({block: 'center'}); return fehlt(1, 'Bitte wählen Sie, wie viele Tage.'); }
+      if (auGewuenscht() && !au.von) { auPlatz.scrollIntoView({block: 'center'}); return fehlt(1, 'Bitte tippen Sie im Kalender an, von wann bis wann.'); }
       eins('.ph-t-meldung').textContent = '';
       if (platz && gibtEs(platz)) weiterNachZeit(); else { zeitenZeichnen(); zeigen(2); }
       laden();
@@ -1295,9 +1324,9 @@
     // ---- Für wen? ----
     var person = personFelder(box, form, heute, function () { return ' für die SMS'; });
     var angaben = function () {
-      var au = auWerte(), bedarf = angehakt('bedarf');
+      var bedarf = angehakt('bedarf');
       return Object.assign({art: 'buchung', buchung: kennung(), platz: platz.platz}, person.lesen(), {anlaesse: angehakt('anlass').map(Number), text: form.elements.text.value.trim().slice(0, 120),
-        beratung: false, rezept: bedarf.indexOf('rezept') >= 0, au: auGewuenscht() ? {ab: au.ab, tage: au.tage} : null});
+        beratung: false, rezept: bedarf.indexOf('rezept') >= 0, au: auGewuenscht() ? {ab: au.von, tage: tageZahl(au.von, au.bis)} : null});
     };
     var absenden = async function (d, wann, unsicher) {
       var dieser = lauf, e = 'zu';
@@ -1356,6 +1385,8 @@
       beantwortet = '';
       platz = null;
       auTag = '';
+      au = {von: '', bis: ''};
+      auBox = null;
       auPlatz.textContent = eins('.ph-t-vorschlag').textContent = eins('.ph-t-meldung').textContent = '';
       auPlatz.hidden = true;
     };
@@ -1372,7 +1403,7 @@
       var neu = JSON.stringify(frei.anlaesse);
       if (neu !== stand) { stand = neu; anlaesseZeichnen(); }
       if (seite === 'laden' || (seite === 'anruf' && !abgelehnt)) zeigen(1, true); else if (seite === 1) vorfrage();
-      if (seite === 1 && !angehakt('au_tage').length) auZeichnen(teileZeit(frei.zeiten[0].beginn).tag);
+      if (seite === 1 && !au.von) auZeichnen(teileZeit(frei.zeiten[0].beginn).tag);
       if (seite === 2 && JSON.stringify(frei.zeiten) !== zStand) zeitenZeichnen();
     };
     var laden = async function () {
@@ -1392,7 +1423,7 @@
     form.querySelector('.ph-af-sperre').disabled = false;
     alle('.ph-t-weg[data-weg]').forEach(function (b) { b.hidden = !andere; b.addEventListener('click', function () { zurAnfrage(b.getAttribute('data-weg')); }); });
     eins('.ph-t-weiter').addEventListener('click', schritt1);
-    eins('.ph-t-auweiter').addEventListener('click', function () { if (!auWerte().tage) fehlt('au', 'Bitte wählen Sie, wie viele Tage.'); else weiterNachZeit(); });
+    eins('.ph-t-auweiter').addEventListener('click', function () { if (!au.von) fehlt('au', 'Bitte tippen Sie im Kalender an, von wann bis wann.'); else weiterNachZeit(); });
     eins('.ph-t-aendern').addEventListener('click', function () { platz = null; zeitenZeichnen(); zeigen(2); });
     eins('.ph-t-zurueck').addEventListener('click', function () {
       if (seite === 1 || (seite === 'anruf' && !abgelehnt)) { eigen.hidden = true; andere.hidden = false; kachel.focus(); return; }
@@ -1415,7 +1446,6 @@
       malen();
       if (e.target.name === 'anlass') { fehlt(1, ''); if (!gefragt()) tippen(); }
       if (e.target.value === 'au' && e.target.name === 'bedarf') { auPlatz.hidden = !e.target.checked; if (e.target.checked) { auZeichnen(platz ? teileZeit(platz.beginn).tag : auTag || teileZeit(frei.zeiten[0].beginn).tag); auPlatz.scrollIntoView({block: 'nearest'}); } }
-      if (e.target.name === 'au_ab' || e.target.name === 'au_tage') { auBis(); alle('.ph-t-fehlt').forEach(function (f) { f.textContent = ''; }); }
       if (e.target.name === 'bedarf') fehlt(1, '');
     });
     form.addEventListener('submit', function (e) { e.preventDefault(); if (seite === 1) schritt1(); else if (seite === 3) buchen(); });
@@ -2428,13 +2458,17 @@
     'per Anruf oder SMS': ['by phone or text message', 'telefon veya SMS ile', 'дзвінком або SMS', 'звонком или SMS'],
     'Dafür brauchen Sie keinen Termin.': ['You do not need an appointment for this.', 'Bunun için randevuya gerek yok.', 'Для цього запис не потрібен.', 'Для этого запись не нужна.'],
     'Meinen Sie das?': ['Do you mean this?', 'Bunu mu demek istediniz?', 'Ви маєте на увазі це?', 'Вы имеете в виду это?'],
-    'Ab wann?': ['From when?', 'Ne zamandan itibaren?', 'З якого дня?', 'С какого дня?'],
-    'Wie viele Tage?': ['How many days?', 'Kaç gün?', 'Скільки днів?', 'Сколько дней?'],
+    'Von wann bis wann?': ['From when until when?', 'Hangi tarihten hangi tarihe kadar?', 'З якого по який день?', 'С какого по какой день?'],
+    'Krankschreibung: von wann bis wann?': ['Sick note: from when until when?', 'Hastalık raporu: hangi tarihten hangi tarihe kadar?', 'Лікарняний: з якого по який день?', 'Больничный: с какого по какой день?'],
+    'Ersten und letzten Tag antippen. Nur ein Tag? Einmal antippen.': ['Tap the first and the last day. Only one day? Tap once.', 'İlk ve son güne dokunun. Sadece bir gün mü? Bir kez dokunun.', 'Торкніться першого й останнього дня. Лише один день? Торкніться один раз.', 'Нажмите на первый и последний день. Только один день? Нажмите один раз.'],
+    'Frühestens 3 Tage vor dem Termin, höchstens 14 Tage.': ['At the earliest 3 days before the appointment, 14 days at most.', 'En erken randevudan 3 gün önce, en fazla 14 gün.', 'Не раніше ніж за 3 дні до прийому, щонайбільше 14 днів.', 'Не раньше чем за 3 дня до приёма, не более 14 дней.'],
+    '1 Tag': ['1 day', '1 gün', '1 день', '1 день'],
+    'Ihr Termin ist an einem anderen Tag. Bitte prüfen Sie die Tage der Krankschreibung.': ['Your appointment is on a different day. Please check the days of the sick note.', 'Randevunuz başka bir gün. Lütfen raporun günlerini kontrol edin.', 'Ваш прийом в інший день. Перевірте дні лікарняного.', 'Ваш приём в другой день. Проверьте дни больничного.'],
     'Ihr Wunsch. Ob und wie lange, entscheidet die Ärztin oder der Arzt.': ['This is your request. The doctor decides whether and for how long.', 'Bu sizin isteğiniz. Olup olmayacağına ve süresine doktor karar verir.', 'Це ваше побажання. Чи надати й на скільки, вирішує лікар.', 'Это ваше пожелание. Дать ли и на сколько, решает врач.'],
     'Bitte beantworten Sie erst die Frage im Kasten.': ['Please answer the question in the box first.', 'Lütfen önce kutudaki soruyu yanıtlayın.', 'Спершу дайте відповідь на запитання в рамці.', 'Сначала ответьте на вопрос в рамке.'],
     'Bitte tippen Sie an, worum es geht, oder schreiben Sie es kurz.': ['Please tap what it is about, or write it briefly.', 'Lütfen şikâyetinize dokunun veya kısaca yazın.', 'Виберіть, що вас турбує, або напишіть коротко.', 'Выберите, что вас беспокоит, или напишите коротко.'],
     'Nur wenn Sie es brauchen: Rezept oder Krankschreibung antippen. Sonst noch einmal auf „Weiter“.': ['Only if you need it: tap prescription or sick note. Otherwise tap “Continue” again.', 'Yalnızca ihtiyacınız varsa reçete veya hastalık raporuna dokunun. Yoksa yeniden “Devam”a dokunun.', 'Лише якщо потрібно: торкніться «Рецепт» або «Лікарняний». Інакше ще раз натисніть «Далі».', 'Только если нужно: нажмите «Рецепт» или «Больничный». Иначе ещё раз нажмите «Далее».'],
-    'Bitte wählen Sie, wie viele Tage.': ['Please choose how many days.', 'Lütfen kaç gün olduğunu seçin.', 'Виберіть, скільки днів.', 'Выберите, сколько дней.'],
+    'Bitte tippen Sie im Kalender an, von wann bis wann.': ['Please tap in the calendar from when until when.', 'Lütfen takvimde ilk ve son güne dokunun.', 'Позначте в календарі, з якого по який день.', 'Отметьте в календаре, с какого по какой день.'],
     'Ihr nächster freier Termin': ['Your next free appointment', 'Size en yakın boş randevu', 'Найближчий вільний час', 'Ближайшее свободное время'],
     'Diesen nehmen': ['Take this one', 'Bunu al', 'Вибрати цей', 'Выбрать это'],
     'Auch möglich': ['Also possible', 'Bu da olur', 'Також можливо', 'Также возможно'],
@@ -2510,7 +2544,73 @@
     'Danke. Bitte nehmen Sie Platz.': ['Thank you. Please take a seat.', 'Teşekkürler. Lütfen oturun.', 'Дякуємо. Сідайте, будь ласка.', 'Спасибо. Присаживайтесь, пожалуйста.'],
     'Neues Quartal, keinen Termin oder neu hier? Bitte kommen Sie mit Ihrer Versichertenkarte zum Empfang.': ['New quarter, no appointment or new here? Please come to the reception desk with your insurance card.', 'Yeni çeyrek dönem, randevunuz yok mu veya ilk kez mi geldiniz? Lütfen sigorta kartınızla danışmaya gelin.', 'Новий квартал, немає запису або ви тут уперше? Підійдіть з карткою страхування до реєстратури.', 'Новый квартал, нет записи или вы здесь впервые? Подойдите с картой страхования к регистратуре.'],
     'Das hat nicht geklappt. Bitte kommen Sie zum Empfang.': ['That did not work. Please come to the reception desk.', 'Olmadı. Lütfen danışmaya gelin.', 'Не вийшло. Будь ласка, підійдіть до реєстратури.', 'Не получилось. Пожалуйста, подойдите к регистратуре.'],
-    'Bitte scannen Sie den Aushang in der Praxis.': ['Please scan the notice at the practice.', 'Lütfen muayenehanedeki kodu okutun.', 'Будь ласка, відскануйте код у практиці.', 'Пожалуйста, отсканируйте код в праксисе.']
+    'Bitte scannen Sie den Aushang in der Praxis.': ['Please scan the notice at the practice.', 'Lütfen muayenehanedeki kodu okutun.', 'Будь ласка, відскануйте код у практиці.', 'Пожалуйста, отсканируйте код в праксисе.'],
+    'Anfrage an die Praxis': ['Request to the practice', 'Muayenehaneye talep', 'Запит до практики', 'Запрос в праксис'],
+    'Wie können wir Ihnen helfen?': ['How can we help you?', 'Size nasıl yardımcı olabiliriz?', 'Чим ми можемо вам допомогти?', 'Чем мы можем вам помочь?'],
+    'Mehreres möglich.': ['You can choose more than one.', 'Birden fazla seçebilirsiniz.', 'Можна вибрати кілька.', 'Можно выбрать несколько.'],
+    'Ich bin akut krank': ['I have become ill', 'Aniden hastalandım', 'Я раптово захворів або захворіла', 'Я внезапно заболел или заболела'],
+    'Andere Termine': ['Other appointments', 'Diğer randevular', 'Інші записи', 'Другие записи'],
+    'z. B. Vorsorge oder Impfung, öffnet neue Seite': ['e.g. check-up or vaccination, opens a new page', 'örn. kontrol veya aşı, yeni sayfa açılır', 'напр. профогляд або щеплення, відкриє нову сторінку', 'напр. профосмотр или прививка, откроет новую страницу'],
+    'öffnet die Terminbuchung in neuer Seite': ['opens appointment booking in a new page', 'randevu sayfasını yeni sayfada açar', 'відкриває запис на новій сторінці', 'открывает запись на новой странице'],
+    'Folgerezept anfragen': ['Request a repeat prescription', 'Tekrar reçetesi isteyin', 'Запит на повторний рецепт', 'Запрос повторного рецепта'],
+    'Überweisung': ['Referral', 'Sevk', 'Направлення', 'Направление'],
+    'zu einer oder mehreren Fachrichtungen': ['to one or more specialists', 'bir veya birden fazla uzmanlık alanına', 'до одного або кількох фахівців', 'к одному или нескольким специалистам'],
+    'Sonstiges': ['Other', 'Diğer', 'Інше', 'Другое'],
+    'Nachricht an die Praxis': ['Message to the practice', 'Muayenehaneye mesaj', 'Повідомлення до практики', 'Сообщение в праксис'],
+    'Lob, Kritik, Anregungen – anonym, öffnet in neuer Seite': ['Praise, criticism, suggestions – anonymous, opens a new page', 'Övgü, eleştiri, öneri – anonim, yeni sayfa açılır', 'Похвала, критика, ідеї – анонімно, на новій сторінці', 'Похвала, критика, идеи – анонимно, на новой странице'],
+    'Telefon für Rückfragen': ['Phone number for questions', 'Sorular için telefon', 'Телефон для уточнень', 'Телефон для уточнений'],
+    'Rezept – welche Medikamente?': ['Prescription – which medicines?', 'Reçete – hangi ilaçlar?', 'Рецепт – які ліки?', 'Рецепт – какие лекарства?'],
+    'Name, z. B. Ramipril': ['Name, e.g. Ramipril', 'Adı, örn. Ramipril', 'Назва, напр. Ramipril', 'Название, напр. Ramipril'],
+    'Medikament': ['Medicine', 'İlaç', 'Ліки', 'Лекарство'],
+    'Stärke, z. B. 5 mg': ['Strength, e.g. 5 mg', 'Doz, örn. 5 mg', 'Дозування, напр. 5 mg', 'Дозировка, напр. 5 mg'],
+    'Stärke': ['Strength', 'Doz', 'Дозування', 'Дозировка'],
+    'Packung, z. B. N3': ['Pack size, e.g. N3', 'Paket, örn. N3', 'Упаковка, напр. N3', 'Упаковка, напр. N3'],
+    'Packungsgröße': ['Pack size', 'Paket boyutu', 'Розмір упаковки', 'Размер упаковки'],
+    'Medikament entfernen': ['Remove medicine', 'İlacı kaldır', 'Прибрати ліки', 'Убрать лекарство'],
+    '+ weiteres Medikament': ['+ another medicine', '+ başka ilaç', '+ ще одні ліки', '+ ещё одно лекарство'],
+    'Wie möchten Sie das Rezept?': ['How would you like to receive the prescription?', 'Reçeteyi nasıl almak istersiniz?', 'Як ви бажаєте отримати рецепт?', 'Как вы хотите получить рецепт?'],
+    'E-Rezept auf die Versichertenkarte': ['E-prescription on the insurance card', 'Sigorta kartına e-reçete', 'Е-рецепт на картку страхування', 'Э-рецепт на карту страхования'],
+    'In der Praxis abholen': ['Collect at the practice', 'Muayenehaneden almak', 'Забрати у практиці', 'Забрать в праксисе'],
+    'Überweisung – zu welcher Fachrichtung?': ['Referral – to which specialist?', 'Sevk – hangi uzmanlık alanına?', 'Направлення – до якого фахівця?', 'Направление – к какому специалисту?'],
+    'Fachrichtung, z. B. Kardiologie': ['Specialty, e.g. cardiology (Kardiologie)', 'Uzmanlık, örn. kardiyoloji (Kardiologie)', 'Фах, напр. кардіологія (Kardiologie)', 'Специальность, напр. кардиология (Kardiologie)'],
+    'Fachrichtung': ['Specialty', 'Uzmanlık alanı', 'Фах', 'Специальность'],
+    'Grund (kurz, freiwillig)': ['Reason (brief, optional)', 'Neden (kısaca, isteğe bağlı)', 'Причина (коротко, за бажанням)', 'Причина (кратко, по желанию)'],
+    'Grund': ['Reason', 'Neden', 'Причина', 'Причина'],
+    'Überweisung entfernen': ['Remove referral', 'Sevki kaldır', 'Прибрати направлення', 'Убрать направление'],
+    '+ weitere Überweisung': ['+ another referral', '+ başka sevk', '+ ще одне направлення', '+ ещё одно направление'],
+    'Die Überweisung liegt dann zur Abholung in der Praxis bereit.': ['The referral will then be ready for you to collect at the practice.', 'Sevk belgesini daha sonra muayenehaneden alabilirsiniz.', 'Направлення потім можна буде забрати у практиці.', 'Направление затем можно будет забрать в праксисе.'],
+    'Ihr Anliegen': ['Your request', 'Talebiniz', 'Ваш запит', 'Ваш запрос'],
+    'Ihre Nachricht': ['Your message', 'Mesajınız', 'Ваше повідомлення', 'Ваше сообщение'],
+    'Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.': ['I am a patient of the practice and consent to my details being sent to the practice in encrypted form and processed there.', 'Bu muayenehanenin hastasıyım ve bilgilerimin şifreli olarak muayenehaneye iletilmesini ve orada işlenmesini kabul ediyorum.', 'Я пацієнт або пацієнтка практики й погоджуюся, щоб мої дані передали до практики в зашифрованому вигляді й там обробили.', 'Я пациент или пациентка праксиса и соглашаюсь, чтобы мои данные были переданы в праксис в зашифрованном виде и там обработаны.'],
+    'Kein Notfallkontakt: Im Notfall 112, außerhalb der Sprechzeiten 116 117.': ['Not for emergencies: in an emergency call 112, outside opening hours 116 117.', 'Acil durumlar için değildir: acil durumda 112, muayene saatleri dışında 116 117.', 'Не для невідкладних випадків: у невідкладному стані 112, поза годинами прийому 116 117.', 'Не для экстренных случаев: в экстренном случае 112, вне часов приёма 116 117.'],
+    'Wir melden uns in der Regel am nächsten Werktag.': ['We usually get back to you on the next working day.', 'Genellikle bir sonraki iş günü size döneriz.', 'Зазвичай ми відповідаємо наступного робочого дня.', 'Обычно мы отвечаем на следующий рабочий день.'],
+    'Wir melden uns nach unserem Urlaub.': ['We will get back to you after our holiday.', 'Tatilimizden sonra size döneriz.', 'Ми відповімо після нашої відпустки.', 'Мы ответим после нашего отпуска.'],
+    'Wir melden uns, sobald die Praxis wieder geöffnet ist.': ['We will get back to you as soon as the practice is open again.', 'Muayenehane yeniden açılınca size döneriz.', 'Ми відповімо, щойно практика знову відкриється.', 'Мы ответим, как только праксис снова откроется.'],
+    'Dringend:': ['Urgent:', 'Acil:', 'Терміново:', 'Срочно:'],
+    'Vertretung': ['stand-in practice', 'vekil muayenehane', 'практика на заміну', 'замещающий праксис'],
+    'ärztlicher Bereitschaftsdienst': ['out-of-hours medical service', 'nöbetçi doktor hizmeti', 'черговий лікар', 'дежурный врач'],
+    'Anfrage senden': ['Send request', 'Talebi gönder', 'Надіслати запит', 'Отправить запрос'],
+    'verschlüsselt übertragen': ['sent encrypted', 'şifreli iletilir', 'передається зашифровано', 'передаётся в зашифрованном виде'],
+    'Vielen Dank, Ihre Anfrage ist angekommen.': ['Thank you, we have received your request.', 'Teşekkürler, talebiniz bize ulaştı.', 'Дякуємо, ваш запит надійшов.', 'Спасибо, ваш запрос получен.'],
+    'Ihre Vorgangsnummer:': ['Your reference number:', 'İşlem numaranız:', 'Номер вашого запиту:', 'Номер вашего запроса:'],
+    'Wir melden uns, wenn sie bearbeitet ist.': ['We will get back to you once it has been processed.', 'İşlendiğinde size döneriz.', 'Ми повідомимо, коли його опрацюємо.', 'Мы сообщим, когда он будет обработан.'],
+    '+ Weiteres Anliegen': ['+ Another request', '+ Başka bir talep', '+ Ще один запит', '+ Ещё один запрос'],
+    '„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.': ['“Another request” keeps your name, date of birth and phone number – you only fill in the new request.', '“Başka bir talep” ad, doğum tarihi ve telefonu korur – yalnızca yeni talebi doldurursunuz.', '«Ще один запит» зберігає ім’я, дату народження й телефон – ви заповнюєте лише новий запит.', '«Ещё один запрос» сохраняет имя, дату рождения и телефон – вы заполняете только новый запрос.'],
+    'Bitte oben mindestens ein Anliegen ankreuzen.': ['Please tick at least one request above.', 'Lütfen yukarıdan en az bir talep işaretleyin.', 'Позначте вгорі принаймні один запит.', 'Отметьте вверху хотя бы один запрос.'],
+    'Bitte zuerst die Frage oben beantworten.': ['Please answer the question above first.', 'Lütfen önce yukarıdaki soruyu yanıtlayın.', 'Спершу дайте відповідь на запитання вгорі.', 'Сначала ответьте на вопрос вверху.'],
+    'Wird verschlüsselt und gesendet …': ['Encrypting and sending …', 'Şifreleniyor ve gönderiliyor …', 'Шифруємо й надсилаємо …', 'Шифруем и отправляем …'],
+    'Die Anfrage ließ sich nicht senden. Bitte erneut versuchen oder rufen Sie uns an.': ['The request could not be sent. Please try again or call us.', 'Talep gönderilemedi. Lütfen tekrar deneyin veya bizi arayın.', 'Не вдалося надіслати запит. Спробуйте ще раз або зателефонуйте нам.', 'Не удалось отправить запрос. Попробуйте ещё раз или позвоните нам.'],
+    'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.': ['Online requests are not possible at the moment. Please call us.', 'Şu anda çevrimiçi talep mümkün değil. Lütfen bizi arayın.', 'Зараз онлайн-запити неможливі. Будь ласка, зателефонуйте нам.', 'Сейчас онлайн-запросы невозможны. Пожалуйста, позвоните нам.'],
+    'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.': ['Many requests have already come from this connection today. Please call us.', 'Bugün bu bağlantıdan çok sayıda talep geldi. Lütfen bizi arayın.', 'Із цього підключення сьогодні вже було багато запитів. Будь ласка, зателефонуйте нам.', 'С этого подключения сегодня уже было много запросов. Пожалуйста, позвоните нам.'],
+    'Das Formular ist abgelaufen. Bitte die Seite neu laden.': ['The form has expired. Please reload the page.', 'Formun süresi doldu. Lütfen sayfayı yeniden yükleyin.', 'Час форми минув. Перезавантажте сторінку.', 'Время формы истекло. Перезагрузите страницу.'],
+    'Bitte einen Moment warten und erneut senden.': ['Please wait a moment and send again.', 'Lütfen biraz bekleyip tekrar gönderin.', 'Зачекайте хвилинку й надішліть ще раз.', 'Подождите немного и отправьте ещё раз.'],
+    'Die Online-Anfrage ist gerade nicht erreichbar.': ['The online request service is not available right now.', 'Çevrimiçi talep şu anda kullanılamıyor.', 'Онлайн-запит зараз недоступний.', 'Онлайн-запрос сейчас недоступен.'],
+    'Haben Sie akute Beschwerden?': ['Do you have acute symptoms?', 'Akut şikâyetiniz mi var?', 'У вас гострі скарги?', 'У вас острые жалобы?'],
+    'Dann rufen Sie uns bitte an. Eine Nachricht lesen wir vielleicht erst später.': ['Then please call us. We may not read a message until later.', 'O zaman lütfen bizi arayın. Mesajı daha geç okuyabiliriz.', 'Тоді зателефонуйте нам. Повідомлення ми, можливо, прочитаємо пізніше.', 'Тогда позвоните нам. Сообщение мы, возможно, прочитаем позже.'],
+    'Akuttermin buchen': ['Book an urgent appointment', 'Acil randevu al', 'Записатися терміново', 'Записаться срочно'],
+    'Nein, nur Nachricht': ['No, just a message', 'Hayır, yalnızca mesaj', 'Ні, лише повідомлення', 'Нет, только сообщение'],
+    'Weiter zur Nachricht': ['Continue to the message', 'Mesaja devam et', 'Далі до повідомлення', 'Далее к сообщению'],
+    'Schließen': ['Close', 'Kapat', 'Закрити', 'Закрыть']
   };
   /** Die Wortsuche versteht nur Deutsch; deshalb steht in jeder anderen Sprache dieser Satz dauerhaft unter der Notfallzeile. */
   var NOTFALL_MEHR = {en: 'Chest pain, trouble breathing, paralysis, heavy bleeding or very unwell? Call 112 now. If in doubt, call too.',
@@ -2519,7 +2619,15 @@
     ru: 'Боль в груди, трудно дышать, паралич, сильное кровотечение или очень плохо? Немедленно звоните 112. Если сомневаетесь, тоже звоните.'};
   var ZEITWORTE = {en: {um: 'at', ab: 'from', heute: 'today', morgen: 'tomorrow'}, tr: {um: 'saat', ab: 'en erken', heute: 'bugün', morgen: 'yarın'}, uk: {um: 'о', ab: 'з', heute: 'сьогодні', morgen: 'завтра'}, ru: {um: 'в', ab: 'с', heute: 'сегодня', morgen: 'завтра'}};
   var SCHRITT = {en: 'Step $1 of 3', tr: 'Adım $1 / 3', uk: 'Крок $1 з 3', ru: 'Шаг $1 из 3'};
+  var TAGE = {en: '$1 days', tr: '$1 gün', uk: 'Днів: $1', ru: 'Дней: $1'};
   var NAECHSTE = {en: 'This time has just been taken. The next free one is ', tr: 'Bu saat az önce alındı. Sıradaki boş saat: ', uk: 'Цей час щойно зайняли. Наступний вільний: ', ru: 'Это время только что заняли. Следующее свободное: '};
+  var ANLIEGEN = {en: 'Send $1 requests', tr: '$1 talebi gönder', uk: 'Надіслати запити: $1', ru: 'Отправить запросы: $1'};
+  var TERMIN_WANN = {en: 'Appointment ', tr: 'Randevu: ', uk: 'Запис: ', ru: 'Запись: '};
+  var AKUT_WANN = {en: 'The next urgent appointment is ', tr: 'En yakın acil randevu: ', uk: 'Найближчий терміновий прийом: ', ru: 'Ближайший срочный приём: '};
+  var RUFNUMMER = {en: ', phone', tr: ', telefon', uk: ', телефон', ru: ', телефон'};
+  var MELDEN_AB = {en: 'We will get back to you from ', tr: 'Size şu tarihten itibaren döneriz: ', uk: 'Ми відповімо, починаючи з: ', ru: 'Мы ответим, начиная с: '};
+  var ZU_VON_BIS = {en: ['We are on holiday from $1 to $2.', 'The practice is closed from $1 to $2.'], tr: ['$1 – $2 arasında tatildeyiz.', 'Muayenehane $1 – $2 arasında kapalı.'],
+    uk: ['Ми у відпустці з $1 до $2.', 'Практика зачинена з $1 до $2.'], ru: ['Мы в отпуске с $1 до $2.', 'Праксис закрыт с $1 до $2.']};
   var NAMEN = {};
   /** Wochentage und Monate aus dem Browser: Wort → Wort. */
   function zeitNamen(sprache) {
@@ -2533,7 +2641,7 @@
   function zeitUebersetzt(text, sprache) {
     var n = zeitNamen(sprache), z = ZEITWORTE[sprache], fremd = false;
     var o = text.replace(/[\u00a0 ]Uhr/g, '').replace(/[A-Za-zÄÖÜäöüß]+/g, function (w) { var k = w.toLowerCase(), hat = Object.prototype.hasOwnProperty, x = hat.call(z, k) ? z[k] : hat.call(n, w) ? n[w] : ''; if (!x) fremd = true; return x && w !== k && hat.call(z, k) ? x.charAt(0).toUpperCase() + x.slice(1) : x || w; });
-    return fremd || !/[A-Za-zÄÖÜäöüß]/.test(text) ? null : o.replace(/([0-9]+)\. (?=[^0-9])/g, '$1 ');
+    return fremd || !/[A-Za-zÄÖÜäöüß]/.test(text) ? null : o.replace(/(^|[^.0-9])([0-9]+)\. (?=[^0-9])/g, '$1$2 ');
   }
   /** Ein Text in der gewählten Sprache; null = bleibt, wie er ist. */
   function uebersetzt(text, sprache) {
@@ -2542,11 +2650,21 @@
     if (Object.prototype.hasOwnProperty.call(UEBERSETZT, kern)) o = UEBERSETZT[kern][nr];
     else if ((m = kern.match(/^(?:Akuttermin, )?Schritt ([1-3]) von 3 · (.+)$/))) o = SCHRITT[sprache].replace('$1', m[1]) + ' · ' + (uebersetzt(m[2], sprache) || m[2]);
     else if ((m = kern.match(/^Diese Zeit ist gerade weg\. Die nächste freie ist (.+)\.$/))) o = NAECHSTE[sprache] + (zeitUebersetzt(m[1], sprache) || m[1]) + '.';
+    else if ((m = kern.match(/^([0-9]+) Anliegen senden$/))) o = ANLIEGEN[sprache].replace('$1', m[1]);
+    else if ((m = kern.match(/^Termin (.+)$/))) o = (m = zeitUebersetzt(m[1], sprache)) === null ? null : TERMIN_WANN[sprache] + m;
+    else if ((m = kern.match(/^Der nächste Akuttermin ist (.+)\.$/))) o = AKUT_WANN[sprache] + (zeitUebersetzt(m[1], sprache) || m[1]) + '.';
+    else if ((m = kern.match(/^(Wir sind|Die Praxis ist) vom ([0-9.]+) bis ([0-9.]+) (?:im Urlaub|geschlossen)\.$/))) o = ZU_VON_BIS[sprache][m[1] === 'Wir sind' ? 0 : 1].replace('$1', m[2]).replace('$2', m[3]);
+    else if ((m = kern.match(/^Wir melden uns ab (.+)$/))) o = (m = zeitUebersetzt(m[1], sprache)) === null ? null : MELDEN_AB[sprache] + m;
+    else if ((m = kern.match(/^(.+[.!?]) (Wir melden uns.+)$/))) { var vorn = uebersetzt(m[1], sprache), hinten = uebersetzt(m[2], sprache); o = vorn === null || hinten === null ? null : vorn + ' ' + hinten; }     // nie halb
+    else if (kern === 'Dringend: Vertretung') o = uebersetzt('Dringend:', sprache) + ' ' + uebersetzt('Vertretung', sprache);
+    else if ((m = kern.match(/^(.+), Telefon$/))) o = (uebersetzt(m[1], sprache) || m[1]) + RUFNUMMER[sprache];     // der Name der Praxis bleibt
+    else if ((m = kern.match(/^\. (.+)$/))) o = (m = uebersetzt(m[1], sprache)) === null ? null : '. ' + m;     // steht hinter der Vorgangsnummer
+    else if ((m = kern.match(/^([0-9]+) Tage$/))) o = TAGE[sprache].replace('$1', m[1]);
     else o = zeitUebersetzt(kern, sprache);
     return o === null ? null : text.match(/^\s*/)[0] + o + text.match(/\s*$/)[0];
   }
   var sprache = 'de', sprachKisten = [];
-  /** Sprachwahl über ein Formular setzen und seine Anzeige übersetzen, auch was später dazukommt. */
+  /** Sprachwahl über ein Formular setzen und seine Anzeige übersetzen, auch was später dazukommt. Die Kopfzeile des Fensters wird nur übersetzt. */
   function spracheEinrichten(box) {
     if (box.phSprache || typeof MutationObserver === 'undefined' || typeof WeakMap === 'undefined' || typeof Intl === 'undefined') return;
     var texte = new WeakMap(), reihe = el('div', 'ph-sprachen'), mehr = el('p', 'ph-t-klein ph-sprach-notfall');
@@ -2575,8 +2693,9 @@
       reihe.appendChild(b);
     });
     var stelle = box.querySelector('.ph-t-notfall');
+    if (!box.classList.contains('ph-af-kopf')) box.insertBefore(reihe, box.firstChild);
+    if (!stelle && box.querySelector('.ph-af-kacheln')) stelle = reihe;      // Übersicht: Auch „Sonstiges“ erkennt Notfallwörter nur auf Deutsch
     if (stelle) stelle.parentNode.insertBefore(mehr, stelle.nextSibling);
-    box.insertBefore(reihe, box.firstChild);
     var alles = function () {
       Array.prototype.forEach.call(reihe.children, function (b) { b.setAttribute('aria-pressed', b.lang === sprache ? 'true' : 'false'); });
       mehr.textContent = NOTFALL_MEHR[sprache] || ''; mehr.hidden = !stelle || sprache === 'de';
@@ -2589,7 +2708,7 @@
     sprachKisten.push(alles);
     alles();
   }
-  /** Die Praxis bietet Sprachen an: an allen Terminformularen der Seite zeigen. */
+  /** Die Praxis bietet Sprachen an: an allen Terminformularen der Seite zeigen, ab 0.27.0 auch auf der Übersicht mit den Kacheln und im Formular der Online-Anfrage. */
   function sprachenZeigen() {
     if (!sprachKisten.length) {
       var gemerkt = '';
@@ -2598,6 +2717,8 @@
       sprache = SPRACHEN.some(function (s) { return s[0] === (gemerkt || browser); }) ? gemerkt || browser : 'de';
     }
     document.querySelectorAll('.ph-termin, .ph-da').forEach(spracheEinrichten);
+    document.querySelectorAll('.ph-af-kacheln').forEach(function (k) { spracheEinrichten(k.closest('.ph-anfrage')); });
+    document.querySelectorAll('.ph-af-kopf').forEach(spracheEinrichten);
   }
 
   /** Seite /?pa#<Code>: am Eingang anmelden. Die Antwort ist immer dieselbe; ob es einen Termin gibt, prüft erst der Praxisserver. */
@@ -2669,7 +2790,7 @@
     direktlink(fenster, oeffnen);
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {quartalAb: quartalAb, besuchAb: besuchAb, besuchHindernis: besuchHindernis, besuchFragen: besuchFragen, uebersetzt: uebersetzt, UEBERSETZT: UEBERSETZT, linkWert: linkWert, artZu: artZu, filterNeu: filterNeu, zeitenGefiltert: zeitenGefiltert, amNaechsten: amNaechsten, dreiVorschlaege: dreiVorschlaege, filterTage: filterTage, monatPlus: monatPlus, linkLesen: linkLesen, linkListe: linkListe, darfVerschieben: darfVerschieben, mussWarnen: mussWarnen, darfNeuWaehlen: darfNeuWaehlen, regelZu: regelZu, zeitenZu: zeitenZu, satzZeit: satzZeit, kalenderDatei: kalenderDatei, wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
+  if (typeof module === 'object' && module.exports) module.exports = {auWahl: auWahl, tageZahl: tageZahl, AU: [AU_VOR, AU_TAGE], quartalAb: quartalAb, besuchAb: besuchAb, besuchHindernis: besuchHindernis, besuchFragen: besuchFragen, uebersetzt: uebersetzt, UEBERSETZT: UEBERSETZT, linkWert: linkWert, artZu: artZu, filterNeu: filterNeu, zeitenGefiltert: zeitenGefiltert, amNaechsten: amNaechsten, dreiVorschlaege: dreiVorschlaege, filterTage: filterTage, monatPlus: monatPlus, linkLesen: linkLesen, linkListe: linkListe, darfVerschieben: darfVerschieben, mussWarnen: mussWarnen, darfNeuWaehlen: darfNeuWaehlen, regelZu: regelZu, zeitenZu: zeitenZu, satzZeit: satzZeit, kalenderDatei: kalenderDatei, wortsuche: wortsuche, handyNummer: handyNummer, geburtstag: geburtstag, wannText: wannText, terminSenden: terminSenden, ticketVorrat: ticketVorrat, ANLASS_SYMBOLE: ANLASS_SYMBOLE, TERMIN_INFO: TERMIN_INFO, TERMIN_INFO2: TERMIN_INFO2, TERMIN_STUFE: TERMIN_STUFE, urlaub: urlaub, antwortSatz: antwortSatz, hatLink: hatLink, LINK: LINK, ADRESSE: ADRESSE, GETRENNT: GETRENNT, bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, auffuellen: auffuellen, STUFEN: STUFEN, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

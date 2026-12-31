@@ -161,6 +161,9 @@ class Akuttermin(unittest.TestCase):
             .filter(e => e.scrollWidth > e.clientWidth + 2).map(e => e.className)""")
         self.assertEqual(quer, [], 'nichts läuft über')
 
+    def tag(self, t, name):
+        return t.locator('.ph-t-aukal').get_by_role('button', name=name, exact=True)
+
     def bis_angaben(self, s):
         """Schritt 1 und 2 so kurz wie möglich: ein Anlass, ein Bedarf, die nächste Zeit."""
         t = s.locator('.ph-termin')
@@ -206,6 +209,13 @@ class Akuttermin(unittest.TestCase):
             expect(box).to_contain_text(t)
         self.bild(s, 'sprache-en-390')
         s.locator('.ph-t-anlaesse label', has_text='Fever').click()
+        s.locator('.ph-t-bedarf label', has_text='Sick note').click()
+        for t in ('From when until when?', 'Tap the first and the last day', 'January', 'today', 'At the earliest 3 days before'):
+            expect(box.locator('.ph-t-au')).to_contain_text(t)
+        box.get_by_role('button', name='Thursday, 14 January', exact=True).click()
+        expect(box.locator('.ph-t-bis')).to_contain_text('3 days')
+        self.bild(s, 'sprache-en-au-390')
+        s.locator('.ph-t-bedarf label', has_text='Sick note').click()
         s.locator('.ph-t-bedarf label', has_text='Prescription').click()
         s.get_by_role('button', name='Continue').click()
         expect(box).to_contain_text('Your next free appointment')
@@ -241,6 +251,47 @@ class Akuttermin(unittest.TestCase):
         self.assertFalse(any('Mustermann' in u or 'AAAA' in u for u in self.adressen))
         a = self.angebot([])
         self.assertEqual([p['platz'] for p in a['pakete']], [''])
+
+    def test_sprachwahl_auf_der_uebersicht(self):
+        """Schon auf der Übersicht mit den Kacheln: Die Wahl gilt in der Online-Anfrage und im Akuttermin weiter und lässt sich überall zurücknehmen."""
+        self.angebot()
+        s = self.seite('/praxis/')
+        s.locator('.ph-af-knopf').click()
+        expect(s.locator('.ph-t-kachel')).to_contain_text('Termin heute')
+        self.assertEqual(s.locator('.ph-sprachen').count(), 0)
+        self.kontext.close()
+        for breite in (390, 1440):
+            with self.subTest(breite=breite):
+                self.setUp()
+                self.angebot(texte={**TEXTE, 'sprachen': True})
+                s = self.seite('/praxis/', breite)
+                s.locator('.ph-af-knopf').click()
+                box, fenster = s.locator('.ph-anfrage:not(.ph-termin)'), s.locator('dialog')
+                expect(box.locator('.ph-sprachen')).to_have_count(1)
+                self.assertFalse(box.locator('.ph-sprach-notfall').is_visible())
+                self.bild(s, f'uebersicht-de-{breite}')
+                box.get_by_role('button', name='English').click()
+                for t in ('Request to the practice', 'How can we help you?', 'Appointment today', 'Repeat', 'Referral', 'Call 112 now'):
+                    expect(fenster).to_contain_text(t if t != 'Repeat' else 'Request a repeat prescription')
+                self.bild(s, f'uebersicht-en-{breite}')
+                # Rezept: Formular in der Sprache, neue Zeile auch, und zurück ins Deutsche
+                box.locator('.ph-af-kachel', has=s.locator('input[value=rezept]')).click()
+                box.get_by_role('button', name='+ another medicine').click()
+                self.assertEqual(box.locator('[name=med_name]').nth(1).get_attribute('placeholder'), 'Name, e.g. Ramipril')
+                for t in ('First name', 'How would you like to receive the prescription?', 'Not for emergencies', 'Send request'):
+                    expect(box).to_contain_text(t)
+                self.bild(s, f'uebersicht-rezept-en-{breite}')
+                self.assertTrue(s.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                box.get_by_role('button', name='Deutsch').click()
+                self.assertEqual(box.locator('[name=med_name]').nth(1).get_attribute('placeholder'), 'Name, z. B. Ramipril')
+                expect(box.locator('.ph-af-senden')).to_have_text('Anfrage senden')
+                # Akuttermin: dieselbe Sprache ohne neue Wahl
+                box.get_by_role('button', name='Türkçe').click()
+                box.locator('.ph-t-kachel').click()
+                expect(s.locator('.ph-termin:not(.ph-arten)')).to_contain_text('Acil durum mu?')
+                self.assertEqual(s.locator('.ph-termin:not(.ph-arten) .ph-sprachen').count(), 1)
+                self.kontext.close()
+        self.setUp()
 
     def test_sonstiges_erkennt_akutes(self):
         """Akute Beschwerden unter „Sonstiges“: Vorschlag Akuttermin beim Tippen, bei Notfallwörtern die 112; vorher geht nichts hinaus."""
@@ -331,10 +382,11 @@ class Akuttermin(unittest.TestCase):
                 # Krankschreibung
                 t.locator('.ph-t-bedarf .ph-t-wahl', has_text='Krankschreibung').click()
                 weiter.click()
-                expect(t.locator('[data-seite="1"] .ph-t-fehlt')).to_contain_text('wie viele Tage')
-                expect(t.locator('.ph-t-ab')).to_contain_text('heute, Di 12.01.')
-                t.locator('.ph-t-tage .ph-t-wahl').nth(2).click()
-                expect(t.locator('.ph-t-bis')).to_have_text('bis einschließlich Do 14.01.')
+                expect(t.locator('[data-seite="1"] .ph-t-fehlt')).to_contain_text('von wann bis wann')
+                expect(self.tag(t, 'Dienstag, 12. Januar')).to_contain_text('heute')
+                self.assertEqual(t.locator('.ph-t-aukal button:enabled').count(), 17, 'drei Tage zurück, der Termintag und 13 danach')
+                self.tag(t, 'Donnerstag, 14. Januar').click()                     # ein Klick: ab dem Termin
+                expect(t.locator('.ph-t-bis')).to_have_text('Di 12.01. – Do 14.01.3 Tage')
                 self.handlich(s)
                 self.bild(s, f'5-au-{breite}')
                 weiter.click()
@@ -346,10 +398,10 @@ class Akuttermin(unittest.TestCase):
                 # anderer Tag: nur die Krankschreibung noch einmal
                 t.locator('.ph-t-zeit', has_text='08:10').click()
                 expect(t.locator('[data-seite=au]')).to_contain_text('Ihr Termin ist an einem anderen Tag')
-                expect(t.locator('.ph-t-ab')).to_contain_text('morgen, Mi 13.01.')
-                # Die Auswahl bleibt: „ab heute“ heißt jetzt „1 Tag vorher“, drei Tage bleiben drei Tage
-                expect(t.locator('.ph-t-ab .ph-t-an')).to_contain_text('1 Tag vorher')
-                expect(t.locator('.ph-t-bis')).to_have_text('bis einschließlich Do 14.01.')
+                # Die Auswahl bleibt; gerechnet wird ab dem neuen Termintag
+                expect(t.locator('.ph-t-bis')).to_have_text('Di 12.01. – Do 14.01.3 Tage')
+                expect(self.tag(t, 'Sonntag, 10. Januar')).to_be_enabled()
+                expect(self.tag(t, 'Samstag, 9. Januar')).to_have_count(0)
                 self.bild(s, f'7-au-anderer-tag-{breite}')
                 t.locator('.ph-t-auweiter').click()
                 expect(t.locator('.ph-t-gewaehlt')).to_contain_text('Mittwoch, 13. Januar, 08:10 Uhr')
@@ -486,12 +538,20 @@ class Akuttermin(unittest.TestCase):
             t = s.locator('.ph-termin')
             t.locator('.ph-t-wahl', has_text='Fieber').click()
             t.locator('.ph-t-wahl', has_text='Krankschreibung').click()
-            for teil in ('heute, Mo 01.03.', 'gestern, So 28.02.', 'Sa 27.02.', 'Fr 26.02.'):
-                expect(t.locator('.ph-t-ab')).to_contain_text(teil)
-            t.locator('.ph-t-ab .ph-t-wahl').nth(3).click()
-            t.locator('.ph-t-tage .ph-t-wahl').nth(13).click()
-            expect(t.locator('.ph-t-bis')).to_have_text('bis einschließlich Do 11.03.')
-            expect(t.locator('.ph-t-tage')).to_be_in_viewport(ratio=1)
+            expect(t.locator('.ph-t-aumonat')).to_have_text('Februar – März')
+            bis = t.locator('.ph-t-bis')
+            self.tag(t, 'Freitag, 26. Februar').click()
+            expect(bis).to_have_text('Fr 26.02.1 Tag')                             # nur ein Tag, drei Tage zurück
+            self.bild(s, '17-au-ein-tag-390')
+            expect(self.tag(t, 'Freitag, 12. März')).to_be_disabled()              # von dort an höchstens 14 Tage
+            self.tag(t, 'Samstag, 27. Februar').click()
+            expect(bis).to_have_text('Fr 26.02. – Sa 27.02.2 Tage')                # ganz in der Vergangenheit
+            self.tag(t, 'Donnerstag, 11. März').click()
+            expect(bis).to_have_text('Fr 26.02. – Do 11.03.14 Tage')
+            self.assertEqual(t.locator('.ph-t-aukal [aria-pressed=true]').count(), 14)
+            expect(t.locator('.ph-t-aukal')).to_be_in_viewport(ratio=1)
+            self.handlich(s)
+            self.bild(s, '17-au-monatswechsel-390')
             t.locator('.ph-t-weiter').click()
             t.get_by_role('button', name='Diesen nehmen').click()
             t.locator('.ph-t-wahl', has_text='Für mein Kind').click()
