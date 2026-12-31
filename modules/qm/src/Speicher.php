@@ -2,12 +2,12 @@
 declare(strict_types=1);
 namespace PraxisherzQm;
 
-/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke, Fehlerbuch, Teambesprechung); Schema über user_version. */
+/** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf, Kühlschränke, Fehlerbuch, Teambesprechung, Team-Ecke); Schema über user_version. */
 final class Speicher {
     public static string $data = '/var/lib/praxisherz/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /** Ordner beim ersten Start (eigene Gliederung, frei änderbar). */
     public const ORDNER = ['1 Praxisführung und Organisation', '2 Hygiene und Medizinprodukte', '3 Notfallmanagement', '4 Arbeitsschutz',
@@ -139,6 +139,7 @@ final class Speicher {
         if ($v < 4) self::fehlerbuch($pdo);
         if ($v < 5) self::besprechung($pdo);
         if ($v < 6) { self::austausch($pdo); self::sicherheit($pdo); self::lernen($pdo); }
+        if ($v < 7) self::teamecke($pdo);
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 
@@ -396,6 +397,21 @@ final class Speicher {
             geaendert INTEGER NOT NULL,
             geaendert_von TEXT NOT NULL
         )");
+    }
+
+    /** Team-Ecke (Teamecke.php): Fragen mit Antworten, Danke-Karten, Ziehungen, Ziele, Steckbriefe und Fragenvorrat. */
+    private static function teamecke(\PDO $pdo): void {
+        $pdo->exec("CREATE TABLE team_danke (id INTEGER PRIMARY KEY AUTOINCREMENT, login TEXT NOT NULL, name TEXT NOT NULL, an_login TEXT NOT NULL DEFAULT '', an_name TEXT NOT NULL, text TEXT NOT NULL, angelegt INTEGER NOT NULL, gefreut INTEGER NOT NULL DEFAULT 0)");      // an_login = '': an eine Gruppe
+        $pdo->exec('CREATE INDEX team_danke_an ON team_danke (an_login, angelegt)');
+        // art woche|schaetz|quiz; loesung vor dem Auflösen nur, wenn sie aus dem Vorrat kommt (steht dann nirgends in der Seite)
+        $pdo->exec("CREATE TABLE team_fragen (id INTEGER PRIMARY KEY AUTOINCREMENT, art TEXT NOT NULL, frage TEXT NOT NULL, gewinn TEXT NOT NULL DEFAULT '', bis TEXT NOT NULL DEFAULT '', loesung TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL DEFAULT 'offen', gewinner TEXT NOT NULL DEFAULT '', login TEXT NOT NULL, name TEXT NOT NULL, angelegt INTEGER NOT NULL)");
+        $pdo->exec('CREATE TABLE team_antworten (frage INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, am INTEGER NOT NULL, PRIMARY KEY (frage, login)) WITHOUT ROWID');
+        $pdo->exec('CREATE TABLE team_held (monat TEXT PRIMARY KEY, name TEXT NOT NULL, am INTEGER NOT NULL) WITHOUT ROWID');
+        $pdo->exec("CREATE TABLE team_ziele (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, belohnung TEXT NOT NULL, art TEXT NOT NULL, angelegt INTEGER NOT NULL, geschafft INTEGER NOT NULL DEFAULT 0)");
+        $pdo->exec("CREATE TABLE team_steck (login TEXT PRIMARY KEY, name TEXT NOT NULL, als TEXT NOT NULL, freue TEXT NOT NULL DEFAULT '', weiss TEXT NOT NULL DEFAULT '', am INTEGER NOT NULL) WITHOUT ROWID");
+        $pdo->exec("CREATE TABLE team_vorrat (id INTEGER PRIMARY KEY AUTOINCREMENT, art TEXT NOT NULL, frage TEXT NOT NULL, loesung TEXT NOT NULL DEFAULT '', woher TEXT NOT NULL DEFAULT '', monat INTEGER NOT NULL DEFAULT 0, verwendet INTEGER NOT NULL DEFAULT 0)");
+        $st = $pdo->prepare('INSERT INTO team_vorrat (art, frage, loesung, woher, monat) VALUES (?, ?, ?, ?, ?)');
+        foreach (Teamecke::GRUND as $g) $st->execute($g);
     }
 
     /**

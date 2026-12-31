@@ -9,7 +9,7 @@ namespace PraxisherzQm;
 final class Seiten {
     /** Pfad → Recht zum Öffnen ('' = alle mit Zugang zum QM). */
     public const PFADE = ['/notfall' => '', '/gefaehrdung' => '', '/gefaehrdung/druck' => '', '/fortbildung' => '', '/fortbildung/einarbeitung' => '', '/fortbildung/stand' => 'fortbildung', '/fortbildung/druck' => 'fortbildung', '/wunde' => '', '/wunde/bearbeiten' => '', '/vorlagen' => '', '/vorlagen/briefe' => '', '/vorlagen/pruefen' => '',
-        '/brett' => '', '/diskussion' => '', '/wissen' => '', '/wissen/markierungen' => '', '/wissen/markierungen/druck' => ''];
+        '/brett' => '', '/teamecke' => '', '/diskussion' => '', '/wissen' => '', '/wissen/markierungen' => '', '/wissen/markierungen/druck' => ''];
 
     private static function id(array $p, string $feld): int { return is_string($p[$feld] ?? null) && ctype_digit($p[$feld]) && strlen($p[$feld]) < 12 ? (int)$p[$feld] : 0; }
 
@@ -92,6 +92,9 @@ final class Seiten {
             case 'brett-abhaengen': $darf($r['vorlegen']); Brett::abhaengen($id('m')); return [$u('/brett', ['m' => $id('m')]), 'brett-ab'];
             case 'brett-loeschen': Brett::loeschen($id('m'), $wer['login'], $r['vorlegen']); return [$u('/brett'), 'brett-weg'];
             case 'brett-gelesen': Brett::gelesen($id('m'), $wer); return [str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/brett') ? $u('/brett', ['m' => $id('m')]) : $u('/') . '#brett', 'gelesen'];
+            // Team-Ecke: mitmachen dürfen alle; Fragen, Ziel und Ziehung das Spaßamt oder wer vorlegen darf; das Spaßamt vergibt, wer vorlegen darf
+            case 'team-danke': case 'team-danke-weg': case 'team-freut': case 'team-antwort': case 'team-antwort-weg': case 'team-steck': case 'team-steck-weg': case 'team-amt':
+            case 'team-woche': case 'team-raten': case 'team-aufloesen': case 'team-ziehen': case 'team-ziel': case 'team-ziel-ok': case 'team-vorrat': case 'team-vorrat-weg': return self::teamecke($aktion, $p, $r, $wer, $k);
             // Diskussionen: mitreden dürfen alle, leiten wer begonnen hat oder vorlegen darf (prüft Diskussion)
             case 'dis-neu': return [$u('/diskussion', ['d' => Diskussion::beginnen($p, $wer)]), 'dis-neu'];
             case 'dis-aendern': Diskussion::aendern($id('d'), $p, $wer['login'], $r['vorlegen']); return [$u('/diskussion', ['d' => $id('d')]), 'gespeichert'];
@@ -151,7 +154,7 @@ final class Seiten {
             // Einstellungen des Moduls
             case 'qm-einstellung':
                 $darf($r['admin']);
-                if (!in_array($was = $p['was'] ?? '', ['vier_augen', 'wunde_an'], true)) throw new \InvalidArgumentException('Unbekannte Einstellung.');
+                if (!in_array($was = $p['was'] ?? '', ['vier_augen', 'wunde_an', 'team_an'], true)) throw new \InvalidArgumentException('Unbekannte Einstellung.');
                 Kuehl::einstSetzen($was, ($p['an'] ?? '') === '1' ? '1' : '0');
                 return [$u('/') . '#einstellungen', 'einstellung'];
             // Wissen und Markierungen
@@ -163,6 +166,34 @@ final class Seiten {
             case 'markierung-loeschen': $darf($r['schreiben']); Wissen::markierungWeg($id('m')); return [$u('/wissen/markierungen'), 'markierung-weg'];
         }
         return null;
+    }
+
+    /** @return array{0:string,1:string} */
+    private static function teamecke(string $aktion, array $p, array $r, array $wer, \PraxisherzModul $k): array {
+        if (!Teamecke::an()) throw new \InvalidArgumentException('Die Team-Ecke ist ausgeschaltet.');
+        $id = self::id($p, 'id');
+        $zu = static fn(string $anker): string => Ansicht::u('/teamecke') . '#' . $anker;
+        if (in_array($aktion, ['team-woche', 'team-raten', 'team-aufloesen', 'team-ziehen', 'team-ziel', 'team-ziel-ok', 'team-vorrat', 'team-vorrat-weg'], true) && !Teamecke::leitet($wer['login'], $r['vorlegen'])) throw new \InvalidArgumentException('Das macht das Spaßamt oder wer Dokumente vorlegen darf.');
+        switch ($aktion) {
+            case 'team-danke': Teamecke::danken($p, $k->personen(), $wer); return [$zu('danke'), 'team-danke'];
+            case 'team-freut': Teamecke::freut($id, $wer['login']); return [str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/teamecke') ? $zu('danke') : Ansicht::u('/') . '#team', 'gespeichert'];
+            case 'team-danke-weg': Teamecke::dankeWeg($id, $wer['login'], $r['vorlegen']); return [$zu('danke'), 'team-weg'];
+            case 'team-antwort': Teamecke::antworten($id, $p['text'] ?? '', $wer); return [str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/teamecke') ? $zu(Teamecke::art($id) === 'woche' ? 'woche' : 'raten') : Ansicht::u('/') . '#team', 'team-antwort'];
+            case 'team-antwort-weg': Teamecke::antwortWeg($id, $p['login'] ?? '', $wer['login'], $r['vorlegen']); return [$zu('woche'), 'team-weg'];
+            case 'team-steck': Teamecke::steckSpeichern($p, $wer); return [$zu('steckbriefe'), 'gespeichert'];
+            case 'team-steck-weg': Teamecke::steckWeg($p['login'] ?? '', $wer['login'], $r['vorlegen']); return [$zu('steckbriefe'), 'team-weg'];
+            case 'team-amt':
+                if (!$r['vorlegen']) throw new \InvalidArgumentException('Dafür fehlt Ihnen das Recht (Einrichtung → Benutzer und Gruppen).');
+                Teamecke::amtSetzen($p, $k->personen()); return [Ansicht::u('/teamecke'), 'gespeichert'];
+            case 'team-woche': Teamecke::wocheNeu($p, $wer); return [$zu('woche'), 'team-frage'];
+            case 'team-raten': Teamecke::ratenNeu($p, $wer); return [$zu('raten'), 'team-frage'];
+            case 'team-aufloesen': return [$zu('raten'), Teamecke::aufloesen($id, $p['loesung'] ?? '') !== '' ? 'team-geloest' : 'team-niemand'];
+            case 'team-ziehen': Teamecke::ziehen(count($k->personen())); return [$zu('held'), 'team-gezogen'];
+            case 'team-ziel': Teamecke::zielNeu($p); return [$zu('ziel'), 'gespeichert'];
+            case 'team-ziel-ok': Teamecke::zielGeschafft($id); return [$zu('ziel'), 'team-ziel-ok'];
+            case 'team-vorrat': Teamecke::vorratNeu($p); return [$zu('vorrat'), 'gespeichert'];
+            default: Teamecke::vorratWeg($id); return [$zu('vorrat'), 'team-weg'];
+        }
     }
 
     // ---- Seiten -------------------------------------------------------------------------------------------------------------
@@ -180,6 +211,7 @@ final class Seiten {
     public static function zeigen(string $seite, array $q, string $meldung, \PraxisherzModul $k): string {
         return match ($seite) {
             '/brett' => BrettAnsicht::seite($q, $meldung, Ansicht::$r['vorlegen'] ? $k->personen() : []),
+            '/teamecke' => TeameckeAnsicht::seite($meldung, $k->personen()),
             '/diskussion' => DiskussionAnsicht::seite($q, $meldung),
             '/notfall' => Ansicht::notfall($meldung),
             '/fortbildung' => LernAnsicht::lektionen($q, $meldung, $k->personen()),
@@ -198,7 +230,7 @@ final class Seiten {
 
     /** Beiträge zur Morgenübersicht. @return list<array> */
     public static function hinweise(array $wer, array $r, string $base): array {
-        return array_merge(Gefaehrdung::hinweise($r, $base), Lektionen::hinweise($wer['login'], $base), Brett::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
+        return array_merge(Gefaehrdung::hinweise($r, $base), Lektionen::hinweise($wer['login'], $base), Brett::hinweise($wer['login'], $r['vorlegen'], $base), Teamecke::hinweise($wer['login'], $r['vorlegen'], $base), $r['schreiben'] ? Wissen::hinweise($base) : []);
     }
 
     /** Einmal am Tag Abgelaufenes löschen; die Startseite fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig. */
@@ -206,6 +238,7 @@ final class Seiten {
         $f = Speicher::ordner('tmp') . '/aufgeraeumt';
         if (is_file($f) && date('Y-m-d', (int)filemtime($f)) === date('Y-m-d')) return;
         Brett::aufraeumen();
+        Teamecke::aufraeumen();
         Diskussion::aufraeumen();
         Lektionen::aufraeumen();
         Dateien::aufraeumen();
