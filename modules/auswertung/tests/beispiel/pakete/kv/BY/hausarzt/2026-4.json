@@ -186,5 +186,33 @@
   "faelle": [
    "VP"
   ]
- }
+ },
+ "regeln": [
+  {
+   "kennung": "hzv-kandidat",
+   "art": "hzv",
+   "wichtigkeit": 3,
+   "bereich": "HZV",
+   "versorgung": "ebm",
+   "wenn": {
+    "kasse_mit_hzv": true,
+    "eingeschrieben": false,
+    "quartale_mit_kontakt_min": 3,
+    "alter_ab": 18,
+    "zeitraum": "quartal"
+   },
+   "braucht": [
+    "einschreibung",
+    "kasse"
+   ],
+   "um": [],
+   "frage": "Beispiel: Oft da, aber nicht in der HZV. Teilnahme schon angeboten?",
+   "warum": "Erfundene Regel zum Testen. Die Teilnahme ist freiwillig.",
+   "quelle": "Beispielanlage, S. 1",
+   "sicher": "belegt",
+   "an": true,
+   "ab": "2026-4",
+   "bis": ""
+  }
+ ]
 }
