@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.4-beta.4",
+    "punkte": [
+      {
+        "titel": "Auswertung: KV und HZV im Vergleich",
+        "text": "Bei Patienten ohne HZV sehen Sie, was dieselben Leistungen über einen HZV-Vertrag gebracht hätten. Eine Schätzung; entscheidend ist der Nutzen für den Patienten.",
+        "link": "/hilfe/auswertung#hzvvergleich",
+        "modul": "auswertung"
+      },
+      {
+        "titel": "Auswertung: weniger Reiter",
+        "text": "Die Übersicht hat überall dieselben fünf Reiter, auch die Zuschläge stehen dort. „Ziffern suchen“ und „Je Regel“ finden Sie bei den Patienten unter „Listen“.",
+        "link": "/hilfe/auswertung#uebersicht",
+        "modul": "auswertung"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.3",
     "punkte": [
       {

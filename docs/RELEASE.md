@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.4
+
+- Anleitung und Suche kennen den Vergleich KV und HZV und die neue Ordnung der Auswertung.
+- „HZV bei anderem Arzt“ nimmt Verträge aus jedem Bundesland an, das die Basis kennt (bisher fest Bayern und Baden-Württemberg).
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.3
 
 - Anleitung, Suche und Verarbeitungsverzeichnis kennen die neue Team-Ecke im QM.

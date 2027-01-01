@@ -3,11 +3,11 @@ titel: Abrechnung auswerten
 kurz: Die Statistiken aus T2med je Quartal einlesen und sehen, was sich geändert hat.
 gruppe: Team und Praxis
 reihe: 155
-suche: agent ohne bestätigung aktualisieren updates automatisch einspielen zuordnungsdatei automatisch von selbst einspielen liste der datenstelle reminder datenstelle einlesen dmp zuordnen teilnahmeerklärung fehlt dmp nicht bezahlt dmp dran letzte gelegenheit dmp abschicken dmp ansprechen richtigstellung richtigstellungsmitteilung nachmelden nachmeldung nachreichen abgelehnt chronikerpauschale abgelehnt einschreibung prüfen chroniker gestrichen honorarbescheid bescheid abrechnungsnachweis hävg kvb honorarzusammenstellung auszahlungsquote werte übernehmen pauschale abzug abweichung mengenbegrenzung kürzung obergrenze nachgeholt erfahrung aus bescheiden voraussichtlich dmp ohne termin dmp einladen dmp dokumentation disease management mehraufwand folgedokumentation fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge hzv fehlt 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
+suche: hzv vergleich kv und hzv im vergleich unterschied mit hzv nicht eingeschrieben wie viel mehr hzv möglich lohnt sich hzv einschreiben agent ohne bestätigung aktualisieren updates automatisch einspielen zuordnungsdatei automatisch von selbst einspielen liste der datenstelle reminder datenstelle einlesen dmp zuordnen teilnahmeerklärung fehlt dmp nicht bezahlt dmp dran letzte gelegenheit dmp abschicken dmp ansprechen richtigstellung richtigstellungsmitteilung nachmelden nachmeldung nachreichen abgelehnt chronikerpauschale abgelehnt einschreibung prüfen chroniker gestrichen honorarbescheid bescheid abrechnungsnachweis hävg kvb honorarzusammenstellung auszahlungsquote werte übernehmen pauschale abzug abweichung mengenbegrenzung kürzung obergrenze nachgeholt erfahrung aus bescheiden voraussichtlich dmp ohne termin dmp einladen dmp dokumentation disease management mehraufwand folgedokumentation fachgruppe prüfungsstelle hw0021 hw0024 wirtschaftlichkeitsprüfung auffälligkeit warnung rot gelb psychosomatik 03230 35100 35110 video prüfzeit auswertung statistik abrechnung controlling quartal ebm hzv goä ziffern export csv einlesen vergleich vorjahr arztkontakte 0000 summe auszahlung zuschläge vorhaltepauschale 03040 laborbonus voraussetzungen regelstand regelpakete bundesland hzv-verträge hzv fehlt 97009 grundpauschale schätzung datensicherung sicherung automatisch ohne csv zuordnungsdatei t2med-server agent einrichten jetzt lesen alles jetzt lesen doppelt geklickt liest gerade wartet knopf gesperrt noch nicht geprüft patienten hinweise vergessene ziffer gestrichen chroniker hzv ohne kontakt ausblenden ziffern suchen kennzahlen acht quartale diagramm tabelle fallwert euro je patient hzv-anteil chroniker prüfzeit gesprächsvolumen fachgruppe vorher nachher excel pdf beträge ausblenden zuordnung zuordnungsdatei
 programm: /auswertung/
 symbol: statistik
-seiten: /auswertung/uebersicht#uebersicht /auswertung/uebersicht?ansicht=umsatz#umsatz /auswertung/uebersicht?ansicht=grenzen#grenzen-quartal /auswertung/uebersicht?ansicht=veraenderungen#hinweise /auswertung/uebersicht?ansicht=praxis#praxis /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen#ziffernsuche /auswertung/dmp#dmpohnetermin /auswertung/patienten/nachmelden#nachmelden /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/bescheide#bescheide /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
-stand: 27.12.2026
+seiten: /auswertung/uebersicht#uebersicht /auswertung/uebersicht?ansicht=umsatz#umsatz /auswertung/uebersicht?ansicht=grenzen#grenzen-quartal /auswertung/uebersicht?ansicht=veraenderungen#hinweise /auswertung/uebersicht?ansicht=praxis#praxis /auswertung/patienten#patienten /auswertung/patienten/uebersicht#jeregel /auswertung/patienten/suche#ziffernsuche /auswertung/patienten/listen?l=kandidat#hzvvergleich /auswertung/patienten/listen#ziffernsuche /auswertung/dmp#dmpohnetermin /auswertung/patienten/nachmelden#nachmelden /auswertung/patienten/regeln#regeln /auswertung/ziffern?ansicht=vergleich#fachgruppe /auswertung/ziffern?ansicht=grenzen#grenzen /auswertung/einlesen#einlesen /auswertung/bescheide#bescheide /auswertung/sicherung#sicherung /verwaltung/t2med?reiter=auswertung#sicherung /auswertung/zuschlaege#zuschlaege /auswertung/zuschlaege?ansicht=voraussetzungen#voraussetzungen
+stand: 01.01.2027
 ---
 Das Modul „Auswertung“ vergleicht die Abrechnungsstatistik eines Quartals mit dem Vorjahr. Es zeigt, welche Ziffern deutlich häufiger oder seltener vorkommen, neu sind oder fehlen. Die Zahlen kommen aus drei Dateien aus T2med oder [nachts von selbst aus der Datensicherung](#sicherung).
 
@@ -165,8 +165,25 @@ Nach dem Quartalswechsel zählt die Warnung auch für das vorige Quartal, bis Si
 - **Ausblenden:** Das gilt bis zum Ende des Quartals. Bei „Potenzial“ geht auch „für immer“.
 - **Aufgabe:** Der Text nennt nur ein kurzes Zeichen statt des Namens. Geben Sie es links in die Suche ein, dann sehen Sie den Patienten.
 
+## KV und HZV im Vergleich {#hzvvergleich}
+Bei Patienten ohne HZV zeigt Praxisherz, was dieselben Leistungen über die KV und über einen HZV-Vertrag gebracht hätten. Sie brauchen dafür die Rechte „Hinweise je Patient“ und „Beträge“.
+
+#### Beim einzelnen Patienten
+Öffnen Sie unter [[Prüfen]] einen Patienten. Die Karte „KV und HZV im Vergleich“ nennt den Unterschied je Vertrag. Ein Klick auf einen Vertrag zeigt jeden Posten, was die Pauschale schon bezahlt und was weiter über die KV läuft.
+
+#### In der Liste
+Unter [[Listen]] → [[HZV möglich]] steht der Unterschied bei jedem Patienten. [[Nach Unterschied]] sortiert danach.
+
+- **Zeitraum:** höchstens die letzten vier ganzen Quartale, ab dem ersten Besuch. Wer erst in diesem Quartal kam, wird mit dem laufenden gerechnet.
+- **Beträge:** auf beiden Seiten die heutigen, vor Abzug der Verwaltungskosten. Die Zuschläge der KV je Fall sind der Durchschnitt Ihrer Praxis.
+- **Mehrere Verträge:** Welche Kasse der Patient hat, steht nicht in den Zahlen. Es gilt die Zeile seiner Kasse.
+- **„Nicht alles gerechnet“:** Ein Betrag oder eine Angabe fehlt. Was fehlt, steht dabei und zählt bei der HZV nicht mit.
+- **Keine Karte:** Der Patient ist schon eingeschrieben, auch bei einer anderen Praxis, seine Kasse hat keinen Vertrag mit Ihnen, oder es gab keinen Fall über die KV.
+
+> Achtung: Das ist eine Schätzung. Obergrenzen der ganzen Praxis sind nicht dabei. Die Teilnahme ist freiwillig; entscheidend ist der Nutzen für den Patienten.
+
 ## Offene Hinweise je Regel {#jeregel}
-Unter [[Je Regel]] steht jede Frage einmal, mit Zahl der Patienten und Betrag. Ein Klick auf den Kopf einer Spalte sortiert, ein Klick auf die Frage zeigt die Patienten.
+Unter [[Listen]] → [[Je Regel]] steht jede Frage einmal, mit Zahl der Patienten und Betrag. Ein Klick auf den Kopf einer Spalte sortiert, ein Klick auf die Frage zeigt die Patienten.
 
 Darunter stehen Ziffern, die Sie noch nie abgerechnet haben, mit Voraussetzung und Quelle. Machen Sie eine Leistung nicht, blendet das Kreuz sie aus. Zurückholen geht auf derselben Seite.
 
@@ -214,11 +231,11 @@ Melden Sie sich an diesem PC im Browser an und lassen Sie die Seite offen. Sie b
 - **Ohne Klick:** Auf Wunsch kommt das Fenster auch, wenn ein Patient aus T2med in Praxisherz geöffnet wird oder im Kalender „Ist da“ geklickt wird. Ein Admin wählt das unter [Einrichtung → T2med → Zahlen aus T2med](/verwaltung/t2med?reiter=auswertung#fenster).
 
 ## Ziffern suchen und Listen {#ziffernsuche}
-Unter [[Ziffern suchen]] sehen Sie, bei wem eine Leistung in diesem Quartal noch nicht steht. Wählen Sie eine Gruppe wie „Geriatrie“ oder geben Sie eigene Ziffern ein. Häufige Suchen können Sie sich merken. Unter „Impfungen“ sehen Sie, bei wem in Ihrer Praxis keine Ziffer steht. Geimpft wurde vielleicht woanders.
+Unter [[Listen]] → [[Ziffern suchen]] sehen Sie, bei wem eine Leistung in diesem Quartal noch nicht steht. Wählen Sie eine Gruppe wie „Geriatrie“ oder geben Sie eigene Ziffern ein. Häufige Suchen können Sie sich merken. Unter „Impfungen“ sehen Sie, bei wem in Ihrer Praxis keine Ziffer steht. Geimpft wurde vielleicht woanders.
 
-Bei [[Zuschläge]] → [[Vorhaltepauschale]] führt ein Klick unter einer Voraussetzung zu den Patienten mit genau diesen Ziffern.
+Unter [[Übersicht]] → [[Zuschläge]] → [[Vorhaltepauschale]] führt ein Klick unter einer Voraussetzung zu den Patienten mit genau diesen Ziffern.
 
-Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Patienten, „Vorsorge“ und „Palliativ offen“. Wer im [DMP](#dmpohnetermin) dran ist, hat eine eigene Seite.
+Unter [[Listen]] stehen Chroniker, HZV-Patienten ohne Kontakt, mögliche HZV-Patienten mit dem [Unterschied zur KV](#hzvvergleich), „Vorsorge“ und „Palliativ offen“. Wer im [DMP](#dmpohnetermin) dran ist, hat eine eigene Seite.
 
 - **Noch ein Kontakt nötig:** Die Vorquartale reichen, in diesem fehlt noch etwas.
 - **Nicht da:** Sonst regelmäßig da, in diesem Quartal noch nicht.
@@ -299,7 +316,7 @@ Das steht unter [[Mehr]]. In der Patientenansicht stehen dort auch die letzten f
 > Klappt nicht: Steht oben „Termine sind nicht bekannt“, schalten Sie sie unter [Einstellungen](/auswertung/einstellungen#termine) ein oder prüfen Sie, ob die Sicherung noch ankommt. Ist die Sicherung älter als 7 Tage, stehen diese Patienten unter „Termin nicht bekannt“: Anrufen geht, Einladen erst nach der nächsten Sicherung.
 
 ## Regeln der Hinweise {#regeln}
-Unter [[Regeln]] steht jede Frage mit ihrer Quelle. Bei manchen steht „Nicht prüfbar“ mit dem Grund. Ein Admin kann Regeln ausschalten. Genehmigungen stehen in den Einstellungen unter „Ärzte und Qualifikationen“.
+Unter [[Listen]] → [[Je Regel]] führt [[Regeln ansehen]] zu allen Regeln. Dort steht jede Frage mit ihrer Quelle. Bei manchen steht „Nicht prüfbar“ mit dem Grund. Ein Admin kann Regeln ausschalten. Genehmigungen stehen in den Einstellungen unter „Ärzte und Qualifikationen“.
 
 ## Ärzte und Qualifikationen {#qualifikationen}
 In den Einstellungen unter [[Ärzte und Qualifikationen]] steht an einer Stelle, was Ihre Ärzte und Ihre Praxis dürfen. Danach richten sich Zuschläge und Hinweise. Das kann nur der Admin.
@@ -396,7 +413,7 @@ Lesen Sie die Mitteilung und die Nachweise unter [Bescheide](#bescheide) ein. Pr
 > Gut zu wissen: Kommt ein neuerer Bescheid, bleibt Erledigtes erledigt. Nur wenn Leistungen dazukommen, steht die Aufgabe wieder da. Zeigt T2med, dass vermutlich nichts mehr zu tun ist, steht das dabei. Abhaken müssen Sie selbst.
 
 ## Vergleich mit der Fachgruppe {#fachgruppe}
-Unter [[Ziffern]] → [[Vergleich]] sehen Sie, wie oft Sie eine Ziffer im Vergleich zu anderen Hausarztpraxen abrechnen. Das gilt nur für die KV.
+Unter [[Übersicht]] → [[Ziffern]] → [[Vergleich mit der Fachgruppe]] sehen Sie, wie oft Sie eine Ziffer im Vergleich zu anderen Hausarztpraxen abrechnen. Das gilt nur für die KV.
 
 #### PDFs der Prüfungsstelle einlesen
 Das geht bisher nur in Bayern. Laden Sie im Portal der Prüfungsstelle Ärzte Bayern die Häufigkeitsstatistik (HW0021) und die Gesamtübersicht (HW0024) herunter. Ziehen Sie beide unter [[Einlesen]] in das Feld. Das Quartal steht in der Datei.
@@ -417,24 +434,24 @@ Das geht bisher nur in Bayern. Laden Sie im Portal der Prüfungsstelle Ärzte Ba
 > Achtung: Öfter oder seltener als andere heißt nicht richtig oder falsch. Rechnen Sie nur ab, was gemacht wurde und nötig war.
 
 ## Grenzen einzeln ansehen {#grenzen}
-Unter [[Ziffern]] → [[Grenzen]] wählen Sie oben, was Sie ansehen möchten: Gespräche 03230, Psychosomatik 35100 oder 35110, Psychosomatik AOK, Video oder Prüfzeit. Sie sehen den Stand der Praxis, acht Quartale und was zur Leistung gehört.
+Unter [[Übersicht]] → [[Grenzen]] → [[Im Einzelnen]] wählen Sie oben, was Sie ansehen möchten: Gespräche 03230, Psychosomatik 35100 oder 35110, Psychosomatik AOK, Video oder Prüfzeit. Sie sehen den Stand der Praxis, acht Quartale und was zur Leistung gehört.
 
 - **Je Arzt:** Das sieht nur, wer das Recht „Zahlen je Arzt“ hat. Die meisten Grenzen gelten für die ganze Praxis; die Zahlen je Arzt sind dann nur zur Information.
 - **35100 und 35110:** Bei der KV gibt es keine feste Höchstzahl. Deshalb steht dort der Vergleich mit der Fachgruppe.
 - **Prüfzeit:** Sie gilt je Arzt. Je Arzt zeigt Praxisherz sie nur, wenn ein Admin das eingeschaltet hat.
 
 ## Die Übersicht {#uebersicht}
-Oben wählen Sie das Quartal, darunter einen von fünf Reitern. Namen von Patienten stehen hier nie.
+Oben wählen Sie das Quartal, darunter einen von fünf Reitern. Manche Reiter haben eine zweite Zeile. Namen von Patienten stehen hier nie.
 
 | Reiter | Was dort steht |
 | --- | --- |
-| [Überblick](#uebersicht) | vier Kennzahlen, Verlauf, „Abrechnung prüfen“ |
-| [Umsatz](#umsatz) | alle Kennzahlen, EBM, HZV und GOÄ, Zuschläge, was noch fehlt |
-| [Grenzen](#grenzen-quartal) | Gespräche, Psychosomatik, Prüfzeit, Vergleich mit anderen Praxen |
-| [Veränderungen](#hinweise) | was mehr oder weniger geworden ist |
-| [Praxis und Patienten](#praxis) | Alter, offene Regeln, ergänzte Beträge |
+| Überblick | „Auf einen Blick“ mit vier Kennzahlen, [Veränderungen](#hinweise), [Praxis und Patienten](#praxis) |
+| [Umsatz](#umsatz) | alle Kennzahlen, EBM, HZV und GOÄ, was noch fehlt |
+| [Zuschläge](#zuschlaege) | was KV und HZV dazuzahlen, Vorhaltepauschale, Zahlen zum Quartal, offene Fragen |
+| Ziffern | Anzahl, nach Leistungen, [Vergleich mit der Fachgruppe](#fachgruppe) |
+| [Grenzen](#grenzen-quartal) | „Auf einen Blick“ und [im Einzelnen](#grenzen): Gespräche, Psychosomatik, Prüfzeit |
 
-Im **Überblick** führt ein Klick auf eine Kennzahl zum Umsatz mit allen Einzelheiten, ein Klick auf eine Zahl bei „Abrechnung prüfen“ zu den Patienten. Fehlt etwas Wichtiges, steht darunter ein Satz mit dem Weg dorthin; fehlende Angaben sehen Sie dann gesammelt unter „Noch nicht drin“. Fehlen Angaben in einem der acht Quartale, sagt ein Satz am Diagramm, dass die Kurve nicht direkt vergleichbar ist. Ist eine Schwelle der Prüfvereinbarung überschritten, steht auf jedem Reiter oben eine rote Zeile. Mit [[Ansehen]] öffnen Sie den Vergleich.
+Im **Überblick** führt ein Klick auf eine Kennzahl zum Umsatz mit allen Einzelheiten, ein Klick auf eine Zahl bei „Abrechnung prüfen“ zu den Patienten. Fehlt etwas Wichtiges, steht darunter ein Satz mit dem Weg dorthin; fehlende Angaben sehen Sie dann gesammelt unter „Noch nicht drin“. Fehlen Angaben in einem der acht Quartale, sagt ein Satz am Diagramm, dass die Kurve nicht direkt vergleichbar ist. Ist eine Schwelle der Prüfvereinbarung überschritten, steht über dem Inhalt eine rote Zeile. Mit [[Ansehen]] öffnen Sie den Vergleich.
 
 ### Umsatz {#umsatz}
 Ein Klick auf eine Kachel zeigt ihren Verlauf über acht Quartale; die gestrichelte Linie ist jeweils das Jahr davor. Weitere Zahlen wie Chroniker oder Gespräche wählen Sie unter dem Diagramm. Mit [[Tabelle]] sehen Sie alle Zahlen nebeneinander. Die Wahl merkt sich der Browser.
@@ -465,7 +482,7 @@ Ein Kalender mit den Stunden, die Ihre KV-Ziffern an jedem Tag nach den Prüfzei
 Der Vergleichswert ist ein veröffentlichter Durchschnitt und älter als Ihre Zahlen. Das Quartal steht dabei. Haben Sie einen neueren Wert aus Ihrem Honorarbescheid, trägt ihn ein Admin unter „Einstellungen → Übersicht“ ein. Dann gilt Ihrer.
 
 ### Praxis und Patienten {#praxis}
-Hier stehen das Alter der Patienten, die häufigsten offenen Regeln und unter „Ergänzte und fehlende Beträge“, wo Praxisherz einen Betrag ergänzt oder anders rechnet als T2med.
+Unter [[Überblick]] → [[Praxis und Patienten]] stehen das Alter der Patienten, die häufigsten offenen Regeln und unter „Ergänzte und fehlende Beträge“, wo Praxisherz einen Betrag ergänzt oder anders rechnet als T2med.
 
 #### Abrechnung prüfen
 Vier Zeilen: Nachtrag, Bitte prüfen, Wird gestrichen, Potenziale. Hier sind sie getrennt nach KV, HZV und Privat, im Überblick zusammen. Ein Klick auf eine Zahl zeigt die Patienten dazu. Beträge sind geschätzt. Tritt eine Ziffer an die Stelle einer anderen, zählt nur der Unterschied; ist deren Betrag nicht bekannt, steht dort keiner. Bei Potenzialen steht nie ein Betrag, denn ob die Leistung nötig ist, entscheidet der Arzt. Darunter steht dasselbe [je Regel](#jeregel). Sie sehen beides nur mit dem Recht für die Hinweise je Patient.
@@ -521,7 +538,7 @@ T2med nennt nicht zu jeder Leistung einen Betrag. Praxisherz ergänzt ihn, wenn 
 Der Vergleich mit den Dateien und die Warnfarben rechnen weiter mit den Beträgen aus T2med.
 
 ## Was voraussichtlich dazukommt {#zuschlaege}
-Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Zuschläge]] schätzt Praxisherz diese Beträge und zieht die Verwaltungskosten ab. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
+Manche Ziffern setzen KV und HÄVG selbst zu. In der Statistik fehlen sie. Unter [[Übersicht]] → [[Zuschläge]] schätzt Praxisherz diese Beträge und zieht die Verwaltungskosten ab. Ein Klick auf eine Zeile zeigt Rechenweg und Quelle.
 
 #### Angaben eintragen
 Unter [[Offene Fragen]] steht alles untereinander, was sich mit ja oder nein beantworten lässt. Das kann nur der Admin.
@@ -580,7 +597,7 @@ Die Regeln und Beträge stecken in Paketen: eines für ganz Deutschland, eines f
 - **Bosch BKK:** Führt T2med sie zusammen mit den anderen Betriebskassen unter „BKK“, rechnet Praxisherz ihre Patienten mit den Beträgen der BKK. Trennen lässt sich das aus den Zahlen nicht.
 - **Vertrag beendet:** Ist ein Vertrag gekündigt, steht dahinter, bis zu welchem Quartal er gilt. Danach nennt Praxisherz dafür weder Regeln noch Beträge. Frühere Quartale bleiben, wie sie sind.
 - **HZV oder KV:** Praxisherz weiß je Vertrag, welche Ziffern der KV dazugehören. Steht bei Eingeschriebenen etwas auf der falschen Seite, fragt es nach. Wo sich die Quellen widersprechen, nennt es beide Möglichkeiten oder fragt nicht.
-- **Kein Paket für Ihr Land:** Dann gelten nur die bundesweiten Regeln. Zuschläge, Warnfarben und HZV-Hinweise fehlen. Die Summe der HZV sehen Sie trotzdem.
+- **Kein Paket für Ihr Land:** Dann gelten nur die bundesweiten Regeln. Zuschläge, Warnfarben, HZV-Hinweise und der [Vergleich KV und HZV](#hzvvergleich) fehlen. Die Summe der HZV sehen Sie trotzdem.
 
 Dieselbe Ziffer kann in jedem Vertrag etwas anderes heißen und kosten. Praxisherz nimmt Namen und Betrag deshalb nur aus dem Vertrag, zu dem sie gehört.
 

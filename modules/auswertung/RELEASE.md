@@ -1,5 +1,12 @@
 # Auswertung – Release-Notizen
 
+## 0.1.1-beta.1
+
+- **KV und HZV im Vergleich:** Bei Patienten ohne HZV steht jetzt, was dieselben Leistungen über die KV und je HZV-Vertrag bringen, mit jedem Posten. In der Liste „HZV möglich“ steht der Unterschied in jeder Zeile und lässt sich sortieren. Es ist eine Schätzung; die Teilnahme ist freiwillig. Dafür braucht es das Recht auf Beträge und die geladenen Zusatzinhalte.
+- **Übersichtlicher:** Die Auswertung hat oben nur noch „Patienten“, „DMP“, „Übersicht“ und „Einstellungen“. Die Übersicht hat auf jeder Seite dieselben fünf Reiter: Überblick, Umsatz, Zuschläge, Ziffern, Grenzen. Bei den Patienten sind es drei: Prüfen, Listen, Nachmelden. „Ziffern suchen“ und „Je Regel“ stehen unter „Listen“, „Veränderungen“ und „Praxis und Patienten“ unter „Überblick“. Alte Lesezeichen gehen weiter.
+- **Weitere Bundesländer:** Das Programm nimmt HZV-Verträge jedes Landes an, sobald ihr Paket geladen ist. Pakete gibt es weiter nur für Bayern und Baden-Württemberg.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0
 
 - Erste Endversion ohne „beta“, gleicher Stand wie 0.1.0-beta.22. Auch Server im stabilen Kanal bekommen sie.
