@@ -3948,7 +3948,7 @@ final class Web {
 
     /**
      * Virenschutz (ClamAV) als freiwillige Ergänzung aus der Weboberfläche (Wunsch des Nutzers 20.12.2026): ein Knopf richtet ihn ein, ein
-     * zweiter entfernt ihn. Genutzt wird er vom Modul Dokumente für Anhänge von E-Mails.
+     * zweiter entfernt ihn. Genutzt wird er vom Modul Dokumente für Anhänge von E-Mails und vom Fragebogen für hochgeladene Dokumente.
      */
     private function virenStand(): array {
         try {
@@ -3963,14 +3963,14 @@ final class Web {
         $z = (string)$v['zustand'];
         $knopf = fn(string $aktion, string $text, string $klasse, string $extra = '') => '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden($aktion, ['zurueck' => 'viren'])
             . '<button class="' . $klasse . '"' . $extra . '>' . V::h($text) . '</button></form>';
-        $o = '<p class="hilfe-zeile">Prüft Anhänge eingehender E-Mails auf bekannte Schadprogramme, bevor sie in den Posteingang oder zu einem Anliegen kommen. '
-            . V::hilfe('ClamAV ist frei und kostet nichts. Es läuft als Dienst auf diesem Server und lädt mehrmals täglich neue Virensignaturen aus dem Internet. Es braucht etwa 1,5 GB Arbeitsspeicher. Erkannt werden nur bekannte Schadprogramme – Vorsicht bei unerwarteten Anhängen bleibt nötig. Genutzt wird es vom Modul Dokumente (E-Mail-Postfächer); befallene Anhänge werden gelöscht und mit Namen genannt.') . '</p>';
+        $o = '<p class="hilfe-zeile">Prüft Anhänge eingehender E-Mails und Dokumente, die Patienten mit dem Fragebogen hochladen, auf bekannte Schadprogramme, bevor sie jemand öffnen kann. '
+            . V::hilfe('ClamAV ist frei und kostet nichts. Es läuft als Dienst auf diesem Server und lädt mehrmals täglich neue Virensignaturen aus dem Internet. Es braucht etwa 1,5 GB Arbeitsspeicher. Erkannt werden nur bekannte Schadprogramme – Vorsicht bei unerwarteten Anhängen bleibt nötig. Genutzt wird es von den Modulen Dokumente (E-Mail-Postfächer) und Fragebogen (Dokumente hochladen); befallene Dateien werden gelöscht und genannt.') . '</p>';
         if ($z === 'laeuft_einrichtung') return $o . '<p><span class="tag warn">wird eingerichtet …</span> Programm und Virensignaturen werden geladen. Das dauert einige Minuten; die Seite lädt von selbst neu.</p>';
         if ($z === 'wird_entfernt') return $o . '<p><span class="tag warn">wird entfernt …</span> Die Seite lädt von selbst neu.</p>';
         if ($z === 'bereit' || $z === 'gestoert') {
             $sig = (int)$v['signaturen'];
             $alt = $sig > 0 && $sig < time() - 3 * 86400;
-            $o .= '<p>' . ($z === 'bereit' ? '<span class="tag ok">✓ eingerichtet</span>' : '<span class="tag err">antwortet nicht</span> Der Prüfdienst läuft nicht. „Neu einrichten“ startet ihn wieder.')
+            $o .= '<p>' . ($z === 'bereit' ? '<span class="tag ok">✓ eingerichtet</span>' : '<span class="tag err">antwortet nicht</span> Der Prüfdienst läuft nicht oder ist unvollständig eingerichtet. „Neu einrichten“ behebt das.')
                 . ($sig > 0 ? ' <span class="' . ($alt ? 'tag warn' : 'muted') . '">Virensignaturen vom ' . V::h(V::date($sig)) . ($alt ? ' – älter als drei Tage (Internetzugang des Servers prüfen)' : '') . '</span>' : '') . '</p>'
                 . '<p class="actions">' . ($z === 'gestoert' ? $knopf('virenschutz', 'Neu einrichten', 'primary') . ' ' : '') . $knopf('virenschutz-weg', 'Virenschutz entfernen', 'danger', ' data-loeschen="Virenschutz entfernen?"') . '</p>';
             return $o;
