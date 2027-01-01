@@ -112,9 +112,13 @@ $t2('', '', ''); Verzeichnis::vertretungSetzen($ben, false, 'Carla'); Verzeichni
 // Ein Verzeichnis der Fassung 15 wird umgestellt, die Marken bleiben
 Verzeichnis::vertretungSetzen($ben, true, 'Carla'); $d = new PDO('sqlite:' . Verzeichnis::datei()); $d->exec('ALTER TABLE patienten DROP COLUMN vertretung_hzv'); $d->exec('ALTER TABLE patienten DROP COLUMN vertretung_hzv_ab'); $d->exec('PRAGMA user_version = 15'); unset($d); Verzeichnis::zuruecksetzen();
 Verzeichnis::vertretungHzvSetzen($ben, 'nein', 'Carla'); check($hzv() === 'nein' && Verzeichnis::vertretung($e($ben)) && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === 16, 'umgestellt');
+// Jeder Vertrag jedes Landes hat einen Namen und darf angegeben werden; eine Kennung gibt es nur einmal
+$alle = array_merge(...array_map(array_keys(...), array_values(Verzeichnis::HZV_VERTRAEGE))); check(count($alle) === count(array_unique($alle)), 'Kennung doppelt');
+foreach (Verzeichnis::HZV_VERTRAEGE as $l => $x) foreach ($x as $v => $n) check(Verzeichnis::hzvName($v . '_S3') === $n && Verzeichnis::hzvGueltig($v), "$l: $v");
+check(Verzeichnis::hzvName('GIBT_ES_NICHT') === 'GIBT_ES_NICHT' && !Verzeichnis::hzvGueltig('GIBT_ES_NICHT'), 'unbekannter Vertrag');
 // Die Verträge selbst liegen nicht im Repository: Der erfundene Satz darf nur bekannte Kennungen haben, der echte (PRAXISHERZ_ZUSATZ) genau diese
 $vertraege = static function (string $o, string $l): array { $x = array_map('basename', glob("$o/hzv/$l/*", GLOB_ONLYDIR) ?: []); sort($x); return $x; }; $zusatz = rtrim((string)getenv('PRAXISHERZ_ZUSATZ'), '/') . '/pakete';
 $x = $vertraege(dirname(__DIR__, 2) . '/modules/auswertung/tests/beispiel/pakete', 'BY'); check($x !== [] && !array_diff($x, array_keys(Verzeichnis::HZV_VERTRAEGE['BY'])), 'Beispiel: bekannte Verträge');
-if (is_dir("$zusatz/hzv")) foreach (['BY', 'BW'] as $l) { $y = array_keys(Verzeichnis::HZV_VERTRAEGE[$l]); sort($y); check($vertraege($zusatz, $l) === $y, "$l: dieselben Verträge wie in der Auswertung"); }
+if (is_dir("$zusatz/hzv")) foreach (array_keys(Verzeichnis::HZV_VERTRAEGE) as $l) { $y = array_keys(Verzeichnis::HZV_VERTRAEGE[$l]); sort($y); check($vertraege($zusatz, $l) === $y, "$l: dieselben Verträge wie in der Auswertung"); }
 else echo "echte HZV-Verträge: übersprungen (PRAXISHERZ_ZUSATZ fehlt)\n";
 echo "vertretung ok\n";
