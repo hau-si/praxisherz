@@ -55,7 +55,7 @@ class Zeichnung(unittest.TestCase):
         cls.server = []
         # Kopie des Briefkastens mit einer Fassung, die den Baustein kennt (die Versionsnummer im Repository steigt erst mit der Veröffentlichung)
         shutil.copytree(ROOT / 'briefkasten', f'{cls.tmp}/briefkasten', ignore=shutil.ignore_patterns('daten', 'tests'))
-        ab = re.search(r"'zeichnung' => '([0-9A-Za-z.-]+)'\];", (ROOT / 'modules/fragebogen/src/Fachbaustein.php').read_text(encoding='utf-8'))[1]
+        ab = re.search(r"'zeichnung' => '([0-9A-Za-z.-]+)'", (ROOT / 'modules/fragebogen/src/Fachbaustein.php').read_text(encoding='utf-8'))[1]
         with open(f'{cls.tmp}/briefkasten/VERSION', 'w', encoding='utf-8') as f:
             f.write(ab + '\n')
         os.mkdir(f'{cls.tmp}/bk')
