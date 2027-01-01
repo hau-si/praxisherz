@@ -2,6 +2,7 @@
 import os
 import unittest
 
+BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
 WURZEL = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
     from playwright.sync_api import sync_playwright
@@ -21,7 +22,7 @@ class Breite(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.p = sync_playwright().start()
-        cls.browser = cls.p.chromium.launch(executable_path=os.environ.get('PRAXISHERZ_CHROME') or None, args=['--no-sandbox'])
+        cls.browser = cls.p.chromium.launch(args=['--no-proxy-server', '--no-sandbox'], **({'executable_path': BROWSER} if BROWSER else {}))
 
     @classmethod
     def tearDownClass(cls):

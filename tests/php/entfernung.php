@@ -78,7 +78,8 @@ $carla->get($einst);
 check(str_contains($carla->last->body, 'id="entfernung"') && !str_contains($carla->last->body, 'value="entfernung"') && str_contains($carla->last->body, 'Einschalten kann es ein Admin'), 'MFA sieht den Stand, aber keinen Schalter');
 check($carla->post(HausbesuchSeite::PFAD, ['aktion' => 'entfernung', 'an' => '1'])->status === 403 && !E::an($env->db), 'MFA kann nicht einschalten');
 $anna->get($einst);
-check(str_contains($anna->last->body, 'nur Straße, Hausnummer, PLZ und Ort, kein Name') && !str_contains(mb_strtolower($anna->last->body), 'anonym') && str_contains($anna->last->body, 'Einfamilienhaus') && str_contains($anna->last->body, 'openstreetmap.org/copyright') && str_contains($anna->last->body, 'Anschrift der Praxis fehlt'), 'Einstellung erklärt sich');
+$teil = (string)strstr((string)strstr($anna->last->body, 'id="entfernung"'), '</section>', true);   // nur diese Karte: Die Menüsuche darf das Wort kennen
+check($teil !== '' && str_contains($teil, 'nur Straße, Hausnummer, PLZ und Ort, kein Name') && !str_contains(mb_strtolower($teil), 'anonym') && str_contains($anna->last->body, 'Einfamilienhaus') && str_contains($anna->last->body, 'openstreetmap.org/copyright') && str_contains($anna->last->body, 'Anschrift der Praxis fehlt'), 'Einstellung erklärt sich');
 $anna->post(HausbesuchSeite::PFAD, ['aktion' => 'entfernung', 'an' => '1']);
 check($anna->last->status === 303 && E::an($env->db), 'eingeschaltet');
 

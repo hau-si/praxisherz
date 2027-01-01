@@ -252,7 +252,7 @@ class T2medKontakt(unittest.TestCase):
         pg.reload(wait_until='networkidle')
         self.assertEqual(self.tab(pg), '4712')
         # Nicht im Verzeichnis (nicht sicher zugeordnet): Klicken wählt niemanden
-        pg.locator('.vg-zeile', has_text='Jonas Beispiel').first.click()
+        pg.locator('.vg-zeile', has_text='Beispiel, Jonas').first.click()
         pg.wait_for_load_state('networkidle')
         self.assertEqual(self.tab(pg), '4712')
         self.assertEqual(self.fehler, [])
