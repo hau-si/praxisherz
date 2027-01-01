@@ -603,6 +603,13 @@
         mehr.appendChild(feld('Text (Absätze mit Leerzeile)', text, true));
       }
       if (b.typ === 'zeichnung') zeichnungFelder(b, mehr);
+      if (b.typ === 'dokumente') {
+        var namen = el('textarea'); namen.rows = 5; namen.maxLength = 500; namen.value = (b.namen || []).join('\n');
+        namen.setAttribute('data-fb-namen', '');
+        namen.addEventListener('input', function () { b.namen = namen.value.split('\n'); });
+        mehr.appendChild(feld('Welche Dokumente? Je Zeile eines (1 bis 8)', namen, true));
+        mehr.appendChild(el('p', 'muted klein breit', 'Der Patient tippt bei jedem Dokument an, was es ist. So heißt es auch in der Akte. „Anderes Dokument“ steht immer dabei, außer Sie nennen nur eines.'));
+      }
       if (FACH[b.typ]) mehr.appendChild(el('p', 'muted klein breit', FACH[b.typ].hinweis));
       if (b.typ === 'auswahl' || b.typ === 'mehrfach') antworten(b, mehr);
       else if (b.typ === 'janein' || (FACH[b.typ] && FACH[b.typ].werte)) {

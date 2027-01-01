@@ -531,6 +531,12 @@ svg.fb-zfarbe { flex: none; width: 14px; height: 14px; }
 .fb-zfelder { flex: 1 1 260px; min-width: 0; } .fb-ztitel { display: block; margin: 4px 0 6px; font-size: 13px; font-weight: 600; } .fb-zfelder .vg-chips { margin-bottom: 12px; }
 .fb-zfarben { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 4px 12px; } .fb-zfarben label { display: flex; align-items: center; gap: 8px; margin: 0; } .fb-zfarben input { min-width: 0; }
 
+/* Dokumente vom Patienten: je Dokument ein Abschnitt mit Linie, keine Karte in der Karte */
+.fb-dokumente { margin: 16px 0; scroll-margin-top: 80px; } .fb-dokumente > h3 { margin: 0 0 4px; }
+.fb-dok { border-top: 1px solid var(--line); padding: 10px 0; } .fb-dok .fb-aktionen { margin: 8px 0 0; } .fb-dok details.how { margin-top: 8px; }
+.fb-dok-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; } .fb-dok-kopf b { overflow-wrap: anywhere; } .fb-dok-kopf small { color: var(--muted); }
+.fb-dok-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0 0; } .fb-dok-name label { flex: 1 1 220px; margin: 0; }
+
 /* Feste Links und „Ohne Patient“ */
 .fb-fest-kopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
 .fb-fest-kopf h2 { margin: 0; }

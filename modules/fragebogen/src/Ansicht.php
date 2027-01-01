@@ -13,6 +13,9 @@ final class Ansicht {
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
         'muster' => 'Neue Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'muster-da' => 'Nichts Neues: Alle mitgelieferten Muster sind schon in der neuesten Fassung da.',
         'muster-weg' => 'Unbenutzte neue Muster gelöscht.', 'muster-keine' => 'Es gibt keine unbenutzten neuen Muster mehr.', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
+        'anlage-abgelegt' => 'Dokument als eigene PDF in der T2med-Akte abgelegt.', 'anlage-abgelegt-weg' => 'Dokument an T2med übergeben, ohne Aufruf aus der Akte (Device Flow oder GDT). Bitte in der Akte kurz nachsehen.',
+        'anlage-name' => 'Bezeichnung geändert.', 'anlage-verworfen' => 'Erledigt. Das Dokument ist gelöscht.', 'anlage-nein' => 'Vermerkt. Sie können das Dokument jetzt noch einmal ablegen.', 'anlage-ja' => 'Vermerkt. Das Dokument steht in der T2med-Akte.',
+        'abgelegt-dokumente' => 'Fragebogen in der T2med-Akte abgelegt. Der Patient hat Dokumente mitgeschickt: Bitte unten ansehen und ablegen.',
         'patient-gewaehlt' => 'Patient gewählt. Seine Angaben zu Vorarzt und Vorsorge gehen an die Auswertung.',
         'vorsorge-nein' => 'In Ordnung, der Hinweis kommt bei diesem Fragebogen nicht mehr. Die Fragen finden Sie beim Bearbeiten weiter unter „+“.',
         'vorsorge' => 'Die Fragen „Vorarzt und Vorsorge“ sind eingesetzt und gelten ab dem nächsten Verschicken. Bitte einmal ansehen; Sie können sie ändern wie jede andere Frage.',
@@ -167,10 +170,11 @@ final class Ansicht {
         // Marken nur, wo etwas zu tun ist; den normalen Stand sagen schon Reiter und Zeitangabe.
         $wege = implode(', ', array_map(static fn($w) => ['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w, array_filter(explode(',', (string)$e['wege']))));
         $klaeren = !empty($e['klaeren']) ? self::tag('Kontakt prüfen', 'warn') : '';
+        if (($n = (int)($e['dokumente'] ?? 0)) > 0) $klaeren .= self::tag($n === 1 ? '1 Dokument prüfen' : $n . ' Dokumente prüfen', 'warn');
         $marken = match ($e['status']) {
             'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? (Einladungen::gebFehlte($e) ? self::tag('Geb.-Datum prüfen', 'warn') : self::tag('Geb.-Datum falsch', 'err')) : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : '') . $klaeren,
             'neu' => self::tag('wird übertragen', 'warn'),
-            'abgelegt' => (int)($e['unklar'] ?? 0) > 0 ? self::tag('In T2med nachsehen', 'err') : ($klaeren === '' && ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : $klaeren),
+            'abgelegt' => (int)($e['unklar'] ?? 0) > 0 ? self::tag('In T2med nachsehen', 'err') : (empty($e['klaeren']) && ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : '') . $klaeren,
             default => '',
         };
         $zeit = match ($e['status']) {
@@ -292,7 +296,8 @@ final class Ansicht {
         }
         $o .= '<div class="vg-liste">';
         // Vorschläge nur für die neuesten Zeilen nachschlagen (große Verzeichnisse); ältere zeigen ihn beim Öffnen
-        foreach ($liste as $i => $e) $o .= self::zeile($e + ['klaeren' => $reiter !== 'ohne' && self::zuKlaeren($k, $e)], $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
+        $dok = Anlagen::offenJe();
+        foreach ($liste as $i => $e) $o .= self::zeile($e + ['dokumente' => $dok[$e['id']] ?? 0, 'klaeren' => $reiter !== 'ohne' && self::zuKlaeren($k, $e)], $e['id'] === $aktiv, $reiter, $reiter === 'ohne' && $i < 40 ? FesteLinks::vorschlag($e) : null);
         if (!$liste) $o .= '<p class="vg-leer">' . fb_h($oben > 0 ? 'Sonst nichts. Die Warnzeichen stehen oben.' : match ($reiter) { 'ausgefuellt' => 'Keine ausgefüllten Fragebögen.', 'ohne' => 'Alles zugeordnet.', 'verschickt' => 'Keine offenen Einladungen.', 'abgelegt' => 'Noch nichts abgelegt.', 'archiv' => 'Das Archiv ist leer.', default => 'Nichts abgelaufen.' }) . '</p>';
         $seite = static fn(int $n, string $t): string => '<a href="' . fb_h(self::u('/', ['reiter' => $reiter] + ($n > 0 ? ['ab' => $n] : []))) . '">' . $t . '</a>';
         if ($voll || $ab > 0) $o .= '<p class="vg-leer">' . implode(' · ', array_filter([$ab > 0 ? $seite(max(0, $ab - Einladungen::SEITE), 'Neuere zeigen') : '', $voll ? $seite($ab + Einladungen::SEITE, 'Ältere zeigen') : ''])) . '</p>';
@@ -382,13 +387,13 @@ final class Ansicht {
         foreach ($angaben as $n => $w) $o .= '<tr><td>' . fb_h($n) . '</td><td>' . fb_h($w) . '</td></tr>';
         $o .= '</table><div class="fb-aktionen"><button type="button" class="secondary" data-copy="' . fb_h(implode("\n", array_map(static fn($n, $w) => $n . ': ' . $w, array_keys($angaben), $angaben))) . '">Alles kopieren</button>'
             . '<a class="button secondary mit-icon" href="' . fb_h(self::u('/pdf/' . $e['id'])) . '" target="_blank" rel="noopener">' . self::ico('auge') . 'PDF ansehen</a>'
-            . (self::$r['loeschen'] ? '<span class="rechts">' . self::form('loeschen', ['id' => $e['id'], 'reiter' => 'ohne']) . self::ib('muell', 'Fragebogen löschen', 'rot', ' data-loeschen="Fragebogen mit allen Antworten löschen?"') . '</form></span>' : '') . '</div>'
+            . (self::$r['loeschen'] ? '<span class="rechts">' . self::form('loeschen', ['id' => $e['id'], 'reiter' => 'ohne']) . self::ib('muell', 'Fragebogen löschen', 'rot', ' data-loeschen="Fragebogen mit allen Antworten und Dokumenten löschen?"') . '</form></span>' : '') . '</div>'
             // Suche im Verzeichnis (core.js); fragebogen.js zeigt danach, wem der Bogen zugeordnet würde – zugeordnet wird erst mit dem Knopf
             . '<div class="fb-suche" data-fb-zuordnen data-id="' . fb_h($e['id']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '"><label>Patient suchen<input type="search" placeholder="Name, Geburtsdatum oder Patientennummer" data-fb-psuche value="' . fb_h($v ? '' : $s['nachname']) . '"></label>'
             . self::form('fest-zuordnen', ['id' => $e['id'], 'name' => '', 'geburtsdatum' => '', 'nummer' => '']) . '<p data-fb-zuordnen-text role="status" hidden></p><button class="primary mit-icon" hidden>' . self::ico('haken') . '<span>Zuordnen</span></button></form></div>'
             . ($v ? '' : '<p class="muted klein">Noch nicht in T2med? Dort anlegen und den Patienten aufrufen: Dann fragt Praxisherz unter der Patientenkarte, ob dieser Fragebogen dazugehört.</p>');
         $t = Einladungen::einstellungen()['ohne_tage'];
-        return $o . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '') . '.</p></section>';
+        return $o . AnlagenAnsicht::abschnitt($k, $e, false, false) . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '') . '.</p></section>';
     }
 
     /** Zu wem gehören die Angaben zu Vorarzt und Vorsorge? Neue Patienten haben oft noch keine Nummer: Sie warten, bis sie feststeht, oder jemand wählt den Patienten hier. */
@@ -457,6 +462,8 @@ final class Ansicht {
             $sprache = (string)($inhalt['sprache'] ?? 'de');
             $freitexte = Einladungen::freitexte($e, $inhalt);
             if ($sprache !== 'de') $o .= '<p class="fb-hinweis">Ausgefüllt auf ' . fb_h(Boegen::SPRACHEN_DE[$sprache] ?? $sprache) . '. Auswahlantworten stehen hier auf Deutsch; Freitexte so, wie sie geschrieben wurden.</p>';
+            $ablage = Uebertragung::marke($e);
+            $o .= AnlagenAnsicht::abschnitt($k, $e, (int)$e['geb_ok'] !== 0, $e['status'] === 'abgelegt' && !$ablage->fehlt() && !$ablage->unklar());
             $o .= self::antworten($e, $inhalt);
             if ($freitexte && self::$lokal) {
                 $o .= self::form('uebersetzen', ['id' => $e['id']], 'fb-uebersetzen') . '<button class="secondary mit-icon">' . self::ico('sprache') . (isset($inhalt['uebersetzt']) ? 'Erneut übersetzen' : 'Freitexte übersetzen')
@@ -492,7 +499,7 @@ final class Ansicht {
             }
             $o .= '<a class="button secondary mit-icon" href="' . fb_h(self::u('/pdf/' . $e['id'])) . '" target="_blank" rel="noopener">' . self::ico('auge') . 'PDF ansehen</a>'
                 . '<span class="rechts">' . ((int)($e['archiviert'] ?? 0) === 0 ? self::form('archivieren', $hier, 'inline') . self::ib('archiv', 'Archivieren') . '</form>' : '')
-                . (self::$r['loeschen'] ? self::form('loeschen', $hier, 'inline') . self::ib('muell', 'Fragebogen löschen', 'rot', ' data-loeschen="Fragebogen mit allen Antworten löschen?"') . '</form>' : '') . '</span></div>';
+                . (self::$r['loeschen'] ? self::form('loeschen', $hier, 'inline') . self::ib('muell', 'Fragebogen löschen', 'rot', ' data-loeschen="Fragebogen mit allen Antworten und Dokumenten löschen?"') . '</form>' : '') . '</span></div>';
             // Von selbst nur mit bekanntem PC (GDT) und nie nach einem ungeklärten Ausgang
             $selbst = !$marke->aufgehoert() && !($wege === ['gdt'] && !Uebertragung::platzBekannt($e));
             if ($e['status'] === 'ausgefuellt' && !$frage) $o .= '<p class="muted klein" data-fb-ablage-hinweis>' . (Einladungen::einstellungen()['automatisch'] && (int)$e['geb_ok'] === 1 && $selbst
@@ -964,6 +971,7 @@ final class Ansicht {
             . '</h2>' . ($an && !$b['aktiv'] ? self::tag('Fragebogen ist ausgeschaltet', 'warn') : '') . self::schalter('fest-schalten', (int)$b['id'], $an, 'Fester Link') . '</div>';
         if (!Postfach::eingerichtet()) return $o . '<p class="muted">Dafür zuerst den Briefkasten verbinden (Einstellungen → Briefkasten).</p></section>';
         if (!FesteLinks::moeglich()) return $o . '<p class="fb-hinweis">' . fb_h(Fachbaustein::ZU_ALT) . ', dann gehen feste Links (Einstellungen → Briefkasten).</p></section>';
+        if (Anlagen::hat($b['daten'])) $o .= '<p class="fb-hinweis">„Dokumente hochladen“ erscheint nur bei Einladungen, nicht über den festen Link: Ihn kann jeder öffnen und beliebige Dateien schicken.</p>';
         if (!$an) return $o . '</section>';
         $url = FesteLinks::url($l);
         return $o . '<p class="fb-link"><code>' . fb_h($url) . '</code></p><div class="fb-aktionen"><button type="button" class="primary" data-copy="' . fb_h($url) . '">Link kopieren</button>'
