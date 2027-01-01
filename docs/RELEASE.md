@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.6
+
+- **Forum öffnen:** Unter Hilfe und auf der Karte „Freischaltung und Forum“ meldet ein Knopf jede angemeldete Person im Praxisherz Forum an. Beim ersten Mal meldet sie sich dort einmal mit E-Mail und Code an, danach geht es auf Wunsch ohne Code. Braucht Lizenzserver 0.1.2-beta.2.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.5
 
 - **Zusatzinhalte je Bundesland:** Praxisherz lädt nur noch die HZV-Verträge des eigenen Bundeslands. Dafür schickt es dessen Kürzel an den Lizenzserver, sonst nichts Neues. Ändert sich das Bundesland, steht auf der Karte „Freischaltung und Forum“, dass neu geladen werden muss.

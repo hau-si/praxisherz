@@ -121,6 +121,7 @@ Sie liegen in `daten/forum.sqlite`. PHP braucht dafür `upload_max_filesize` ab 
 
 **Sicherung zurückspielen:** Forum ausschalten, `daten/forum.sqlite` ersetzen, `forum.sqlite-wal` und `forum.sqlite-shm` löschen, einschalten. Danach gelöschte Konten noch einmal entfernen.
 **Löschfristen:** Aufgeräumt wird bei der Benutzung und beim Öffnen des Reiters „Forum“, auch wenn das Forum aus ist. Damit die Fristen immer laufen, empfohlen: Plesk → Geplante Aufgaben → PHP-Skript `lizenzserver/forum/start.php`, einmal täglich.
+**Einsprung aus Praxisherz:** „Forum öffnen“ in Praxisherz meldet die Person ohne Code an, nachdem sie sich dort einmal mit E-Mail und Code angemeldet hat. Der Praxisserver fragt dafür über `/v1/freischaltung` eine Marke an, die 60 Sekunden gilt (docs/LIZENZ.md). Dafür ist nichts einzurichten; ist das Forum aus, sagt Praxisherz das.
 **Mitglieder ohne Zugang:** Wer entfernt wurde, bekommt per E-Mail eine Kennung. Damit finden Sie unter „Praxen und Personen“ → „Ehemaliges Mitglied“ die Beiträge zum Herunterladen oder Löschen.
 
 ## Wichtig

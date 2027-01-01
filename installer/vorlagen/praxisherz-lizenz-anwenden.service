@@ -3,6 +3,8 @@
 Description=Praxisherz Lizenz-Anfrage anwenden
 After=network-online.target
 Wants=network-online.target
+# „Forum öffnen“ darf jede Person anklicken: Viele kurze Anfragen hintereinander sollen den Dienst nicht sperren
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

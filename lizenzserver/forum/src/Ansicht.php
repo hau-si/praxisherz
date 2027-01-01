@@ -135,11 +135,11 @@ final class Ansicht {
             $i = '<h2>Welche Praxis?</h2><ul class="zeilen">' . $i . '</ul>';
         } elseif ($lauf && !$lauf['ok']) {
             $i = '<h2>Anmeldecode eintragen</h2><p>Hat die Adresse <strong>' . self::h($lauf['mail']) . '</strong> schon Zugang, bekommt sie jetzt eine E-Mail vom Praxisherz Forum mit acht Ziffern. Der Code gilt 10 Minuten.</p><p><strong>Ohne Zugang kommt keine E-Mail.</strong> Aus Datenschutzgründen sagt diese Seite nicht, ob eine Adresse Zugang hat.</p>'
-                . $this->form('anmelden', '<label>Acht Ziffern aus der E-Mail<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus class="code"></label>' . $bleibt . '<button>Anmelden</button>', [], ['s' => 'code'] + $mit, 'stapel')
+                . $this->form('anmelden', '<label>Acht Ziffern aus der E-Mail<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required autofocus class="code"></label>' . $bleibt . ($this->zugang->verknuepfen() ? '<label class="haken"><input type="checkbox" name="verknuepfen" value="1"><span>Forum aus Praxisherz künftig ohne Code öffnen<small>Nur ankreuzen, wenn Sie eben selbst in Praxisherz auf „Forum öffnen“ geklickt haben und nur Sie diesen Benutzer dort verwenden.</small></span></label>' : '') . '<button>Anmelden</button>', [], ['s' => 'code'] + $mit, 'stapel')
                 . '<details><summary>Kein Code angekommen?</summary><p>Bitte sehen Sie auch im Spam-Ordner nach. Es gehen nur wenige Codes je Stunde heraus; warten Sie sonst eine Stunde.</p>' . self::ZUGANG . '</details>'
                 . $this->form('zurueck', '<button class="hell">Andere Adresse oder neuer Code</button>', [], $mit);
         } else {
-            $i = '<h2>Anmelden</h2><p>Für Praxen, die schon freigeschaltet sind. Tragen Sie die E-Mail-Adresse ein, mit der Ihre Praxis freigeschaltet wurde oder mit der Sie eingeladen sind. Dorthin schicken wir einen Anmeldecode. Ein Passwort brauchen Sie nicht.</p>'
+            $i = '<h2>Anmelden</h2>' . ($this->zugang->verknuepfen() ? '<p><strong>Sie kommen aus Praxisherz.</strong> Melden Sie sich dieses eine Mal mit Ihrer E-Mail-Adresse und dem Code an. Beim Code können Sie wählen, ob es aus Praxisherz künftig ohne Code geht.</p>' : '') . '<p>Für Praxen, die schon freigeschaltet sind. Tragen Sie die E-Mail-Adresse ein, mit der Ihre Praxis freigeschaltet wurde oder mit der Sie eingeladen sind. Dorthin schicken wir einen Anmeldecode. Ein Passwort brauchen Sie nicht.</p>'
                 . $this->form('code', '<label>E-Mail-Adresse<input type="email" name="email" autocomplete="email" maxlength="200" required value="' . self::h(self::alt('email')) . '"></label><button>Anmeldecode schicken</button>', [], $mit, 'stapel')
                 . '<h3>Noch keinen Zugang?</h3>' . self::ZUGANG;
         }
@@ -199,7 +199,7 @@ final class Ansicht {
             [$name, $praxis] = self::person($x['kname'], $x['kstand'], $x['khg'], $x['praxis']);
             $neue = $neue || $x['neu'];
             $n = $x['bereich'] === 'wuensche' ? (int)$x['stimmen'] : (int)$x['antworten'];
-            $wort = $x['bereich'] === 'wuensche' ? ($n === 1 ? 'Praxis' : 'Praxen') : ($n === 1 ? 'Antwort' : 'Antworten');
+            $wort = $x['bereich'] === 'wuensche' ? ($n === 1 ? 'Stimme' : 'Stimmen') : ($n === 1 ? 'Antwort' : 'Antworten');
             $aus .= '<li><a href="' . $this->u(['t' => $x['id']]) . '"' . ($x['id'] === $t ? ' aria-current="page"' : '') . ($x['neu'] ? ' class="neu"' : '') . '><span class="was"><span class="titel">' . ($x['neu'] ? '<span class="punkt"></span><span class="versteckt">Ungelesen: </span>' : '')
                 . self::h($x['titel']) . '</span> ' . $this->marken($x) . '<small>' . ($praxis !== '' ? $praxis : $name) . ' · ' . self::zeit((int)$x['letzte_zeit']) . '</small></span><span class="wieviel"><b>' . $n . '</b>' . $wort . '</span></a></li>';
         }
@@ -268,9 +268,10 @@ final class Ansicht {
         $p = max(1, min($seiten, $p));
         $aus = '<h2>' . self::h($t['titel']) . ' ' . $this->marken($t) . '</h2><p class="leise">' . Themen::BEREICHE[$t['bereich']][0] . '</p><div class="reihe">';
         if ($t['bereich'] === 'wuensche') {
-            [$n, $dabei] = $this->themen->stimmen($id, (int)$w['praxis']);
-            $aus .= (!$w['herausgeber'] ? $this->form('stimme', '<button class="hell"' . ($dabei ? ' aria-pressed="true"' : '') . '>' . ($dabei ? '✓ ' : '') . 'Brauchen wir auch</button>', ['id' => $id, 'an' => $dabei ? 0 : 1], ['t' => $id]) : '')
-                . '<span class="leise">' . $n . ($n === 1 ? ' Praxis' : ' Praxen') . '</span>';
+            [$n, $dabei, $praxis] = $this->themen->stimmen($id, $w);
+            if (!$w['herausgeber']) $aus .= $dabei || $praxis < Themen::STIMMEN ? $this->form('stimme', '<button class="hell"' . ($dabei ? ' aria-pressed="true"' : '') . '>' . ($dabei ? '✓ ' : '') . 'Brauchen wir auch</button>', ['id' => $id, 'an' => $dabei ? 0 : 1], ['t' => $id])
+                : '<span class="leise">Ihre Praxis hat schon ' . Themen::STIMMEN . ' Stimmen.</span>';
+            $aus .= '<span class="leise">' . $n . ($n === 1 ? ' Stimme' : ' Stimmen') . (!$w['herausgeber'] && $praxis ? ', ' . $praxis . ' von höchstens ' . Themen::STIMMEN . ' aus Ihrer Praxis' : '') . '</span>';
         }
         $folgt = $this->themen->folgt($id, $ich);
         if (!$w['herausgeber']) $aus .= $this->form('folgen', '<button class="hell"' . ($folgt ? ' aria-pressed="true"' : '') . '>' . ($folgt ? '✓ E-Mail bei neuen Antworten' : 'E-Mail bei neuen Antworten') . '</button>', ['id' => $id, 'an' => $folgt ? 0 : 1], ['t' => $id]);
@@ -378,6 +379,7 @@ final class Ansicht {
             . $this->form('name', '<label>Anzeigename<input name="name" maxlength="40" required value="' . self::h(self::alt('name', $w['name'])) . '"></label><button class="hell">Speichern</button>', [], ['s' => 'konto'], 'stapel')
             . '<h3>E-Mails</h3>' . $this->form('news', '<button class="hell"' . ($w['news_mail'] ? ' aria-pressed="true"' : '') . '>' . ($w['news_mail'] ? '✓ Neuigkeiten per E-Mail' : 'Neuigkeiten per E-Mail') . '</button>', ['an' => $w['news_mail'] ? 0 : 1], ['s' => 'konto'])
             . ($folgt !== '' ? '<p>Bei neuen Antworten zu diesen Themen bekommen Sie eine E-Mail:</p><ul class="zeilen">' . $folgt . '</ul>' : '<p class="leise">Sie folgen keinem Thema.</p>')
+            . ($w['nutzer'] !== '' ? '<h3>Praxisherz</h3><p>„Forum öffnen“ in Praxisherz öffnet dieses Konto ohne Code, für einen Benutzer dort.</p>' . $this->form('loesen', '<button class="hell">Verknüpfung aufheben</button>', [], ['s' => 'konto']) : '')
             . '<h3>Anmeldung und Daten</h3><div class="reihe">' . $this->form('abmelden', '<button class="hell">Abmelden</button>') . $this->form('ueberall-abmelden', '<button class="hell">Auf allen Geräten abmelden</button>')
             . $this->form('daten', '<button class="hell">Meine Daten herunterladen</button>', [], ['s' => 'konto']) . '</div>' . $this->kontoWeg();
     }

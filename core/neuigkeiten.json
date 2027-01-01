@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22.4-beta.6",
+    "punkte": [
+      {
+        "titel": "Forum öffnen ohne neuen Code",
+        "text": "Unter Hilfe öffnet „Forum öffnen“ das Praxisherz Forum. Beim ersten Mal melden Sie sich mit E-Mail-Adresse und Code an, danach geht es auf Wunsch ohne Code.",
+        "link": "/hilfe"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.5",
     "punkte": [
       {

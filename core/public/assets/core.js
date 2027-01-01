@@ -6551,3 +6551,9 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   setInterval(fragen, TAKT);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) fragen(); });
 })();
+
+// Einsprung ins Forum: Das Formular mit der Einmal-Marke schickt sich selbst ab (Web::forumSeite, form[data-sofort]). Ohne JavaScript bleibt der Knopf.
+document.addEventListener('DOMContentLoaded', function () {
+  const f = document.querySelector('form[data-sofort]');
+  if (f) f.submit();
+});

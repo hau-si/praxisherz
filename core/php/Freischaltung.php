@@ -116,6 +116,43 @@ final class Freischaltung {
     /** Bundesland aus Praxis → Öffnungszeiten, '' = keins eingetragen. Danach wählt der Lizenzserver die Dateien aus. */
     private function land(): string { return (new Zeiten($this->db))->feiertage()['land']; }
 
+    // ---- Einsprung ins Forum („Forum öffnen“, für jede angemeldete Person; docs/LIZENZ.md)
+    /** So lange wartet die Seite auf den Lizenz-Dienst; die Marke gilt im Forum 60 Sekunden ab Anlage */
+    private const EINSPRUNG_WARTEN = 25;
+
+    /** Gibt es das Forum für diese Praxis? (Ob eine ruhende Freischaltung reicht, entscheidet das Forum.) */
+    public function forumDa(): bool { return $this->lizenz->aktiv() && $this->stand()['stand'] === 'aktiv'; }
+
+    /**
+     * Marke anlegen und den Lizenz-Dienst beauftragen. Die Marke bleibt hier (settings, bis sie gelesen ist), zum Lizenzserver geht nur ihr SHA-256-Wert.
+     * $nutzer: Zufallswert je Benutzer in Praxisherz; das Forum verknüpft ihn beim ersten Mal per E-Mail-Code mit einem Konto. @return string Kennung des Auftrags
+     */
+    public function einsprung(int $benutzer, string $ablage): string {
+        if (!$this->forumDa()) throw new Problem('Ihre Praxis ist nicht freigeschaltet. Die Freischaltung fragt ein Admin unter Einrichtung → Verbindungen → „Freischaltung und Forum“ an.', 409);
+        if (($salz = (string)$this->db->setting('forum.nutzer_salz')) === '') $this->db->store('forum.nutzer_salz', $salz = bin2hex(random_bytes(32)));
+        // Mit dem Zeitpunkt der Anlage: SQLite vergibt die Nummer eines gelöschten Benutzers wieder, sein Nachfolger darf nicht in dessen Konto kommen
+        $seit = (int)$this->db->query('SELECT created_at FROM users WHERE id=?', [$benutzer])->fetchColumn();
+        $marke = bin2hex(random_bytes(32)); $id = bin2hex(random_bytes(8));
+        $this->lizenz->auftrag(['action' => 'forum', 'id' => $id, 'marke' => hash('sha256', $marke), 'nutzer' => hash_hmac('sha256', 'forum-nutzer|' . $benutzer . '|' . $seit, $salz)]);
+        $this->db->store($ablage, (string)json_encode(['id' => $id, 'marke' => $marke, 'zeit' => time()]));
+        return $id;
+    }
+
+    /** null = wartet noch; ['marke' => …] gibt die Marke genau einmal heraus; sonst ['fehler' => Text] */
+    public function einsprungStand(string $ablage, string $id): ?array {
+        $w = json_decode((string)$this->db->setting($ablage), true);
+        if (!is_array($w) || !is_string($w['id'] ?? null) || !hash_equals($w['id'], $id)) return ['fehler' => 'Dieser Weg ist abgelaufen. Bitte noch einmal auf „Forum öffnen“ klicken.'];
+        $s = self::datei('forum-stand.json');
+        $fertig = ($s['id'] ?? null) === $id;
+        if (!$fertig && time() - (int)$w['zeit'] < self::EINSPRUNG_WARTEN) return null;
+        $this->db->query('DELETE FROM settings WHERE key=?', [$ablage]);
+        if (!$fertig) return ['fehler' => self::GRUND['dauer']];
+        if (($s['ok'] ?? false) === true) return ['marke' => (string)$w['marke']];
+        $f = is_string($s['fehler'] ?? null) ? $s['fehler'] : '';
+        if ($f === 'server-alt') return ['fehler' => 'Der Lizenzserver kann die automatische Anmeldung noch nicht.'];
+        return ['fehler' => $f === 'text' ? mb_substr(is_string($s['text'] ?? null) ? $s['text'] : '', 0, 200) : (self::GRUND[$f] ?? self::GRUND['antwort'])];
+    }
+
     // ---- Überblick
     /** Offener Punkt der Einrichtung: nur wenn die Praxis etwas tun muss, sonst ''. */
     public function offen(): string {
@@ -172,7 +209,8 @@ final class Freischaltung {
             elseif ($s['faellig'] <= $jetzt) $o .= '<div class="notice warn" role="note">Bitte bestätigen Sie, dass Ihre Angaben noch stimmen. Ohne Bestätigung gibt es ab ' . $tag($s['frist_bis']) . ' keine neuen Fassungen. Was geladen ist, läuft weiter.</div>';
             else $o .= '<p>Ihre Praxis ist freigeschaltet. Neue Fassungen bekommen Sie ohne neuen Code. ' . ($s['faellig'] >= self::NIE ? 'Ihre Freischaltung gilt unbegrenzt.' : 'Ihre Angaben bestätigen Sie das nächste Mal zum ' . $tag($s['faellig']) . '.') . '</p>';
             $o .= $this->angabenHtml($gilt);
-            if ($s['darf']) $o .= '<h3>Praxisherz Forum</h3><p>Melden Sie sich dort mit ' . (($gilt['email'] ?? '') !== '' ? '<strong>' . V::h($gilt['email']) . '</strong>' : 'der E-Mail-Adresse Ihrer Freischaltung') . ' an. Das Forum schickt Ihnen bei jeder Anmeldung einen eigenen Code.</p><p><a class="button" href="' . self::FORUM . '" target="_blank" rel="noopener">Forum öffnen</a></p>';
+            if ($s['darf']) $o .= '<h3>Praxisherz Forum</h3><p>Beim ersten Mal melden Sie sich dort einmal mit Ihrer E-Mail-Adresse und einem Code an, ' . (($gilt['email'] ?? '') !== '' ? 'als Leitung mit <strong>' . V::h($gilt['email']) . '</strong>' : 'als Leitung mit der E-Mail-Adresse Ihrer Freischaltung') . '. Danach geht es auf Wunsch ohne Code, für jeden Benutzer in Praxisherz einzeln. Den Knopf hat jede Person unter Hilfe.</p>'
+                . '<form method="post" action="/forum" target="_blank">' . $felder('forum') . '<button class="primary">Forum öffnen</button></form>';
             if ($bald) $o .= '<p>' . V::h(self::GEHOERT) . ' ' . V::h(self::MELDEN) . '</p>' . $form('bestaetigen', '<button class="primary"' . $aus . '>Alles stimmt noch</button>');
             if ($s['neu'] === 'offen') $o .= '<p><span class="tag warn">Geänderte Angaben werden geprüft</span> Bis dahin gilt Ihre bisherige Freischaltung.</p>' . $this->angabenHtml($neu, 'Neue Angaben') . '<div class="row-buttons">' . $nachsehen . '</div>';
             elseif ($s['neu'] === 'code') $o .= '<h3>Geänderte Angaben</h3>' . ($codeAus ? '<p>' . $verbraucht . ' Bis dahin gilt Ihre bisherige Freischaltung.</p>' . $this->angabenHtml($neu, 'Neue Angaben') . $neuerCode() . '<div class="row-buttons">' . $nachsehen . '</div>'

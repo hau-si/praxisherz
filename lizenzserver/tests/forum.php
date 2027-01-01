@@ -205,9 +205,80 @@ pruefe($mfa->code === 403 && $mfa->hat('schreibt nur der Herausgeber'), 'Neuigke
 $mfa->senden('?s=neu', ['aktion' => 'thema', 'bereich' => 'wuensche', 'titel' => 'Kalender: Farbe je Terminart 100%', 'text' => 'Grün für Vorsorge wäre schön_er.']);
 $t2 = $d->zahl('SELECT MAX(id) FROM themen');
 foreach ([$mfa, $leitung, $paul] as $x) $x->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '1']);
-pruefe($paul->hat('2 Praxen') && $d->zahl('SELECT COUNT(*) FROM stimmen') === 2, 'eine Stimme je Praxis');
+pruefe($paul->hat('3 Stimmen') && $d->zahl('SELECT COUNT(*) FROM stimmen') === 3, 'Stimme je Person');
 $leitung->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '0']);
-pruefe($leitung->hat('1 Praxis'), 'Stimme zurück');
+pruefe($leitung->hat('2 Stimmen') && !$leitung->hat('✓ Brauchen wir auch'), 'Stimme zurück, die der anderen bleibt');
+$p = (int)$d->eins('SELECT praxis FROM stimmen WHERE thema=? AND konto>0 ORDER BY rowid LIMIT 1', $t2)['praxis'];
+$d->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (?,?,0),(?,?,0)', $t2, $p, $t2, $p);       // zwei ehemalige Mitglieder derselben Praxis
+$leitung->holen("?t=$t2");
+pruefe($leitung->hat('Ihre Praxis hat schon 3 Stimmen') && !$leitung->hat('Brauchen wir auch'), 'höchstens 3 je Praxis: kein Knopf');
+$leitung->senden("?t=$t2", ['aktion' => 'stimme', 'id' => $t2, 'an' => '1']);
+pruefe($leitung->code === 409 && $d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND praxis=?', $t2, $p) === 3, 'höchstens 3 je Praxis');
+$d->tun('DELETE FROM stimmen WHERE thema=? AND konto=0', $t2);
+
+// ---- Einsprung aus Praxisherz: einmal mit Code verknüpfen, danach direkt
+$pl = (int)$d->eins("SELECT praxis FROM konten WHERE email='leitung@probe.example.org'")['praxis'];
+$nutzer = bin2hex(random_bytes(32));
+$einsprung = static function (int $praxis, string $nutzer) use ($d): string { $m = bin2hex(random_bytes(32)); Zugang::einsprungAnlegen($d, $praxis, hash('sha256', $m), $nutzer); return $m; };
+$verknuepfen = static function (int $praxis, string $nutzer) use ($w, $einsprung): Browser {
+    $b = new Browser($w);
+    $b->senden('', ['aktion' => 'einsprung', 'marke' => $einsprung($praxis, $nutzer)]);
+    $b->senden('?s=anmelden', ['aktion' => 'code', 'email' => 'vertippt@example.org']);
+    $b->senden('?s=code', ['aktion' => 'zurueck']);
+    pruefe($b->hat('Sie kommen aus Praxisherz'), 'Einsprung: andere Adresse, die Herkunft bleibt');
+    $b->senden('?s=anmelden', ['aktion' => 'code', 'email' => 'leitung@probe.example.org']);
+    $post = array_values(array_filter($w->post(), static fn(array $m): bool => str_ends_with($m['betreff'], 'Ihr Code')));
+    preg_match('/^(\d{4}) (\d{4})$/m', end($post)['text'] ?? '', $c);
+    $b->senden('?s=code', ['aktion' => 'anmelden', 'verknuepfen' => '1', 'code' => ($c[1] ?? '') . ' ' . ($c[2] ?? '')]);
+    return $b;
+};
+$x = new Browser($w);
+$m1 = $einsprung($pl, $nutzer);
+$x->senden('', ['aktion' => 'einsprung', 'marke' => $m1]);
+pruefe($x->hat('Sie kommen aus Praxisherz', 'dieses eine Mal') && !$x->hat('Unsere Praxis'), 'Einsprung: beim ersten Mal mit Code anmelden');
+(new Browser($w))->senden('', ['aktion' => 'einsprung', 'marke' => $m1]);
+$y = new Browser($w);
+$y->senden('', ['aktion' => 'einsprung', 'marke' => $m1]);
+pruefe($y->hat('Dieser Weg ist abgelaufen'), 'Einsprung: Marke gilt nur einmal');
+$y->senden('', ['aktion' => 'eintritt', 'marke' => $m1]);
+pruefe($y->hat('abgelaufen') && !$y->hat('Unsere Praxis'), 'Einsprung: nicht als Herausgeber');
+$x->senden('?s=anmelden', ['aktion' => 'code', 'email' => 'leitung@probe.example.org']);
+$post = array_values(array_filter($w->post(), static fn(array $m): bool => str_ends_with($m['betreff'], 'Ihr Code')));
+preg_match('/^(\d{4}) (\d{4})$/m', end($post)['text'] ?? '', $c);
+$x->holen('?s=code');
+pruefe($x->hat('name="verknuepfen" value="1"') && !$x->hat('name="verknuepfen" value="1" checked'), 'Einsprung: eigener Haken, nie vorbelegt');
+$x->senden('?s=code', ['aktion' => 'anmelden', 'code' => ($c[1] ?? '') . ' ' . ($c[2] ?? '')]);
+pruefe($x->hat('Unsere Praxis') && !$x->hat('Sie kommen aus Praxisherz') && $d->zahl("SELECT COUNT(*) FROM konten WHERE nutzer<>''") === 0, 'Einsprung: ohne Haken nicht verknüpft');
+$d->tun('DELETE FROM bremse');
+$x = $verknuepfen($pl, $nutzer);
+pruefe($x->hat('Unsere Praxis') && $d->zahl("SELECT COUNT(*) FROM konten WHERE nutzer<>''") === 1, 'Einsprung: mit Code und Haken verknüpft');
+$x->holen('?s=konto');
+pruefe($x->hat('Verknüpfung aufheben'), 'Einsprung: Verknüpfung steht im Konto');
+$x->senden('?s=konto', ['aktion' => 'loesen']);
+pruefe($x->hat('Aufgehoben.') && !$x->hat('Verknüpfung aufheben') && $d->zahl("SELECT COUNT(*) FROM konten WHERE nutzer<>''") === 0, 'Einsprung: aufgehoben');
+$x = $verknuepfen($pl, $nutzer);
+$sitzungen = $d->alle('SELECT * FROM sitzungen');
+$x->senden('?s=konto', ['aktion' => 'ueberall-abmelden']);
+pruefe($d->zahl("SELECT COUNT(*) FROM konten WHERE nutzer<>''") === 0, 'Einsprung: überall abmelden hebt die Verknüpfung auf');
+foreach ($sitzungen as $z) $d->tun('INSERT OR IGNORE INTO sitzungen (id, konto, bleibt, erstellt, zuletzt, bindung) VALUES (?,?,?,?,?,?)', $z['id'], $z['konto'], $z['bleibt'], $z['erstellt'], $z['zuletzt'], $z['bindung']);      // die Browser weiter oben werden noch gebraucht
+$x = $verknuepfen($pl, $nutzer);
+$x->senden('', ['aktion' => 'einsprung', 'marke' => $einsprung($pl, bin2hex(random_bytes(32)))]);
+pruefe($x->hat('Sie kommen aus Praxisherz') && !$x->hat('Unsere Praxis'), 'Einsprung: ein anderer Benutzer landet nicht im offenen Konto');
+$y = new Browser($w);
+$y->senden('', ['aktion' => 'einsprung', 'marke' => $einsprung($pl, $nutzer)]);
+pruefe($y->hat('Unsere Praxis', 'Bondrucker druckt doppelt') && !$y->hat('Sie kommen aus Praxisherz'), 'Einsprung: danach direkt angemeldet');
+$z = new Browser($w);
+$z->senden('', ['aktion' => 'einsprung', 'marke' => $einsprung($pl, bin2hex(random_bytes(32)))]);
+pruefe($z->hat('Sie kommen aus Praxisherz') && !$z->hat('Unsere Praxis'), 'Einsprung: anderer Benutzer in Praxisherz braucht eigenen Code');
+$pp = (int)$d->eins("SELECT praxis FROM konten WHERE email='paul@vorlage.example.org'")['praxis'];
+$z->senden('', ['aktion' => 'einsprung', 'marke' => $einsprung($pp, $nutzer)]);
+pruefe($z->hat('Sie kommen aus Praxisherz') && !$z->hat('Unsere Praxis'), 'Einsprung: Verknüpfung gilt nur in ihrer Praxis');
+$z2 = new Browser($w);
+$m3 = $einsprung($pl, $nutzer);
+$d->tun('UPDATE eintritte SET bis=? WHERE praxis>0', time() - 1);
+$z2->senden('', ['aktion' => 'einsprung', 'marke' => $m3]);
+pruefe($z2->hat('abgelaufen'), 'Einsprung: nach 60 Sekunden abgelaufen');
+
 foreach (['gruen vorsorge' => true, 'GRÜN' => true, '100%' => true, '%' => true, '10_%' => true, '"grün", vorsorge?' => true, 'zehn_%' => false, 'schön_er' => true, 'gruen drucker' => false] as $q => $da) { $paul->holen('?q=' . rawurlencode((string)$q)); pruefe($paul->hat('Farbe je Terminart') === $da, 'Suche: ' . $q); }
 $paul->holen('?b=wuensche');
 pruefe($paul->hat('Farbe je Terminart') && !$paul->hat('Bondrucker'), 'Bereich');
@@ -356,7 +427,11 @@ pruefe($leitung->hat('id="liste"'), 'danach geht es weiter');
 // Neue Nummer derselben Praxis: zuordnen
 $d->tun("INSERT INTO praxen (nr, name) VALUES (7, 'Praxis Vorlage neu')");
 $neu = (new Konten($d))->anlegen(7, 'paul@vorlage.example.org', 'aktiv');
+$d->tun('INSERT INTO stimmen (thema, praxis, konto) VALUES (999,2,0),(999,2,0),(999,7,0),(999,7,0)');
 (new Konten($d))->zuordnen(2, 7);
+pruefe($d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=? AND konto=? AND praxis=7', $t2, $neu) === 1 && $d->zahl('SELECT COUNT(*) FROM stimmen WHERE praxis=2') === 0, 'Stimme geht mit zur neuen Nummer');
+pruefe($d->zahl('SELECT COUNT(*) FROM stimmen WHERE thema=999 AND praxis=7') === 3, 'zusammengelegt höchstens 3 Stimmen je Thema');
+$d->tun('DELETE FROM stimmen WHERE thema=999');
 pruefe($d->eins('SELECT 1 FROM konten WHERE id=?', $pid) === null && $d->zahl('SELECT COUNT(*) FROM beitraege WHERE konto=?', $neu) > 0 && $d->eins('SELECT 1 FROM praxen WHERE nr=2') === null, 'frühere Praxis zugeordnet');
 $d->tun('UPDATE praxen SET weg_seit=? WHERE nr=7', time() - 181 * 86400);
 $d->tun('UPDATE moderation SET zeit=?', time() - 31 * 86400);

@@ -10,7 +10,7 @@ Praxis-Appliance für Arztpraxen aller Fachrichtungen, die mit T2med arbeiten: *
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (01.01.2027): **Basis 0.22.4-beta.5** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (01.01.2027): **Basis 0.22.4-beta.6** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|

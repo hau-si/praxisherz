@@ -316,5 +316,7 @@ def handle() -> None:
                 zuordnung.abgleichen(immer=True)
         elif req.get('action') == 'freischaltung':
             freischaltung.auftrag(req)
+        elif req.get('action') == 'forum':
+            freischaltung.forum(req)
         elif req.get('action') == 'regelpakete':
             regelpakete.auftrag(req)

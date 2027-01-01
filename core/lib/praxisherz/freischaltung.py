@@ -66,8 +66,8 @@ def _senden(art: str, **dazu) -> dict:
     except lizenz.Fehler as e:
         if e.code in (409, 422, 429) and e.meldung:
             raise Meldung(e.meldung) from None
-        # Ein älterer Lizenzserver kennt die Adresse nicht: Er fragt nach dem Lizenzschlüssel (400, 403) oder findet nichts (404)
-        if e.code in (403, 404) or (e.code == 400 and e.meldung != 'Anfrage ungültig.'):
+        # Ein älterer Lizenzserver kennt die Adresse nicht: Er fragt nach dem Lizenzschlüssel (400, 403) oder findet nichts (404). „forum“ kennt er erst ab 0.1.2
+        if e.code in (403, 404) or (e.code == 400 and (art == 'forum' or e.meldung != 'Anfrage ungültig.')):
             raise Nein('server-alt') from None
         raise Nein({400: 'antwort', 413: 'antwort', 429: 'zuviele'}.get(e.code, 'netz')) from None
     d = zuordnung.unterschrieben(roh, FORMAT, ZWECK)
@@ -151,3 +151,25 @@ def auftrag(req: dict) -> dict:
             neu['auftrag'] = {'id': kennung, 'art': art}
             _merken({}, neu)
         return neu
+
+
+def forum(req: dict) -> dict:
+    """Einsprung ins Forum (core/php/Freischaltung.php, „Forum öffnen“): {"id": 16 Hex, "marke": SHA-256 der Marke, "nutzer": 64 Hex}.
+    Die Marke selbst bleibt bei der Seite; der Lizenzserver legt mit ihrem Prüfwert einen Einsprung an, der 60 Sekunden gilt.
+    forum-stand.json sagt der Seite nur, ob es geklappt hat, mit der Kennung des Auftrags."""
+    kennung = req.get('id')
+    if not isinstance(kennung, str) or not re.fullmatch(r'[0-9a-f]{16}', kennung):
+        return {}
+    aus = {'id': kennung, 'ok': False, 'fehler': '', 'text': ''}
+    if not all(isinstance(req.get(k), str) and re.fullmatch(r'[0-9a-f]{64}', req[k]) for k in ('marke', 'nutzer')):
+        aus['fehler'] = 'antwort'
+    else:
+        with _sperre():
+            try:
+                aus['ok'] = _senden('forum', marke=req['marke'], nutzer=req['nutzer'])['stand'] == 'aktiv'
+            except Nein as e:
+                aus['fehler'] = str(e)
+            except Meldung as e:
+                aus.update(fehler='text', text=str(e)[:200])
+    lizenz._schreiben(lizenz.STATE / 'forum-stand.json', json.dumps(aus, ensure_ascii=False), 0o644)
+    return aus

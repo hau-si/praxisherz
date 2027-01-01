@@ -201,6 +201,13 @@ final class Freischaltungen {
         return $z && !$this->ruht($z) ? (int)$z['nr'] : 0;
     }
 
+    /** Nummer der aktiven Freischaltung dieses Servers, auch wenn sie ruht (ob das im Forum zählt, entscheidet das Forum), sonst 0. Für den Einsprung ins Forum. */
+    public function aktivNr(string $zugang, string $server): int {
+        if ($zugang === '') return 0;
+        $z = $this->zeile($zugang, "stand='aktiv' AND server=?", [$server]);
+        return $z ? (int)$z['nr'] : 0;
+    }
+
     // ---- Verwaltung
 
     public function eine(int $nr): ?array {

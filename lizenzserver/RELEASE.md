@@ -1,5 +1,13 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.2-beta.2
+
+- **Forum: bis zu 3 Stimmen je Praxis und Wunsch.** „Brauchen wir auch“ zählt jetzt je Person. Aus einer Praxis stimmen höchstens 3 Personen für denselben Wunsch; danach steht dort „Ihre Praxis hat schon 3 Stimmen“. Liste und Thema zeigen „Stimmen“ statt „Praxen“.
+- Vorhandene Stimmen bleiben und zählen weiter als je eine Stimme. Die Datenbank `forum.sqlite` stellt sich beim ersten Aufruf selbst um.
+- **Forum: Einsprung aus Praxisherz.** „Forum öffnen“ in Praxisherz (ab Basis 0.22.4-beta.6) meldet die Person direkt an. Beim ersten Mal meldet sie sich einmal mit E-Mail und Code an, danach genügt auf Wunsch der Knopf (eigener Haken beim Code), je Benutzer in Praxisherz. Aufheben unter „Mein Konto“ oder mit „Auf allen Geräten abmelden“. Neu dafür: `art` = `forum` an `/v1/freischaltung`, eine Marke für 60 Sekunden, im Forum nur als Prüfwert.
+- Der Text „Datenschutzhinweis“ nennt in der Vorgabe jetzt die Verknüpfung mit Praxisherz. Eigene Texte bleiben, wie sie sind; bitte dort selbst ergänzen.
+- **Von Hand:** Dateien auf dem Webspace ersetzen, vorher den Ordner `daten` sichern. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.2-beta.1
 
 - **Regelpakete je Bundesland:** Eine Praxis bekommt nur die Pakete ihres Landes und die gemeinsamen. Die Grenzen (200 Dateien, 8 MB) gelten je Land, zusammen sind 64 MB möglich. Ältere Praxisserver nennen kein Land und bekommen alles, solange es in eine Antwort passt.
