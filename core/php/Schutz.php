@@ -177,7 +177,7 @@ final class Schutz {
         if ($this->mail !== null) $p('meldung', $this->mail[0] !== '' ? 'gelb' : 'gruen', 'E-Mail bei Störungen und Sicherheitsupdates', $this->mail[0] !== '' ? $this->mail[0] : 'Praxisherz meldet sich an die Adresse der Sicherungsmeldungen.', $this->mail[1], $this->mail[0] !== '' ? 'Einrichten' : '');
 
         $z = (string)($this->viren['zustand'] ?? 'aus');
-        $p('viren', $z === 'bereit' ? 'gruen' : 'gelb', 'Virenschutz für E-Mail-Anhänge', $z === 'bereit' ? 'Anhänge werden vor dem Posteingang geprüft.' : ($z === 'gestoert' ? 'Er ist eingerichtet, antwortet aber nicht.' : 'Freiwillig. Gefährliche Dateiarten sperrt Praxisherz auch ohne ihn.'), '/verwaltung/sicherheit?bereich=viren', $z === 'bereit' ? '' : 'Ansehen', '', true);
+        $p('viren', $z === 'bereit' ? 'gruen' : 'gelb', 'Virenschutz für Anhänge', $z === 'bereit' ? 'Anhänge aus E-Mails und Dokumente aus Fragebögen werden vor dem Öffnen geprüft.' : ($z === 'gestoert' ? 'Er ist eingerichtet, antwortet aber nicht.' : 'Freiwillig. Gefährliche Dateiarten sperrt Praxisherz auch ohne ihn.'), '/verwaltung/sicherheit?bereich=viren', $z === 'bereit' ? '' : 'Ansehen', '', true);
         return $aus;
     }
 

@@ -3,6 +3,9 @@
 ## 0.22.4-beta.7
 
 - Anleitung und Suche kennen die Dokumente vom Patienten im Fragebogen; das Verarbeitungsverzeichnis nennt sie bei den Kategorien.
+- **Virenschutz:** prüft auch Dokumente aus dem Fragebogen.
+- **Virenschutz für E-Mail-Anhänge:** „Virenschutz einrichten“ installierte das Programm nicht, mit dem das Modul Dokumente prüft. Dort stand „eingerichtet“, obwohl Anhänge ungeprüft ankamen. Jetzt gehört es dazu.
+- **Von Hand:** Steht unter Einrichtung → Sicherheit → Virenschutz „antwortet nicht“, dort auf „Neu einrichten“ klicken.
 - Nur mit Tests geprüft, nicht auf der VM.
 
 ## 0.22.4-beta.6

@@ -63,7 +63,7 @@ Klicken Sie auf [[Geprüft, in T2med ablegen]]. Jedes Dokument wird eine eigene 
 
 > Tipp: Aus mehreren Fotos eines Dokuments wird eine PDF mit mehreren Seiten. Reihenfolge und Drehung stellt der Patient selbst ein.
 
-> Achtung: Die Dateien kommen vom Gerät des Patienten und werden nicht auf Viren geprüft. Praxisherz entfernt aus PDF nur Programmteile und eingebettete Dateien.
+> Achtung: Auf Viren geprüft werden die Dateien nur, wenn der Virenschutz eingerichtet ist: **Einrichtung → Sicherheit → Virenschutz**. Steht „nicht auf Viren geprüft“ dabei, hat er nicht geantwortet. Übernommen werden immer nur die Seiten, nie die Datei des Patienten.
 
 > Klappt nicht: Meldet Praxisherz, dass der Briefkasten zu alt ist, läuft auf dem Webspace noch eine ältere Fassung. Das erledigt ein Admin. Über einen festen Link gibt es diese Frage nicht, nur mit einer Einladung.
 
