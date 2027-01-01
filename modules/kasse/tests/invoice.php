@@ -106,7 +106,7 @@ pruefe($app->poll($besuch, $zahlung['id'])['payment_status'] === 'pending', 'Erf
 $netz->ohneTransaktionsId = false;
 $db->query('UPDATE payments SET checked_at=0 WHERE id=?', [$zahlung['id']]);
 $zahlung = $app->poll($besuch, $zahlung['id']);
-pruefe($zahlung['invoice_number'] === 'IGEL-' . date('Y') . '-0001', 'Rechnungsnummer nicht im erwarteten Format: ' . $zahlung['invoice_number']);
+pruefe($zahlung['invoice_number'] === 'IGEL-' . substr($netz->zahlzeit, 0, 4) . '-0001', 'Rechnungsnummer nicht im erwarteten Format: ' . $zahlung['invoice_number']);
 pruefe(zahlungZeile($app, $zahlung['id'])['transaction_id'] === 'tx-cl-1', 'SumUp-Transaktions-ID nicht gespeichert');
 pruefe($zahlung['paid_at'] === strtotime('2026-10-05T08:15:00Z'), 'Zahlzeit von SumUp durch die Abrufzeit ersetzt');
 
