@@ -108,7 +108,8 @@ $x = Dokumentbau::pruefen($boese);
 check(is_array($x) && $x['neu'] && $x['seiten'] === 2 && !str_contains($x['pdf'], 'JavaScript') && $sieht($x['pdf'])['gut'] && str_contains($sieht($x['pdf'])['text'], 'Seite 2'), 'Skript fällt weg, die Seiten bleiben: ' . json_encode(is_array($x) ? [$x['neu'], $x['seiten']] : $x));
 file_put_contents("$dir/p.pdf", $pdf);
 exec('qpdf --encrypt geheim geheim 256 -- ' . escapeshellarg("$dir/p.pdf") . ' ' . escapeshellarg("$dir/zu.pdf"));
-exec('qpdf --add-attachment ' . escapeshellarg(__FILE__) . ' -- ' . escapeshellarg("$dir/p.pdf") . ' ' . escapeshellarg("$dir/mit.pdf"));
+copy("$dir/p.pdf", "$dir/anhang.pdf");      // mit der Endung .pdf: Andere Dateien darf qpdf unter AppArmor nicht öffnen
+exec('qpdf --add-attachment ' . escapeshellarg("$dir/anhang.pdf") . ' -- ' . escapeshellarg("$dir/p.pdf") . ' ' . escapeshellarg("$dir/mit.pdf"));
 check(Dokumentbau::pruefen((string)file_get_contents("$dir/zu.pdf")) === 'kennwort' && Dokumentbau::pruefen('%PDF-1.4 Unsinn') === 'unlesbar' && Dokumentbau::pruefen('') === 'unlesbar', 'Kennwort und Unsinn erkannt');
 $x = Dokumentbau::pruefen((string)file_get_contents("$dir/mit.pdf"));
 check(is_array($x) && $x['neu'] && !str_contains($x['pdf'], 'EmbeddedFile'), 'eingebettete Datei fällt weg');
