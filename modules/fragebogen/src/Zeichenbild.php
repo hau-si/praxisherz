@@ -123,7 +123,7 @@ final class Zeichenbild {
             if ($v === null) continue;
             [$vorher, $jetzt] = [Fachbaustein::bezeichnungen($v), Fachbaustein::bezeichnungen($b)];
             if ($vorher === $jetzt) continue;
-            $gleich = $v['typ'] !== 'zeichnung' && $b['typ'] !== 'zeichnung' && count($vorher) === count($jetzt);
+            $gleich = !array_intersect([$v['typ'], $b['typ']], ['zeichnung', 'dokumente']) && count($vorher) === count($jetzt);
             foreach (array_keys($daten['sprachen']) as $code) {
                 $o = $roh[$code]['bausteine'][$b['id']]['optionen'] ?? null;
                 if (!is_array($o) || $o !== ($alt['sprachen'][$code]['bausteine'][$b['id']]['optionen'] ?? null)) continue;

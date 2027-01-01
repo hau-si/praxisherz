@@ -21,6 +21,7 @@ final class Auskunft {
             ['was' => 'Gemerkte Angaben für die Scores', 'nach' => Mappe::angabenTage() . ' Tagen', 'link' => $hier . '#scores'],
             ['was' => 'Ausgefüllte, noch nicht abgelegte Fragebögen', 'nach' => '', 'link' => ''],
             ...(Stiftdaten::an() ? [['was' => 'Strichverlauf der Unterschrift (nur verschlüsselt, auch im PDF)', 'nach' => 'mit dem Fragebogen', 'link' => $hier . '#stiftdaten']] : []),
+            ['was' => 'Dokumente, die Patienten hochladen (nie vor der Prüfung)', 'nach' => 'mit dem Fragebogen', 'link' => $hier . '#aufbewahrung'],
             ['was' => 'Anonyme Bewertungen', 'nach' => '', 'link' => '']],
             'ki' => [['aufgabe' => 'Fragebögen und Scores entwerfen', 'anbieter' => 'wird jedes Mal gewählt', 'modell' => '', 'extern' => null, 'an' => true, 'grund' => 'Ohne Patientendaten; externe Anbieter nur nach Bestätigung.', 'link' => '']], 'mails' => []];
     }
