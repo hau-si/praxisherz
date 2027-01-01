@@ -175,6 +175,8 @@ Termin vergeben: Wunschzeit antippen, Zeit wählen, der Text der SMS steht daneb
 
 ![Wochenansicht im Kalender mit freien und vergebenen Terminen](../../docs/screenshots/kalender-woche.png)
 
+![Jahr als Wandkalender mit Abwesenden, Praktikanten, Vertretungen und Praxisurlaub](../../docs/screenshots/kalender-jahr.png)
+
 Arzt fällt aus: Vor dem Klick steht da, wer eine Nachricht bekommt und wen die Praxis anruft. Danach führt die Telefonliste durch die Anrufe.
 
 ![Arzt fällt aus: Zeitraum, betroffene Termine und Text der Nachricht](../../docs/screenshots/kalender-ausfall.png)

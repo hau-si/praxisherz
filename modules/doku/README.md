@@ -4,6 +4,10 @@ Das Gespräch mit dem Patienten aufnehmen, als Text lesen und daraus einen Entwu
 
 Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort. Herkunft: [HERKUNFT.md](HERKUNFT.md).
 
+![Gespräch mit Entwurf für die Akte](../../docs/screenshots/doku-gespraech.png)
+
+![Aufgaben am Empfang](../../docs/screenshots/doku-aufgaben.png)
+
 ## Was es kann
 
 - **Aus T2med starten:** „Gespräch dokumentieren“ öffnet Doku mit dem Patienten. Oder oben in der Patientenleiste suchen. Ruft man es am selben Tag noch einmal auf, geht dasselbe offene Gespräch weiter.

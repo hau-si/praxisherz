@@ -22,6 +22,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![qm-besprechung](../../docs/screenshots/qm-besprechung.png)
 
+![Schwarzes Brett](../../docs/screenshots/qm-brett.png)
+
+![Gefährdungsbeurteilung](../../docs/screenshots/qm-gefaehrdung.png)
+
 ## Was es kann
 
 - **Meine Lesemappe:** was mir vorgelegt wurde (mit Frist), was ich vidieren soll, was fällig ist, meine Entwürfe. Die Zahl der Dokumente zum Lesen steht auch in „Mein Tag“ des Moduls Aufgaben.

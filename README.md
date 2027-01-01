@@ -141,6 +141,8 @@ Dieselbe Liste unterwegs am Handy:
 
 ![Kalender-Woche](docs/screenshots/kalender-woche.png)
 
+![Kalender-Jahr](docs/screenshots/kalender-jahr.png)
+
 **Kalender – Termin vergeben:** „in 6 Wochen, vormittags“ anklicken, Zeit wählen, SMS geht mit. Der Anlass steht nie in der SMS.
 
 ![Termin vergeben](docs/screenshots/kalender-vergeben.png)
@@ -213,7 +215,7 @@ Dieselbe Liste unterwegs am Handy:
 
 ![Kasse-Vorgänge](docs/screenshots/kasse-vorgaenge.png)
 
-**Der Weg einer Rechnung:** Verbindungsklick und Rechnung drucken aus T2med oder die freie Eingabe (IGeL) führen in die Kasse. Ist der Patient da, wird mit Karte, bar oder per Überweisung kassiert. Ist er nicht da, geht die Rechnung per Post über Letterxpress (auf Wunsch mit Duplikat) oder als verschlüsselte E-Mail mit Passwort per SMS – so, wie der Patient es im Fragebogen oder am Unterschriftenpad gewählt hat; auch mehrere Rechnungen auf einmal. Jede Rechnung landet zusätzlich als PDF im Netzwerkordner.
+**Der Weg einer Rechnung:** Der Aufruf aus T2med, das Drucken der Rechnung, die freie Eingabe (IGeL) und die Blutabnahme mit Zusatzwerten führen in die Kasse. Ist der Patient da, wird mit Karte, bar oder per Überweisung kassiert. Ist er nicht da, geht die Rechnung per Post über Letterxpress (auf Wunsch mit Duplikat) oder als verschlüsselte E-Mail mit Passwort per SMS – so, wie der Patient es im Fragebogen oder am Unterschriftenpad gewählt hat; auch mehrere Rechnungen auf einmal. Jede Rechnung landet zusätzlich als PDF im Netzwerkordner.
 
 ![Weg der Rechnung](docs/screenshots/weg-der-rechnung.png)
 
@@ -282,6 +284,14 @@ Fehler, Beinahefehler und Beschwerden im QM: eintragen, besprechen, etwas änder
 Teambesprechung im QM: Themen sammeln, gemeinsam mitschreiben, Aufgaben verteilen, das Protokoll entsteht nebenbei:
 
 ![QM-Teambesprechung](docs/screenshots/qm-besprechung.png)
+
+**QM – Schwarzes Brett:** Mitteilungen ans Team mit „Gelesen“ und Ablaufdatum, Dateien und Videos dazu.
+
+![QM-Schwarzes Brett](docs/screenshots/qm-brett.png)
+
+**QM – Gefährdungsbeurteilung:** Gefährdungen mit Risiko, was schon getan ist und was noch zu tun bleibt.
+
+![QM-Gefährdungsbeurteilung](docs/screenshots/qm-gefaehrdung.png)
 
 **Aufgaben:** Wiederkehrende Aufgaben der Praxis zum Abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz. Jede Person sieht auf „Meine Aufgaben“, was heute an ihrem Arbeitsplatz und in ihren Funktionen ansteht; die Team-Tafel zeigt alle Arbeitsplätze. Das Gerätebuch führt Wartungsintervalle, Fälligkeiten und Ansprechpartner. Unter „Bestellung“ melden alle per Kachel oder QR-Etikett, was leer wird; daraus entsteht je Lieferant die Bestellliste. Die Startseite von Praxisherz fasst zusammen, was in den Modulen ansteht.
 
@@ -442,6 +452,12 @@ So sieht der Patient den Fragebogen am Handy:
 **Dokumente – Merkblätter:** Eigene Merkblätter drucken oder dem Patienten per E-Mail oder SMS schicken.
 
 ![Merkblätter](docs/screenshots/dokumente-merkblaetter.png)
+
+**Doku:** Gespräch aufnehmen oder diktieren, den Entwurf prüfen und in die Akte geben; Aufgaben gehen an den Empfang.
+
+![Doku-Gespräch](docs/screenshots/doku-gespraech.png)
+
+![Doku-Aufgaben](docs/screenshots/doku-aufgaben.png)
 
 **Homepage:** Mitteilungen auf die WordPress-Homepage der Praxis schicken: Impfstoff lieferbar oder freier Text. Urlaub mit Vertretung, Feiertage und Sonderöffnungen kommen von selbst aus Praxis → Öffnungszeiten (die Vertretungspraxen stehen nur dort). Jede Mitteilung lässt sich ein- und ausschalten, hat einen Zeitraum und erscheint wahlweise als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle eines Kurzcodes. Vorschau beim Tippen; in WordPress zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ die Mitteilungen an.
 

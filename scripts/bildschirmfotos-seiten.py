@@ -1,5 +1,5 @@
 import asyncio, pathlib, re, sys, urllib.parse
-from playwright.async_api import async_playwright
+from playwright.async_api import TimeoutError as Zeitablauf, async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Datenordner> [Name …]
 # Benötigt Playwright für Python und Chrome/Chromium. Die Vorschau-Server startet bildschirmfotos.sh.
 import datetime, json, os, shutil, socket, subprocess, tempfile, time
@@ -30,9 +30,9 @@ shots = [
   ('kasse-ablage', K+'/kasse/einstellungen#s-invoice_export', 1100, 900),
   ('kasse-versand-mail', K+'/kasse/', 1440, 900), ('kasse-versand-post', K+'/kasse/', 1440, 900), ('kasse-sammelversand', K+'/kasse/', 1440, 900),
   ('kasse-igel', K+'/kasse/', 1440, 900), ('kasse-goae', K+'/kasse/', 1440, 1000), ('weg-der-rechnung', None, 1400, 690), ('architektur', None, 1600, 900),
-  ('kalender-tag', None, 1440, 1330), ('kalender-woche', None, 1440, 920), ('kalender-vergeben', None, 1440, 1206), ('kalender-ausfall', None, 1440, 1110), ('kalender-telefonliste', None, 1440, 1240), ('kalender-warteliste', None, 1440, 900),
+  ('kalender-tag', None, 1440, 1330), ('kalender-woche', None, 1440, 920), ('kalender-jahr', None, 1440, 1000), ('kalender-vergeben', None, 1440, 1206), ('kalender-ausfall', None, 1440, 1110), ('kalender-telefonliste', None, 1440, 1240), ('kalender-warteliste', None, 1440, 900),
   ('auswertung-start', M+'/auswertung/uebersicht', 1440, 1100), ('auswertung-patienten', M+'/auswertung/', 1440, 1050), ('auswertung-dmp', M+'/auswertung/dmp', 1440, 1230),
-  ('auswertung-bescheide', M+'/auswertung/bescheide', 1440, 1384), ('auswertung-ziffern', M+'/auswertung/ziffern', 1440, 1062), ('auswertung-vergleich', M+'/auswertung/ziffern?ansicht=vergleich', 1440, 1100),
+  ('auswertung-bescheide', M+'/auswertung/bescheide', 1440, 1384), ('auswertung-ziffern', M+'/auswertung/ziffern', 1440, 1062), ('auswertung-vergleich', M+'/auswertung/ziffern?ansicht=vergleich', 1440, 1100),  ('auswertung-einlesen', M+'/auswertung/einlesen', 1440, 900),
   # Zuschläge und Vorhaltepauschale rechnen erst ab dem geprüften 4. Quartal 2026: aufnehmen mit BILDER_ZEIT="2027-01-12 10:42" bash scripts/bildschirmfotos.sh docs/screenshots auswertung-zuschlaege auswertung-vorhaltepauschale
   ('auswertung-zuschlaege', M+'/auswertung/zuschlaege?q=2026-4', 1440, 1320), ('auswertung-vorhaltepauschale', M+'/auswertung/zuschlaege?q=2026-4&ansicht=voraussetzungen', 1440, 1700),
   ('terminzettel', M+'/terminzettel/', 1280, 1990),
@@ -41,6 +41,7 @@ shots = [
   ('qm-lesemappe', M+'/qm/?als=carla', 1440, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1440, 1000),
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1440, 1100), ('qm-import', M+'/qm/import', 1440, 900), ('qm-befragung', M+'/qm/befragung', 1440, 1400),
   ('qm-kuehlschrank', M+'/qm/kuehlschrank', 1440, 1500), ('qm-fehlerbuch', M+'/qm/fehler?e=700002', 1440, 1080), ('qm-besprechung', M+'/qm/besprechung', 1440, 1400),
+  ('qm-brett', M+'/qm/brett', 1440, 800), ('qm-gefaehrdung', M+'/qm/gefaehrdung', 1440, 900),
   ('tasks-start', M+'/tasks/?als=carla', 1440, 1040), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1440, 960),
   ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1440, 860),
   ('tasks-ablaeufe', M+'/tasks/ablaeufe?ablauf=1&als=carla', 1280, 900), ('tasks-raster', M+'/tasks/raster', 1440, 900),
@@ -56,6 +57,7 @@ shots = [
   ('dokumente-start', M+'/dokumente/?id=1', 1720, 1150), ('dokumente-lesen', M+'/dokumente/?id=1', 1720, 1000), ('dokumente-antwort', M+'/dokumente/?id=9&antwort=1', 1720, 1100),
   ('dokumente-mitteilen', M+'/dokumente/vidieren?id=4', 1720, 1180), ('dokumente-fristen', M+'/dokumente/?bereich=frist&id=17', 1720, 1000), ('dokumente-emails', M+'/dokumente/emails?als=carla', 1720, 950),
   ('dokumente-ausgang', M+'/dokumente/ausgang?id=1', 1720, 1000), ('dokumente-merkblaetter', M+'/dokumente/merkblaetter', 1440, 900), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
+  ('doku-gespraech', M+'/doku/?s=' + '4711'.zfill(32), 1440, 1330), ('doku-aufgaben', M+'/doku/aufgaben', 1440, 760),
   ('sono-start', M+'/sono/?id=3', 1440, 1100), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250),
   ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-warnzeichen', M+'/fragebogen/?warn=1', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1200),
@@ -66,8 +68,9 @@ shots = [
 ]
 
 # Kalender: eigene Vorschauen mit fester Uhrzeit, denn die Terminzeiten liegen um 10 Uhr. Bild → (Beispieldaten, Seite); Beispieldaten → (Uhrzeit, Schalter von init-kalender.php, weitere Daten)
-KALENDER = {'kalender-tag': ('online', '/'), 'kalender-woche': ('arten', '/woche'), 'kalender-vergeben': ('arten', '/vergeben'), 'kalender-ausfall': ('ausfall', '/ausfall'), 'kalender-telefonliste': ('liste', '/telefonliste'), 'kalender-warteliste': ('warte', '/warteliste')}
-KALENDER_DATEN = {'online': ('10:17', 'ONLINE', ''), 'arten': ('09:32', 'BUCHUNG', 'patientin'), 'ausfall': ('09:40', 'ONLINE', 'init-kalender-ausfall.php'), 'liste': ('09:40', 'ONLINE', 'init-kalender-ausfall.php'),
+KALENDER = {'kalender-tag': ('online', '/'), 'kalender-woche': ('arten', '/woche'), 'kalender-jahr': ('jahr', '/jahr'), 'kalender-vergeben': ('arten', '/vergeben'), 'kalender-ausfall': ('ausfall', '/ausfall'), 'kalender-telefonliste': ('liste', '/telefonliste'), 'kalender-warteliste': ('warte', '/warteliste')}
+# Uhrzeit allein gilt am Tag der Aufnahme; das Jahr hat Beispieldaten für 2027 und nennt deshalb den Tag dazu
+KALENDER_DATEN = {'online': ('10:17', 'ONLINE', ''), 'arten': ('09:32', 'BUCHUNG', 'patientin'), 'jahr': ('2027-01-12 09:40', 'JAHR', ''), 'ausfall': ('09:40', 'ONLINE', 'init-kalender-ausfall.php'), 'liste': ('09:40', 'ONLINE', 'init-kalender-ausfall.php'),
                   'warte': ('09:32', 'ZEITEN', 'init-kalender-warteliste.php')}
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Patientin mit Handynummer und Einwilligung; Blutabnahme nur bis 9 Uhr, damit die Auswahl ins Bild passt
@@ -86,7 +89,7 @@ def kalender_starten(namen, server):
         if daten not in ziel:
             uhr, schalter, mehr = KALENDER_DATEN[daten]
             d = tempfile.mkdtemp(prefix='kalender-')
-            jetzt = subprocess.run(['date', '-d', time.strftime('%Y-%m-%d ', time.localtime(JETZT)) + uhr, '+%s'], env={**os.environ, 'TZ': 'Europe/Berlin'}, capture_output=True, text=True, check=True).stdout.strip()
+            jetzt = subprocess.run(['date', '-d', uhr if ' ' in uhr else time.strftime('%Y-%m-%d ', time.localtime(JETZT)) + uhr, '+%s'], env={**os.environ, 'TZ': 'Europe/Berlin'}, capture_output=True, text=True, check=True).stdout.strip()
             env = {**os.environ, 'VORSCHAU_DATEN': d, 'PRAXISHERZ_KALENDER_JETZT': jetzt, 'VORSCHAU_KALENDER_' + schalter: '1', 'VORSCHAU_KALENDER_AUSFALL': 'eingetragen' if daten == 'liste' else '', 'PHP_CLI_SERVER_WORKERS': '3',
                    'PRAXISHERZ_PATIENTEN_ORDNER': d + '/patienten', 'PRAXISHERZ_PATIENTEN_MELDUNGEN': d + '/meldungen'}
             php = lambda *a: subprocess.run(['php', '-d', 'date.timezone=Europe/Berlin', *a], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)  # noqa: E731,B023
@@ -137,7 +140,7 @@ async def anfrage_ausfuellen(pg):
     await pg.fill('.ph-af [name=fachrichtung]', 'Kardiologie'); await pg.fill('.ph-af [name=grund]', 'Belastungs-EKG')
     await pg.check('.ph-af [name=einwilligung]'); await pg.wait_for_timeout(400)
 
-# Schaubild „Weg der Rechnung“: drei Wege (T2med-Verbindungsklick, Rechnung drucken, IGeL-Modul) → Kassieren → Netzwerkordner
+# Schaubild „Weg der Rechnung“: vier Wege (Aufruf aus T2med, Rechnung drucken, freie Eingabe, Blutabnahme) → Kassieren oder Versand → Netzwerkordner
 FARBEN = {'p': ('#EEEDFE', '#534AB7', '#3C3489'), 't': ('#E1F5EE', '#0F6E56', '#085041'), 'g': ('#F1EFE8', '#5F5E5A', '#444441')}
 def kasten(x, y, w, h, f, titel, zeilen):
     fill, stroke, text = FARBEN[f]
@@ -149,10 +152,11 @@ def kasten(x, y, w, h, f, titel, zeilen):
     return s
 def pfeil(x1, y1, x2, y2): return f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>'
 def wege_html():
-    """Schaubild „Weg der Rechnung“: drei Wege in die Kasse, dann kassieren (Patient da) oder verschicken (Patient nicht da)."""
-    z = [('Weg 1: Verbindungsklick', 52, [('p', 'T2med', ['Knopf anklicken']), ('t', 'Starter am PC', ['ein Schlüssel']), ('t', 'Kasse öffnet', ['mit Patient'])]),
+    """Schaubild „Weg der Rechnung“: vier Wege in die Kasse, dann kassieren (Patient da) oder verschicken (Patient nicht da)."""
+    z = [('Weg 1: Aufruf aus T2med', 52, [('p', 'T2med', ['Knopf anklicken']), ('t', 'Agent am PC', ['öffnet Praxisherz']), ('t', 'Kasse öffnet', ['mit Patient'])]),
          ('Weg 2: Rechnung drucken', 152, [('p', 'T2med', ['Rechnung drucken']), ('t', 'Drucker vKasse', ['PDF kommt an']), ('t', 'Kasse: Eingang', ['liest Betrag, Nr.'])]),
-         ('Weg 3: Freie Eingabe', 252, [('t', 'Freie Eingabe', ['IGeL ohne T2med']), ('t', 'Leistung', ['aus GOÄ-Liste']), ('t', 'Rechnung', ['Endpreis, Faktor'])])]
+         ('Weg 3: Freie Eingabe', 252, [('t', 'Freie Eingabe', ['IGeL ohne T2med']), ('t', 'Leistung', ['aus GOÄ-Liste']), ('t', 'Rechnung', ['Endpreis, Faktor'])]),
+         ('Weg 4: Blutabnahme mit Zusatzwerten', 352, [('t', 'Fragebogen', ['Patient wählt']), ('t', 'Kalender', ['Laborliste']), ('t', 'Laborauftrag', ['Preise aus Kasse'])])]
     svg = '<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>'
     for titel, y, boxen in z:
         svg += f'<text x="40" y="{y - 12}" font-size="12" fill="#5F5E5A">{titel}</text>'
@@ -161,10 +165,10 @@ def wege_html():
             if i < 2: svg += pfeil(40 + i * 154 + 132, y + 28, 40 + (i + 1) * 154 - 2, y + 28)
         svg += pfeil(480, y + 28, 500, y + 28)
     # Versandwunsch des Patienten (Fragebogen oder Unterschriftenpad) geht ebenfalls in die Kasse
-    svg += '<text x="40" y="340" font-size="12" fill="#5F5E5A">Wunsch des Patienten</text>'
-    svg += kasten(40, 352, 438, 56, 'g', 'Versandwunsch', ['aus Fragebogen oder Unterschriftenpad: Post oder E-Mail'])
-    svg += pfeil(480, 380, 500, 380)
-    svg += kasten(502, 52, 130, 356, 't', 'Kasse', ['offene Rechnung', 'mit Versandwunsch;', 'Versand auch für', 'mehrere auf einmal'])
+    svg += '<text x="40" y="440" font-size="12" fill="#5F5E5A">Wunsch des Patienten</text>'
+    svg += kasten(40, 452, 438, 56, 'g', 'Versandwunsch', ['aus Fragebogen oder Unterschriftenpad: Post oder E-Mail'])
+    svg += pfeil(480, 480, 500, 480)
+    svg += kasten(502, 52, 130, 456, 't', 'Kasse', ['offene Rechnung', 'mit Versandwunsch;', 'Versand auch für', 'mehrere auf einmal'])
     # rechts: Patient da = kassieren, Patient nicht da = verschicken
     svg += '<text x="680" y="40" font-size="12" fill="#5F5E5A">Patient ist da</text>'
     svg += kasten(680, 52, 190, 70, 't', 'Kassieren', ['Karte, bar oder', 'Überweisung (QR-Code)'])
@@ -172,19 +176,20 @@ def wege_html():
     svg += kasten(680, 162, 190, 70, 't', 'Per Post', ['über Letterxpress,', 'auf Wunsch mit Duplikat'])
     svg += kasten(680, 246, 190, 70, 't', 'Per E-Mail', ['PDF verschlüsselt, Passwort', 'per SMS oder Geburtsdatum'])
     for y in (87, 197, 281): svg += pfeil(634, y, 678, y)
-    svg += '<text x="680" y="344" font-size="12" fill="#5F5E5A">Jede Rechnung</text>'
-    svg += kasten(680, 352, 190, 56, 'g', 'Netzwerkordner', ['PDF je Rechnung, nach Jahr'])
-    svg += pfeil(634, 380, 678, 380)
-    return f'<html><body style="margin:0;background:#fff;font-family:Inter,sans-serif"><svg xmlns="http://www.w3.org/2000/svg" width="1400" viewBox="0 0 900 440" style="display:block">{svg}</svg></body></html>'
+    svg += '<text x="680" y="440" font-size="12" fill="#5F5E5A">Jede Rechnung</text>'
+    svg += kasten(680, 452, 190, 56, 'g', 'Netzwerkordner', ['PDF je Rechnung, nach Jahr'])
+    svg += pfeil(634, 480, 678, 480)
+    return f'<html><body style="margin:0;background:#fff;font-family:Inter,sans-serif"><svg xmlns="http://www.w3.org/2000/svg" width="1400" viewBox="0 0 900 540" style="display:block">{svg}</svg></body></html>'
 
 # Schaubild „Basis und Module“ (README oben): Module, Basis, Arbeitsplätze, Updates und Freischaltung. Farben wie core.css.
 MODULE = [('Kalender', 'Termine am Telefon und online vergeben, Warteliste, Arzt fällt aus'), ('Auswertung', 'Umsatz, Ziffern und Hinweise je Patient, Bescheide'),
           ('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ'), ('Terminzettel', 'Termine aus T2med auf dem Bondrucker'),
           ('Signatur', 'Unterschriften am Pad, PDF in die Akte'), ('Sono', 'Ultraschall: Warteliste, Bilder, Befund aus Bausteinen'),
-          ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
+          ('Qualitätsmanagement', 'QM-Handbuch, Schwarzes Brett, Besprechung, Befragung, Kühlschrank'),
           ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
           ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text, Fenster „Anruf“'),
-          ('Dokumente', 'Posteingang für Fax, Scan, E-Mail und KIM, Antwort auf dem Fax'), ('Homepage', 'Mitteilungen, Öffnungszeiten, Online-Anfragen und Stellen')]
+          ('Dokumente', 'Posteingang für Fax, Scan, E-Mail und KIM, Antwort auf dem Fax'), ('Doku', 'Gespräch aufnehmen oder diktieren, Entwurf prüfen, Aufgaben an den Empfang'),
+          ('Homepage', 'Mitteilungen, Öffnungszeiten, Online-Termine, Anfragen und Stellen')]
 BASIS = ['Startseite: was heute wichtig ist und wer fehlt', 'Verzeichnis: Patienten, Wünsche und Einwilligungen', 'Patientenübersicht: alles Offene auf einer Seite', 'Recall: an Vorsorge und Impfung erinnern',
          'Hausbesuche am PC und am Handy', 'Notfallruf an alle PCs', 'Texte für SMS, E-Mail und Fax', 'Zuständigkeiten mit Vertretung',
          'Öffnungszeiten, Urlaub, Vertretung, Feiertage', 'Eine Anmeldung, Passkeys, Mitarbeiterkarte', 'Benutzer, Gruppen, Rechte je Modul', 'Verbindungen: T2med, E-Mail, KIM, SMS, NAS',
@@ -199,7 +204,7 @@ def architektur_html():
             '.grid{display:grid;grid-template-columns:2fr 1fr;gap:28px}.box{background:#fff;border:1px solid #dfe7e4;border-radius:18px;padding:20px 22px}'
             'h2{margin:0 0 14px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#5b6b67}'
             '.ks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.k{border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.35}'
-            '.m:last-child:nth-child(4n+1){grid-column:1/-1}.k b{display:block;font-size:16px;margin-bottom:3px}.m{background:#e1f5ee;border:1px solid #9fd3c0;color:#0b4a3c}'
+            '.m:last-child:nth-child(4n+1){grid-column:1/-1}.m:nth-child(4n+1):nth-last-child(2),.m:last-child:nth-child(4n+2){grid-column:span 2}.k b{display:block;font-size:16px;margin-bottom:3px}.m{background:#e1f5ee;border:1px solid #9fd3c0;color:#0b4a3c}'
             '.b{background:#eef2f1;border:1px solid #d3dcd9}.p{background:#fff7e6;border:1px solid #f0d9a4}.pfeil{text-align:center;color:#5b6b67;font-size:14px;margin:10px 0}'
             '.stack{display:flex;flex-direction:column;gap:12px}.vm{margin-top:18px;text-align:center;border:1px solid #c9d4d0;border-radius:40px;padding:12px;background:#fff;font-size:15px}'
             '</style></head><body><div class="w"><h1>Praxisherz: Basis und Module</h1><p class="u">Ein Server für die Praxis: die Basis einmal, die Module einzeln dazu – alles im Browser.</p>'
@@ -213,6 +218,9 @@ def architektur_html():
             + kachel('Handy und Tablet', 'Hausbesuche unterwegs, Aufgaben, Fragebögen für Patienten', 'p')
             + '</div></div><div class="box"><h2>T2med-Server (freiwillig)</h2><div class="stack">'
             + kachel('Praxisherz-Agent am T2med-Server', 'liest nachts die Datensicherung von T2med für Auswertung und Hinweise; in T2med ändert er dabei nichts', 'p')
+            + '</div></div><div class="box"><h2>Im Internet (freiwillig)</h2><div class="stack">'
+            + kachel('Briefkasten', 'eigene Subdomain für Fragebögen; die Antworten liegen dort nur verschlüsselt, der Praxisserver holt sie ab', 'p')
+            + kachel('Homepage der Praxis', 'Plugin für WordPress: Mitteilungen, Zeiten und freie Termine; Anfragen liegen dort nur verschlüsselt', 'p')
             + '</div></div><div class="box"><h2>Updates</h2><div class="stack">'
             + kachel('Geprüfte Updates', 'mit Sicherung vorher, bei einem Fehler zurück auf den alten Stand', 'b')
             + kachel('Freischaltung', 'freiwillig: Zusatzinhalte und die Zuordnungsdatei für die Zahlen aus T2med', 'b')
@@ -363,7 +371,10 @@ async def main():
                 if name in ('weg-der-rechnung', 'architektur'):
                     await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
                     await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); return
-                await pg.goto(url, wait_until='networkidle'); await pg.wait_for_timeout(1500)
+                await pg.goto(url, wait_until='load')
+                try: await pg.wait_for_load_state('networkidle', timeout=6000)
+                except Zeitablauf: pass   # Seiten, die dauernd nachfragen, kommen nie zur Ruhe
+                await pg.wait_for_timeout(1500)
                 if name in ('kasse-igel', 'kasse-goae'):
                     await pg.click('#free-entry'); await pg.wait_for_timeout(1500)
                     f = next(x for x in pg.frames if 'kassieren' in x.url)
