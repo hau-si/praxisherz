@@ -281,7 +281,7 @@ final class Speicher {
             // Dokumente, die Patienten mit dem Fragebogen hochladen (Anlagen): „daten“ verschlüsselt (Bezeichnung, bis zum Abholen auch Schlüssel und Dateiliste), die PDF daneben im Ordner anlagen
             $pdo->exec("CREATE TABLE IF NOT EXISTS anlagen (id TEXT PRIMARY KEY, einladung TEXT NOT NULL, quelle TEXT NOT NULL, stand TEXT NOT NULL, pdf INTEGER NOT NULL DEFAULT 0, seiten INTEGER NOT NULL DEFAULT 0,
                 groesse INTEGER NOT NULL DEFAULT 0, daten TEXT NOT NULL DEFAULT '', grund TEXT NOT NULL DEFAULT '', marke TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0,
-                erstellt INTEGER NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, quittiert INTEGER NOT NULL DEFAULT 0)");
+                erstellt INTEGER NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, quittiert INTEGER NOT NULL DEFAULT 0, viren TEXT NOT NULL DEFAULT '')");
             $pdo->exec('CREATE INDEX IF NOT EXISTS anlagen_einladung ON anlagen (einladung)');
             $pdo->exec('CREATE INDEX IF NOT EXISTS anlagen_quelle ON anlagen (quelle)');
         }

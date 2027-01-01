@@ -74,7 +74,7 @@ try {
         try {
             ini_set('memory_limit', '512M');      // ein Foto mit 50 Millionen Bildpunkten braucht allein 200 MB
             $a = PraxisherzFragebogen\Anlagen::abholen(fb_modul());
-            if ($a['neu'] + $a['fehlt'] > 0 || $a['hinweis'] !== '') echo 'Dokumente: ' . $a['neu'] . ' geholt, ' . $a['fehlt'] . ' nicht lesbar, ' . $a['offen'] . ' warten' . ($a['hinweis'] !== '' ? ' (' . $a['hinweis'] . ')' : '') . "\n";
+            if ($a['neu'] + $a['fehlt'] > 0 || $a['hinweis'] !== '') echo 'Dokumente: ' . $a['neu'] . ' geholt, ' . $a['fehlt'] . ' nicht übernommen, ' . $a['offen'] . ' warten' . ($a['hinweis'] !== '' ? ' (' . $a['hinweis'] . ')' : '') . "\n";
         } catch (Throwable $x) { echo 'Dokumente: Fehler ' . get_class($x) . "\n"; }
         exit($abgleichFehler === null ? 0 : 1);
     }
