@@ -277,6 +277,56 @@ check(str_contains($meld, 'Versuch 9 von 10') && !str_contains($meld, 'Zeichen')
 $pr->invoke($eo, 'Erfundener-Code-1');
 try { $pr->invoke($eo, 'falsch'); check(false, 'zehnter'); } catch (Fehler $x) { check(str_contains($x->getMessage(), 'gelöscht') && $eo->code() === null, 'nach zehn falschen ist die Datei weg'); }
 
+// ---- Dokumente zu einer Einladung (/f/<id>/datei) ---------------------------------------------------------------------------
+$dk = new Briefkasten("$dir/daten/k.sqlite", $config);
+check($dk->abgleich(['neu' => [$einl($a, $jetzt + 7 * 86400), $einl($b, $jetzt + 7 * 86400)]], $jetzt)['dokumente'] === true, 'meldet dem Praxisserver, dass er Dokumente annimmt');
+$datei = str_repeat('d', 22);
+$teil = random_bytes(65536 + 28);
+$lege = static fn(string $id, string $datei, string $nr, string $roh, int $nach = 0, ?string $ticket = null): array => $dk->dateiAnnehmen($id, $ticket ?? $dk->ticket($id, $jetzt), $datei, $nr, $roh, $jetzt + $nach);
+$hole = static fn(string $id, string $datei, mixed $nr): ?string => $dk->dateiHolen(['einladung' => $id, 'datei' => $datei, 'teil' => $nr]);
+$liegt = static fn(): array => array_values(array_filter(glob("$dir/daten/k-dateien/*") ?: [], 'is_file'));
+check($lege($a, $datei, '0/2', $teil) === [200, ['ok' => true]] && $lege($a, $datei, '1/2', $teil)[0] === 200 && $lege($a, $datei, '0/2', $teil)[0] === 200 && count($liegt()) === 2, 'angenommen, doppelt nur einmal');
+check((fileperms("$dir/daten/k-dateien") & 0777) === 0700 && (fileperms($liegt()[0]) & 0777) === 0600 && !str_contains(implode(' ', $liegt()), $datei) && !str_contains(implode(' ', $liegt()), $a), 'nur für den Eigentümer, Dateinamen sagen nichts');
+foreach (['fremdes Ticket' => [$a, $datei, '0/2', $teil, 0, $dk->ticket($b, $jetzt)], 'kein Ticket' => [$a, $datei, '0/2', $teil, 0, 'x'], 'altes Ticket' => [$a, $datei, '0/2', $teil, 6 * 86400], 'andere Teilezahl' => [$a, $datei, '1/3', $teil], 'Teil zu hoch' => [$a, $datei, '2/2', $teil],
+    'zu viele Teile' => [$a, $datei, '0/25', $teil], 'Kennung' => [$a, '../../../etc/passwd', '0/1', $teil], 'leer' => [$a, str_repeat('e', 22), '0/1', ''], 'zu groß' => [$a, str_repeat('e', 22), '0/1', str_repeat('x', Briefkasten::DATEI_TEIL + 1)]] as $was => $x) check($lege(...$x)[0] === 400, $was . ' abgelehnt: ' . $lege(...$x)[0]);
+check($lege(str_repeat('C', 22), $datei, '0/1', $teil)[0] === 404 && $lege($a, $datei, '0/2', $teil, 8 * 86400)[0] === 404, 'unbekannte und abgelaufene Einladung');
+for ($i = 1, $c = 200; $i < Briefkasten::DATEIEN_JE && $c === 200; $i++) [$c] = $lege($a, sprintf('%022d', $i), '0/1', str_repeat('x', 40));
+check($c === 200 && $lege($a, str_repeat('z', 22), '0/1', $teil)[1]['grund'] === 'viel' && $lege($b, $datei, '0/1', $teil)[0] === 200, 'Grenze je Einladung');
+$kdb = new \PDO("sqlite:$dir/daten/k.sqlite");
+$kdb->exec('UPDATE dateien SET groesse = ' . Briefkasten::DATEIEN_BYTES . " WHERE einladung = '$b'");
+check($lege($b, str_repeat('y', 22), '0/1', $teil)[1]['grund'] === 'viel', 'Umfang je Einladung');
+$kdb->exec('UPDATE dateien SET groesse = ' . Briefkasten::DATEIEN_GESAMT . " WHERE einladung = '$b'");
+check($lege($a, $datei, '0/2', $teil)[0] === 200 && $dk->abgleich(['neu' => [$einl($c = str_repeat('G', 22), $jetzt + 86400)]], $jetzt) && $lege($c, $datei, '0/1', $teil)[1]['grund'] === 'voll', 'Umfang insgesamt');
+$kdb->exec('UPDATE dateien SET groesse = ' . strlen($teil) . " WHERE einladung = '$b'");
+// Erst nach dem Absenden gibt er sie heraus, und nur genau diese
+check($hole($b, $datei, 0) === null, 'vor dem Absenden nicht zu holen');
+for ($n = 0, $ti = $dk->ticket($b, $jetzt); !Briefkasten::powOk($ti, (string)$n, Briefkasten::BITS); $n++);
+check($dk->senden($b, ['ticket' => $ti, 'zahl' => (string)$n, 'webseite' => '', 'paket' => $fPaket], $jetzt + 20)[0] === 200 && $hole($b, $datei, 0) === $teil, 'nach dem Absenden geholt, unverändert');
+check($lege($b, str_repeat('y', 22), '0/1', $teil, 30)[0] === 410, 'danach kommt nichts mehr dazu');
+foreach ([[$a, $datei, 0], [$b, $datei, 1], [$b, $datei, '0'], [$b, '../' . $datei, 0], ['x', $datei, 0]] as $x) check($hole(...$x) === null, 'nichts anderes: ' . json_encode($x));
+foreach ([null, 'x', [], ['einladung' => [], 'datei' => 1, 'teil' => []]] as $x) check($dk->dateiHolen($x) === null, 'Unsinn: ' . json_encode($x));
+// Die Quittung der Antwort lässt die Dateien liegen, erst ihre eigene löscht sie
+$dk->abgleich(['quittung' => [$b]], $jetzt + 40);
+check($hole($b, $datei, 0) === $teil, 'Antwort geholt: Dokumente bleiben, bis sie auch geholt sind');
+$dk->pflege($jetzt + 2 * 86400);
+$dk->aufraeumen($jetzt + 2 * 86400);
+check($hole($b, $datei, 0) === $teil && count($liegt()) === 1, 'nie abgesendet: nach einem Tag gelöscht, abgesendet bleibt');
+$dk->abgleich(['dateien_quittung' => ['quatsch', [1], $b]], $jetzt + 50);
+check($hole($b, $datei, 0) === null && $liegt() === [] && (int)$kdb->query('SELECT COUNT(*) FROM dateien')->fetchColumn() === 0, 'quittiert: Zeile und Datei weg');
+$lege($a, $datei, '0/1', $teil);
+$dk->abgleich(['weg' => [$a]], $jetzt + 60);
+check($liegt() === [], 'zurückgezogen: auch die Dateien');
+// Über den Webserver: nur als Rohdaten, Herausgabe nur unterschrieben
+$web = new Briefkasten(Briefkasten::datei("$dir/daten", $cfg), $cfg);
+$web->abgleich(['neu' => [$einl($a, time() + 3600)]], time());
+$hoch = static function (array $kopf, string $roh, string $pfad = '') use ($port, $a): array {
+    $c = curl_init("http://127.0.0.1:$port" . ($pfad ?: "/f/$a/datei")); curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $roh, CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_HTTPHEADER => $kopf]);
+    $x = (string)curl_exec($c); return [(int)curl_getinfo($c, CURLINFO_RESPONSE_CODE), $x];
+};
+$hk = ['X-Ticket: ' . $web->ticket($a, time()), 'X-Datei: ' . $datei, 'X-Teil: 0/1'];
+check(holen($port, "/f/$a/datei")[0] === 405 && $hoch([...$hk, 'Content-Type: application/x-www-form-urlencoded'], $teil)[0] === 415 && $hoch([...$hk, 'Content-Type: application/octet-stream'], $teil)[0] === 200, 'Hochladen nur als Rohdaten');
+check(holen($port, '/v1/datei')[0] === 405 && $hoch(['Content-Type: application/json'], '{"einladung":"' . $a . '","datei":"' . $datei . '","teil":0}', '/v1/datei')[0] === 403, 'Herausgabe nur mit Unterschrift');
+
 // ---- Härtung --------------------------------------------------------------------------------------------------------------------
 $hd = new Briefkasten("$dir/daten/h.sqlite", $config);
 // Fehlversuche beim SMS-Code zählen weiter, wenn dieselbe Einladung noch einmal kommt; ein neuer Code beginnt von vorn

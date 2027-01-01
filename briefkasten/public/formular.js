@@ -311,6 +311,22 @@
     es: ['¿Dónde le duele?', 'Dibuje con el dedo.', '¿Nada que dibujar? Pulse simplemente «{w}».', 'Deshacer', 'Borrar todo', 'dibujado', 'No cabe nada más en la imagen. Deshaga algo o continúe.', 'Color', 'delante', 'detrás', 'lado derecho', 'lado izquierdo', 'derecha', 'izquierda', 'mano izquierda', 'mano derecha', 'dorso de la mano', 'palma', 'pie izquierdo', 'pie derecho', 'desde arriba', 'planta del pie', 'rodilla izquierda', 'rodilla derecha']
   };
   Object.keys(ZEICHENWOERTER).forEach(function (c) { ZEICHENFOLGE.forEach(function (k, i) { WOERTER[c]['f_' + k] = ZEICHENWOERTER[c][i]; }); });
+  /** Dokumente hochladen (d_…), Reihenfolge wie DOKFOLGE. */
+  var DOKFOLGE = 'dokumente d_foto d_datei d_seite d_mehr d_was d_was_fehlt d_sonst d_dok d_s d_seiten d_frueher d_spaeter d_drehen d_weg d_ohne_bild d_arbeit d_unlesbar d_kennwort d_gross d_viel d_hoch d_fehler d_tipp'.split(' ');
+  var DOKWOERTER = {
+    de: ['Unterlagen für Ihren Termin', 'Foto aufnehmen', 'Fotos oder PDF auswählen', 'Nächste Seite fotografieren', 'Weiteres Dokument', 'Was ist das?', 'Bitte wählen Sie bei jedem Dokument, was es ist.', 'Anderes Dokument', 'Dokument {n}', 'Seite {n}', '{n} Seiten', 'Nach vorn', 'Nach hinten', 'Drehen', 'Entfernen', 'Vorschau hier nicht möglich. Die Praxis kann das Bild öffnen.', 'Das Bild wird vorbereitet. Bitte kurz warten.', 'Diese Datei lässt sich nicht öffnen. Möglich sind Fotos und PDF.', 'Diese PDF ist mit einem Kennwort geschützt. Bitte fotografieren Sie stattdessen die Seiten.', 'Diese Datei ist zu groß (höchstens {n} MB).', 'Mehr passt hier nicht hinein. Den Rest bringen Sie bitte zum Termin mit.', 'Dokumente werden verschlüsselt übertragen: {p} %', 'Die Übertragung wurde unterbrochen. Bitte tippen Sie noch einmal auf „{w}“. Was schon übertragen ist, bleibt erhalten.', 'Bitte gerade von oben, bei gutem Licht und ohne Schatten fotografieren.'],
+    en: ['Documents for your appointment', 'Take a photo', 'Choose photos or PDF', 'Photograph next page', 'Another document', 'What is this?', 'Please choose what each document is.', 'Other document', 'Document {n}', 'Page {n}', '{n} pages', 'Move forward', 'Move back', 'Rotate', 'Remove', 'No preview here. The practice can open the picture.', 'The picture is being prepared. Please wait a moment.', 'This file cannot be opened. Photos and PDF are possible.', 'This PDF is password-protected. Please photograph the pages instead.', 'This file is too large (maximum {n} MB).', 'No more fits here. Please bring the rest to your appointment.', 'Documents are being sent encrypted: {p} %', 'The transfer was interrupted. Please tap “{w}” again. What has already been sent is kept.', 'Please photograph straight from above, in good light and without shadows.'],
+    tr: ['Randevunuz için belgeler', 'Fotoğraf çek', 'Fotoğraf veya PDF seç', 'Sonraki sayfayı çek', 'Başka belge', 'Bu nedir?', 'Lütfen her belgenin ne olduğunu seçin.', 'Başka bir belge', 'Belge {n}', 'Sayfa {n}', '{n} sayfa', 'Öne al', 'Arkaya al', 'Döndür', 'Kaldır', 'Burada önizleme yok. Muayenehane resmi açabilir.', 'Resim hazırlanıyor. Lütfen biraz bekleyin.', 'Bu dosya açılamıyor. Fotoğraf ve PDF gönderebilirsiniz.', 'Bu PDF parola korumalı. Lütfen bunun yerine sayfaların fotoğrafını çekin.', 'Bu dosya çok büyük (en fazla {n} MB).', 'Buraya daha fazlası sığmıyor. Lütfen kalanını randevuya getirin.', 'Belgeler şifreli olarak gönderiliyor: % {p}', 'Aktarım kesildi. Lütfen tekrar “{w}” düğmesine dokunun. Gönderilenler korunur.', 'Lütfen tam yukarıdan, iyi ışıkta ve gölgesiz fotoğraf çekin.'],
+    ar: ['مستندات لموعدك', 'التقاط صورة', 'اختيار صور أو ملف PDF', 'تصوير الصفحة التالية', 'مستند آخر', 'ما هذا؟', 'يرجى تحديد نوع كل مستند.', 'مستند من نوع آخر', 'المستند {n}', 'الصفحة {n}', 'عدد الصفحات: {n}', 'إلى الأمام', 'إلى الخلف', 'تدوير', 'إزالة', 'لا يمكن عرض الصورة هنا. تستطيع العيادة فتحها.', 'يجري تجهيز الصورة. يرجى الانتظار قليلًا.', 'لا يمكن فتح هذا الملف. يمكن إرسال الصور وملفات PDF.', 'ملف PDF هذا محمي بكلمة مرور. يرجى تصوير الصفحات بدلًا من ذلك.', 'هذا الملف كبير جدًا (الحد الأقصى {n} ميغابايت).', 'لا يمكن إضافة المزيد هنا. يرجى إحضار الباقي إلى الموعد.', 'يتم إرسال المستندات مشفّرة: {p} %', 'انقطع الإرسال. يرجى الضغط مرة أخرى على «{w}». ما تم إرساله يبقى محفوظًا.', 'يرجى التصوير من الأعلى مباشرة وبإضاءة جيدة ومن دون ظلال.'],
+    ru: ['Документы к вашему приёму', 'Сделать фото', 'Выбрать фото или PDF', 'Сфотографировать следующую страницу', 'Ещё один документ', 'Что это?', 'Пожалуйста, укажите для каждого документа, что это.', 'Другой документ', 'Документ {n}', 'Страница {n}', 'Страниц: {n}', 'Переместить вперёд', 'Переместить назад', 'Повернуть', 'Удалить', 'Предпросмотр здесь невозможен. В практике смогут открыть изображение.', 'Изображение подготавливается. Пожалуйста, подождите.', 'Этот файл не открывается. Можно отправить фото и PDF.', 'Этот PDF защищён паролем. Пожалуйста, сфотографируйте страницы.', 'Этот файл слишком большой (не более {n} МБ).', 'Больше сюда не помещается. Остальное, пожалуйста, возьмите с собой на приём.', 'Документы передаются в зашифрованном виде: {p} %', 'Передача прервалась. Пожалуйста, нажмите «{w}» ещё раз. Уже переданное сохранится.', 'Фотографируйте прямо сверху, при хорошем свете и без теней.'],
+    uk: ['Документи до вашого прийому', 'Зробити фото', 'Вибрати фото або PDF', 'Сфотографувати наступну сторінку', 'Ще один документ', 'Що це?', 'Будь ласка, вкажіть для кожного документа, що це.', 'Інший документ', 'Документ {n}', 'Сторінка {n}', 'Сторінок: {n}', 'Перемістити вперед', 'Перемістити назад', 'Повернути', 'Видалити', 'Попередній перегляд тут неможливий. У практиці зможуть відкрити зображення.', 'Зображення готується. Будь ласка, зачекайте.', 'Цей файл не відкривається. Можна надіслати фото та PDF.', 'Цей PDF захищено паролем. Будь ласка, сфотографуйте сторінки.', 'Цей файл завеликий (не більше {n} МБ).', 'Більше сюди не вміщується. Решту, будь ласка, візьміть із собою на прийом.', 'Документи передаються в зашифрованому вигляді: {p} %', 'Передавання перервалося. Будь ласка, натисніть «{w}» ще раз. Уже передане збережеться.', 'Фотографуйте прямо згори, за гарного світла й без тіней.'],
+    pl: ['Dokumenty na wizytę', 'Zrób zdjęcie', 'Wybierz zdjęcia lub PDF', 'Sfotografuj następną stronę', 'Kolejny dokument', 'Co to jest?', 'Proszę przy każdym dokumencie wybrać, co to jest.', 'Inny dokument', 'Dokument {n}', 'Strona {n}', 'Liczba stron: {n}', 'Przesuń do przodu', 'Przesuń do tyłu', 'Obróć', 'Usuń', 'Podgląd jest tu niemożliwy. Przychodnia może otworzyć zdjęcie.', 'Zdjęcie jest przygotowywane. Proszę chwilę poczekać.', 'Nie można otworzyć tego pliku. Możliwe są zdjęcia i PDF.', 'Ten PDF jest chroniony hasłem. Proszę zamiast tego sfotografować strony.', 'Ten plik jest za duży (najwyżej {n} MB).', 'Więcej się tu nie zmieści. Resztę proszę przynieść na wizytę.', 'Dokumenty są przesyłane w postaci zaszyfrowanej: {p} %', 'Przesyłanie zostało przerwane. Proszę ponownie wybrać „{w}”. To, co już przesłano, pozostaje.', 'Proszę fotografować prosto z góry, przy dobrym świetle i bez cieni.'],
+    ro: ['Documente pentru programarea dumneavoastră', 'Faceți o fotografie', 'Alegeți fotografii sau PDF', 'Fotografiați pagina următoare', 'Alt document', 'Ce este acesta?', 'Vă rugăm să alegeți ce este fiecare document.', 'Un alt fel de document', 'Document {n}', 'Pagina {n}', '{n} pagini', 'Mutați în față', 'Mutați în spate', 'Rotiți', 'Eliminați', 'Previzualizarea nu este posibilă aici. Cabinetul poate deschide imaginea.', 'Imaginea se pregătește. Vă rugăm să așteptați puțin.', 'Acest fișier nu poate fi deschis. Sunt posibile fotografii și PDF.', 'Acest PDF este protejat cu parolă. Vă rugăm să fotografiați paginile.', 'Acest fișier este prea mare (cel mult {n} MB).', 'Nu mai încape nimic aici. Vă rugăm să aduceți restul la programare.', 'Documentele se trimit criptat: {p} %', 'Transmiterea a fost întreruptă. Atingeți din nou „{w}”. Ce s-a trimis deja se păstrează.', 'Vă rugăm să fotografiați drept de sus, la lumină bună și fără umbre.'],
+    fr: ['Documents pour votre rendez-vous', 'Prendre une photo', 'Choisir des photos ou un PDF', 'Photographier la page suivante', 'Autre document', 'Qu’est-ce que c’est ?', 'Veuillez indiquer pour chaque document de quoi il s’agit.', 'Document d’un autre type', 'Document {n}', 'Page {n}', '{n} pages', 'Avancer', 'Reculer', 'Tourner', 'Supprimer', 'Aperçu impossible ici. Le cabinet peut ouvrir l’image.', 'L’image est en préparation. Veuillez patienter un instant.', 'Ce fichier ne peut pas être ouvert. Les photos et les PDF sont possibles.', 'Ce PDF est protégé par un mot de passe. Veuillez plutôt photographier les pages.', 'Ce fichier est trop volumineux ({n} Mo au maximum).', 'Il n’y a plus de place ici. Veuillez apporter le reste au rendez-vous.', 'Les documents sont transmis chiffrés : {p} %', 'La transmission a été interrompue. Veuillez appuyer de nouveau sur « {w} ». Ce qui est déjà transmis est conservé.', 'Photographiez bien à la verticale, avec une bonne lumière et sans ombre.'],
+    it: ['Documenti per il suo appuntamento', 'Scatta una foto', 'Scegli foto o PDF', 'Fotografa la pagina successiva', 'Altro documento', 'Che cos’è?', 'Indichi per ogni documento di che cosa si tratta.', 'Documento di altro tipo', 'Documento {n}', 'Pagina {n}', '{n} pagine', 'Sposta avanti', 'Sposta indietro', 'Ruota', 'Rimuovi', 'Anteprima non possibile qui. Lo studio può aprire l’immagine.', 'L’immagine è in preparazione. Attenda un momento.', 'Questo file non si può aprire. Sono possibili foto e PDF.', 'Questo PDF è protetto da password. Fotografi invece le pagine.', 'Questo file è troppo grande (al massimo {n} MB).', 'Qui non c’è più spazio. Porti il resto all’appuntamento.', 'I documenti vengono trasmessi cifrati: {p} %', 'La trasmissione è stata interrotta. Tocchi di nuovo “{w}”. Ciò che è già stato trasmesso resta salvato.', 'Fotografi dritto dall’alto, con buona luce e senza ombre.'],
+    es: ['Documentos para su cita', 'Hacer una foto', 'Elegir fotos o PDF', 'Fotografiar la página siguiente', 'Otro documento', '¿Qué es esto?', 'Indique qué es cada documento.', 'Documento de otro tipo', 'Documento {n}', 'Página {n}', '{n} páginas', 'Mover hacia delante', 'Mover hacia atrás', 'Girar', 'Quitar', 'Aquí no es posible la vista previa. La consulta puede abrir la imagen.', 'La imagen se está preparando. Espere un momento.', 'Este archivo no se puede abrir. Se admiten fotos y PDF.', 'Este PDF está protegido con contraseña. Fotografíe las páginas en su lugar.', 'Este archivo es demasiado grande (máximo {n} MB).', 'Aquí no cabe más. Traiga el resto a la cita.', 'Los documentos se envían cifrados: {p} %', 'El envío se ha interrumpido. Toque de nuevo “{w}”. Lo ya enviado se conserva.', 'Fotografíe recto desde arriba, con buena luz y sin sombras.']
+  };
+  Object.keys(DOKWOERTER).forEach(function (c) { DOKFOLGE.forEach(function (k, i) { WOERTER[c]['f_' + k] = DOKWOERTER[c][i]; }); });
   /** Zwischenspeichern (m_…, merken) und Angaben zur Person am festen Link (s_…); Reihenfolge wie MERKFOLGE. */
   var MERKFOLGE = 'merken m_loeschen m_sicher m_da m_da_ohne m_weiter m_falsch s_schon s_neu s_wer s_angaben s_hinweis s_vorname s_nachname s_geb s_geschlecht s_w s_m s_d s_strasse s_plz s_ort s_handy s_email s_freiwillig s_vers s_gesetzlich s_privat s_fehlt'.split(' ');
   var MERKWOERTER = {
@@ -424,6 +440,8 @@
   var DUWOERTER = {
     geb: 'Zur Sicherheit: dein Geburtsdatum', geb_fehlt: 'Bitte dein Geburtsdatum eingeben.', schloss: 'Deine Angaben werden auf diesem Gerät verschlüsselt. Nur die Praxis kann sie lesen.',
     pruefen: 'Bitte prüfe deine Angaben', bw_frage: 'Wie zufrieden bist du mit uns?', danke_text: 'Deine Angaben sind verschlüsselt bei der Praxis angekommen. Du kannst dieses Fenster jetzt schließen.',
+    f_dokumente: 'Unterlagen für deinen Termin', f_d_was_fehlt: 'Bitte wähle bei jedem Dokument, was es ist.', f_d_kennwort: 'Diese PDF ist mit einem Kennwort geschützt. Bitte fotografiere stattdessen die Seiten.',
+    f_d_viel: 'Mehr passt hier nicht hinein. Den Rest bring bitte zum Termin mit.', f_d_fehler: 'Die Übertragung wurde unterbrochen. Bitte tippe noch einmal auf „{w}“. Was schon übertragen ist, bleibt erhalten.',
     pflicht: 'Bitte beantworte diese Frage.', einleitung: 'Bitte beantworte die folgenden Fragen. Du kannst jederzeit zurückgehen.', sonstiges_fehlt: 'Bitte schreib kurz, was zutrifft.',
     f_jahre_frueher: 'Wie viele Jahre hast du geraucht?', f_seit: 'Vor wie vielen Jahren hast du aufgehört?', f_rauchen: 'Rauchst du?', f_koerper: 'Wie groß und wie schwer bist du?',
     merken: 'Du kannst später weitermachen.', m_da: 'Du hast schon angefangen. Gib dein Geburtsdatum ein, dann geht es dort weiter.', m_da_ohne: 'Du hast schon angefangen.',
@@ -614,7 +632,8 @@
         return t('f_z_da') + (namen.length ? ': ' + namen.join(', ') : '');
       },
       zeigen: zeichnungZeigen
-    }
+    },
+    dokumente: {leer: dokLeer, pruefen: dokPruefen, senden: dokSenden, text: dokText, zeigen: dokZeigen}
   };
 
   // ---- Auf Bild zeichnen ----------------------------------------------------------------------------------------------------
@@ -785,6 +804,243 @@
     return function () { return striche.length ? {striche: striche} : undefined; };
   }
 
+  // ---- Dokumente hochladen ----------------------------------------------------------------------------------------------------
+  // Antwort w = {k: Schlüssel, arbeit: laufende Vorbereitungen, dok: [{n: Nummer der Bezeichnung, -1 = anderes Dokument, undefined = noch offen, pdf: ja/nein,
+  // seiten: [{d: Kennung, a: 'jpg'|'heic'|'pdf', blob, url, r: Vierteldrehungen, da: schon übertragene Teile}]}]}. Die Dateien bleiben bis zum Absenden auf dem Gerät; Fotos werden
+  // dort verkleinert und neu gespeichert (ohne Aufnahmeort), PDF bleiben, wie sie sind. Zur mehrseitigen PDF setzt sie der Praxisserver zusammen (Anlagen.php).
+  // Grenzen wie Briefkasten::DATEIEN_… und Anlagen im Modul (Test).
+  var DOK = {dok: 10, seiten: 20, dateien: 60, mb: 10, gesamt: 40, kante: 2400, teil: 786432, stufe: 65536, sonst: -1};
+  function dokNamen(b) { return b.namen || []; }
+  function dokName(b, n, bogen) {
+    if (n === DOK.sonst) return t('f_d_sonst');
+    var sp = SP !== 'de' && bogen && bogen.sprachen && bogen.sprachen[SP], x = sp && sp.bausteine && sp.bausteine[b.id];
+    return (x && x.optionen && x.optionen[n]) || dokNamen(b)[n] || '';
+  }
+  /** „3 Seiten“ oder „PDF“. */
+  function dokUmfang(d) { return d.pdf ? 'PDF' : (d.seiten.length === 1 ? t('f_d_s', {n: 1}).replace(/^(.*)\s1$/, '1 $1') : t('f_d_seiten', {n: d.seiten.length})); }
+  function dokLeer(w) { return !w.arbeit && (!w.dok || !w.dok.length); }
+  function dokPruefen(b, w) {
+    if (w.arbeit) return t('f_d_arbeit');
+    return w.dok.some(function (d) { return d.n === undefined; }) ? t('f_d_was_fehlt') : '';
+  }
+  /** Länge mit Auffüllung: Der Briefkasten sieht die Größe einer Datei nur auf 64 KB genau. */
+  function dokLaenge(bytes) { return Math.max(1, Math.ceil(bytes / DOK.stufe)) * DOK.stufe; }
+  function dokTeile(bytes) { return Math.ceil(dokLaenge(bytes) / DOK.teil); }
+  function dokSenden(w) {
+    return {k: w.k, dok: w.dok.map(function (d) { return {n: d.n, seiten: d.seiten.map(function (s) { return {d: s.d, a: s.a, g: s.blob.size, t: dokTeile(s.blob.size), r: s.r}; })}; })};
+  }
+  function dokText(w, b, bogen) { return w.dok.map(function (d) { return dokName(b, d.n, bogen) + ' (' + dokUmfang(d) + ')'; }).join(', '); }
+  function dokKennung() { return b64(krypto.getRandomValues(new Uint8Array(16))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+
+  /** Art nach den ersten Bytes, nie nach Namen oder Angabe des Browsers: 'pdf' | 'heic' | 'bild' (der Browser versucht es). */
+  function dokArt(kopf) {
+    var text = Array.prototype.map.call(kopf, function (c) { return String.fromCharCode(c); }).join('');
+    if (text.indexOf('%PDF-') >= 0) return 'pdf';
+    return text.slice(4, 8) === 'ftyp' && /^(heic|heix|heim|heis|hevc|hevx|mif1|msf1)$/.test(text.slice(8, 12)) ? 'heic' : 'bild';
+  }
+  function dokBytes(blob) {
+    return blob.arrayBuffer ? blob.arrayBuffer() : new Promise(function (gut, schlecht) { var l = new FileReader(); l.onload = function () { gut(l.result); }; l.onerror = schlecht; l.readAsArrayBuffer(blob); });
+  }
+  /** Foto verkleinern und als JPEG neu speichern (der Browser richtet es dabei nach der Aufnahme aus); wirft, wenn er es nicht lesen kann. */
+  function dokVerkleinern(datei) {
+    return new Promise(function (gut, schlecht) {
+      var url = URL.createObjectURL(datei), bild = new Image();
+      bild.onerror = function () { URL.revokeObjectURL(url); schlecht(new Error('bild')); };
+      bild.onload = function () {
+        var b = bild.naturalWidth, h = bild.naturalHeight, f = Math.min(1, DOK.kante / Math.max(b, h)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(b * f));
+        c.height = Math.max(1, Math.round(h * f));
+        var x = c.getContext('2d');
+        if (!b || !h || !x) { URL.revokeObjectURL(url); schlecht(new Error('bild')); return; }
+        x.fillStyle = '#fff';
+        x.fillRect(0, 0, c.width, c.height);
+        x.imageSmoothingQuality = 'high';
+        x.drawImage(bild, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (neu) { c.width = c.height = 0; if (neu && neu.size > 100) gut(neu); else schlecht(new Error('bild')); }, 'image/jpeg', 0.82);
+      };
+      bild.src = url;
+    });
+  }
+  /** Eine gewählte Datei vorbereiten: {a, blob}; wirft einen Fehler mit dem Text für den Patienten. */
+  async function dokVorbereiten(datei) {
+    var kopf = new Uint8Array(await dokBytes(datei.slice(0, 1024))), art = dokArt(kopf);
+    if (art === 'pdf') {
+      if (datei.size > DOK.mb * 1048576) throw new Error(t('f_d_gross', {n: DOK.mb}));
+      if (new TextDecoder('latin1').decode(await dokBytes(datei)).indexOf('/Encrypt') >= 0) throw new Error(t('f_d_kennwort'));
+      return {a: 'pdf', blob: datei};
+    }
+    try { return {a: 'jpg', blob: await dokVerkleinern(datei)}; } catch (e) { /* unten */ }
+    if (art !== 'heic') throw new Error(t('f_d_unlesbar'));
+    if (datei.size > DOK.mb * 1048576) throw new Error(t('f_d_gross', {n: DOK.mb}));
+    return {a: 'heic', blob: datei};      // dieser Browser kann HEIC nicht anzeigen: unverändert mitschicken, der Praxisserver wandelt es um
+  }
+
+  function dokZeigen(k) {
+    var b = k.b, namen = dokNamen(b), w = k.wert && k.wert.dok ? k.wert : {k: b64(krypto.getRandomValues(new Uint8Array(32))), arbeit: 0, dok: []};
+    var tablet = !VORSCHAU && tabletLesen() !== null, handy = tablet;
+    try { handy = handy || window.matchMedia('(pointer: coarse)').matches; } catch (e) { /* ohne Kameraknopf */ }
+    var kasten = el('div', 'd-liste'), melden = el('p', 'fehler'), gross = '', dazu = false;
+    melden.hidden = true;
+    melden.setAttribute('role', 'alert');
+    /** Dateien übernehmen: Fotos werden Seiten von ziel (oder eines neuen Dokuments), jede PDF ein eigenes. */
+    var nehmen = async function (dateien, ziel) {
+      melden.hidden = true;
+      dazu = false;
+      w.arbeit++;
+      k.setzen(w);
+      zeichnen();
+      for (var i = 0; i < dateien.length; i++) {
+        try {
+          var x = await dokVorbereiten(dateien[i]);
+          var alle = w.dok.reduce(function (s, d) { return s.concat(d.seiten); }, []);
+          var bytes = alle.reduce(function (s, y) { return s + dokLaenge(y.blob.size); }, dokLaenge(x.blob.size));
+          var neu = x.a === 'pdf' || !ziel || w.dok.indexOf(ziel) < 0;
+          if (alle.length >= DOK.dateien || bytes > DOK.gesamt * 1048576 || (neu ? w.dok.length >= DOK.dok : ziel.seiten.length >= DOK.seiten)) throw new Error(t('f_d_viel'));
+          var seite = {d: dokKennung(), a: x.a, blob: x.blob, url: x.a === 'jpg' ? URL.createObjectURL(x.blob) : '', r: 0, da: 0};
+          if (neu) {
+            var d = {n: namen.length === 1 ? 0 : undefined, pdf: x.a === 'pdf', seiten: [seite]};
+            w.dok.push(d);
+            if (!d.pdf) ziel = d;
+          } else ziel.seiten.push(seite);
+        } catch (e) { melden.textContent = e && e.message && e.message !== 'bild' ? e.message : t('f_d_unlesbar'); melden.hidden = false; }
+      }
+      w.arbeit--;
+      k.setzen(w);
+      k.knopfWeiter();
+      zeichnen();
+    };
+    /** Knopf mit verstecktem Dateifeld; kamera: öffnet am Handy gleich die Kamera. */
+    var waehlen = function (text, klasse, kamera, ziel) {
+      var feld = el('input', 'd-datei');
+      feld.type = 'file';
+      feld.tabIndex = -1;
+      feld.setAttribute('aria-hidden', 'true');
+      feld.accept = kamera ? 'image/*' : 'image/*,.heic,.heif,application/pdf';
+      if (kamera) feld.setAttribute('capture', 'environment'); else feld.multiple = true;
+      var o = el('span', 'd-wahl');
+      var kn = knopf(text, klasse + (kamera ? ' d-kamera' : ''), function () { feld.click(); });
+      feld.addEventListener('change', function () { var l = Array.prototype.slice.call(feld.files || []); feld.value = ''; if (l.length) nehmen(l, ziel); });
+      o.appendChild(kn);
+      o.appendChild(feld);
+      return o;
+    };
+    /** Kamera und Auswahl; am Tablet der Praxis nur die Kamera (die Bilder darauf gehören niemandem hier). */
+    var knoepfe = function (ziel, klasse) {
+      var o = el('div', 'd-knoepfe');
+      if (handy) o.appendChild(waehlen(ziel ? t('f_d_seite') : t('f_d_foto'), klasse, true, ziel));
+      if (!tablet) o.appendChild(waehlen(t('f_d_datei'), klasse, false, ziel));
+      return o;
+    };
+    var kachel = function (d, s, i) {
+      var li = el('li', 'd-seite' + (gross === s.d ? ' gross' : ''));
+      var bild = s.url ? el('button', 'd-bild') : el('span', 'd-bild');
+      if (s.url) {
+        bild.type = 'button';
+        var im = el('img', 'd-r' + s.r);
+        im.alt = '';
+        im.src = s.url;
+        bild.appendChild(im);
+        bild.setAttribute('aria-label', t('f_d_s', {n: i + 1}));
+        bild.setAttribute('aria-expanded', String(gross === s.d));
+        bild.addEventListener('click', function () { gross = gross === s.d ? '' : s.d; zeichnen(); });
+      } else bild.appendChild(el('b', '', s.a === 'pdf' ? 'PDF' : 'HEIC'));
+      li.appendChild(bild);
+      if (s.a === 'heic') li.appendChild(el('small', '', t('f_d_ohne_bild')));
+      var zeile = el('div', 'd-werkzeug');
+      var eins = function (zeichen, name, tun, aus) {
+        var kn = knopf(zeichen, '', tun);
+        kn.setAttribute('aria-label', name + (d.pdf ? '' : ' – ' + t('f_d_s', {n: i + 1})));
+        kn.title = name;
+        kn.disabled = !!aus;
+        zeile.appendChild(kn);
+      };
+      var tauschen = function (j) { return function () { var x = d.seiten[i]; d.seiten[i] = d.seiten[j]; d.seiten[j] = x; k.setzen(w); zeichnen(); }; };
+      if (d.seiten.length > 1) { var rtl = SP === 'ar'; eins(rtl ? '→' : '←', t('f_d_frueher'), tauschen(i - 1), i === 0); eins(rtl ? '←' : '→', t('f_d_spaeter'), tauschen(i + 1), i === d.seiten.length - 1); }
+      if (s.url) eins('↻', t('f_d_drehen'), function () { s.r = (s.r + 1) % 4; k.setzen(w); zeichnen(); });
+      eins('✕', t('f_d_weg'), function () {
+        if (s.url) URL.revokeObjectURL(s.url);
+        d.seiten.splice(i, 1);
+        if (!d.seiten.length) w.dok.splice(w.dok.indexOf(d), 1);
+        k.setzen(w);
+        zeichnen();
+      });
+      if (!d.pdf) li.appendChild(el('span', 'd-nr', String(i + 1)));
+      li.appendChild(zeile);
+      return li;
+    };
+    var zeichnen = function () {
+      while (kasten.firstChild) kasten.removeChild(kasten.firstChild);
+      w.dok.forEach(function (d, nr) {
+        var g = el('section', 'd-dok');
+        g.appendChild(el('h3', '', namen.length === 1 ? dokName(b, 0, k.bogen) + (w.dok.length > 1 ? ' ' + (nr + 1) : '') : (d.n === undefined ? t('f_d_dok', {n: nr + 1}) : dokName(b, d.n, k.bogen))));
+        if (namen.length > 1) {
+          if (d.n === undefined) g.appendChild(el('p', 'd-was', t('f_d_was')));
+          var wahl = el('div', 'd-namen');
+          namen.map(function (x, i) { return i; }).concat([DOK.sonst]).forEach(function (n) {
+            var o = knopf(dokName(b, n, k.bogen), 'd-name', function () { d.n = n; k.setzen(w); melden.hidden = true; zeichnen(); });
+            o.setAttribute('aria-pressed', String(d.n === n));
+            wahl.appendChild(o);
+          });
+          g.appendChild(wahl);
+        }
+        var l = el('ol', 'd-seiten');
+        d.seiten.forEach(function (s, i) { l.appendChild(kachel(d, s, i)); });
+        g.appendChild(l);
+        if (!d.pdf && d.seiten.length < DOK.seiten && !w.arbeit) g.appendChild(knoepfe(d, 'd-klein'));
+        kasten.appendChild(g);
+      });
+      if (w.arbeit) { var p = el('p', 'status', t('f_d_arbeit')); p.setAttribute('role', 'status'); kasten.appendChild(p); }
+      else if (!w.dok.length) kasten.appendChild(knoepfe(null, 'd-gross'));
+      else if (w.dok.length < DOK.dok) kasten.appendChild(dazu ? knoepfe(null, 'd-gross') : knopf('+ ' + t('f_d_mehr'), 'd-gross d-dazu', function () { dazu = true; zeichnen(); }));
+    };
+    if (!b.hilfe) k.seite.appendChild(el('p', 'hinweis', t('f_d_tipp')));
+    k.seite.appendChild(kasten);
+    k.seite.appendChild(melden);
+    zeichnen();
+    return function () { return dokLeer(w) ? undefined : w; };
+  }
+
+  /** Einen Teil verschlüsseln: IV (12) + Geheimtext mit Prüfsumme; gebunden an Einladung, Datei und Platz. klar = ganze Datei, gleich auf volle 64 KB aufgefüllt. */
+  async function dokVerschluesseln(klar, schluessel, id, datei, i) {
+    var n = dokTeile(klar.length), ende = Math.min((i + 1) * DOK.teil, dokLaenge(klar.length)), teil = new Uint8Array(ende - i * DOK.teil);
+    teil.set(klar.subarray(i * DOK.teil, Math.min(ende, klar.length)));
+    var aes = await krypto.subtle.importKey('raw', vonB64(schluessel), {name: 'AES-GCM'}, false, ['encrypt']);
+    var iv = krypto.getRandomValues(new Uint8Array(12));
+    return aneinander(iv, new Uint8Array(await krypto.subtle.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode('praxisherz-dokument-v1|' + id + '|' + datei + '|' + i + '|' + n)}, aes, teil)));
+  }
+  /**
+   * Alle Dokumente der Antworten übertragen, Teil für Teil, je Teil bis zu drei Versuche. Was schon drüben ist (s.da), geht nach einer Unterbrechung nicht noch einmal hinaus.
+   * werte = Antworten der Bausteine dieser Art; fortschritt(Prozent).
+   */
+  async function dokHochladen(werte, adresse, id, ticket, fortschritt) {
+    var liste = [], summe = 0, fertig = 0;
+    werte.forEach(function (w) { w.dok.forEach(function (d) { d.seiten.forEach(function (s) { liste.push([s, w.k]); summe += dokTeile(s.blob.size); }); }); });
+    for (var x = 0; x < liste.length; x++) {
+      var s = liste[x][0], n = dokTeile(s.blob.size), klar = null;
+      for (var i = 0; i < n; i++) {
+        if (i >= s.da) {
+          if (!klar) klar = new Uint8Array(await dokBytes(s.blob));
+          var teil = await dokVerschluesseln(klar, liste[x][1], id, s.d, i), gut = false;
+          for (var v = 0; v < 3 && !gut; v++) {
+            if (v) await new Promise(function (weiter) { setTimeout(weiter, 1500 * v); });
+            var r = null;
+            try {
+              r = await fetch(adresse + '/datei', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/octet-stream', 'X-Ticket': ticket, 'X-Datei': s.d, 'X-Teil': i + '/' + n}, body: teil});
+            } catch (e) { continue; }      // Netz weg: noch einmal
+            var j = await r.json().catch(function () { return {}; });
+            gut = r.ok && j.ok === true;
+            if (!gut && r.status < 500) throw new Error(j.grund === 'viel' ? t('f_d_viel') : (r.status === 400 || r.status === 404 || r.status === 410) && j.fehler ? j.fehler : t('f_d_fehler', {w: t('absenden')}));
+          }
+          if (!gut) throw new Error(t('f_d_fehler', {w: t('absenden')}));
+          s.da = i + 1;
+        }
+        fertig++;
+        fortschritt(Math.round(fertig / summe * 100));
+      }
+    }
+  }
+
   // ---- Logik des Fragebogens (auch unter Node testbar) -------------------------------------------------------------------
 
   /** Ist der Baustein sichtbar? „wenn“: nur zeigen, wenn die Antwort auf einen früheren Baustein passt; „und“ = zweite Bedingung (Versicherung). */
@@ -909,11 +1165,11 @@
 
   // ---- Ein Abschnitt je Seite (Wahl des Nutzers 23.12.2026: Entwurf B) ------------------------------------------------------
 
-  /** Passt die Frage mit anderen auf eine Seite? Unterschrift, Zeichnung, lange Texte und schon Festgelegtes stehen weiter allein. */
+  /** Passt die Frage mit anderen auf eine Seite? Unterschrift, Zeichnung, Dokumente, lange Texte und schon Festgelegtes stehen weiter allein. */
   function seitenfaehig(b) {
     if (!b.ab || b.seite === 'kontakt' || b.bekannt !== undefined || b.zu) return false;
     if (b.typ === 'info') return String(b.text || '').length <= 400;
-    return ['unterschrift', 'zeichnung'].indexOf(b.typ) < 0;
+    return ['unterschrift', 'zeichnung', 'dokumente'].indexOf(b.typ) < 0;
   }
   /**
    * Seite, zu der die Stelle pos gehört: {liste, von, bis}; null = Frage für sich. liste = alle Bausteine der Seite, auch gerade ausgeblendete Nachfragen;
@@ -1041,16 +1297,18 @@
   function merkBis(seit, ablauf, fest) { return Math.min(seit + (fest ? MERK_TAGE_FEST : MERK_TAGE) * 86400, ablauf || Infinity); }
   /** Noch ein falsches Geburtsdatum: Zahl am gemerkten Stand (bleibt auch nach dem Schließen der Seite); true = jetzt löschen. */
   function merkFalsch(d) { d.falsch = (d.falsch > 0 ? d.falsch : 0) + 1; return d.falsch >= MERK_VERSUCHE; }
-  /** Antworten zum Merken: ohne Unterschriften. */
+  /** Nie auf dem Handy gemerkt: Unterschriften und Dokumente. */
+  function nieMerken(b) { return b.typ === 'unterschrift' || b.typ === 'dokumente'; }
+  /** Antworten zum Merken. */
   function merkAntworten(bogen, antworten) {
     var o = {};
-    (bogen.bausteine || []).forEach(function (b) { if (b.typ !== 'unterschrift' && !leer(b, antworten[b.id])) o[b.id] = antworten[b.id]; });
+    (bogen.bausteine || []).forEach(function (b) { if (!nieMerken(b) && !leer(b, antworten[b.id])) o[b.id] = antworten[b.id]; });
     return o;
   }
-  /** Weiter an der gemerkten Stelle, aber nie hinter einer Unterschrift, die noch fehlt (Unterschriften werden nicht gemerkt). */
+  /** Weiter an der gemerkten Stelle, aber nie hinter einer Unterschrift oder Dokumenten, die noch fehlen (nieMerken). */
   function merkStelle(bogen, antworten, pos, offen) {
     var f = folge(bogen, antworten, offen), n = Math.max(0, Math.min(pos, f.length));
-    for (var i = 0; i < n; i++) if (f[i].typ === 'unterschrift' && leer(f[i], antworten[f[i].id])) return i;
+    for (var i = 0; i < n; i++) if (nieMerken(f[i]) && leer(f[i], antworten[f[i].id])) return i;
     return n;
   }
   /**
@@ -2183,7 +2441,7 @@
       };
 
       if (FACH[b.typ]) {
-        sofort = b.typ === 'rauchen';
+        sofort = b.typ === 'rauchen' || b.typ === 'dokumente';
         lesen = FACH[b.typ].zeigen({b: b, bogen: bg, wert: wert, seite: s,
           setzen: setzen, weiter: function () { weiter(); }, weiterGehen: einmalWeiter,
           knopfWeiter: function () { fuss.querySelector('.haupt').textContent = t('weiter'); meld.hidden = true; }});
@@ -2344,8 +2602,7 @@
       m.angaben = false;
       merkZeile();
       merkSchreiben();
-      // Unterschriften werden nie gemerkt
-      if (lesen && b.typ !== 'unterschrift') merkBeimTippen(s, function () { if (!gegangen) setzen(lesen()); }); else m.jetzt = null;
+      if (lesen && !nieMerken(b)) merkBeimTippen(s, function () { if (!gegangen) setzen(lesen()); }); else m.jetzt = null;
       var weiter = function () {
         sonstLeer = null;
         if (lesen) setzen(lesen());
@@ -2421,6 +2678,11 @@
         status.textContent = t('sendet');
         try {
           var zahl = await z.aufgabe;
+          var doks = f.filter(function (b) { return b.typ === 'dokumente' && !leer(b, z.antworten[b.id]); }).map(function (b) { return z.antworten[b.id]; });
+          if (doks.length) {
+            await dokHochladen(doks, adresse, id, z.daten.ticket, function (p) { status.textContent = t('f_d_hoch', {p: p}); if (tablet) z.wecken(); });
+            status.textContent = t('sendet');
+          }
           var inhalt = {v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten, z.offen), gesendet: new Date().toISOString()};
           var nur = bestaetigte(z.daten.bogen, z.antworten, z.offen);
           if (nur.length) inhalt.bestaetigt = nur;
@@ -2527,7 +2789,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, stiftFein: stiftFein, verschluesseln: verschluesseln, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, vorgabe: vorgabe, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {stiftDazu: stiftDazu, stiftPunkt: stiftPunkt, gebLesen: gebLesen, auffuellen: auffuellen, STUFEN: STUFEN, umschlagKopf: umschlagKopf, gebSchluessel: gebSchluessel, umschlagOeffnen: umschlagOeffnen, merkFalsch: merkFalsch, t: t, stoppArt: stoppArt, stoppGesamt: stoppGesamt, mehrfachTipp: mehrfachTipp, vorgabe: vorgabe, anredeSetzen: anredeSetzen, WOERTER: WOERTER, DUWOERTER: DUWOERTER, abschnittTeil: abschnittTeil, gruppieren: gruppieren, schritte: schritte, fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, kontaktTeil: kontaktTeil, einverstanden: einverstanden, kontaktFehler: kontaktFehler, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen, DOK: DOK, dokArt: dokArt, dokTeile: dokTeile, dokLaenge: dokLaenge, dokVerschluesseln: dokVerschluesseln, dokHochladen: dokHochladen, b64: b64};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

@@ -1,5 +1,11 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.2-beta.2
+
+- **Dokumente hochladen:** Patienten schicken mit dem Fragebogen Fotos und PDF mit, schon auf dem Handy verschlüsselt und in Teilen unter 1 MB. Der Praxisserver holt sie ab, danach werden sie gelöscht; nie abgesendete nach einem Tag.
+- Braucht freien Platz auf dem Webspace: bis zu 48 MB je Einladung und 1 GB insgesamt, in der Regel nur für ein bis zwei Minuten.
+- **Von Hand:** diese Fassung auf den Webspace laden, dann das Modul Fragebogen 0.1.3-beta.2 einspielen. Nur in Chromium und mit einem Testserver geprüft, nicht auf einem echten Webspace.
+
 ## 0.1.2-beta.1
 
 - Auch bei Fragen mit mehreren Antworten kann eine schon gewählt sein: „Nein, danke“ bei den Zusatzwerten zur Blutabnahme. Wählt der Patient alles wieder ab, gilt sie wieder.

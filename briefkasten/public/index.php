@@ -4,6 +4,7 @@ declare(strict_types=1);
  * Praxisherz-Briefkasten für Fragebögen: Eingang für alle Anfragen.
  *   GET  /f/<id>             Seite für den Patienten (lädt formular.js; der Schlüsselabdruck steht hinter # und erreicht nie einen Server)
  *   POST /f/<id>/oeffnen     Fragebogen laden (mit SMS-Code, falls verlangt)
+ *   POST /f/<id>/datei       ein verschlüsselter Teil eines Dokuments (Kopfzeilen X-Ticket, X-Datei, X-Teil „0/3“), vor dem Absenden
  *   POST /f/<id>/senden      verschlüsselte Antworten abgeben (einmal)
  *   GET  /t/<id>             Tablet in der Praxis (Wartezimmer): Ruhebild, zeigt einen von der Praxis geschickten Fragebogen
  *   POST /t/<id>/abholen     Tablet fragt nach einem Auftrag (Zugang aus dem Koppel-QR-Code)
@@ -14,6 +15,7 @@ declare(strict_types=1);
  *                            im Mailprogramm (List-Unsubscribe-Post), POST /a/<id>/weg und /a/<id>/doch („War ein Versehen“) von der Seite
  *   GET  /b                  anonyme Bewertung der Praxis;  POST /b/oeffnen, /b/senden
  *   POST /v1/abgleich        Praxisserver: Einladungen ablegen, Antworten abholen, quittieren (HMAC-unterschrieben)
+ *   POST /v1/datei           Praxisserver: einen Teil eines Dokuments holen (HMAC-unterschrieben)
  *   /einrichten              Einrichtung im Browser, nur solange daten/einrichtung.txt abgelegt ist
  * Ohne Umschreiberegeln des Webservers geht auch /index.php/… .
  */
@@ -93,7 +95,7 @@ try {
     $weite = $bk->weite((string)($_SERVER['REMOTE_ADDR'] ?? ''));
     $bk->pflege($jetzt);
 
-    if ($pfad === '/v1/abgleich') {
+    if ($pfad === '/v1/abgleich' || $pfad === '/v1/datei') {
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
         $koerper = (string)file_get_contents('php://input', false, null, 0, 8 * 1024 * 1024 + 1);
         if (strlen($koerper) > 8 * 1024 * 1024) json(413, ['fehler' => 'Anfrage zu groß.']);
@@ -104,6 +106,15 @@ try {
             if (!$bk->erlaubt('api:' . $anschluss, 120, 600, $jetzt)) json(429, ['fehler' => 'Zu viele Anfragen.']);
             $bk->merken('api:' . $anschluss, $jetzt);
             json(403, ['fehler' => $f->getMessage()]);
+        }
+        if ($pfad === '/v1/datei') {
+            $teil = $bk->dateiHolen(json_decode($koerper, true));
+            if ($teil === null) json(404, ['fehler' => 'Dieses Dokument liegt hier nicht.', 'grund' => 'fehlt']);
+            header('Content-Type: application/octet-stream');
+            header('Content-Length: ' . strlen($teil));
+            while (ob_get_level() > 0) ob_end_clean();
+            echo $teil;
+            exit;
         }
         try {
             json(200, $bk->abgleich((array)json_decode($koerper, true), $jetzt) + ['version' => $version]);
@@ -122,6 +133,15 @@ try {
         return '<footer class="rechtliches" data-tablet-text="Hinweise zum Datenschutz erhalten Sie an der Anmeldung.">'
             . ($links ? implode(' · ', $links) : 'Hinweise zum Datenschutz erhalten Sie in Ihrer Praxis.') . '</footer>';
     };
+
+    if (preg_match('#^/f/([A-Za-z0-9_-]{22})/datei$#D', $pfad, $m)) {
+        if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
+        if (strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')) !== 'application/octet-stream') json(415, ['fehler' => 'Ungültige Anfrage.']);
+        if (!$bk->linkErlaubt('dt', $m[1], $anschluss, 400, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
+        $roh = (string)file_get_contents('php://input', false, null, 0, Briefkasten::DATEI_TEIL + 1);
+        [$code, $antwort] = $bk->dateiAnnehmen($m[1], (string)($_SERVER['HTTP_X_TICKET'] ?? ''), (string)($_SERVER['HTTP_X_DATEI'] ?? ''), (string)($_SERVER['HTTP_X_TEIL'] ?? ''), $roh, $jetzt);
+        json($code, $antwort);
+    }
 
     if (preg_match('#^/f/([A-Za-z0-9_-]{22})(/oeffnen|/senden)?$#D', $pfad, $m)) {
         $id = $m[1];
