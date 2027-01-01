@@ -70,11 +70,17 @@ try {
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.
         $u = PraxisherzFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
         if ($u['abgelegt'] + $u['kontakt'] + $u['fehler'] > 0) echo 'T2med: ' . $u['abgelegt'] . ' abgelegt, ' . $u['kontakt'] . ' Kontaktdaten, ' . $u['fehler'] . ' Fehler' . "\n";
+        // Hochgeladene Dokumente holen und zu PDF machen; zuletzt, denn das kann dauern. Der Abgleich bestätigt sie dem Briefkasten beim nächsten Lauf.
+        try {
+            ini_set('memory_limit', '512M');      // ein Foto mit 50 Millionen Bildpunkten braucht allein 200 MB
+            $a = PraxisherzFragebogen\Anlagen::abholen(fb_modul());
+            if ($a['neu'] + $a['fehlt'] > 0 || $a['hinweis'] !== '') echo 'Dokumente: ' . $a['neu'] . ' geholt, ' . $a['fehlt'] . ' nicht lesbar, ' . $a['offen'] . ' warten' . ($a['hinweis'] !== '' ? ' (' . $a['hinweis'] . ')' : '') . "\n";
+        } catch (Throwable $x) { echo 'Dokumente: Fehler ' . get_class($x) . "\n"; }
         exit($abgleichFehler === null ? 0 : 1);
     }
     if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
     if ($haken === 'health') {
-        foreach (['pdo_sqlite', 'curl', 'mbstring', 'openssl', 'sodium'] as $ext) {
+        foreach (['pdo_sqlite', 'curl', 'mbstring', 'openssl', 'sodium', 'gd'] as $ext) {
             if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
         }
         Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();

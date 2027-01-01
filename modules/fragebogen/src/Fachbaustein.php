@@ -3,14 +3,14 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Fachbausteine: ein Baustein mit mehreren Angaben auf einer Karte (Rauchen, Größe und Gewicht) oder einer Zeichnung (Zeichenbild). Die Antwort ist ein Feld mit benannten
+ * Fachbausteine: ein Baustein mit mehreren Angaben auf einer Karte (Rauchen, Größe und Gewicht), einer Zeichnung (Zeichenbild) oder Dokumenten (Anlagen). Die Antwort ist ein Feld mit benannten
  * Teilen statt eines einzelnen Werts; gerechnet (Packungsjahre, BMI) wird nur hier auf dem Praxisserver, der Patient sieht davon nichts.
  * formular.js kennt dieselben Arten (FACH). Ein weiterer Typ: Eintrag in TYPEN und AB, dazu je ein Zweig in felder(), antwort() und text().
  */
 final class Fachbaustein {
-    public const TYPEN = ['rauchen' => 'Rauchen', 'koerper' => 'Größe und Gewicht', 'zeichnung' => 'Auf Bild zeichnen'];
+    public const TYPEN = ['rauchen' => 'Rauchen', 'koerper' => 'Größe und Gewicht', 'zeichnung' => 'Auf Bild zeichnen', 'dokumente' => 'Dokumente hochladen'];
     /** Erste Fassung des Briefkastens, die den Typ anzeigen kann. */
-    public const AB = ['rauchen' => '0.1.0-beta.18', 'koerper' => '0.1.0-beta.18', 'zeichnung' => '0.1.0-beta.18'];
+    public const AB = ['rauchen' => '0.1.0-beta.18', 'koerper' => '0.1.0-beta.18', 'zeichnung' => '0.1.0-beta.18', 'dokumente' => '0.1.2-beta.2'];
     /** Erste Fassung, die eine zweite Bedingung kennt (Wege: „Patient fragen“). */
     public const AB_UND = '0.1.0-beta.18';
     /** Erste Fassung, die beim Antippen eines Warnzeichens sofort „112“ bzw. „heute anrufen“ zeigt (Warnzeichen::STOPP). Ohne diesen Hinweis geht ein solcher Bogen nicht hinaus. */
@@ -19,14 +19,23 @@ final class Fachbaustein {
     /** Grenzen der Zahlen [kleinste, größte] – gleich wie in formular.js (Test). */
     public const GRENZEN = ['zig' => [0, 200], 'jahre' => [0, 100], 'seit' => [0, 100], 'groesse' => [50, 250], 'gewicht' => [2, 350]];
     /** Bezeichnung in der Akte, wenn am Baustein kein Kurztext steht ('' = die Angaben erklären sich selbst). */
-    private const KURZ = ['rauchen' => 'Raucher', 'koerper' => '', 'zeichnung' => 'Schmerzbild'];
+    private const KURZ = ['rauchen' => 'Raucher', 'koerper' => '', 'zeichnung' => 'Schmerzbild', 'dokumente' => 'Dokumente vom Patienten'];
 
     public static function ist(string $typ): bool { return isset(self::TYPEN[$typ]); }
 
     // ---- Vorlage --------------------------------------------------------------------------------------------------------------
 
     /** Eigene Felder des Typs prüfen (Boegen::pruefen); Rauchen und Größe/Gewicht haben keine. $n = schon geprüfte gemeinsame Felder. */
-    public static function felder(array $b, array $n, string $nr): array { return $n['typ'] === 'zeichnung' ? Zeichenbild::felder($b, $n, $nr) : $n; }
+    public static function felder(array $b, array $n, string $nr): array {
+        if ($n['typ'] === 'zeichnung') return Zeichenbild::felder($b, $n, $nr);
+        if ($n['typ'] === 'dokumente') {
+            $namen = [];
+            foreach (is_array($b['namen'] ?? null) ? $b['namen'] : [] as $x) if (($t = trim(Boegen::text($x, Anlagen::NAME_MAX))) !== '' && !in_array(mb_strtolower($t), array_map('mb_strtolower', $namen), true)) $namen[] = $t;
+            if (!$namen || count($namen) > 8) throw new \InvalidArgumentException($nr . ': Bitte eintragen, welche Dokumente gemeint sind (1 bis 8, z. B. Impfpass).');
+            $n['namen'] = $namen;
+        }
+        return $n;
+    }
 
     /** Baustein für den Briefkasten: Die Zeichnung bringt ihre Vorlage als Linien mit (Briefkasten und Browser kennen keine Bilder). */
     public static function fuerBriefkasten(array $b): array {
@@ -36,9 +45,9 @@ final class Fachbaustein {
         return $b;
     }
 
-    /** Übersetzbare kurze Bezeichnungen (in der Sprachfassung unter „optionen“): Antworten einer Auswahl bzw. Farben der Zeichnung. @return list<string> */
+    /** Übersetzbare kurze Bezeichnungen (in der Sprachfassung unter „optionen“): Antworten einer Auswahl bzw. Farben der Zeichnung oder Namen der Dokumente. @return list<string> */
     public static function bezeichnungen(array $b): array {
-        return $b['typ'] === 'zeichnung' ? $b['farben'] : array_map(static fn($o) => (string)$o['text'], $b['optionen'] ?? []);
+        return match ($b['typ']) { 'zeichnung' => $b['farben'], 'dokumente' => $b['namen'], default => array_map(static fn($o) => (string)$o['text'], $b['optionen'] ?? []) };
     }
 
     /** Baustein für diesen Patienten: unter 18 Jahren keine Einstufung des BMI (die Grenzen gelten nur für Erwachsene). */
@@ -70,6 +79,7 @@ final class Fachbaustein {
     public static function antwort(array $b, mixed $w): ?array {
         if (!is_array($w)) return null;
         if ($b['typ'] === 'zeichnung') return Zeichenbild::antwort($b, $w);
+        if ($b['typ'] === 'dokumente') return Anlagen::antwort($b, $w);
         $aus = [];
         $teile = [];
         if ($b['typ'] === 'rauchen') {
@@ -88,9 +98,9 @@ final class Fachbaustein {
         return $aus;
     }
 
-    /** Pflicht erfüllt? Rauchen: der Status genügt; Größe und Gewicht: beide Angaben; Zeichnung: mindestens ein Strich. */
+    /** Pflicht erfüllt? Rauchen: der Status genügt; Größe und Gewicht: beide Angaben; Zeichnung: mindestens ein Strich; Dokumente: mindestens eines (auch ein unlesbares, sonst ginge der Bogen verloren). */
     public static function vollstaendig(array $b, array $w): bool {
-        return match ($b['typ']) { 'rauchen' => isset($w['status']), 'zeichnung' => !empty($w['striche']), default => isset($w['groesse'], $w['gewicht']) };
+        return match ($b['typ']) { 'rauchen' => isset($w['status']), 'zeichnung' => !empty($w['striche']), 'dokumente' => !empty($w['dok']) || !empty($w['unlesbar']), default => isset($w['groesse'], $w['gewicht']) };
     }
 
     /** Nicht übernommene Eingabe als Text für „Bitte prüfen“ (nur bekannte Teile, gekürzt). */
@@ -125,6 +135,7 @@ final class Fachbaustein {
     public static function text(array $b, mixed $w): string {
         if (!is_array($w) || !$w) return '–';
         if ($b['typ'] === 'zeichnung') return Zeichenbild::text($b, $w);
+        if ($b['typ'] === 'dokumente') return Anlagen::text($b, $w);
         if ($b['typ'] === 'koerper') {
             $o = [];
             if (isset($w['groesse'])) $o[] = self::z($w['groesse']) . ' cm';
