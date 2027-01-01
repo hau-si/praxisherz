@@ -13,8 +13,8 @@ Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/fragebogen
 # 640 MB wie im Webdienst, dazu Platz für die Fotos der Patienten (Dokumentbau)
 MemoryMax=900M
 ExecStart=/usr/bin/php -d memory_limit=256M /opt/praxisherz/fragebogen/current/lib/haken.php abgleich
-# Dokumente der Patienten holen und umwandeln darf bis zu einer Minute dauern, das letzte danach noch fertig werden; der Zeitgeber wartet so lange
-TimeoutStartSec=240
+# Dokumente der Patienten holen und umwandeln darf bis zu einer Minute dauern, das letzte danach noch geprüft (Virenscan) und fertig werden; der Zeitgeber wartet so lange
+TimeoutStartSec=300
 UMask=0077
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 NoNewPrivileges=yes

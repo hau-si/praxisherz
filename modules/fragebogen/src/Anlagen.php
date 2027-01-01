@@ -9,6 +9,9 @@ namespace PraxisherzFragebogen;
  *
  * Stand: wartet (Dateien noch nicht da) → neu (zu prüfen) | fehlt (ging nicht, Grund in „grund“) → abgelegt | verworfen. „weg“ = Einladung gelöscht oder ohne
  * Dokumente, die Zeile sagt nur noch dem Briefkasten, dass er löschen darf. Auf der Platte liegt alles nur verschlüsselt.
+ *
+ * Virenprüfung (Virenscan) vor dem Umwandeln, Spalte „viren“: sauber | ungeprueft (Prüfdienst antwortete nicht) | '' (kein Virenschutz eingerichtet); solange es
+ * deshalb wartet „seit:<Zeit>“.
  */
 final class Anlagen {
     /** Grenzen wie DOK in formular.js und Briefkasten::DATEI_… (Test). */
@@ -24,6 +27,8 @@ final class Anlagen {
     private const VERSUCHE = 4;
     public const GRUENDE = ['fehlt' => 'Die Datei lag nicht mehr im Briefkasten. Bitte den Patienten bitten, das Dokument zum Termin mitzubringen.',
         'kennwort' => 'Die PDF ist mit einem Kennwort geschützt und lässt sich nicht öffnen. Bitte den Patienten bitten, das Dokument zum Termin mitzubringen.',
+        'virus' => 'In der Datei steckt ein bekanntes Schadprogramm. Praxisherz hat sie gelöscht und nichts übernommen. Bitte den Patienten bitten, das Dokument zum Termin mitzubringen.',
+        'gross' => 'Die PDF ist zu groß für T2med (höchstens 10 MB). Bitte den Patienten bitten, das Dokument zum Termin mitzubringen.',
         'unlesbar' => 'Die Datei ließ sich nicht lesen. Bitte den Patienten bitten, das Dokument zum Termin mitzubringen.'];
 
     // ---- Antwort ----------------------------------------------------------------------------------------------------------------
@@ -167,6 +172,10 @@ final class Anlagen {
                 if ($stand === 'nicht erreichbar') { $o['hinweis'] = $stand; break; }
                 if ($stand === 'spaeter') continue;
                 if ($stand === '') {
+                    $stand = self::viren($a, $d);
+                    if ($stand === 'spaeter') { $o['hinweis'] = 'Virenschutz antwortet nicht'; continue; }
+                }
+                if ($stand === '') {
                     // Vorher zählen: Bricht der Dienst an einer Datei ab (Speicher, Zeit), versucht er es nicht ewig
                     Speicher::pdo()->prepare('UPDATE anlagen SET versuche = versuche + 1 WHERE id = ?')->execute([$a['id']]);
                     $stand = (int)$a['versuche'] >= self::VERSUCHE ? 'unlesbar' : self::bauen($k, $a, $d);
@@ -208,6 +217,18 @@ final class Anlagen {
         return strlen($klar) >= $s['g'] ? substr($klar, 0, $s['g']) : '';
     }
 
+    /** Alle Dateien des Dokuments auf Viren prüfen und das Urteil merken. '' = weiter | virus | spaeter (keine Antwort: wartet, höchstens Virenscan::WARTEN) */
+    private static function viren(array $a, array $d): string {
+        $urteil = Virenscan::pruefen(array_map(static fn(int $i): \Closure => static fn(): string => self::datei($a, $d, $i), array_keys($d['seiten'])));
+        if ($urteil === 'virus') return $urteil;
+        if ($urteil === 'fehler') {
+            $seit = (int)(explode(':', (string)$a['viren'])[1] ?? time());
+            $urteil = time() - $seit < Virenscan::WARTEN ? 'seit:' . $seit : 'ungeprueft';
+        }
+        if ($urteil !== $a['viren']) Speicher::pdo()->prepare('UPDATE anlagen SET viren = ? WHERE id = ?')->execute([$urteil, $a['id']]);
+        return str_starts_with($urteil, 'seit:') ? 'spaeter' : '';
+    }
+
     /** PDF bauen und verschlüsselt ablegen; '' = fertig, sonst der Grund. */
     private static function bauen(\PraxisherzModul $k, array $a, array $d): string {
         $hinweis = '';
@@ -215,7 +236,7 @@ final class Anlagen {
             $r = Dokumentbau::pruefen(self::datei($a, $d, 0));
             if (is_string($r)) return $r;
             [$pdf, $seiten] = [$r['pdf'], $r['seiten']];
-            if ($r['neu']) $hinweis = 'neu';
+            if ($r['auffaellig']) $hinweis = 'neu';
         } else {
             $r = Dokumentbau::fotos($d['seiten'], static fn(int $i): string => self::datei($a, $d, $i));
             if ($r === null) return 'unlesbar';

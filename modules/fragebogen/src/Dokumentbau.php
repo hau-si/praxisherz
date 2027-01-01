@@ -3,9 +3,9 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Aus dem, was der Patient hochgeladen hat, wird genau eine PDF (Anlagen): Fotos werden geprüft, neu gespeichert, gedreht und je Foto zu einer A4-Seite; eine PDF bleibt
- * Byte für Byte, wie sie ist, außer sie enthält Skripte, Startbefehle oder eingebettete Dateien. Alles hier kann absichtlich beschädigt sein: Nichts davon wird
- * ungeprüft weitergegeben, und fremde Programme laufen nur mit Zeitgrenze. Läuft nur im Dienst, nie in einer Seite.
+ * Aus dem, was der Patient hochgeladen hat, wird genau eine PDF (Anlagen): Fotos werden geprüft, neu gespeichert, gedreht und je Foto zu einer A4-Seite; eine PDF wird
+ * immer neu geschrieben, nur ihre Seiten bleiben (wie bei E-Mail-Anhängen im Modul Dokumente). Die Datei des Patienten selbst wird nie weitergegeben. Alles hier kann
+ * absichtlich beschädigt sein, fremde Programme laufen deshalb nur mit Zeitgrenze. Läuft nur im Dienst, nie in einer Seite.
  */
 final class Dokumentbau {
     /** So groß darf die fertige PDF sein (T2med nimmt höchstens 10 MB, dokumentAblegen der Basis). */
@@ -135,8 +135,8 @@ final class Dokumentbau {
     // ---- PDF ------------------------------------------------------------------------------------------------------------------
 
     /**
-     * PDF prüfen. Unauffällig: unverändert zurück. Mit Skript, Startbefehl oder eingebetteter Datei: nur die Seiten neu geschrieben (neu = true).
-     * @return array{pdf:string, seiten:int, neu:bool}|string Grund: 'kennwort' | 'unlesbar'
+     * PDF neu schreiben: Nur die Seiten bleiben (Aussehen und Text). Skripte, Startbefehle, eingebettete Dateien und Links fallen weg, Formularfelder werden aufgedruckt.
+     * @return array{pdf:string, seiten:int, auffaellig:bool}|string auffaellig = es steckte mehr darin als Seiten; Grund: 'kennwort' | 'unlesbar' | 'gross'
      */
     public static function pruefen(string $roh): array|string {
         $tmp = self::tmp();
@@ -147,15 +147,19 @@ final class Dokumentbau {
             if ($c === 0) return 'kennwort';      // 2 = nicht verschlüsselt, 3 = verschlüsselt, geht aber ohne Kennwort auf
             $n = self::seiten($alt);
             if ($n < 1) return 'unlesbar';
-            if (str_starts_with($roh, '%PDF-') && strlen($roh) <= self::PDF_MAX && !self::auffaellig($alt)) return ['pdf' => $roh, 'seiten' => $n, 'neu' => false];
             [$flach, $neu, $fertig] = [$tmp . '/flach.pdf', $tmp . '/neu.pdf', $tmp . '/fertig.pdf'];
             if (!self::qpdf(['--decrypt', '--generate-appearances', '--flatten-annotations=all', '--object-streams=disable', $alt, $flach], $flach)) return 'unlesbar';
-            [$c] = self::programm([self::GS, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.7', '-dAutoRotatePages=/None', '-dPreserveAnnots=false',
-                '-dPreserveEmbeddedFiles=false', '-dOmitXMP=true', '-o', $neu, $flach], 2 * self::ZEIT);
-            // Ghostscript übernimmt Skripte beim Öffnen: nur die Seiten in eine leere PDF
-            if ($c !== 0 || !is_file($neu) || !self::qpdf(['--empty', '--pages', $neu, '1-z', '--', $fertig], $fertig)) return 'unlesbar';
-            if (self::seiten($fertig) !== $n || filesize($fertig) > self::PDF_MAX || self::auffaellig($fertig)) return 'unlesbar';
-            return ['pdf' => (string)file_get_contents($fertig), 'seiten' => $n, 'neu' => true];
+            // Manche Scans werden beim Neuschreiben größer: Passen sie dann nicht mehr in T2med, noch einmal mit kleineren Bildern (150 Punkte je Zoll)
+            foreach ([[], ['-dPDFSETTINGS=/ebook']] as $kleiner) {
+                [$c] = self::programm([self::GS, '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-sDEVICE=pdfwrite', ...$kleiner, '-dCompatibilityLevel=1.7', '-dAutoRotatePages=/None', '-dPreserveAnnots=false',
+                    '-dPreserveEmbeddedFiles=false', '-dOmitInfoDate=true', '-dOmitID=true', '-dOmitXMP=true', '-o', $neu, $flach], self::ZEIT);
+                // Ghostscript übernimmt Skripte beim Öffnen: nur die Seiten in eine leere PDF
+                if ($c !== 0 || !is_file($neu) || !self::qpdf(['--deterministic-id', '--empty', '--pages', $neu, '1-z', '--', $fertig], $fertig)) return 'unlesbar';
+                clearstatcache(true, $fertig);
+                if (filesize($fertig) <= self::PDF_MAX) break;
+            }
+            if (self::seiten($fertig) !== $n || self::auffaellig($fertig, '|OpenAction')) return 'unlesbar';
+            return filesize($fertig) > self::PDF_MAX ? 'gross' : ['pdf' => (string)file_get_contents($fertig), 'seiten' => $n, 'auffaellig' => self::auffaellig($alt)];
         } finally { self::tmpWeg($tmp); }
     }
 
@@ -164,10 +168,10 @@ final class Dokumentbau {
         return ($c === 0 || $c === 3) && preg_match('/^\s*(\d{1,5})\s*$/', $aus, $m) ? (int)$m[1] : 0;
     }
 
-    /** Skript, Startbefehl oder eingebettete Datei? Ja auch dann, wenn sich die PDF nicht ganz lesen lässt. Ein bloßes Sprungziel beim Öffnen ist harmlos. */
-    private static function auffaellig(string $pdf): bool {
+    /** Skript, Startbefehl oder eingebettete Datei? Ja auch dann, wenn sich die PDF nicht ganz lesen lässt. Ein bloßes Sprungziel beim Öffnen ist harmlos, im Ergebnis ($mehr) steht auch das nicht mehr. */
+    private static function auffaellig(string $pdf, string $mehr = ''): bool {
         [$c, $json] = self::programm([self::QPDF, '--json=2', '--json-stream-data=none', '--json-key=qpdf', $pdf]);
-        return ($c !== 0 && $c !== 3) || preg_match('#"/(?:JS|AA|RichMedia|XFA|EF|EmbeddedFiles)":|"/(?:JavaScript|Launch|Movie|Rendition|SubmitForm|ImportData|GoToE)"#', $json) !== 0;
+        return ($c !== 0 && $c !== 3) || preg_match('#"/(?:JS|AA|RichMedia|XFA|EF|EmbeddedFiles' . $mehr . ')":|"/(?:JavaScript|Launch|Movie|Rendition|SubmitForm|ImportData|GoToE)"#', $json) !== 0;
     }
 
     private static function qpdf(array $args, string $ziel): bool {

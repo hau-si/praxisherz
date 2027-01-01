@@ -938,7 +938,7 @@ foreach ([0, 1] as $i) file_put_contents("$dir/daten/anlagen/{$dA[$i]}.pdf.enc",
 $dP = static fn(array $d, string $rechte = 'lesen'): string => urldecode(ort(aufruf($dir, '/fragebogen/', $rechte, 'mitarbeiter', $post($d + ['id' => $dE]))));
 $dSt = static fn(int $i): string => (string)db($dir)->query("SELECT stand FROM anlagen WHERE id = '{$dA[$i]}'")->fetchColumn();
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $dE, 'lesen');
-check(substr_count($o, 'data-fb-dok>') === 3 && str_contains($o, 'Impf&lt;b&gt;pass') && !str_contains($o, 'Impf<b>pass') && str_contains($o, 'mit einem Kennwort geschützt') && str_contains($o, 'nicht auf Viren geprüft') && !str_contains($o, ' style="'), 'Abschnitt Dokumente');
+check(substr_count($o, 'data-fb-dok>') === 3 && str_contains($o, 'Impf&lt;b&gt;pass') && !str_contains($o, 'Impf<b>pass') && str_contains($o, 'mit einem Kennwort geschützt') && str_contains($o, 'kein Virenschutz eingerichtet') && !str_contains($o, ' style="'), 'Abschnitt Dokumente');
 check(substr_count($o, 'class="primary') === 1, 'ein grüner Hauptknopf: der Fragebogen selbst, ' . substr_count($o, 'class="primary'));
 $o = aufruf($dir, '/fragebogen/anlage/' . $dA[0], 'lesen');
 check(str_contains($o, '#CODE=200') && str_contains($o, '%PDF-Probe 0'), 'ansehen');

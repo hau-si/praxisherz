@@ -8,12 +8,13 @@ foreach (['node', 'qpdf', 'gs', 'pdftotext'] as $p) if (trim((string)shell_exec(
 $repo = dirname(__DIR__, 3);
 require_once $repo . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Anlagen, Ansicht, Boegen, Dokumentbau, Einladungen, Fachbaustein, FesteLinks, Fhir, Postfach, Scores, Speicher};
+use PraxisherzFragebogen\{Anlagen, Ansicht, Boegen, Dokumentbau, Einladungen, Fachbaustein, FesteLinks, Fhir, Postfach, Scores, Speicher, Virenscan};
 
 $dir = sys_get_temp_dir() . '/fb-dok-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schl', 'verb', 'bk'] as $d) mkdir("$dir/$d", 0700, true);
 $server = null;
 register_shutdown_function(static function () use ($dir, &$server): void { if (is_resource($server)) { proc_terminate($server); proc_close($server); } exec('rm -r ' . escapeshellarg($dir)); });
+Virenscan::$anschluss = '';      // ohne Virenschutz, auch wenn auf diesem Rechner einer läuft
 Speicher::$data = "$dir/daten"; Scores::$musterOrdner = '';
 file_put_contents("$dir/schl/fragebogen.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verb/fragebogen.json", '{}');
@@ -99,21 +100,69 @@ check(Dokumentbau::fotos([['a' => 'jpg', 'r' => 0]], static fn(): string => 'x')
 $viele = Dokumentbau::fotos(array_fill(0, 20, ['a' => 'jpg', 'r' => 0]), static fn(): string => $schwer);
 check(strlen($viele['pdf']) <= Dokumentbau::PDF_MAX && count($sieht($viele['pdf'])['seiten']) === 20, '20 schwere Seiten passen in T2med: ' . strlen($viele['pdf']));
 
-// PDF: unauffällig bleibt Byte für Byte gleich; mit Skript oder eingebetteter Datei bleiben nur die Seiten
+// PDF: immer neu geschrieben, nur die Seiten bleiben; was sonst darin steckte, wird genannt
 $pdf = Dokumentbau::pdf([Dokumentbau::foto($foto(600, 800), 'jpg', 0, 900000), null]);
 $x = Dokumentbau::pruefen($pdf);
-check($x === ['pdf' => $pdf, 'seiten' => 2, 'neu' => false], 'PDF unverändert');
+check(is_array($x) && $x['pdf'] !== $pdf && $x['seiten'] === 2 && !$x['auffaellig'] && $sieht($x['pdf'])['gut'] && $sieht($x['pdf'])['seiten'] === ['hoch', 'hoch'] && str_contains($sieht($x['pdf'])['text'], 'Seite 2'), 'auch eine unauffällige PDF wird neu geschrieben: ' . json_encode(is_array($x) ? $x['auffaellig'] : $x));
+check(Dokumentbau::pruefen($pdf)['pdf'] === $x['pdf'], 'gleiche Datei, gleiches Ergebnis');
+$link = str_replace('/Type /Page /Parent', '/Type /Page /Annots [<< /Type /Annot /Subtype /Link /Rect [0 0 90 90] /A << /S /URI /URI (https://example.org/falle) >> >>] /Parent', $pdf);
+$x = Dokumentbau::pruefen($link);
+check(is_array($x) && !str_contains($x['pdf'], 'example.org') && !str_contains($x['pdf'], '/Annot'), 'Links fallen weg');
+// Beim Neuschreiben zu groß geworden: kleinere Bilder statt einer verlorenen PDF
+$rausch = imagecreatetruecolor(2600, 2600); mt_srand(3);
+for ($i = 0; $i < 2600; $i++) for ($j = 0; $j < 2600; $j++) imagesetpixel($rausch, $i, $j, mt_rand(0, 0xffffff));
+ob_start(); imagejpeg($rausch, null, 98); $rausch = (string)ob_get_clean();
+$x = Dokumentbau::pruefen(Dokumentbau::pdf(array_fill(0, 2, ['jpg' => $rausch, 'b' => 2600, 'h' => 2600])));
+check(strlen($rausch) * 2 > Dokumentbau::PDF_MAX && is_array($x) && strlen($x['pdf']) <= Dokumentbau::PDF_MAX && $x['seiten'] === 2, 'zu große PDF verkleinert: ' . strlen($rausch) . ' ' . json_encode(is_array($x) ? strlen($x['pdf']) : $x));
 $boese = str_replace('/Type /Catalog', '/Type /Catalog /OpenAction << /S /JavaScript /JS (app.alert\(1\)) >>', $pdf);
 $x = Dokumentbau::pruefen($boese);
-check(is_array($x) && $x['neu'] && $x['seiten'] === 2 && !str_contains($x['pdf'], 'JavaScript') && $sieht($x['pdf'])['gut'] && str_contains($sieht($x['pdf'])['text'], 'Seite 2'), 'Skript fällt weg, die Seiten bleiben: ' . json_encode(is_array($x) ? [$x['neu'], $x['seiten']] : $x));
+check(is_array($x) && $x['auffaellig'] && $x['seiten'] === 2 && !str_contains($x['pdf'], 'JavaScript') && $sieht($x['pdf'])['gut'] && str_contains($sieht($x['pdf'])['text'], 'Seite 2'), 'Skript fällt weg, die Seiten bleiben: ' . json_encode(is_array($x) ? [$x['auffaellig'], $x['seiten']] : $x));
 file_put_contents("$dir/p.pdf", $pdf);
 exec('qpdf --encrypt geheim geheim 256 -- ' . escapeshellarg("$dir/p.pdf") . ' ' . escapeshellarg("$dir/zu.pdf"));
 copy("$dir/p.pdf", "$dir/anhang.pdf");      // mit der Endung .pdf: Andere Dateien darf qpdf unter AppArmor nicht öffnen
 exec('qpdf --add-attachment ' . escapeshellarg("$dir/anhang.pdf") . ' -- ' . escapeshellarg("$dir/p.pdf") . ' ' . escapeshellarg("$dir/mit.pdf"));
 check(Dokumentbau::pruefen((string)file_get_contents("$dir/zu.pdf")) === 'kennwort' && Dokumentbau::pruefen('%PDF-1.4 Unsinn') === 'unlesbar' && Dokumentbau::pruefen('') === 'unlesbar', 'Kennwort und Unsinn erkannt');
 $x = Dokumentbau::pruefen((string)file_get_contents("$dir/mit.pdf"));
-check(is_array($x) && $x['neu'] && !str_contains($x['pdf'], 'EmbeddedFile'), 'eingebettete Datei fällt weg');
+check(is_array($x) && $x['auffaellig'] && !str_contains($x['pdf'], 'EmbeddedFile'), 'eingebettete Datei fällt weg');
 check(glob(sys_get_temp_dir() . '/fb-dok-????????????????') === [], 'keine Zwischendateien übrig');
+
+// ---- Virenprüfung: nachgestellter Prüfdienst (Protokoll von ClamAV), findet „SCHADPROBE“ --------------------------------------------------------------
+file_put_contents("$dir/clamd.php", <<<'CLAMD'
+<?php
+[, $ort, $art] = $argv;
+$s = stream_socket_server('unix://' . $ort);
+echo "bereit\n";
+while ($c = @stream_socket_accept($s, 300)) {
+    $lies = static function (int $n) use ($c): string { $o = ''; while (strlen($o) < $n && !feof($c)) $o .= fread($c, $n - strlen($o)); return $o; };
+    $gut = $lies(10) === "zINSTREAM\0";
+    $roh = '';
+    while (($n = unpack('N', str_pad($lies(4), 4, "\0"))[1]) > 0) $roh .= $lies($n);
+    file_put_contents($ort . '.log', strlen($roh) . ' ' . md5($roh) . "\n", FILE_APPEND);
+    if ($art !== 'stumm') fwrite($c, !$gut ? "UNKNOWN COMMAND\0" : ($art === 'fehler' ? "stream: Datenbank fehlt. ERROR\0" : (str_contains($roh, 'SCHADPROBE') ? "stream: Probe.Test FOUND\0" : "stream: OK\0")));
+    fclose($c);
+}
+CLAMD);
+$clamd = null;
+$pruefdienst = static function (string $art) use ($dir, &$clamd): void {
+    if (is_resource($clamd)) { proc_terminate($clamd); proc_close($clamd); $clamd = null; }
+    @unlink("$dir/clamd.ctl"); @unlink("$dir/clamd.ctl.log");
+    Virenscan::$haengt = false;
+    Virenscan::$anschluss = $art === 'ohne' ? '' : "$dir/clamd.ctl";
+    if ($art === 'ohne' || $art === 'aus') return;
+    $clamd = proc_open([PHP_BINARY, "$dir/clamd.php", "$dir/clamd.ctl", $art], [1 => ['pipe', 'w']], $r);
+    check(fgets($r[1]) === "bereit\n", 'Prüfdienst startet');
+};
+register_shutdown_function(static function () use (&$clamd): void { if (is_resource($clamd)) { proc_terminate($clamd); proc_close($clamd); } });
+$pruefe = static fn(string ...$roh): string => Virenscan::pruefen(array_map(static fn(string $x): Closure => static fn(): string => $x, $roh));
+$pruefdienst('ohne'); check($pruefe('a') === '', 'kein Virenschutz eingerichtet');
+$pruefdienst('aus'); check($pruefe('a') === 'fehler', 'Anschluss fehlt');
+$pruefdienst('fehler'); check($pruefe('a') === 'fehler', 'der Dienst meldet einen Fehler');
+$pruefdienst('stumm'); check($pruefe('a') === 'fehler', 'keine Antwort ist nie „sauber“');
+$pruefdienst('gut');
+$gross = random_bytes(3000001);
+check($pruefe('a', $gross, '') === 'sauber' && file("$dir/clamd.ctl.log")[1] === '3000001 ' . md5($gross) . "\n", 'die ganze Datei kommt an');
+check($pruefe('a', $gross . 'SCHADPROBE', 'b') === 'virus', 'eine von drei Dateien');
+Virenscan::$haengt = true; check($pruefe('a') === 'fehler', 'hing die Prüfung schon, wartet der Rest'); $pruefdienst('ohne');
 
 // ---- Der ganze Weg ---------------------------------------------------------------------------------------------------------------------------
 $geheim = bin2hex(random_bytes(32));
@@ -187,7 +236,9 @@ check($r === ['neu' => 2, 'fehlt' => 0, 'offen' => 0, 'hinweis' => ''] && $n ===
 [$pass, $bericht, $drittes] = $liste($id);
 $s = $sieht(Anlagen::pdf($k, $pass));
 check($s['gut'] && $s['seiten'] === ['quer', 'quer'] && (int)$pass['seiten'] === 2, 'zwei Fotos, eine PDF, das erste gedreht');
-check(Anlagen::pdf($k, $bericht) === $pdf . str_repeat(' ', 900000) && (int)$bericht['seiten'] === 2 && $bericht['grund'] === '', 'die PDF ist Byte für Byte dieselbe');
+$s = $sieht(Anlagen::pdf($k, $bericht));
+check($s['gut'] && $s['seiten'] === ['hoch', 'hoch'] && (int)$bericht['seiten'] === 2 && $bericht['grund'] === '' && $bericht['groesse'] < 900000, 'die PDF neu geschrieben, ohne Hinweis');
+check(array_column($liste($id), 'viren') === ['', '', ''] && str_contains($seiteVon($id), 'kein Virenschutz eingerichtet'), 'ohne Virenschutz steht es da');
 check($drittes['grund'] === 'neu' && !str_contains(Anlagen::pdf($k, $drittes), 'JavaScript') && str_contains($seiteVon($id), 'nur ihre Seiten übernommen'), 'auffällige PDF neu geschrieben und so benannt');
 $platte = implode('', array_map('file_get_contents', glob("$dir/daten/{anlagen/*,fragebogen.db*}", GLOB_BRACE)));
 check(!str_contains($platte, '%PDF') && !str_contains($platte, 'Entlassungsbericht (PDF)') && glob("$dir/daten/anlagen/*.teil") === [], 'auf dem Praxisserver nur verschlüsselt, Teile aufgeräumt');
@@ -269,6 +320,26 @@ Einladungen::abgleichen($k, 'Praxis Beispiel');
 $r = Anlagen::abholen($k, 60, static function (string $e, string $d, int $t): array { static $nr = 0; return $nr++ === 0 ? ['fehlt', ''] : ['', str_repeat('x', 65564)]; });
 check($r['fehlt'] === 2 && array_column($liste($id), 'grund') === ['fehlt', 'unlesbar'], 'fehlt und verändert: ' . json_encode([$r, array_column($liste($id), 'grund')]));
 check(str_contains($seiteVon($id), 'zum Termin mitzubringen') && str_contains($seiteVon($id), 'Erledigt'), 'die Praxis erfährt es');
+// Virenprüfung auf dem ganzen Weg: sauber, befallen, gestört und nach der Wartezeit gekennzeichnet
+$id = $lade($reise);
+$patient($id, 'unt', [[0, [[$foto(300, 400), 'jpg'], [$foto(300, 400, 'B') . 'SCHADPROBE', 'jpg']]], [1, [[$pdf, 'pdf']]]]);
+Einladungen::abgleichen($k, 'Praxis Beispiel');
+$pruefdienst('aus');
+$r = Anlagen::abholen($k);
+check($r === ['neu' => 0, 'fehlt' => 0, 'offen' => 2, 'hinweis' => 'Virenschutz antwortet nicht'] && str_starts_with($liste($id)[0]['viren'], 'seit:') && substr_count($seiteVon($id), 'Virenschutz des Servers antwortet gerade nicht') === 2 && !str_contains($seiteVon($id), '/anlage/'), 'gestört: beide warten: ' . json_encode($r));
+$seit = $liste($id)[0]['viren'];
+Anlagen::abholen($k);
+check($liste($id)[0]['viren'] === $seit && (int)$liste($id)[0]['versuche'] === 0, 'die Wartezeit läuft weiter, kein Fehlversuch');
+Speicher::pdo()->prepare('UPDATE anlagen SET viren = ? WHERE id = ?')->execute(['seit:' . (time() - Virenscan::WARTEN), $liste($id)[1]['id']]);
+check(Anlagen::abholen($k)['neu'] === 1 && array_column($liste($id), 'stand') === ['wartet', 'neu'] && $liste($id)[1]['viren'] === 'ungeprueft' && substr_count($seiteVon($id), '>nicht auf Viren geprüft<') === 1, 'nach der Wartezeit mit Kennzeichen');
+$pruefdienst('gut');
+$r = Anlagen::abholen($k);
+check($r['fehlt'] === 1 && $r['hinweis'] === '' && $liste($id)[0]['grund'] === 'virus' && Anlagen::pdf($k, $liste($id)[0]) === null && str_contains($seiteVon($id), 'Virus gefunden') && glob("$dir/daten/anlagen/" . $liste($id)[0]['id'] . '*') === [], 'befallen: nichts übernommen, alles gelöscht: ' . json_encode($r));
+$id = $lade($neu);
+$patient($id, 'unt', [[0, [[$pdf, 'pdf']]]]);
+Einladungen::abgleichen($k, 'Praxis Beispiel');
+check(Anlagen::abholen($k)['neu'] === 1 && $liste($id)[0]['viren'] === 'sauber' && str_contains($seiteVon($id), 'auf Viren geprüft') && !str_contains($seiteVon($id), 'nicht auf Viren') && !str_contains($seiteVon($id), 'kein Virenschutz'), 'sauber');
+$pruefdienst('ohne');
 // Trennen: erst, wenn nichts mehr dort liegt
 $id = $lade($neu);
 $patient($id, 'unt', [[0, [[$pdf, 'pdf']]]]);

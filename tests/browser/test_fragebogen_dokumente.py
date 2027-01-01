@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import time
@@ -18,7 +19,8 @@ GERAETE = {'handy': (390, 844, True, 0), 'handy-gross': (390, 844, True, 2), 'ta
 DOKUMENTE = r"""
 [$wurzel, $ablage] = array_slice($argv, 1);
 require $wurzel . '/core/php/modul/Praxisherz.php'; require $wurzel . '/modules/fragebogen/src/bootstrap.php';
-use PraxisherzFragebogen\{Anlagen, Speicher};
+use PraxisherzFragebogen\{Anlagen, Speicher, Virenscan};
+Virenscan::$anschluss = '';      // ohne Virenschutz, auch wenn hier einer läuft
 Speicher::$data = "$ablage/fragebogen";
 $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ablage/verbindungen", "$ablage/schluessel");
 echo json_encode(Anlagen::abholen($k));
@@ -157,10 +159,17 @@ class Dokumente(unittest.TestCase):
         self.praxis(nr)
 
     def praxis(self, nr):
+        # Ein Dokument geprüft, eines nicht: Die zusätzliche Marke muss auch am Handy passen
+        db = sqlite3.connect(f'{self.tmp}/module/fragebogen/fragebogen.db')
+        for i, viren in enumerate(('sauber', 'ungeprueft')):
+            db.execute('UPDATE anlagen SET viren = ? WHERE rowid IN (SELECT rowid FROM anlagen WHERE einladung = ? ORDER BY rowid LIMIT 1 OFFSET ?)', (viren, nr, i))
+        db.commit()
+        db.close()
         for breite in (390, 820, 1024, 1440):
             pg = self.seite(f'http://127.0.0.1:{self.ports["module"]}/fragebogen/?reiter=ausgefuellt&id={nr}', breite, 1000)
             self.assertEqual(pg.locator('[data-fb-dok]').count(), 2)
             self.assertEqual(pg.locator('.vg-liste >> text=2 Dokumente prüfen').count(), len(GERAETE))
+            self.assertEqual(pg.locator('.fb-dok-kopf >> text=nicht auf Viren geprüft').count(), 1)
             self.passt(pg)
             pg.locator('#dokumente').evaluate('e => scrollBy(0, e.getBoundingClientRect().top - 140)')
             self.bild(pg, f'praxis-{breite}')
