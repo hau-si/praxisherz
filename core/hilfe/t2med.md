@@ -57,7 +57,7 @@ Tragen Sie als Importdatei `C:\Praxisherz\GDT\AUFRUFi.gdt` ein, als Absender `AU
 ## Freischaltung für Forum, Zuordnung und Zusatzinhalte {#freischaltung}
 Den Zugang zum Praxisherz Forum, die Zuordnungsdatei und die Zusatzinhalte gibt es nach persönlicher Freischaltung. Sie ist für Praxen gedacht, die Ärztinnen und Ärzten gehören, die dort selbst arbeiten, und für Praxen in kommunaler Trägerschaft. Haben Sie schon einen gültigen Lizenzschlüssel, brauchen Sie keine. Alles andere in Praxisherz läuft auch ohne.
 
-**Zusatzinhalte** sind die HZV-Verträge für Bayern und Baden-Württemberg, die Regeln der KV Bayern und Fragebögen, deren Text anderen gehört.
+**Zusatzinhalte** sind die HZV-Verträge Ihres Bundeslands, die Regeln der KV Bayern und Fragebögen, deren Text anderen gehört. Für Mecklenburg-Vorpommern und Sachsen-Anhalt gibt es noch keine HZV-Verträge. Beim Laden erfährt der Hersteller das Kürzel Ihres Bundeslands aus Praxis → Öffnungszeiten, damit nur die passenden Dateien kommen. Ändern Sie es später, laden Sie einmal neu.
 
 #### Anfragen
 Öffnen Sie als Admin [Einrichtung → Verbindungen → Freischaltung und Forum](/verwaltung/verbindungen?v=freischaltung). Füllen Sie die Felder aus, bestätigen Sie beide Punkte und klicken Sie auf [[Anfrage senden]].

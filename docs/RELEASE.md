@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.5
+
+- **Zusatzinhalte je Bundesland:** Praxisherz lädt nur noch die HZV-Verträge des eigenen Bundeslands. Dafür schickt es dessen Kürzel an den Lizenzserver, sonst nichts Neues. Ändert sich das Bundesland, steht auf der Karte „Freischaltung und Forum“, dass neu geladen werden muss.
+- „HZV bei anderem Arzt“ kennt die Verträge aus zwölf weiteren Ländern.
+- Anleitungen zur Auswertung und zur Freischaltung ergänzt.
+- Nur mit Tests geprüft, nicht auf der VM und nicht gegen den echten Lizenzserver.
+
 ## 0.22.4-beta.4
 
 - Anleitung und Suche kennen den Vergleich KV und HZV und die neue Ordnung der Auswertung.

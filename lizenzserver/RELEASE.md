@@ -1,5 +1,11 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.2-beta.1
+
+- **Regelpakete je Bundesland:** Eine Praxis bekommt nur die Pakete ihres Landes und die gemeinsamen. Die Grenzen (200 Dateien, 8 MB) gelten je Land, zusammen sind 64 MB möglich. Ältere Praxisserver nennen kein Land und bekommen alles, solange es in eine Antwort passt.
+- Große Sammlungen teilt `scripts/zusatz-buendeln` in mehrere Dateien; bitte nacheinander hochladen.
+- **Von Hand:** Zuerst die Dateien auf dem Webspace ersetzen (vorher den Ordner `daten` sichern), dann die neuen Sammeldateien hochladen. Nicht auf dem echten Webspace geprüft.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.2. Neu seit 0.1.0: Dateien an Beiträgen im Forum und ein einstellbarer Abstand der erneuten Bestätigung.

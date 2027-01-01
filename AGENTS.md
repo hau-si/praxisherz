@@ -324,7 +324,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 ## Auswertung (`modules/auswertung`, `/auswertung`)
 
 - Statistik nur als Summen (`CsvQuelle`, `Einlesen`, `Vergleich`); Hinweise je Patient nur nach Einschalten, in eigener verschlüsselter Datei ohne Datensicherung.
-- **Regeln stehen in Paketen, nicht im Programm** (`docs/REGELPAKETE.md`, `Pakete`, `Regelwerk`): kein Land, Fach, Vertrag und keine Ziffer im Code. Schlüssel ist immer Vertrag + Ziffer, nie Rückgriff auf einen anderen Vertrag.
+- **Regeln stehen in Paketen, nicht im Programm** (`docs/REGELPAKETE.md`, `Pakete`, `Regelwerk`): kein Land, Fach, Vertrag und keine Ziffer im Code. Pakete der KV nur über `Einst::kvLand()` holen (ein Land kann zwei KVen haben). Schlüssel ist immer Vertrag + Ziffer, nie Rückgriff auf einen anderen Vertrag.
 - Ein falsch aufgebautes Paket hält nie eine Seite an; neuer Abschnitt ⇒ `Pakete::ABSCHNITTE`. Jede Regel mit Quelle, sonst offen lassen.
 - `Merken` und `Patienten` rechnen nur, was sich geändert hat. **Hängt eine Regel von etwas Neuem ab, muss es in `Patientenhinweise::pruefwerte()` und `Patienten::voll()` stehen**, neue Einstellungen nur über `Speicher::schreiben` (Test `umstellen.php`).
 - Wer in Potenzialen und Listen fehlt, entscheidet nur `Auslassen`; abgewählte Ziffern `ZifferAus::ist`; Genehmigungen nur `Qualifikationen`.

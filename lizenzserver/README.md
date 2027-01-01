@@ -58,8 +58,8 @@ Ohne Subdomain ist die Seite unter `/download` erreichbar. Je Anschluss sind hö
   Freischalten geht nur mit Zwei-Faktor-Anmeldung und eingerichteten E-Mails. Hat die Praxis noch einen gültigen Lizenzschlüssel, bekommt sie die Dateien auch nach „Zugang beenden“ weiter.
 - **Zuordnungsdatei:** Datei für „Zahlen aus T2med“ hochladen (.json, höchstens 256 KB, wird geprüft und gilt sofort), eine frühere wieder gelten lassen, zurückziehen. Jede Änderung verlangt das Passwort.
   Angaben, die nur zu einer Praxis passen (Ordner der Sicherungen, Leseprogramm, Uhrzeiten), lässt der vorgewählte Haken weg.
-- **Regelpakete und Zusatzinhalte:** Regelpakete für die Auswertung (.json, je höchstens 512 KB, zusammen 8 MB), auch mehrere auf einmal (alle oder keine), oder **eine Sammeldatei** mit allem
-  (`scripts/zusatz-buendeln <Ordner> <Ziel.json>`, höchstens 8 MB). Ein geändertes Regelpaket braucht eine höhere Fassung. Bitte vorher `php modules/auswertung/lib/regelstand.php` laufen lassen.
+- **Regelpakete und Zusatzinhalte:** Regelpakete für die Auswertung (.json, je höchstens 512 KB, je Bundesland mit allem Gemeinsamen 8 MB), auch mehrere auf einmal (alle oder keine), oder **eine Sammeldatei** mit allem
+  (`scripts/zusatz-buendeln <Ordner> <Ziel.json>`, höchstens 8 MB; was größer ist, teilt das Skript in mehrere, bitte nacheinander hochladen). Jede Praxis bekommt nur die Pakete ihres Bundeslands. Ein geändertes Regelpaket braucht eine höhere Fassung. Bitte vorher `php modules/auswertung/lib/regelstand.php` laufen lassen.
   „Nicht mehr verteilen“ entfernt in den Praxen nichts.
 - **Forum:** ein- und ausschalten, als Herausgeber öffnen, Praxen und Personen, Texte, Export und Sicherung.
 - **Einstellungen:** E-Mail, Zwei-Faktor-Anmeldung, GitHub-Zugang.
