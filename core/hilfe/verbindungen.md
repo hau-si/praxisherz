@@ -101,9 +101,11 @@ Tragen Sie eine E-Mail-Adresse für die Warnung ein und klicken Sie auf [[Speich
 > Danach: Praxisherz warnt vorher und hält an, wenn die Grenze erreicht ist. Codes zum Anmelden gehen immer hinaus.
 
 ## Anhänge auf Viren prüfen {#viren}
-Der Virenschutz prüft Anhänge, bevor sie im Posteingang oder an einem Anliegen erscheinen.
+Der Virenschutz prüft Anhänge, bevor sie im Posteingang oder an einem Anliegen erscheinen, und Dokumente, die Patienten mit dem Fragebogen hochladen.
 
 #### Einschalten
 Öffnen Sie **Einrichtung → Sicherheit → Virenschutz** und klicken Sie auf [[Virenschutz einrichten]]. Das Laden dauert einige Minuten.
 
 > Danach: Dort steht „✓ eingerichtet“.
+
+> Klappt nicht: Steht dort „antwortet nicht“, klicken Sie auf [[Neu einrichten]].
