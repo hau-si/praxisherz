@@ -307,6 +307,8 @@ def laufen(liste: list[Aufgabe], plaetze: int, pflicht: bool) -> tuple[bool, lis
             print(x.ausgabe.rstrip() or '(keine Ausgabe)')
             if x.gruende:
                 print('ROT:', '; '.join(x.gruende))
+                text = (x.a.name + ' | ' + '; '.join(x.gruende) + '\n' + x.ausgabe[-3000:]).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                print('::error title=Test::' + text)
             sys.stdout.flush()
 
     print(f'{anzahl(len(gewaehlt), "Aufgabe", "Aufgaben")}, {plaetze} zugleich.', flush=True)
