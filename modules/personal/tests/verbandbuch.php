@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul personal: Verbandbuch – Pflichtangaben, Verschlüsselung, wer was sieht, Nachtrag statt Änderung, Schritte, Löschen nach fünf Jahren. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzPersonal\{Ansicht, Auskunft, Personal, Speicher, Verbandbuch as V, VerbandbuchAnsicht, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -145,17 +147,19 @@ foreach (['sturz', 'auge'] as $art) V::schritteSpeichern($art, [], true);
 V::schritteSpeichern('nadel', [], true);
 check(count(V::schritte('nadel')) === 6 && Speicher::einstellung('verband_schritte', '') === '', 'Vorgabe wiederhergestellt');
 
-// ---- Fünf Jahre ----
-check(V::bis(V::eintrag($id)) === '2031-12-23' && str_contains(json_encode(Auskunft::sammeln(), JSON_UNESCAPED_UNICODE), '"Verbandbuch","nach":"5 Jahren"'), 'Frist fünf Jahre, in der Übersicht der Löschfristen');
-foreach (['2031-12-23 11:01', '2031-12-23 23:59:59'] as $t) { $um($t); check(V::aufraeumen() === 0 && V::eintrag($id) !== null, "am genannten letzten Tag bis Mitternacht da: $t"); }
-$um('2031-12-24 00:00');
+// ---- Fünf Jahre (je Jahr 366 Tage, nie früher als nach dem Kalender) ----
+check(V::bis(V::eintrag($id)) === '2031-12-27' && str_contains(json_encode(Auskunft::sammeln(), JSON_UNESCAPED_UNICODE), '"Verbandbuch","nach":"5 Jahren"'), 'Frist fünf Jahre, in der Übersicht der Löschfristen');
+foreach (['2031-12-27 11:01', '2031-12-27 23:59:59'] as $t) { $um($t); check(V::aufraeumen() === 0 && V::eintrag($id) !== null, "am genannten letzten Tag bis Mitternacht da: $t"); }
+$um('2031-12-28 00:00');
 check(V::eintrag($id) === null, 'danach sofort unsichtbar');
 check(V::aufraeumen() === 3 && (int)$pdo->query("SELECT COUNT(*) FROM verbandbuch_zusatz WHERE eintrag = $id")->fetchColumn() === 0 && (int)$pdo->query('SELECT COUNT(*) FROM verbandbuch')->fetchColumn() === 0, 'gelöscht samt Nachträgen');
 // Schalttag, Zeitumstellung, Sekunden um Mitternacht: Der genannte Tag ist immer genau der letzte, an dem der Eintrag noch da ist
-foreach (['2028-02-29 13:00' => '2033-02-28', '2027-02-28 23:59:59' => '2032-02-28', '2027-03-01 00:00' => '2032-03-01', '2026-10-25 02:30' => '2031-10-25', '2027-03-28 03:00' => '2032-03-28'] as $wann => $bis) {
+foreach (['2028-02-29 13:00' => '2033-02-28', '2027-02-28 23:59:59' => '2032-02-28', '2027-03-01 00:00' => '2032-03-01', '2026-10-25 02:30' => '2031-10-25', '2027-03-28 03:00' => '2032-03-28'] as $wann => $fuenf) {
+    $bis = V::bis(['erstellt' => strtotime($wann)]);
+    check($bis >= $fuenf, "$wann: nie vor $fuenf");
     $pdo->prepare('INSERT INTO verbandbuch (marke, erstellt, inhalt) VALUES (?, ?, ?)')->execute([$wann, strtotime($wann), 'x']);
     $um("$bis 23:59:59");
-    check(V::bis(['erstellt' => strtotime($wann)]) === $bis && V::aufraeumen() === 0, "$wann: bis $bis da");
+    check(V::aufraeumen() === 0, "$wann: bis $bis da");
     Zeiten::$jetzt++;
     check(V::aufraeumen() === 1, "$wann: am Tag nach $bis gelöscht");
 }

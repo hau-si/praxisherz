@@ -347,7 +347,7 @@ $a = $tun(['aktion' => 'art-speichern', 'art' => 'akut', 'mehr' => 'name', 'name
 check(str_ends_with($a['ort'], '#name') && (int)Terminarten::eine('akut')['dauer'] === 5 && (int)Terminarten::eine('akut')['luft'] === 4, 'auch nach einem Fehler');
 $tun($art);
 preg_match_all('/<details class="fold" id="([a-z]+)"[^>]*><summary><h2>([^<]+)<\/h2><span class="muted">([^<]*)</', $e, $m);
-check($m[1] === ['zeiten', 'online', 'telefonmenue', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'personen', 'zaehler', 'anzeige', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === Pflege::tage() . ' Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
+check($m[1] === ['zeiten', 'online', 'telefonmenue', 'erinnerung', 'anlaesse', 'woerter', 'gesperrt', 'personen', 'zaehler', 'anzeige', 'aufbewahrung'] && !in_array('', $m[3], true) && end($m[3]) === '14 Tage', json_encode([$m[1], $m[3]], JSON_UNESCAPED_UNICODE));
 check(preg_match('/id="erinnerung".*id="absagelink".*id="verzug".*id="anlaesse"/s', $e) === 1 && substr_count($e, 'id="absagelink"') === 1, 'Link zum Absagen und „Wir liegen zurück“ stehen bei den SMS');
 // Freigabe
 $e = $inhalt(anfrage('/einstellungen')['html']);
@@ -363,5 +363,5 @@ $lauf = static function (string $datei, string ...$arg) use ($dir, $wurzel): arr
 foreach (['install', 'update', 'health', 'busy', 'remove', 'pflege'] as $h) check($lauf('haken.php', $h)[0] === 0, "Haken $h: " . $lauf('haken.php', $h)[1]);
 check($lauf('haken.php', 'gibtesnicht')[0] === 2, 'unbekannter Haken');
 $u = json_decode($lauf('ueberblick.php')[1], true);
-check(array_column($u['items'], 'state') === ['done', 'open'] && $u['auskunft']['fristen'][0]['link'] === '/kalender/einstellungen#aufbewahrung', json_encode($u, JSON_UNESCAPED_UNICODE));
+check(array_column($u['items'], 'state') === ['done', 'open'] && $u['auskunft']['fristen'][0]['kennung'] === 'kalender.termine', json_encode($u, JSON_UNESCAPED_UNICODE));
 echo "Kalender, Seiten: in Ordnung.\n";

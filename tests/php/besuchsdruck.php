@@ -171,8 +171,8 @@ $h->aufraeumen($jetzt + 900 * $T, false); check($weg($n), 'danach gelöscht');
 $s1 = $leg("Wundverlauf\nMax Mustermann 12.05.1950", $jetzt - 300 * $T); $s2 = $leg("Laborwerte\nMax Mustermann 12.05.1950", $jetzt - 200 * $T); $d->einsammeln();
 $id = $h->vormerken($max, ['tag' => '', 'grund' => 'Routine', 'routine' => '12'], 'Anna')['id'];
 $h->aufraeumen($jetzt + 20 * $T, false); check($d->eins($s1) !== null, 'Sonstiges: beide noch in der Frist'); $h->aufraeumen($jetzt + 300 * $T, false); check($weg($s1) && $d->eins($s2) !== null, 'ein Besuch hält nur das neueste'); $d->loeschen($s2); $setz("DELETE FROM besuche WHERE id = $id");
-$wirft(static fn() => $h->ausdruckEinstellen('0'), '1 bis 60'); $h->ausdruckEinstellen('3'); check($h->einstellungen()['ausdruck'] === 3 && $h->einstellungen()['behalten'] === 90, 'Frist einstellbar');
-$n = $leg($plan, $jetzt); $d->einsammeln(); $h->aufraeumen($jetzt + 80 * $T, false); check($gilt($max) === $n, '3 Monate'); $h->aufraeumen($jetzt + 95 * $T, false); check($weg($n), 'nach 3 Monaten weg'); $h->ausdruckEinstellen('12');
+$env->db->store('hausbesuche.einst', '{"ausdruck":3}');
+$n = $leg($plan, $jetzt); $d->einsammeln(); $h->aufraeumen($jetzt + 80 * $T, false); check($gilt($max) === $n, '3 Monate'); $h->aufraeumen($jetzt + 95 * $T, false); check($weg($n), 'nach 3 Monaten weg'); $env->db->store('hausbesuche.einst', '{}');
 // Hinweis ab Tag 10
 $w = $leg('nichts', $jetzt); $d->einsammeln(); $setz('UPDATE drucke SET zeit = ' . ($jetzt - 11 * $T)); $h->merken();
 check($h->stand($env->db)['druck_bald'] === 1, 'ab Tag 10 „bald gelöscht“'); $d->loeschen($w);
@@ -262,7 +262,7 @@ check($verz->post('/verwaltung/patienten', ['aktion' => 'ausdruck-art', 'wo' => 
 check(str_contains($arzt->get('/')->body, '2 Ausdrucke ohne Patienten') && !str_contains($ohne->get('/')->body, 'ohne Patienten'), 'Startseite nur mit „Akte“');
 check($arzt->post($P, ['aktion' => 'ausdruck-einst', 'monate' => '6'])->status === 403 && !str_contains($arzt->get("$P?ansicht=einstellungen")->body, 'ausdruck-einst'), 'Einstellung nur für Admins');
 [$adm] = admin_browser($env); $adm->get("$P?ansicht=einstellungen");
-check($adm->post($P, ['aktion' => 'ausdruck-einst', 'monate' => '99'])->status === 422 && $adm->post($P, ['aktion' => 'ausdruck-einst', 'monate' => '6'])->status === 303 && $h->einstellungen()['ausdruck'] === 6 && !Praxisherz\Core\Unterwegs::mitAusdrucken($env->db), 'Frist und Handy');
+check($adm->post($P, ['aktion' => 'ausdruck-einst'])->status === 303 && !Praxisherz\Core\Unterwegs::mitAusdrucken($env->db), 'Handy');
 $zahl = static fn(): int => substr_count((string)file_get_contents("$dir/audit.log"), 'ausdruck-gelesen');
 $n = $zahl(); $arzt->get("$P?ansicht=ausdrucke&d=$w"); $arzt->get("/patienten/ausdruck/$g"); check($zahl() === $n, 'Seite ohne Bild: nichts gelesen'); $arzt->get("/patienten/ausdruck/$w/1"); check($zahl() === $n + 1, 'das erste Bild zählt, gleich auf welcher Seite');
 $log = (string)file_get_contents("$dir/audit.log");

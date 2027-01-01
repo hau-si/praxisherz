@@ -239,7 +239,7 @@ Unter „Notizen und Bewertung“ halten Sie Ihren Eindruck fest. Das sieht nur,
 #### Einstellen oder absagen
 Mit [[Einstellen und Akte anlegen]] wird aus der Bewerbung eine Personalakte. Unter [[Absagen]] steht der Text für die Absage.
 
-> Danach: Abgeschlossenes steht unter [[Abgeschlossen]]. Nach einer Absage löscht Praxisherz die Bewerbung nach etwa sechs Monaten von selbst.
+> Danach: Abgeschlossenes steht unter [[Abgeschlossen]]. Nach einer Absage löscht Praxisherz die Bewerbung nach etwa sechs Monaten von selbst. Kürzer geht es unter [Löschfristen](/hilfe/loeschfristen), länger nicht.
 
 ## Stelle ausschreiben {#stellen}
 

@@ -37,11 +37,13 @@ NUR_MIT_NODE = ('modules/fragebogen/tests/fragebogen.php', 'modules/fragebogen/t
                 'tests/core/test_dmp_durchspiel.py')
 # Dateien neben den Tests, die keine sind: Datei → wer sie benutzt (muss sie beim Namen nennen).
 HILFSDATEIEN = {
+    'tests/fristen_attrappe.php': 'tests/php/fristen_regeln.php',
+    'tests/fristen_faelle.php': 'modules/kalender/tests/fristen.php',
     'tests/core/dmp-akteur.php': 'tests/core/dmp_welt.py', 'tests/core/dmp-uhr.php': 'tests/core/dmp_welt.py',
     'tests/php/lib.php': 'tests/php/core.php', 'tests/php/browser.php': 'tests/php/web.php', 'tests/php/verbindungen_hilfe.php': 'tests/php/verbindungen.php',
     'tests/browser/aushang-vorschau.php': 'tests/browser/test_aushang.py', 'tests/browser/hausbesuche-vorschau.php': 'tests/browser/test_hausbesuche.py',
     'tests/browser/ausdrucke-vorschau.php': 'tests/browser/hausbesuche-vorschau.php', 'tests/browser/leiste-vorschau.php': 'tests/browser/test_leiste.py',
-    'tests/browser/fragebogen_takt.php': 'tests/browser/test_erstvorstellung.py',
+    'tests/browser/fragebogen_takt.php': 'tests/browser/test_erstvorstellung.py', 'tests/browser/fristen-vorschau.php': 'tests/browser/test_fristen.py',
     'tests/browser/uhr-vorschau.php': 'tests/browser/hausbesuche-vorschau.php', 'tests/browser/notruf-vorschau.php': 'tests/browser/test_notruf.py',
     'tests/browser/startseite-vorschau.php': 'tests/browser/test_heute.py', 'tests/browser/stellen-homepage.php': 'tests/browser/test_stellen_homepage.py',
     'tests/browser/texte-vorschau.php': 'tests/browser/test_texte_seite.py', 'tests/browser/unterwegs-vorschau.php': 'tests/browser/test_unterwegs.py',

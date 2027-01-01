@@ -27,7 +27,7 @@ const LEUTE = 420;
 $leute = aw_gross($k, $dir, LEUTE, 6, 60); $q = Quartal::laufend(); $bild = "$dir/fluechtig/daten";
 /** @return array{html:string, code:int, ort:string, ms:float} */
 $los = static function (string $pfad, bool $aus = false, string $post = '') use ($dir, $wurzel): array {
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', "open_basedir=$dir:$wurzel", __FILE__, 'seite', $dir, $pfad, $aus ? '1' : '0', $post], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_REGELPAKETE_BESTAND' => (string)getenv('PRAXISHERZ_REGELPAKETE_BESTAND'), 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PRAXISHERZ_AUSWERTUNG_JETZT' => (string)getenv('PRAXISHERZ_AUSWERTUNG_JETZT'), 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_FLUECHTIG' => "$dir/fluechtig"]);
+    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', "open_basedir=$dir:$wurzel", __FILE__, 'seite', $dir, $pfad, $aus ? '1' : '0', $post], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $r, null, ['PRAXISHERZ_FRISTEN_DATEI' => "$dir/fristen.json", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_REGELPAKETE_BESTAND' => (string)getenv('PRAXISHERZ_REGELPAKETE_BESTAND'), 'PRAXISHERZ_SUITE_HILFE' => "$wurzel/core/php/modul/Praxisherz.php", 'PRAXISHERZ_AUSWERTUNG_JETZT' => (string)getenv('PRAXISHERZ_AUSWERTUNG_JETZT'), 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_FLUECHTIG' => "$dir/fluechtig"]);
     return [$p, $r, $pfad];
 };
 $fertig = static function (array $x): array {

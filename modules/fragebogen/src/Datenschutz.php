@@ -10,7 +10,7 @@ namespace PraxisherzFragebogen;
  */
 final class Datenschutz {
     /** Höchste Gültigkeitsdauer, die sich in der Signatur einstellen lässt (Monate); so lange bleibt der Stand, wenn sie nicht bekannt ist. */
-    private const MONATE_MAX = 120;
+    public const MONATE_MAX = 120;
 
     /** Hat der Patient einen Baustein unterschrieben, der als Datenschutz-Unterschrift zählt? */
     public static function unterschrieben(array $e, array $inhalt): bool {
@@ -178,9 +178,12 @@ final class Datenschutz {
         @rename($tmp, $datei);
     }
 
-    /** Ein Jahr nach dem Ablauf entfernen, wie in der Signatur. */
+    /** Nach dem Ablauf entfernen, mit derselben Löschfrist wie die Einwilligungen in der Signatur. */
     public static function aufraeumen(int $jetzt): void {
+        if (($g = Aufbewahrung::grenze('datenschutz', $jetzt)) === null) return;
         $m = (int)Speicher::wert('ds_monate') ?: self::MONATE_MAX;
-        Speicher::pdo()->prepare('DELETE FROM datenschutz WHERE unterschrieben < CAST(? AS INTEGER)')->execute([(new \DateTimeImmutable('@' . $jetzt))->modify("-$m months")->getTimestamp() - 365 * 86400]);
+        $vor = static fn(int $t): int => (new \DateTimeImmutable('@' . $t))->modify("-$m months")->getTimestamp();
+        // Je nach Monatslänge kommen beide Reihenfolgen auf andere Tage: Es gilt der frühere, damit nichts eher verschwindet als vor den zentralen Fristen
+        Speicher::pdo()->prepare('DELETE FROM datenschutz WHERE unterschrieben < CAST(? AS INTEGER)')->execute([min($vor($g), $vor($jetzt) - ($jetzt - $g))]);
     }
 }

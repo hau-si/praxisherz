@@ -661,7 +661,7 @@ function renderInbox(data) {
         knoepfe.append(neu, fix, weg);
         details.append(knoepfe, panel);
       } else {
-        details.append(el('p', 'Die Rechnung liegt nicht mehr vor (sie wird nach 7 Tagen gelöscht). Bitte in T2med erneut drucken.', 'muted small'));
+        details.append(el('p', 'Die Rechnung liegt nicht mehr vor. Bitte in T2med erneut drucken.', 'muted small'));
       }
       details.append(el('pre', r.lines.length ? r.lines.join('\n') : 'Keine Beschriftungszeilen erkannt.', 'audit-list'));
       box.append(details);

@@ -5,6 +5,8 @@ date_default_timezone_set('Europe/Berlin');
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Boegen, Pdf, Sammelbogen, Speicher, Stiftdaten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

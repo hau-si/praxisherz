@@ -4,8 +4,8 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.2-beta.2"
-core_api = "8"
+version = "0.1.2-beta.3"
+core_api = "28"
 description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP). Teambesprechung mit Protokoll, Schwarzes Brett mit Team-Ecke, Gefährdungsbeurteilung und interne Fortbildung."
 
 [system]

@@ -66,8 +66,8 @@ final class Vertraege {
     public function uebernehmen(): int {
         $n = 0;
         try {
-            // Ein Vertrag mit Zeitraum bleibt mindestens, bis der Zeitraum zu Ende ist (24 Monate sind mehr als TAGE_MAX Tage).
-            $this->db->query('DELETE FROM vertraege WHERE am < CAST(? AS INTEGER) AND bis < ?', [time() - self::TAGE_MAX * 86400, $this->heute()]);
+            // Ein Vertrag mit Zeitraum bleibt mindestens, bis der Zeitraum zu Ende ist (24 Monate sind mehr als 730 Tage).
+            if (($grenze = Aufbewahrung::grenze('vertraege')) !== null) $this->db->query('DELETE FROM vertraege WHERE am < CAST(? AS INTEGER) AND bis < ?', [$grenze, $this->heute()]);
             foreach (self::ordner() as $quelle => $ordner) {
                 foreach (array_slice(@is_dir($ordner . '/vertrag') ? (glob($ordner . '/vertrag/*.json') ?: []) : [], 0, 200) as $datei) {
                     if (preg_match('/^([a-f0-9]{16})\.json$/D', basename($datei), $m) !== 1 || is_link($datei)) continue;

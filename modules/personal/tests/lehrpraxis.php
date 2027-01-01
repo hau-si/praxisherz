@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul personal: Lehrpraxis (Blockpraktikum, Famulatur, PJ) – Zeiträume, Höchstzahl, Sperren, Praxisurlaub, freie Wochen, Archiv, Dokumente. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzPersonal\{Dokumente, Lehrpraxis, Personal, Speicher, Unterschrift, Urlaub};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

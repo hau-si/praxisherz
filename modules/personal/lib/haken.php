@@ -24,13 +24,12 @@ try {
     if ($haken === 'erinnern') {
         // Neue Fristen per E-Mail an die Praxisleitung (über den Nachrichten-Ausgang der Basis). Ohne Adressen oder ohne E-Mail der Basis bleibt
         // alles ungemeldet liegen und geht raus, sobald beides eingerichtet ist.
-        // Zuerst die Löschfrist der Arbeitszeiten (Einstellungen → Aufbewahrung); ohne eingetragene Frist geschieht nichts.
+        // Löschfristen: fristen.json, eingestellt unter Einrichtung → Übersichten; ohne Angaben der Basis löscht hier nichts. Zuerst die Arbeitszeiten.
         try { \PraxisherzPersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
-        // Verbandbuch: nach fünf Jahren löschen (fest). Nichts davon ins Protokoll, auch nicht die Zahl.
+        // Verbandbuch: nichts davon ins Protokoll, auch nicht die Zahl.
         try { \PraxisherzPersonal\Verbandbuch::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Verbandbuch: ' . get_class($e)); }
-        // Weitere Anträge: ein Jahr nach der Entscheidung (fest).
         try { \PraxisherzPersonal\Antraege::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Anträge: ' . get_class($e)); }
-        // Lehrpraxis: zehn Jahre nach dem Praktikum, ohne Zusage früher (fest); auch hier keine Zahl und kein Name.
+        // Lehrpraxis: auch hier keine Zahl und kein Name.
         try { \PraxisherzPersonal\Lehrpraxis::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung Lehrpraxis: ' . get_class($e)); }
         // Prüfwerte der Zeiterfassung ins Systemprotokoll (nur Zahl der Zeilen und Prüfwert, nie Namen oder Zeiten): Dort kann das Modul nichts ändern.
         try {

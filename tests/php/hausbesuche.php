@@ -94,9 +94,9 @@ $h->zurueck($u, $f); check(count($h->danach()) === 1 && $h->besuch($u)['stand'] 
 check($h->aufraeumen(time() + 91 * 86400) >= 0 && $h->besuch($u) !== null, 'mit offener Aufgabe bleibt er');
 $h->danachErledigt($u, 'Carla');
 check($h->aufraeumen(time() + 89 * 86400) === 0 && $h->besuch($u) !== null && $h->aufraeumen(time() + 91 * 86400) === 1 && $h->besuch($u) === null, '90 Tage');
-$wirft(fn() => $h->einstellungenSpeichern(['behalten' => '3']), 'Tage');
-$h->einstellungenSpeichern(['mitnehmen' => "Lampe\nPflaster", 'danach' => 'Rezept', 'behalten' => '30']);
-check(array_intersect_key($h->einstellungen(), ['mitnehmen' => 1, 'danach' => 1, 'behalten' => 1]) === ['mitnehmen' => ['Lampe', 'Pflaster'], 'danach' => ['Rezept'], 'behalten' => 30], 'Einstellungen: ' . json_encode($h->einstellungen()));
+$env->db->store('hausbesuche.einst', '{"behalten":30}');
+$h->einstellungenSpeichern(['mitnehmen' => "Lampe\nPflaster", 'danach' => 'Rezept', 'behalten' => '5']);
+check(array_intersect_key($h->einstellungen(), ['mitnehmen' => 1, 'danach' => 1, 'behalten' => 1]) === ['mitnehmen' => ['Lampe', 'Pflaster'], 'danach' => ['Rezept'], 'behalten' => 30], 'Einstellungen, die früher gewählte Frist bleibt: ' . json_encode($h->einstellungen()));
 
 // ---- Seite: Recht „core:hausbesuche“ (MFA vorgewählt), CSRF, alle Aktionen ----
 check(in_array('core:hausbesuche', (new Groups($env->db, $env->modules))->get('MFA')['rechte'], true), 'MFA mit dem Recht');

@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.3-beta.4
+
+- **Löschfristen** stehen jetzt unter Einrichtung → Übersichten → Löschfristen statt in den Einstellungen des Moduls. Ihre bisherigen Werte gelten weiter.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.3
 
 - Der Knopf zum Ablegen heißt jetzt überall „In die Akte“, auch bei Scores und im Geri-Assessment.

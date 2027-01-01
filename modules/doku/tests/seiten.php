@@ -2,8 +2,10 @@
 declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
 // Modul Doku: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, open_basedir wie im Betrieb).
 // Nur erfundene Daten; weder T2med noch eine KI werden angefragt.
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $dir = sys_get_temp_dir() . '/doku-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'gdt', 'fluechtig/daten', 'patienten', 'meldungen', 'ki'] as $d) mkdir("$dir/$d", 0700, true);
@@ -33,7 +35,7 @@ function aufruf(string $dir, string $uri, string $rechte, ?array $post = null, a
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["doku_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_FLUECHTIG' => "$dir/fluechtig", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/meldungen", 'PATH' => '/usr/bin:/bin']);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_FLUECHTIG' => "$dir/fluechtig", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_PATIENTEN_MELDUNGEN' => "$dir/meldungen", 'PRAXISHERZ_FRISTEN_DATEI' => (string)getenv('PRAXISHERZ_FRISTEN_DATEI'), 'PATH' => '/usr/bin:/bin']);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);

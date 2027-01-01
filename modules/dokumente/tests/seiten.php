@@ -4,6 +4,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul Dokumente: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, mit open_basedir).
 // Nur erfundene Daten.
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext'] as $p) if (!is_executable($p)) { echo "dokumente: Seiten übersprungen ($p fehlt)\n"; exit(0); }
 $dir = sys_get_temp_dir() . '/dokumente-seiten-' . bin2hex(random_bytes(4));
@@ -34,7 +36,7 @@ function aufruf(string $dir, string $uri, string $wer, ?array $post = null, arra
         . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';'
         . ' $GLOBALS["dk_test_modul"] = new PraxisherzModul("dokumente", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PRAXISHERZ_FRISTEN_DATEI' => (string)getenv('PRAXISHERZ_FRISTEN_DATEI'), 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -50,7 +52,7 @@ function aktion(string $dir, string $wer, array $felder): string { return aufruf
 /** Aufbereitung wie der Dienst (eigener Prozess, ohne Webserver). */
 function dienst(string $dir, string $haken): void {
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', dirname(__DIR__) . '/lib/haken.php', $haken], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DOKUMENTE_PERSONAL' => "$dir/personal", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PRAXISHERZ_FRISTEN_DATEI' => (string)getenv('PRAXISHERZ_FRISTEN_DATEI'), 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     check(proc_close($p) === 0, "Haken $haken: $err");
     // wie systemd: Die Marke startet den Dienst zum Aufbereiten (praxisherz-dokumente-aufbereiten.path), der sie zuerst entfernt.
@@ -269,24 +271,14 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-vorschlag', 'id' 
 check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), ': Nicht erreicht'), 'Vorschlag enthält das Telefonat');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'neu-lesen', 'id' => '1'])), 'ok=neu-lesen') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Die KI liest das Dokument gerade'), 'neu lesen lassen');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4'])), 'ok=gespeichert#ablauf'), 'Vidieren und Dringendes');
-// Aufbewahrung: alle Löschfristen an einer Stelle; keine Einstellung setzt eine andere zurück
+// Aufbewahrung: nur noch Anzeige; eingestellt wird in der Basis. Ein altes Formular speichert nichts mehr
 $wert = static function (string $n) use ($dir): string { $s = (new PDO('sqlite:' . "$dir/daten/dokumente.db"))->prepare('SELECT wert FROM werte WHERE schluessel = ?'); $s->execute([$n]); return (string)$s->fetchColumn(); };
-$fristen = ['aktion' => 'aufbewahrung', 'aufbewahren' => '90', 'fax_tage' => '45', 'werbung_tage' => '14'];
-check(str_contains(ort(aktion($dir, 'anna', $fristen)), 'fehler='), 'Aufbewahrung nur Admin');
-check(str_ends_with(ort(aktion($dir, 'admin', $fristen)), 'einstellungen?ok=gespeichert#aufbewahrung') && [$wert('aufbewahren'), $wert('fax_tage'), $wert('mail_werbung_tage')] === ['90', '45', '14'], 'Fristen gespeichert');
-$o = ort(aktion($dir, 'admin', ['aufbewahren' => '5', 'werbung_tage' => 'viele'] + $fristen));
-check(str_contains($o, 'fehler=Werbung+und+Spam') && str_ends_with($o, '#aufbewahrung') && $wert('aufbewahren') === '90', 'falsche Frist: nichts gespeichert, zurück am selben Teil');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbewahrung', 'aufbewahren' => '7'])), 'fehler=') && $wert('aufbewahren') === '90' && $wert('fax_tage') === '45', 'fehlende Felder setzen nichts zurück');
-$hatWert = static fn(): bool => (new PDO('sqlite:' . "$dir/daten/dokumente.db"))->query("SELECT 1 FROM werte WHERE schluessel = 'aufbewahren'")->fetchColumn() !== false;
-check(str_contains(ort(aktion($dir, 'admin', ['aufbewahren' => ''] + $fristen)), 'ok=gespeichert') && !$hatWert() && preg_match('/name="aufbewahren" value="" [^>]*placeholder="30".*?Leer: 14 Tage, wenn T2med/s', aufruf($dir, '/dokumente/einstellungen', 'admin')) === 1, 'leer: Vorgabe von Praxisherz');
-check(str_contains(ort(aktion($dir, 'admin', ['fax_tage' => ''] + $fristen)), 'fehler=Faxe') && !$hatWert(), 'nur bei den Dokumenten darf das Feld leer sein');
-aktion($dir, 'admin', $fristen);
-check($wert('dringend_arzt') === '1' && $wert('dringend_stunden') === '4', 'Aufbewahrung lässt die Häkchen beim Vidieren stehen');
-aktion($dir, 'admin', ['aktion' => 'ablauf', 'dringend_arzt' => '1', 'dringend_stunden' => '4']);
-aktion($dir, 'admin', ['aktion' => 'mail-einst', 'sortieren' => 'vorschlag']);
-aktion($dir, 'admin', ['aktion' => 'mail-rechnung', 'ziel' => '', 'ordner' => 'Rechnungen']);
-aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_mail' => '']);
-check([$wert('aufbewahren'), $wert('fax_tage'), $wert('mail_werbung_tage')] === ['90', '45', '14'], 'die bisherigen Formulare lassen die Fristen stehen');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbewahrung', 'aufbewahren' => '90', 'fax_tage' => '45', 'werbung_tage' => '14'])), 'fehler=') && $wert('aufbewahren') === '', 'das frühere Formular gibt es nicht mehr');
+$aufb = static fn(): string => preg_match('/id="aufbewahrung".*?<\/details>/s', aufruf($dir, '/dokumente/einstellungen', 'admin'), $m) ? $m[0] : '';
+check(str_contains($s = $aufb(), 'Einrichtung → Übersichten') && str_contains($s, 'bestätigt hat: 14 Tage<') && str_contains($s, 'erledigten Dokumente: 30 Tage<') && str_contains($s, 'Faxe: 90 Tage<') && !str_contains($s, '<form'), 'Vorgaben werden genannt');
+fristen_attrappe(['dokumente.faxe' => 0, 'dokumente.erledigt' => 60]);
+check(str_contains($s = $aufb(), 'Faxe: unbegrenzt<') && str_contains($s, 'erledigten Dokumente: 60 Tage<'), 'Werte der Basis');
+fristen_attrappe();
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbereitung', 'ocr' => '1'])), 'ok=gespeichert'), 'Aufbereitung');
 $s = aufruf($dir, '/dokumente/stand', 'anna');
 check(preg_match('/^\{"stand":"1-\d+"\}/', $s) === 1, 'Stand: ' . $s);
@@ -403,7 +395,7 @@ check(str_contains($s, '<small>E-Mail · '), 'Weg „E-Mail“ in der grauen Zei
 // Einstellungen
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="fax"') && str_contains($s, 'name="drucker[0][name]" value="vFax"') && str_contains($s, 'Telefonanlage verbunden') && str_contains($s, 'name="fax_ausland"'), 'Einstellungen: Fax');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org'])), 'ok=gespeichert#fax') && str_ends_with(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_mail' => 'x'])), '#fax') && $wert('fax_ausland') === '1' && $wert('fax_tage') === '45', 'Fax-Einstellungen');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org'])), 'ok=gespeichert#fax') && str_ends_with(ort(aktion($dir, 'admin', ['aktion' => 'fax-einst', 'fax_mail' => 'x'])), '#fax') && $wert('fax_ausland') === '1', 'Fax-Einstellungen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-einst', 'fax_mail' => ''])), 'fehler='), 'Fax-Einstellungen nur Admin');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucker' => [['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor', 'nummer' => '030 9876543', 'sofort' => '1']]])), 'ok=gespeichert#faxdrucker') && str_contains((string)file_get_contents("$dir/daten/drucker.json"), 'vFaxLabor'), 'Faxdrucker gespeichert');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucker' => [['name' => 'Laserdrucker']]])), 'fehler='), 'Faxdrucker: Name geprüft');
@@ -431,7 +423,7 @@ foreach ($themen as $g => $teile) $soll = [...$soll, $g, ...$teile];
 check($ids[1] === [...$soll, 'aufbewahrung', 'auswertung'], 'Themen und Teile: ' . implode(' ', $ids[1]));
 preg_match_all('/class="einst-thema" id="[a-z-]+" data-titel="([^"]+)" data-symbol="([a-z-]+)"/', $s, $tm);
 check($tm[1] === ['Eingänge', 'Erkennen und benennen', 'Sortieren und Regeln', 'Arzt und Akte', 'Fax und Versand'] && count(array_unique($tm[2])) === 5, 'Themen mit eigenem Symbol');
-foreach (['aufbewahren', 'fax_tage', 'werbung_tage', 'sortieren', 'dringend_stunden', 'fax_ausland', 'fax_mail', 'auto', 'ziel', 'leer', 'muster', 'kuerzel', 'prompt', 'lernen'] as $feld)
+foreach (['sortieren', 'dringend_stunden', 'fax_ausland', 'fax_mail', 'auto', 'ziel', 'leer', 'muster', 'kuerzel', 'prompt', 'lernen'] as $feld)
     check(preg_match_all('/<form(?:(?!<\/form>).)*name="' . $feld . '"/s', $s) === 1, "Feld $feld steht genau einmal da");
 check(substr_count($s, '<details') === substr_count($s, '</details>') && substr_count($s, '<section') === substr_count($s, '</section>') && substr_count($s, '<div') === substr_count($s, '</div>'), 'Einstellungen: alles geschlossen');
 preg_match_all('/href="#([a-z-]+)"/', $s, $anker);

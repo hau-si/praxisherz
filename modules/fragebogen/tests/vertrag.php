@@ -4,6 +4,8 @@ date_default_timezone_set('Europe/Berlin');      // wie die Module auf dem Serve
 // Verträge mit Unterschrift (Vertrag.php): Leistung und Betrag am Baustein, Anzeige beim Patienten, Meldung an die Kasse. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Boegen, Einladungen, Pdf, Rechnungsversand, Sammelbogen, Speicher, Vertrag};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

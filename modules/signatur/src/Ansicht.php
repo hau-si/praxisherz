@@ -564,7 +564,7 @@ final class Ansicht {
     private static function einwilligungsZeit(string $csrfFeld): string {
         $m = Seite::einwilligungMonate();
         return '<details class="fold" id="einwilligungen" data-symbol="unterschrift"><summary><h2>Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
-            . 'Gemerkt werden nur ein Schlüssel des Patienten (T2med-Nummer oder Prüfsumme aus Name und Geburtsdatum), die Vorlage und der Zeitraum; ein Jahr nach dem Ablauf wird der Eintrag gelöscht. '
+            . 'Gemerkt werden nur ein Schlüssel des Patienten (T2med-Nummer oder Prüfsumme aus Name und Geburtsdatum), die Vorlage und der Zeitraum; ' . (($weg = sg_modul()->fristen()->text('einwilligungen')) === 'unbegrenzt' ? 'nach dem Ablauf bleibt der Eintrag stehen. ' : $weg . ' nach dem Ablauf wird der Eintrag gelöscht. ')
             . 'Eine neue Dauer gilt für künftige Unterschriften.') . '</h2><span class="tag ok">' . $m . ' Monate</span></summary><div class="us-body">'
             . '<form method="post" action="' . self::anker('einwilligungen') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
             . '<label for="ew-monate">Einwilligungen gelten (Monate)</label><input id="ew-monate" name="monate" type="number" min="1" max="120" required value="' . $m . '">'
@@ -576,10 +576,10 @@ final class Ansicht {
         $an = Seite::stiftImPdf(); $kennung = Seite::stiftKennung();
         $wie = !$an ? '">aus' : ($kennung === '' ? ' warn">offen' : ' ok">an');
         return '<details class="fold" id="stiftdaten" data-symbol="schluessel"><summary><h2>Stiftdaten im PDF' . self::hilfe('Das Pad nimmt beim Unterschreiben auch auf, wie der Stift geführt wurde. Das hilft bei einem Schriftgutachten, falls jemand die Unterschrift bestreitet. '
-            . 'Abgeschaltet liegen die Stiftdaten nur auf dem Server und werden mit dem Vorgang nach ' . Seite::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.') . '</h2><span class="tag' . $wie . '</span></summary><div class="us-body">'
+            . 'Abgeschaltet liegen die Stiftdaten nur auf dem Server und werden mit dem Vorgang gelöscht, spätestens nach ' . Seite::STIFT_TAGE . ' Tagen.') . '</h2><span class="tag' . $wie . '</span></summary><div class="us-body">'
             . '<p>Die Stiftdaten liegen verschlüsselt im unterschriebenen PDF und bleiben so lange erhalten wie das Dokument. Auf dem Server gibt es sie danach nicht mehr lesbar. Öffnen lassen sie sich nur mit dem Schlüssel vom Schlüsselblatt der Sicherung.</p>'
             . ($kennung !== '' ? '<p class="muted">Kennung des Schlüssels: <code>' . sg_h($kennung) . '</code>. Steht sie noch nicht auf Ihrem Schlüsselblatt, erzeugen und drucken Sie es bei Gelegenheit neu (Einrichtung → Sicherung). Das alte Blatt genügt dafür als Reserve: Der Schlüssel wird aus dem Passwort darauf berechnet.</p>'
-                : ($an ? '<p class="error">Es wird noch nichts eingebettet: Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung). Dabei entsteht das Schlüsselblatt mit dem Schlüssel. Bis dahin werden die Stiftdaten nach ' . Seite::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.</p>' : ''))
+                : ($an ? '<p class="error">Es wird noch nichts eingebettet: Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung). Dabei entsteht das Schlüsselblatt mit dem Schlüssel. Bis dahin werden die Stiftdaten spätestens nach ' . Seite::STIFT_TAGE . ' Tagen gelöscht.</p>' : ''))
             . '<form method="post" action="' . self::anker('stiftdaten') . '" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="stift-im-pdf">'
             . '<label class="check"><input type="checkbox" name="stift_im_pdf" value="1"' . ($an ? ' checked' : '') . '> Stiftdaten verschlüsselt ins PDF legen</label>'
             . '<button type="submit" class="primary">Speichern</button></form>'

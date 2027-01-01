@@ -74,7 +74,8 @@ final class Messdaten {
             $weg($fertig);
             return null;
         }
-        return $virus || $kopf['zu_gross'] ? 'teil' : 'ok';
+        // Anhang, den QM nicht liest: Dort steht nur sein Name, die Nachricht bleibt deshalb im Postfach
+        return $virus || $kopf['zu_gross'] ? 'teil' : ($kopf['andere'] ? 'gesehen' : 'ok');
     }
 
     private static function schreiben(string $name, string $inhalt): bool {

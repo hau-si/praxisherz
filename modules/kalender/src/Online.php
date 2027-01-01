@@ -361,6 +361,7 @@ final class Online {
         // Länger, als das Plugin etwas aufhebt: Sonst käme eine alte Buchung noch einmal
         Speicher::tun('DELETE FROM online_eingang WHERE zeit < ?', [Zeit::jetzt() - 45 * 86400]);
         Speicher::tun('UPDATE online_eingang SET termin = NULL WHERE termin IS NOT NULL AND termin NOT IN (SELECT id FROM termine)');
-        Speicher::tun('DELETE FROM klaeren WHERE zeit < ? OR (termin IS NOT NULL AND termin NOT IN (SELECT id FROM termine))', [Zeit::jetzt() - Pflege::tage() * 86400]);
+        Speicher::tun('DELETE FROM klaeren WHERE termin IS NOT NULL AND termin NOT IN (SELECT id FROM termine)');
+        if (($grenze = kal_modul()->fristen()->grenze('termine', Pflege::bisher(), Zeit::jetzt())) !== null) Speicher::tun('DELETE FROM klaeren WHERE zeit < CAST(? AS INTEGER)', [$grenze]);
     }
 }

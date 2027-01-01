@@ -280,6 +280,7 @@ try {
     else {
         $s = is_string($_GET['s'] ?? null) ? Sitzungen::eins($k, $_GET['s']) : null;
         if (!$s && isset($_GET['s'])) $meldung .= Ansicht::meldung('', 'Dieses Gespräch gibt es nicht mehr.');
+        Ansicht::$ab = is_string($_GET['ab'] ?? null) && preg_match('/^\d{1,7}$/D', $_GET['ab']) ? (int)$_GET['ab'] : 0;
         $inhalt = Ansicht::seite($k, $s, in_array($_GET['b'] ?? '', ['offen', 'fertig'], true) ? $_GET['b'] : '');
     }
     echo $k->rahmen('Doku', Ansicht::kopfzeile($rel) . $meldung . $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf()]);

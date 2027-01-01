@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
+PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 use PraxisherzKasse\{App, Config, InboxLog, InvoiceReview, Problem, T2medInvoice};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }

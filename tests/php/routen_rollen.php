@@ -180,7 +180,7 @@ const ROUTEN = [
         ['GET', '/verwaltung/hausbesuche', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?neu=1', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/hausbesuche/druck', K_ZEITEN], ['GET', '/verwaltung/hausbesuche?ansicht=handy', K_ZEITEN],
         ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'handy-koppeln'], 'ok' => 422]],
         ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'erledigt', 'id' => '999999'], 'ok' => 422]],
-        ['GET', '/verwaltung/hausbesuche?ansicht=ausdrucke', K_ZEITEN, ['ok' => [403, 200]]], ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'ausdruck-zuordnen'], 'ok' => [403, 422]]], ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'ausdruck-einst'], 'ok' => [403, 422]]],
+        ['GET', '/verwaltung/hausbesuche?ansicht=ausdrucke', K_ZEITEN, ['ok' => [403, 200]]], ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'ausdruck-zuordnen'], 'ok' => [403, 422]]], ['POST', '/verwaltung/hausbesuche', K_ZEITEN, ['post' => ['aktion' => 'ausdruck-einst'], 'ok' => [403, 303]]],
         ['GET', '/verwaltung/hausbesuche/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
     ],
     // -- Entfernung und Wegegeldzone: Recht auf das Verzeichnis (r…) bzw. die Hausbesuche (b…); die Einstellung ändern nur Admins (tests/php/entfernung.php) --

@@ -549,6 +549,7 @@ final class Ablaeufe {
             foreach (self::alle('SELECT id, fertig, nummer FROM ablauf_laeufe WHERE ablauf = ? AND fertig > 0', [(int)$a['id']]) as $l) {
                 $t = self::loeschTage($a, $l);
                 if ($t === 0 || (int)$l['fertig'] > $jetzt - $t * 86400) continue;
+                if (tk_modul()->fristen()->ruht()) return $n;      // Sicherung zurückgespielt: wie alle Fristen erst nach der Bestätigung
                 self::pdo()->prepare('DELETE FROM ablauf_laeufe WHERE id = ? AND fertig > 0')->execute([(int)$l['id']]);
                 $n++;
             }

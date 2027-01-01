@@ -481,7 +481,6 @@ try {
                     }
                     sono_weiter($einst . '#bilder', 'Gespeichert.');
                 case '/einstellungen aufbewahrung':
-                    if (isset($_POST['behalten_monate'])) Speicher::setzen('behalten_monate', (string)max(0, min(240, (int)$_POST['behalten_monate'])));
                     if (isset($_POST['warteliste_stunden'])) Speicher::setzen('warteliste_stunden', (string)max(1, min(72, (int)$_POST['warteliste_stunden'])));
                     sono_weiter($einst . '#aufbewahrung', 'Gespeichert.');
                 case '/einstellungen pdf':

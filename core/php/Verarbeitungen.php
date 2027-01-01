@@ -75,8 +75,10 @@ final class Verarbeitungen {
     private function fristen(string $id): array {
         $z = [];
         if (str_starts_with($id, 'basis-')) {
-            $wort = ['basis-konten' => ['Änderungsprotokoll', 'Mitarbeiterkarten'], 'basis-verzeichnis' => ['Patientenverzeichnis', 'nächsten Kontakt'], 'basis-hausbesuche' => ['Hausbesuch'], 'basis-sicherung' => ['Datensicherungen']][$id] ?? [];
-            foreach ($this->basis as $f) foreach ($wort as $w) if (str_contains($f['was'], $w)) { $z[] = $f; break; }
+            // Kennungen aus Fristen::BASIS und UebersichtSeite::basisFristen. Eine Zeile mehr ändert den Eintrag, dann ist er neu zu prüfen.
+            $k = ['basis-konten' => ['basis.aenderungen', 'basis.kartenprotokoll'], 'basis-verzeichnis' => ['basis.verzeichnis', 'basis.kontaktliste'], 'basis-sicherung' => ['basis.sicherung'],
+                'basis-hausbesuche' => ['basis.hausbesuche', 'basis.ausdruck', 'basis.ausdruck-ersetzt', 'basis.ausdruck-wartend', 'basis.besuchsdoku']][$id] ?? [];
+            $z = array_values(array_filter($this->basis, static fn(array $f): bool => in_array($f['kennung'] ?? '', $k, true)));
         } else foreach ($this->module as $m) if ($m['id'] === $id) $z = (array)($m['auskunft']['fristen'] ?? []);
         return array_map(static fn(array $f): string => $f['was'] . ': ' . ($f['nach'] !== '' ? $f['nach'] : 'wird nicht von selbst gelöscht'), $z);
     }

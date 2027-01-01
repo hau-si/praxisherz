@@ -77,7 +77,7 @@ final class Kontaktliste {
             if (!ctype_digit($t) || (int)$t < $von || (int)$t > $bis) throw new \InvalidArgumentException("$was: bitte eine Zahl von $von bis $bis.");
             return (int)$t;
         };
-        $db->store('kontaktliste.einst', (string)json_encode(['wochen' => $zahl('wochen', 0, 52, 'Überfällig nach Wochen'), 'behalten' => $zahl('behalten', 7, 3650, 'Löschen nach Tagen')]));
+        $db->store('kontaktliste.einst', (string)json_encode(['wochen' => $zahl('wochen', 0, 52, 'Überfällig nach Wochen')] + self::einstellungen($db)));
     }
 
     /** Aus dem Recall übernommen, und der Patient bekommt inzwischen keinen mehr (Vertretung, nicht mehr bei uns, verstorben): Der offene Punkt ruht wie die Erinnerung selbst und ist nach dem Zurücknehmen wieder da. */
@@ -390,11 +390,14 @@ final class Kontaktliste {
         // Gelöschtes geht nach einem Tag; ein früher abgehakter Punkt desselben Vorgangs darf ihn danach nicht als erledigt melden
         $this->tun("UPDATE punkte SET modul = '', kennung = '' WHERE stand = 'erledigt' AND modul <> '' AND EXISTS (SELECT 1 FROM punkte w WHERE w.stand = 'weg' AND w.modul = punkte.modul"
             . ' AND w.kennung = punkte.kennung AND w.geaendert >= punkte.geaendert AND w.id > punkte.id AND w.erledigt < CAST(? AS INTEGER))', [$jetzt - 86400]);
-        $weg = array_column($this->alle("SELECT id FROM punkte WHERE (stand = 'erledigt' AND erledigt < CAST(? AS INTEGER)) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
-            [$jetzt - self::einstellungen($this->db)['behalten'] * 86400, $jetzt - 86400]), 'id');
+        $weg = array_column($this->alle("SELECT id FROM punkte WHERE stand = 'weg' AND erledigt < CAST(? AS INTEGER)", [$jetzt - 86400]), 'id');
+        if (($grenze = (new Fristen($this->db))->grenze('kontaktliste', $jetzt)) !== null)
+            array_push($weg, ...array_column($this->alle("SELECT id FROM punkte WHERE stand = 'erledigt' AND erledigt < CAST(? AS INTEGER)", [$grenze]), 'id'));
         // Leeres oder nicht lesbares Verzeichnis (Wiederherstellung, Einlesen): dann nichts löschen
-        if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT DISTINCT rid FROM punkte') as $p) if ((Verzeichnis::eintrag((int)$p['rid'])['art'] ?? '') !== 'patient')
-            array_push($weg, ...array_column($this->alle('SELECT id FROM punkte WHERE rid = CAST(? AS INTEGER)', [$p['rid']]), 'id'));
+        if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) {
+            $rids = array_map('intval', array_column($this->alle('SELECT DISTINCT rid FROM punkte'), 'rid'));
+            foreach (array_diff($rids, Verzeichnis::nochDa($rids, 'patient')) as $rid) array_push($weg, ...array_column($this->alle('SELECT id FROM punkte WHERE rid = CAST(? AS INTEGER)', [$rid]), 'id'));
+        }
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->tun('DELETE FROM punkte WHERE id = CAST(? AS INTEGER)', [$id]);
         $this->merken();
         return count($weg);

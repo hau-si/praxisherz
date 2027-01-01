@@ -92,10 +92,11 @@ final class Overview {
         if ($done) $this->db->store(self::AGAIN, json_encode(array_diff_key($this->again(), [$item => 1]), JSON_THROW_ON_ERROR));
     }
 
-    public function refresh(): void {
+    /** $zahlen = die Module sollen auch sagen, wie viel Platz ihre Daten brauchen (Löschfristen). */
+    public function refresh(bool $zahlen = false): void {
         $f = $this->db->directory . '/anfragen/ueberblick.json';
         if (!is_dir(dirname($f))) @mkdir(dirname($f), 0700);
-        if (@file_put_contents($f, '{}') === false) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
+        if (@file_put_contents($f, $zahlen ? '{"zahlen":true}' : '{}') === false) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
     }
 
     private static function item(string $title, string $state, string $hint, string $link, ?string $manual = null): array {
@@ -222,6 +223,7 @@ final class Overview {
         foreach ((new Sicherheitsupdate($this->updates, $this->module))->offen() as $o) if ($o['wartet']) $out[] = self::item('Sicherheitsupdate einspielen: ' . $o['name'], 'error', 'Version ' . $o['version'] . '. ' . $o['grund'], $o['link']);
         if ($n = ServerNeustart::offen()) $out[] = self::item('Neustart des Servers: ' . $n[0], 'error', $n[1], '/verwaltung/server?bereich=neustart#sicherheitsupdates');
         if (VerzeichnisAbgleich::wartet($this->db)) $out[] = self::item('Patientenverzeichnis aus T2med: bitte entscheiden', 'error', 'Der Abgleich mit der Datensicherung wartet auf Ihre Bestätigung', VerzeichnisAbgleichSeite::HIER);
+        if ((new Fristen($this->db, $this->config?->dataDir))->ruht()) $out[] = self::item('Löschfristen ruhen', 'error', 'Nach dem Zurückspielen einer Datensicherung wird nichts von selbst gelöscht, bis ein Admin die Fristen bestätigt', '/verwaltung/uebersichten');
         // Nur wenn es eng wird: Bei voller Platte speichert kein Modul mehr, Sicherung und Updates scheitern.
         $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
         if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {
@@ -317,12 +319,13 @@ final class Overview {
             if ($a !== null && isset($a['texte']) && !is_array($a['texte'])) unset($a['texte']);
             if ($a !== null) foreach ($felder as $art => $namen) {
                 $zeilen = [];
-                foreach (array_slice((array)($a[$art] ?? []), 0, 30) as $z) {
+                foreach (array_slice((array)($a[$art] ?? []), 0, $art === 'fristen' ? 60 : 30) as $z) {
                     if (!is_array($z) || $text($z[$namen[0]] ?? null, 120) === '') continue;
                     $n = [];
                     foreach ($namen as $f) $n[$f] = $text($z[$f] ?? null, 250);
                     $link = $text($z['link'] ?? null, 300);
                     $n['link'] = $path !== '' && str_starts_with($link, $path . '/') && !str_contains($link, '..') ? $link : '';
+                    if ($art === 'fristen') $n += Fristen::zeile($z, (string)$id);
                     if ($art === 'ki') $n += ['extern' => is_bool($z['extern'] ?? null) ? $z['extern'] : null, 'an' => ($z['an'] ?? false) === true];
                     if ($art === 'mails') $n += ['an' => array_values(array_filter((array)($z['an'] ?? []), static fn($x) => is_string($x) && filter_var($x, FILTER_VALIDATE_EMAIL))), 'noetig' => ($z['noetig'] ?? false) === true];
                     $zeilen[] = $n;
@@ -335,11 +338,10 @@ final class Overview {
     }
 
     /** Seite „Übersichten“ mit den Löschfristen der Basis; Hausbesuche und Kontaktliste nur, wenn sie benutzt werden. */
-    public function uebersicht(string $csrf = '', bool $mailBereit = false): UebersichtSeite {
-        $ordner = $this->config?->dataDir ?? $this->db->directory;
-        $hb = is_file($ordner . '/hausbesuche.sqlite') ? (new Hausbesuche($this->db, new Zeiten($this->db), $ordner))->einstellungen() : [];
-        return new UebersichtSeite($this->auskunft(), $this->connections, $this->backup?->status(), $csrf, $mailBereit, $hb['behalten'] ?? null,
-            is_file($ordner . '/kontaktliste.sqlite') ? Kontaktliste::einstellungen($this->db)['behalten'] : null, $hb['doku'] ?? null, $hb['ausdruck'] ?? null);
+    public function uebersicht(string $csrf = '', bool $mailBereit = false, bool $zahlen = false): UebersichtSeite {
+        $f = new Fristen($this->db, $this->config?->dataDir);
+        return new UebersichtSeite($this->auskunft(), $this->connections, $this->backup?->status(), $csrf, $mailBereit, $f, $f->zeilen($zahlen),
+            $zahlen ? self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'] : null);
     }
 
     /** Verzeichnis der Verarbeitungstätigkeiten mit den Fristen, Verbindungen und Teilen, die diese Praxis nutzt. */

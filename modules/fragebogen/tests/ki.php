@@ -2,6 +2,8 @@
 declare(strict_types=1);
 // Fragebögen und Scores von der KI entwerfen lassen: Prüfung der Antwort, ausgeschaltet speichern, nichts ohne Übernehmen.
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Boegen, KiEntwurf, Scores, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

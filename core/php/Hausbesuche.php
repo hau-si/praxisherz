@@ -32,6 +32,9 @@ final class Hausbesuche {
     /** Modul => [„aus …“, Adresse mit %s]: Woher ein Besuch kommt. Die Module nennen nur eine Kennung, den Weg dorthin kennt die Basis. */
     public const QUELLEN = ['telefon' => ['Anliegen im Telefon', '/telefon/?id=%s'], 'dokumente' => ['Dokument', '/dokumente/?id=%s']];
     private const STAND = ['tag', 'faellig', 'dringend', 'grund', 'mitnehmen', 'danach', 'danach_stand', 'danach_wer', 'danach_zeit', 'routine', 'stand', 'erledigt', 'erledigt_wer', 'folge', 'bestellt', 'besucht', 'von'];
+    /** Erledigte Besuche, die der Löschfrist unterliegen: ohne offene Aufgabe, offenen Bericht und Dokumentation, die noch nicht in der Akte steht. */
+    public const FERTIG = "stand = 'erledigt' AND danach_stand <> 'offen' AND NOT EXISTS (SELECT 1 FROM berichte r WHERE r.besuch = besuche.id AND (r.stand = 'offen' OR r.wunsch = 'offen'))
+        AND NOT EXISTS (SELECT 1 FROM dokus d WHERE d.besuch = besuche.id AND d.stand <> 'fertig' AND d.leer = 0)";
     private const TAGE = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
     private \PDO $pdo;
@@ -105,11 +108,8 @@ final class Hausbesuche {
     /** Ausdrucke aus T2med; dieselbe Datei, Seitenbilder im Ordner besuchsdruck. */
     public function drucke(Secrets $geheim): Besuchsdruck { return new Besuchsdruck($this->pdo, $this, $geheim, $this->db, $this->ordner); }
 
-    /** Frist für Ausdrucke ohne Hausbesuch. */
-    public function ausdruckEinstellen(string $monate): void {
-        if (!ctype_digit(trim($monate)) || (int)$monate < 1 || (int)$monate > 60) throw new \InvalidArgumentException('Ausdrucke löschen nach: bitte eine Zahl von 1 bis 60 Monaten.');
-        $this->db->store('hausbesuche.einst', (string)json_encode(['ausdruck' => (int)$monate] + $this->einstellungen(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-    }
+    /** Löschfristen der Basis (Einrichtung → Übersichten). */
+    public function fristen(): Fristen { return new Fristen($this->db); }
 
     /** Patienten zu Besuchen. @return array<int, int> Besuch => rid */
     public function ridsVon(array $ids): array {
@@ -138,16 +138,14 @@ final class Hausbesuche {
             foreach ($z as $x) if (mb_strlen($x) > $lang) throw new \InvalidArgumentException("$was: je Zeile höchstens $lang Zeichen.");
             return $z;
         };
-        $tage = is_string($in['behalten'] ?? null) ? trim($in['behalten']) : '';
-        if (!ctype_digit($tage) || (int)$tage < 7 || (int)$tage > 3650) throw new \InvalidArgumentException('Löschen nach: bitte eine Zahl von 7 bis 3650 Tagen.');
-        // Was hier nicht im Formular steht (Dokumentation), bleibt
-        $this->db->store('hausbesuche.einst', (string)json_encode(['mitnehmen' => $liste('mitnehmen', 'Zum Mitnehmen'), 'danach' => $liste('danach', 'Danach'), 'behalten' => (int)$tage] + $da, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        // Was hier nicht im Formular steht (Textbausteine, früher eingestellte Löschfristen), bleibt
+        $this->db->store('hausbesuche.einst', (string)json_encode(['mitnehmen' => $liste('mitnehmen', 'Zum Mitnehmen'), 'danach' => $liste('danach', 'Danach')] + $da, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     /** Textbausteine je Feld zum Antippen. @return array<string, list<array{0:string, 1:string}>> */
     public function bausteine(): array { $e = $this->einstellungen(); return array_combine(Besuchsdoku::BAUSTEINE, array_map(static fn(string $k): array => Besuchsdoku::bausteine($e[$k]), Besuchsdoku::BAUSTEINE)); }
 
-    /** Textbausteine und Löschfrist der Dokumentation. */
+    /** Textbausteine der Dokumentation. */
     public function dokuEinstellen(array $in): void {
         $neu = [];
         foreach (Besuchsdoku::BAUSTEINE as $k) {
@@ -158,9 +156,7 @@ final class Hausbesuche {
             foreach ($z as $x) if (mb_strlen($x) > Besuchsdoku::BAUSTEIN_MAX) throw new \InvalidArgumentException("$was: je Textbaustein höchstens " . Besuchsdoku::BAUSTEIN_MAX . ' Zeichen.');
             $neu[$k] = $z;
         }
-        $tage = is_string($in['doku'] ?? null) ? trim($in['doku']) : '';
-        if (!ctype_digit($tage) || (int)$tage < 14 || (int)$tage > 365) throw new \InvalidArgumentException('Dokumentation löschen nach: bitte eine Zahl von 14 bis 365 Tagen.');
-        $this->db->store('hausbesuche.einst', (string)json_encode($neu + ['doku' => (int)$tage] + $this->einstellungen(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $this->db->store('hausbesuche.einst', (string)json_encode($neu + $this->einstellungen(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     /** Zahlen für Menü, Startseite und das Modul Aufgaben merken; je Tag, damit sie über Mitternacht stimmen. */
@@ -175,7 +171,8 @@ final class Hausbesuche {
         $handy = (int)$this->eins("SELECT COUNT(*) FROM berichte WHERE stand = 'offen'");
         $akte = (int)$this->eins('SELECT COUNT(*) FROM dokus WHERE ' . Besuchsdoku::LIEGT);
         $druck = (int)$this->eins('SELECT COUNT(*) FROM drucke WHERE rid = 0');
-        $bald = $druck > 0 ? (int)$this->eins('SELECT COUNT(*) FROM drucke WHERE rid = 0 AND zeit < CAST(? AS INTEGER)', [time() - Besuchsdruck::BALD_TAGE * 86400]) : 0;
+        $grenze = $druck > 0 ? Besuchsdruck::baldAb($this->fristen()) : null;
+        $bald = $grenze !== null ? (int)$this->eins('SELECT COUNT(*) FROM drucke WHERE rid = 0 AND zeit < CAST(? AS INTEGER)', [$grenze]) : 0;
         $neu = (string)json_encode(['tage' => (object)$tage, 'danach' => $danach] + ($handy > 0 ? ['handy' => $handy] : []) + ($akte > 0 ? ['akte' => $akte] : []) + ($druck > 0 ? ['druck' => $druck] : []) + ($bald > 0 ? ['druck_bald' => $bald] : []), JSON_THROW_ON_ERROR);
         if ($neu !== $this->db->setting('hausbesuche.stand')) $this->db->store('hausbesuche.stand', $neu);
         self::anAufgaben($danach);
@@ -931,18 +928,23 @@ final class Hausbesuche {
     /** Erledigtes nach der eingestellten Frist, Entfallenes am nächsten Tag, Besuche gelöschter Patienten sofort. Eine offene Aufgabe für die Anmeldung und ein nicht übernommener Bericht vom Handy und eine Dokumentation, die noch nicht in der Akte steht, halten ihren Besuch. @return int Anzahl */
     public function aufraeumen(?int $jetzt = null, bool $orte = true): int {
         $jetzt ??= time();
-        $weg = array_column($this->alle("SELECT id FROM besuche WHERE (stand = 'erledigt' AND danach_stand <> 'offen' AND erledigt < CAST(? AS INTEGER) AND NOT EXISTS (SELECT 1 FROM berichte r WHERE r.besuch = besuche.id AND (r.stand = 'offen' OR r.wunsch = 'offen')) AND NOT EXISTS (SELECT 1 FROM dokus d WHERE d.besuch = besuche.id AND d.stand <> 'fertig' AND d.leer = 0)) OR (stand = 'weg' AND erledigt < CAST(? AS INTEGER))",
-            [$jetzt - $this->einstellungen()['behalten'] * 86400, $jetzt - 86400]), 'id');
+        $f = $this->fristen();
+        $grenze = $f->grenze('hausbesuche', $jetzt);                   // null = nichts löschen
+        $weg = array_column($this->alle("SELECT id FROM besuche WHERE stand = 'weg' AND erledigt < CAST(? AS INTEGER)", [$jetzt - 86400]), 'id');
+        if ($grenze !== null) array_push($weg, ...array_column($this->alle('SELECT id FROM besuche WHERE ' . self::FERTIG . ' AND erledigt < CAST(? AS INTEGER)', [$grenze]), 'id'));
         // Leeres oder nicht lesbares Verzeichnis (Wiederherstellung, Einlesen): dann nichts löschen
-        if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($this->alle('SELECT id, rid FROM besuche') as $b) if ((Verzeichnis::eintrag((int)$b['rid'])['art'] ?? '') !== 'patient') $weg[] = $b['id'];
+        if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) {
+            $rids = array_map('intval', array_column($this->alle('SELECT DISTINCT rid FROM besuche'), 'rid'));
+            foreach (array_diff($rids, Verzeichnis::nochDa($rids, 'patient')) as $rid) array_push($weg, ...array_column($this->alle('SELECT id FROM besuche WHERE rid = CAST(? AS INTEGER)', [$rid]), 'id'));
+        }
         foreach ($weg = array_unique(array_map('intval', $weg)) as $id) $this->loeschenGanz($id);
-        Besuchsdoku::aufraeumen($this->pdo, $this->einstellungen()['doku'], $jetzt);
+        Besuchsdoku::aufraeumen($this->pdo, $f->grenze('besuchsdoku', $jetzt), $jetzt);
         Besuchsdruck::besuchtNachtragen($this->pdo);
-        Besuchsdruck::aufraeumen($this->pdo, $this->ordner, $this->einstellungen()['ausdruck'], $jetzt);
+        Besuchsdruck::aufraeumen($this->pdo, $this->ordner, $f, $jetzt);
         $this->daten()->aufraeumen();
-        $this->merker()->aufraeumen($jetzt);
+        $this->merker()->aufraeumen($f->tag('ziffern', $jetzt));
         if ($orte) $this->entfernung()->aufraeumen();          // sieht alle Anschriften durch, deshalb nicht bei jedem Öffnen der Seite
-        $this->tun("DELETE FROM berichte WHERE besuch = 0 AND wirkung = 1 AND stand <> 'offen' AND wunsch <> 'offen' AND MAX(geprueft_zeit, angekommen) < CAST(? AS INTEGER)", [$jetzt - $this->einstellungen()['behalten'] * 86400]);
+        if ($grenze !== null) $this->tun("DELETE FROM berichte WHERE besuch = 0 AND wirkung = 1 AND stand <> 'offen' AND wunsch <> 'offen' AND MAX(geprueft_zeit, angekommen) < CAST(? AS INTEGER)", [$grenze]);
         $this->merken();
         return count($weg);
     }

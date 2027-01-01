@@ -32,6 +32,25 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n6'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n6', 'application/pdf')])
     elif befehl == 'brief3':
         box.nachrichten['n7'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n7', 'application/pdf')])
+    elif befehl == 'rand':
+        # Was nicht oder nicht ganz übernommen wird: bleibt immer im Postfach
+        d = {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'}
+        box.nachrichten['r1'] = t.nachricht('Fehler', [('r1.pdf', pdf + b'%r1', 'application/pdf')], {**d, 'X-KIM-Fehlermeldung': '4003'})
+        box.nachrichten['r2'] = t.nachricht('Ohne Entschlüsselung', [('r2.pdf', pdf + b'%r2', 'application/pdf')], {**d, 'X-KIM-DecryptionResult': '04'})
+        box.nachrichten['r3'] = t.nachricht('Signatur', [('r3.pdf', pdf + b'%r3', 'application/pdf'), ('r3.xml', CDA, 'application/xml')],
+                                           {**d, 'X-KIM-IntegrityCheckResult': '02'})
+        box.nachrichten['r4'] = t.nachricht('eEB', [('r4.pdf', pdf + b'%r4', 'application/pdf'), ('eeb.xml', b'<Bundle/>', 'application/xml')], d)
+        box.nachrichten['r5'] = t.nachricht('Word', [('r5.pdf', pdf + b'%r5', 'application/pdf'), ('mehr.docx', b'PK\x03\x04xx', 'application/octet-stream')], d)
+        box.nachrichten['r6'] = t.nachricht('Eingang', [('r6.pdf', pdf + b'%r6', 'application/pdf')], {'X-KIM-Dienstkennung': 'Arztbrief;Eingangsbestaetigung;V1.2'})
+        box.nachrichten['r7'] = t.nachricht('Gut', [('r7.pdf', pdf + b'%r7', 'application/pdf')], {**d, 'X-KIM-DecryptionResult': '00', 'X-KIM-IntegrityCheckResult': '01'})
+    elif befehl.startswith('pdf '):     # pdf <Kennung> <Inhalt>: gute Nachricht mit einer PDF
+        _, uid, marke = befehl.split(' ')
+        box.nachrichten[uid] = t.nachricht('Befund', [('befund.pdf', pdf + b'%' + marke.encode(), 'application/pdf')], {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'})
+    elif befehl.startswith('stoerung'):  # stoerung [feld=wert …]; ohne Angabe ist alles wieder in Ordnung
+        box.belegt, box.quit_fehler, box.verweigert, box.abbruch = '', False, set(), set()
+        for teil in befehl.split()[1:]:
+            feld, _, wert = teil.partition('=')
+            setattr(box, feld, {wert} if feld in ('verweigert', 'abbruch') else wert)
     elif befehl == 'messdaten':
         def geraet(roh):
             return roh.replace(b'Dr. Erika Beispiel <erika.beispiel@example.org>', b'Messportal <bericht@example.org>')

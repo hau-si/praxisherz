@@ -10,12 +10,11 @@ namespace Praxisherz\Core;
  * wenn er sich ändert; 2. der Praxisherz-Agent bekommt die Lage mit seiner Abfrage alle zwei Sekunden (Feld „notruf“) und zeigt sie ohne Browser.
  *
  * Gerät = Arbeitsplatz mit Agent („p:<Kennung>“) oder ein einzelner Browser ohne Arbeitsplatz, z. B. ein Handy („b:<Prüfwert der Sitzung>“). Die Anzeige
- * richtet sich nach dem Gerät, nie nach der Person. Keine Patientendaten; Protokoll 30 Tage. Ersetzt nicht den Notruf 112.
+ * richtet sich nach dem Gerät, nie nach der Person. Keine Patientendaten; Protokoll nach der Löschfrist „notruf“. Ersetzt nicht den Notruf 112.
  */
 final class Notruf {
     public const DAUER = 900;          // Sekunden: danach endet ein Ruf von selbst
     public const PROBE_DAUER = 45;     // Sekunden: so lange steht der Probealarm
-    public const TAGE = 30;            // Protokoll
     public const NACHSICHT = 6;        // Sekunden, bevor „nicht erreicht“ genannt wird (Agent fragt alle zwei Sekunden)
     public const GESEHEN = 14 * 86400; // PCs, die so lange nichts von sich hören ließen, zählen nicht mehr mit
     public const BREMSE = 3;           // so viele Rufe je Gerät oder Person in BREMSE_ZEIT gehen ohne Nachfrage durch
@@ -358,18 +357,26 @@ final class Notruf {
 
     // ---- Protokoll und Probealarm ---------------------------------------------------------------------------------
 
-    /** Einträge nach 30 Tagen löschen (höchstens einmal am Tag). */
+    /** Einträge nach der Löschfrist „notruf“ löschen (null = nichts); im Alltag höchstens einmal am Tag. */
+    private function altesWeg(): void {
+        $grenze = (new Fristen($this->db))->grenze('notruf', intdiv(self::jetzt(), 1000));
+        if ($grenze !== null) $this->db->query('DELETE FROM notrufe WHERE beginn<?', [$grenze * 1000]);
+    }
+
     private function putzen(array $c): void {
         $heute = date('Y-m-d', intdiv(self::jetzt(), 1000));
         if ($c['geputzt'] === $heute) return;
-        $this->db->query('DELETE FROM notrufe WHERE beginn<?', [self::jetzt() - self::TAGE * 86400000]);
+        $this->altesWeg();
         $this->setzen(['geputzt' => $heute]);
     }
+
+    /** „30 Tage“ oder „unbegrenzt“ */
+    public function aufbewahrt(): string { return (new Fristen($this->db))->text('notruf'); }
 
     /** @return list<array> ohne Probealarme, neueste zuerst; mit kommt (Namen) und dauer in Sekunden */
     public function protokoll(): array {
         $this->abgelaufen();
-        $this->db->query('DELETE FROM notrufe WHERE beginn<?', [self::jetzt() - self::TAGE * 86400000]);
+        $this->altesWeg();
         $out = [];
         foreach ($this->db->query("SELECT * FROM notrufe WHERE art<>'probe' ORDER BY beginn DESC LIMIT 200")->fetchAll() as $r) {
             $r['kommt'] = array_column($this->db->query('SELECT name FROM notruf_kommt WHERE ruf=? ORDER BY zeit, rowid', [$r['id']])->fetchAll(), 'name');

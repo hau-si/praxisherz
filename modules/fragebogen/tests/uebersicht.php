@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul Fragebogen: Teil an der Übersicht des Patienten (src/Uebersicht.php) – Stand, Rechte, nie raten, keine Antworten, schnell bei vielen Bögen. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Daten, Geri, Karte, Mappe, Speicher, Uebersicht};
 
 date_default_timezone_set('Europe/Berlin');

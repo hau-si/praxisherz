@@ -4,6 +4,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Gemeinsames der Tests: Datenordner, erfundenes Paket „zeiten“ der Basis, nachgestellter Nachrichten-Ausgang. Nur erfundene Daten; heute = Dienstag, 12.01.2027, 09:00 Uhr.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();                              // Löschfristen der Basis: nichts eingestellt
 use PraxisherzKalender\{Speicher, Terminarten, Zeit};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

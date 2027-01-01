@@ -95,7 +95,7 @@ Ist das Blut abgenommen, wählen Sie Karte, [[Bar]] oder [[Rechnung drucken]]. I
 
 > Gut zu wissen: Klappt die Karte nicht und am Termin wurde inzwischen etwas geändert, beginnt die Zahlung neu. Ein alter Betrag wird nie kassiert.
 
-> Gut zu wissen: Wird der Termin abgesagt, löscht die Kasse Name und Auswahl sofort, sonst 90 Tage nach dem Termin. Rechnungen bleiben.
+> Gut zu wissen: Wird der Termin abgesagt, löscht die Kasse Name und Auswahl sofort, sonst ab Werk 90 Tage nach dem Termin ([Löschfristen](/hilfe/loeschfristen)). Rechnungen bleiben.
 
 > Achtung: Was das Labor berechnet, steht getrennt und nie in der Summe der Praxis.
 

@@ -515,10 +515,6 @@ try {
                     Kuehl::loeschen((int)($_POST['id'] ?? 0));
                     KuehlEingang::melden();
                     qm_weiter($base . '/kuehlschrank/einstellungen', 'kuehl-weg');
-                case 'kuehl-jahre':
-                    $darf($r['admin']);
-                    Kuehl::jahreSetzen($_POST['jahre'] ?? '');
-                    qm_weiter($base . '/kuehlschrank/einstellungen#aufbewahrung', 'gespeichert');
                 case 'kuehl-bestaetigen':
                     $darf($r['kuehlschrank']);
                     @set_time_limit(110);

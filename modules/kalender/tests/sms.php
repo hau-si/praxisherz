@@ -239,7 +239,7 @@ Termine::zurueckholen($k, $kid, 'x');
 
 // ---- Rechte
 $mfa = modul($dir, ['PRAXISHERZ_RECHTE' => 'kalender']);
-foreach (['ausfall-eintragen', 'ausfall-rueck', 'zeiten-speichern', 'art-speichern', 'aufbewahrung', 't2med-gesperrt', 'zeitplan-speichern', 'zeitplan-loeschen', 'art-puffer', 'art-knapp', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
+foreach (['ausfall-eintragen', 'ausfall-rueck', 'zeiten-speichern', 'art-speichern', 't2med-gesperrt', 'zeitplan-speichern', 'zeitplan-loeschen', 'art-puffer', 'art-knapp', 'anlass-loeschen'] as $x) check(scheitert(fn() => Aktionen::tun($mfa, ['aktion' => $x, 'tag' => $heute], 'carla', 'x'), InvalidArgumentException::class, $x) === 'Dafür fehlt das Recht.', "Recht für $x");
 
 // ---- Stand der SMS und Hinweise: nur Zahlen
 $n = Nachricht::senden($k, $kid, 'neu', 'x');
@@ -263,16 +263,15 @@ check(count($u['offen']) === 3 && count($u['verlauf']) >= 2 && !preg_match('/Fie
 check(Karte::zeilen($k, '/kalender', PraxisherzKarte::patient(['nummer' => '4799'] + MAX), '') === [], 'andere Patientennummer: nichts');
 
 // ---- Löschen nach Frist, mit allem, was dazugehört
-check(Pflege::tage() === 14 && Auskunft::sammeln()['fristen'][0]['nach'] === '14 Tagen', 'Vorgabe 14 Tage');
+check(Auskunft::sammeln()['fristen'][0]['nach'] === '14 Tagen', 'Vorgabe 14 Tage');
 Zeit::$jetzt = uhr('2027-01-26', '03:00');
 check(Pflege::loeschen() === 0 && kaestchen() === 0, 'nach 14 Tagen noch da, Kästchen schon frei');
 Zeit::$jetzt = uhr('2027-01-27', '03:00');
 $n = Pflege::loeschen();
 check($n > 3 && Speicher::zahl("SELECT COUNT(*) FROM termine WHERE tag <= '2027-01-12'") === 0 && Speicher::zahl('SELECT COUNT(*) FROM termine') === 2, "am 15. Tag gelöscht: $n");
 check(Speicher::zahl('SELECT COUNT(*) FROM personen') === 2 && Speicher::zeilen('PRAGMA foreign_key_check') === [], 'Personen ohne Termin gelöscht: ' . Speicher::zahl('SELECT COUNT(*) FROM personen'));
-$tun(['aktion' => 'aufbewahrung', 'tage' => '1']);
+fristen_attrappe(['kalender.termine' => 1]);
 Pflege::lauf($k);
 foreach (['termine', 'personen', 'verlauf', 'nachrichten', 'termin_anliegen', 'zellen', 'kontingent'] as $t) check(Speicher::zahl("SELECT COUNT(*) FROM $t") === 0, "$t: Reste");
-scheitert(fn() => Pflege::tageSpeichern('0'), InvalidArgumentException::class, 'Frist 0');
 check(Terminarten::zeitenText('akut') !== '', 'Zeiten bleiben');
 echo "Kalender: SMS, Rückgängig, Hinweise, Patientenkarte und Löschen in Ordnung.\n";

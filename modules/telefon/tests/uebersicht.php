@@ -4,6 +4,8 @@ declare(strict_types=1);
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/zentral.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzTelefon\{Anlage, Anrufe, Anrufer, Auskunft, Karte, Kurzverlauf, PatientIndex, Uebersicht, Vorgaenge, Wiedervorlage};
 
 date_default_timezone_set('Europe/Berlin');
@@ -196,18 +198,17 @@ $stand($tel('klingelt', '0307654321')); check(Uebersicht::anruf($k, $p) === null
 $stand(['warteschlange' => [['schlange' => 'praxis', 'position' => 1, 'nummer' => '01701234567', 'wahl' => '01701234567', 'warten' => '0:10']]]); check(str_ends_with(Uebersicht::anruf($k, $p)['wo'], 'Warteschlange'), 'Warteschlange');
 
 // ---- Aufbewahrung, gelöschter Patient, „aus“
-check(Kurzverlauf::monate() === 12 && in_array('12 Monaten', array_column(Auskunft::sammeln()['fristen'], 'nach'), true), 'Vorgabe 12 Monate, in der Auskunft');
+check(Kurzverlauf::an() && Kurzverlauf::bisher() === null && in_array('12 Monaten', array_column(Auskunft::sammeln()['fristen'], 'nach'), true), 'Vorgabe 12 Monate, in der Auskunft');
 Kurzverlauf::merken($k, 'v:alt', ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'], (int)strtotime('-7 months'), ['art' => 'sms']);
 Kurzverlauf::merken($k, 'v:lena', ['nummer' => '4713', 'vorname' => 'Lena', 'nachname' => 'Muster', 'geburtsdatum' => '2015-03-03'], time() - 100, ['art' => 'sms']);
 $n = $zeilen();
-Kurzverlauf::speichern(6); check($zeilen() === $n - 1, 'kürzere Frist wirkt sofort');
+fristen_attrappe(['telefon.kurzverlauf' => 6]); Kurzverlauf::pflege($k); check($zeilen() === $n - 1, 'kürzere Frist');
 zentral("$dir/patienten", static fn($z) => $z::entfernen($rid2));
 Kurzverlauf::pflege($k); check($zeilen() === $n - 2 && daten($k, $p)['verlauf'] !== [], 'gelöschter Patient: seine Zeilen sind weg, die anderen bleiben');
 $ordner = PraxisherzPatienten::$ordner; PraxisherzPatienten::$ordner = "$dir/gibtesnicht"; Praxisherz\Core\Verzeichnis::zuruecksetzen(); Praxisherz\Core\Verzeichnis::$ordner = "$dir/gibtesnicht";
 Kurzverlauf::pflege($k); check($zeilen() === $n - 2, 'Verzeichnis nicht lesbar: nichts gelöscht');
 PraxisherzPatienten::$ordner = Praxisherz\Core\Verzeichnis::$ordner = $ordner; Praxisherz\Core\Verzeichnis::zuruecksetzen();
-wirft(static fn() => Kurzverlauf::speichern(5), 'unbekannte Frist');
-Kurzverlauf::speichern(0);
+Kurzverlauf::schalten(false);
 check(!is_file("$dir/daten/kurzverlauf.sqlite") && daten($k, $p)['verlauf'] === [], '„aus“ löscht alles');
 Kurzverlauf::merken($k, 'v:x', ['nummer' => '4711'] + $p, time(), ['art' => 'sms']); check(!is_file("$dir/daten/kurzverlauf.sqlite"), 'aus: nichts wird gemerkt');
 echo "uebersicht.php: alles in Ordnung\n";

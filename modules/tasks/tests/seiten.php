@@ -7,6 +7,8 @@ $dir = sys_get_temp_dir() . '/tasks-seiten-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 $csrf = str_repeat('b', 64);
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+copy(fristen_attrappe(), "$dir/fristen.json");      // Löschfristen der Basis: nichts eingestellt
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['abhaken']], ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['abhaken', 'geraete']],
     ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => true, 'r' => []]];
@@ -23,7 +25,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_HAUSBESUCHE' => "$dir/austausch/hausbesuche.json", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
+    $env = ['PRAXISHERZ_FRISTEN_DATEI' => "$dir/fristen.json", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_HAUSBESUCHE' => "$dir/austausch/hausbesuche.json", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"];
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -819,7 +821,7 @@ $u = $voll(aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken', 'mitarbeiter', nu
 check(in_array('/tasks/#uebernehmen-ben', array_column($u, 'link'), true) && count(array_unique(array_column($u, 'link'))) === count($u), 'eigener Link je Person: ' . json_encode($u));
 $o = aufruf($dir, '/tasks/', 'carla', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid]]), $beide);
 check(str_contains($o, 'ok=uebernommen') && !str_contains($o, 'uebernommen-nichts') && $pdo->query('SELECT login FROM uebernahme WHERE aufgabe = ' . $aid)->fetchAll(PDO::FETCH_COLUMN) === ['carla'], 'erneut übernommen');
-// Fristen der Übersicht = Fristen des Hakens
+// Fristen der Übersicht = Fristen des täglichen Aufräumens
 $php = static function (string $datei, string $arg = '') use ($dir): string {
     putenv("PRAXISHERZ_DATEN=$dir/daten"); putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
     return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/' . $datei) . ' ' . $arg);
@@ -828,8 +830,13 @@ $a = array_column(json_decode($php('ueberblick.php'), true)['auskunft']['fristen
 check(str_starts_with($a['Abgehakte Aufgaben und Messwerte'], '3 Jahren') && str_starts_with($a['Arbeitsplatzwahl je Tag'], '400 Tagen') && $a['Gerätebuch mit Wartungen und Dokumenten'] === '', 'Löschfristen: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
 $pdo->prepare("INSERT INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit) VALUES (?, ?, ?, ?, '', ?), (?, ?, ?, ?, '', ?)")->execute([$aid, 'alt', 'ben', 'Ben', time() - 1099 * 86400, $aid, 'neu', 'ben', 'Ben', time() - 1097 * 86400]);
 $pdo->prepare('INSERT INTO wahl (login, datum, platz) VALUES (?, ?, 1), (?, ?, 1)')->execute(['ben', date('Y-m-d', time() - 402 * 86400), 'ben', date('Y-m-d', time() - 398 * 86400)]);
-check(str_contains($php('haken.php', 'update'), 'bereit'), 'Haken update');
-check($pdo->query("SELECT periode FROM erledigt WHERE periode IN ('alt', 'neu')")->fetchAll(PDO::FETCH_COLUMN) === ['neu'] && (int)$pdo->query("SELECT COUNT(*) FROM wahl WHERE datum < '" . date('Y-m-d', time() - 300 * 86400) . "'")->fetchColumn() === 1, 'Haken löscht nach genau diesen Fristen');
+check(is_file("$dir/daten/aufgeraeumt") && str_contains($php('haken.php', 'update'), 'bereit'), 'Haken update');
+$alt = static fn(): int => (int)$pdo->query("SELECT COUNT(*) FROM erledigt WHERE periode = 'alt'")->fetchColumn();
+aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken');
+check($alt() === 1, 'ein Update löscht nichts, und aufgeräumt wird nur einmal am Tag');
+touch("$dir/daten/aufgeraeumt", time() - 86400);
+aufruf($dir, '/tasks/hinweise', 'carla', 'abhaken');
+check($pdo->query("SELECT periode FROM erledigt WHERE periode IN ('alt', 'neu')")->fetchAll(PDO::FETCH_COLUMN) === ['neu'] && (int)$pdo->query("SELECT COUNT(*) FROM wahl WHERE datum < '" . date('Y-m-d', time() - 300 * 86400) . "'")->fetchColumn() === 1, 'die tägliche Abfrage löscht nach genau diesen Fristen');
 
 // ---- Praxis zu: keine Aufgaben, kein Hinweis, keine Zahl (Wunsch des Nutzers 23.12.2026) ----
 $zahl = fn(string $o): int => array_sum(array_column(hinweise($o), 'zahl'));

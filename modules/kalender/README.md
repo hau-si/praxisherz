@@ -148,7 +148,7 @@ Termine der Praxis: Terminarten mit eigenen Zeiten und eigener Dauer, Vergeben a
   und nimmt eine Taste an: 1 ich komme, 2 anderer Termin, 3 absagen, 9 keine Anrufe mehr. Angerufen wird am letzten offenen Praxistag davor, in den eingestellten Stunden, höchstens dreimal und nur bis zur Höchstzahl am Tag; eine Leitung bleibt frei.
   Der Name wird nie gesagt, die Terminart nur mit Ihrer Freigabe (Praxis → Texte und Signatur). Wer nicht zu erreichen war oder einen anderen Termin möchte, steht unter „Bitte klären“. Mit „Probe anrufen“ hören Sie den Anruf vorher am eigenen Telefon.
 - **Vorbereitung** (je Terminart, freiwillig), zum Beispiel „Bitte nüchtern kommen.“: Steht beim Vergeben als „Bitte sagen: …“, am Termin unter „…“ und auf dem Zettel. Auf der Homepage nur mit eigenem Haken, in SMS und E-Mail nie.
-- **Verpasste Termine** (Vorgabe aus): zählt je Patient, was in den letzten 12 Monaten nicht erschienen, kurzfristig abgesagt oder verschoben war. Nur eine graue Zeile für das Team: Niemand wird gesperrt, niemand erfährt davon.
+- **Verpasste Termine** (Vorgabe aus): zählt je Patient, was in den letzten 12 Monaten (Löschfrist, einstellbar unter Einrichtung → Übersichten) nicht erschienen, kurzfristig abgesagt oder verschoben war. Nur eine graue Zeile für das Team: Niemand wird gesperrt, niemand erfährt davon.
   Was die Praxis absagt oder verlegt, zählt nie; am Telefon zählt eine kurzfristige Absage nur mit dem Haken „Als kurzfristig abgesagt zählen“. „Entschuldigt“ löscht einen Eintrag, Ausschalten löscht alle. Bitte vorher rechtlich prüfen lassen.
 - **SMS** mit Praxis, Tag und Uhrzeit. Der Anlass steht nie darin. Lange Striche und deutsche Anführungszeichen (etwa im Praxisnamen) werden schlicht geschrieben, sonst würden aus einer SMS mehrere. Was sonst noch darin steht, hängt von der Nummer ab:
 
@@ -212,14 +212,14 @@ damit unterbesetzte Tage, Urlaub einzelner Personen und der Dienstplan der Arbei
 | `kalender` (für MFA vorgeschlagen) | Termine sehen, vergeben, verlegen, absagen, abhaken, SMS, Verzug eintragen und Patienten informieren, Tag und Zeiten sperren und freigeben, Luft vergeben, Online-Zeiten holen, klären, Online-Buchung und Buchen am Telefon anhalten, Terminlinks schicken und zurückziehen, andere Zeiten an einem Tag, Unterbesetzt, Zustimmung zu Erinnerungen eintragen, „Entschuldigt“ |
 | `absagen_alle` (für MFA vorgeschlagen) | „Arzt fällt aus“: eintragen und Termine absagen, zurücknehmen, früher zurück, länger weg. Die Telefonliste bearbeitet jeder mit dem Recht `kalender` |
 | `sperren` | Nach einem Gespräch eine befristete Online-Sperre setzen und aufheben (Vorgabe: nicht für MFA) |
-| `einstellen` | Terminarten, Zeiten, andere Zeiten, Pausen, Luft, Höchstzahl, unterbesetzt, freie Zeiten abgeben, Personen, Arbeitsplätze und Geräte, „In T2med gesperrt“, Anlässe, Online buchen (auch weitere Terminarten), Akuttermin am Telefon, Frage vor der Buchung, Verschieben, Erinnerung, Vorbereitung, Zähler, Notfallwörter, Löschfrist |
+| `einstellen` | Terminarten, Zeiten, andere Zeiten, Pausen, Luft, Höchstzahl, unterbesetzt, freie Zeiten abgeben, Personen, Arbeitsplätze und Geräte, „In T2med gesperrt“, Anlässe, Online buchen (auch weitere Terminarten), Akuttermin am Telefon, Frage vor der Buchung, Verschieben, Erinnerung, Vorbereitung, Zähler, Notfallwörter |
 
 ## Datenschutz
 
 Name, Geburtsdatum, Patientennummer, Handynummer, Anlass und AU liegen verschlüsselt in `kalender.db`; im Klartext stehen nur Zeit, Terminart, Stand, die
-angetippten Anlässe (als Nummer) und die Kennung des Anliegens, aus dem ein Termin kam. Der Pflege-Dienst löscht Termine samt Verlauf nach der Frist (Vorgabe 14 Tage). Hinweise, Adressen und Protokolle nennen keinen Patienten.
+angetippten Anlässe (als Nummer) und die Kennung des Anliegens, aus dem ein Termin kam. Der Pflege-Dienst löscht Termine samt Verlauf nach der Löschfrist (Vorgabe 14 Tage). Alle Fristen stehen in `fristen.json` und werden nur unter Einrichtung → Übersichten eingestellt; fehlen die Angaben der Basis, löscht der Kalender nichts. Hinweise, Adressen und Protokolle nennen keinen Patienten.
 Bei „Arzt fällt aus“ wird nirgends gefragt oder gespeichert, warum jemand fehlt; Notizen der Telefonliste sind verschlüsselt und werden mit dem Termin gelöscht, offene Zeilen bleiben bis zu 14 Tage länger.
-Gezählte Termine (nur wenn eingeschaltet) bleiben 12 Monate, auch wenn der Termin schon gelöscht ist: Tag, Art und Terminart. So lange bleiben auch die Angaben zur Person verschlüsselt gespeichert.
+Gezählte Termine (nur wenn eingeschaltet) bleiben bis zu ihrer Löschfrist (Vorgabe 12 Monate), auch wenn der Termin schon gelöscht ist: Tag, Art und Terminart. So lange bleiben auch die Angaben zur Person verschlüsselt gespeichert.
 
 **In die Akte:** Zum Termin merkt sich der Kalender nur, wann und von wem übergeben wurde, und einen Prüfwert der Angaben, nie den Text. Der Vermerk wird mit dem Termin gelöscht.
 
@@ -304,7 +304,7 @@ mit `CAST(? AS INTEGER)` binden (PDO bindet Text).
 | `AusfallAnsicht` | Tag `knopf` neben den Zahlen, Woche `woche` im Menü „…“, `kasten` ganz oben auf beiden |
 | `KlaerungAnsicht` | „Termine klären“: `tag` auf der Tagesseite, `seite` = `/klaeren`, `schritte` Zeilen mit „Rückgängig“ |
 | `TagZeiten` | Kopf des Tages `ausnahme`, Streifen `streifen` (Reihenfolge und „höchstens zwei offen“ in `TagAnsicht::liste`; **neuer Streifen ⇒ dort einreihen**), Fußzeile `fuss`, Woche `woche`; `pruefwert` lässt die Liste neu laden |
-| `Erinnerung`, `Zaehler`, `Zeitplaene`, `Kalendertage` | stündliche `Pflege`, `Hinweise`, Löschfristen (`Auskunft`), Zeile am Termin (`Zaehler::zeile`) |
+| `Erinnerung`, `Zaehler`, `Zeitplaene`, `Kalendertage` | stündliche `Pflege`, `Hinweise`, Löschfristen (`fristen.json`, `Auskunft`), Zeile am Termin (`Zaehler::zeile`) |
 | `Verschieben` | Pakete „verschieben“ der Homepage (`an`, `annehmen` in der Schreibsperre), eigene Felder der Terminart (`speichern`) |
 | `erinnerung`, `zeiten`, `buchung`, `ausfall` (`.css`, `.js` in `public/assets`) | eingebunden, sobald die Datei da ist. Skripte hören am `document` auf `kal:zeit` {beginn, satz} und `kal:patient` (Antwort zum Patienten, `null` = keiner; beim Tippen der Nummer noch einmal) |
 

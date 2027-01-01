@@ -19,9 +19,8 @@ final class Besuchsdruck {
         'text' => 'Der Text war nicht vollständig lesbar', 'zu_lang' => 'Mehr als 10 Seiten', 'zu_gross' => 'Zu groß', 'unlesbar' => 'Nicht lesbar', 'geloest' => 'Zuordnung gelöst'];
     /** Unvollständig: nie zuzuordnen, denn ein halber Medikationsplan ist gefährlich. */
     public const FEST = ['zu_lang', 'zu_gross', 'unlesbar'];
-    public const VORIGER_TAGE = 14;
-    public const WARTEN_TAGE = 14;
-    public const BALD_TAGE = 10;
+    private const VERWORFEN_TAGE = 14;       // so lange steht der Hinweis auf verworfene Ausdrucke
+    public const BALD_TAGE = 4;              // so viele Tage vor dem Löschen weist die Seite darauf hin
     public const WARTEN_MAX = 200;
     public const ALT_MONATE = 3;
     private const UMSCHLAG_MAX = 8 * 1024 * 1024;
@@ -103,10 +102,13 @@ final class Besuchsdruck {
         return $o;
     }
 
+    /** Wartende Ausdrucke von davor verschwinden in den nächsten BALD_TAGE Tagen; null = keine. */
+    public static function baldAb(Fristen $f): ?int { return $f->grenze('ausdruck-wartend', time() + self::BALD_TAGE * 86400); }
+
     /** So viele Ausdrucke ließen sich in den letzten zwei Wochen nicht aufheben (zu groß oder zu viele wartend). */
     public static function verworfen(Database $db, ?int $jetzt = null): int {
         $d = json_decode((string)$db->setting('besuchsdruck.verworfen'), true);
-        return is_array($d) && (int)($d['zeit'] ?? 0) > ($jetzt ?? time()) - self::WARTEN_TAGE * 86400 ? (int)($d['n'] ?? 0) : 0;
+        return is_array($d) && (int)($d['zeit'] ?? 0) > ($jetzt ?? time()) - self::VERWORFEN_TAGE * 86400 ? (int)($d['n'] ?? 0) : 0;
     }
 
     /** Ein Umschlag; '' = kennen wir schon. Läuft unter der Schreibsperre: erst die Dateien, dann die Zeile. */
@@ -305,6 +307,9 @@ final class Besuchsdruck {
     // ---- Lesen ----------------------------------------------------------------------------------------------------------------
 
     /** @return ?array Zeile; null = gibt es nicht (mehr) */
+    /** Wann verschwindet der Ausdruck nach dieser Frist? null = nicht von selbst. */
+    public function endet(string $frist, int $seit): ?int { return $this->h->fristen()->endet($frist, $seit); }
+
     public function eins(string $kennung): ?array { return preg_match('/^[0-9a-f]{32}$/D', $kennung) ? ($this->alle('SELECT * FROM drucke WHERE kennung = ?', [$kennung])[0] ?? null) : null; }
     /** Noch keinem Patienten zugeordnet, neueste zuerst. */
     public function wartend(): array { return $this->alle('SELECT * FROM drucke WHERE rid = 0 ORDER BY gedruckt DESC, rowid DESC'); }
@@ -443,16 +448,19 @@ final class Besuchsdruck {
     }
 
     /**
-     * Nach Frist löschen. Der geltende bleibt, bis $monate Monate weder gedruckt noch besucht wurde und kein Besuch offen ist (auch keine Routine). Der vorige bleibt 14 Tage nach
-     * dem Ersetzen, ein wartender 14 Tage. Bei „Sonstiges“ hält ein Besuch nur den neuesten; ältere gehen $monate Monate nach ihrem Druck, sonst wüchse der Stapel ohne Ende. Ist das Verzeichnis leer oder nicht lesbar, wird wegen fehlender Patienten nichts gelöscht. @return int Anzahl
+     * Nach den Fristen „ausdruck“, „ausdruck-ersetzt“ und „ausdruck-wartend“ löschen (null = nichts). Der geltende bleibt, bis so lange weder gedruckt noch besucht wurde und kein Besuch
+     * offen ist (auch keine Routine). Bei „Sonstiges“ hält ein Besuch nur den neuesten; ältere gehen nach derselben Frist ab ihrem Druck, sonst wüchse der Stapel ohne Ende. Ist das Verzeichnis leer oder nicht lesbar, wird wegen fehlender Patienten nichts gelöscht. @return int Anzahl
      */
-    public static function aufraeumen(\PDO $pdo, string $ordner, int $monate, int $jetzt): int {
-        $frist = (new \DateTimeImmutable('@' . $jetzt))->modify('-' . max(1, $monate) . ' months')->getTimestamp();
-        $st = $pdo->prepare("SELECT kennung FROM drucke WHERE (rid = 0 AND zeit < CAST(? AS INTEGER)) OR (rid > 0 AND ersetzt > 0 AND ersetzt < CAST(? AS INTEGER))
-            OR (rid > 0 AND MAX(gedruckt, besucht) < CAST(? AS INTEGER) AND NOT EXISTS (SELECT 1 FROM besuche b WHERE b.rid = drucke.rid AND b.stand = 'offen'))
-            OR (rid > 0 AND art = 'sonstiges' AND gedruckt < CAST(? AS INTEGER) AND EXISTS (SELECT 1 FROM drucke d WHERE d.rid = drucke.rid AND d.art = 'sonstiges' AND (d.gedruckt > drucke.gedruckt OR (d.gedruckt = drucke.gedruckt AND d.rowid > drucke.rowid))))");
-        $st->execute([$jetzt - self::WARTEN_TAGE * 86400, $jetzt - self::VORIGER_TAGE * 86400, $frist, $frist]);
-        $weg = $st->fetchAll(\PDO::FETCH_COLUMN);
+    public static function aufraeumen(\PDO $pdo, string $ordner, Fristen $f, int $jetzt): int {
+        $weg = [];
+        foreach (['ausdruck-wartend' => 'rid = 0 AND zeit < CAST(:g AS INTEGER)', 'ausdruck-ersetzt' => 'rid > 0 AND ersetzt > 0 AND ersetzt < CAST(:g AS INTEGER)',
+            'ausdruck' => "rid > 0 AND ersetzt = 0 AND ((MAX(gedruckt, besucht) < CAST(:g AS INTEGER) AND NOT EXISTS (SELECT 1 FROM besuche b WHERE b.rid = drucke.rid AND b.stand = 'offen'))
+                OR (art = 'sonstiges' AND gedruckt < CAST(:g AS INTEGER) AND EXISTS (SELECT 1 FROM drucke d WHERE d.rid = drucke.rid AND d.art = 'sonstiges' AND (d.gedruckt > drucke.gedruckt OR (d.gedruckt = drucke.gedruckt AND d.rowid > drucke.rowid)))))"] as $name => $wo) {
+            if (($grenze = $f->grenze($name, $jetzt)) === null) continue;
+            $st = $pdo->prepare('SELECT kennung FROM drucke WHERE ' . $wo);
+            $st->execute(['g' => $grenze]);
+            array_push($weg, ...$st->fetchAll(\PDO::FETCH_COLUMN));
+        }
         if ((Verzeichnis::stand()['patienten'] ?? 0) > 0) foreach ($pdo->query('SELECT DISTINCT rid FROM drucke WHERE rid > 0')->fetchAll(\PDO::FETCH_COLUMN) as $rid) {
             if ((Verzeichnis::eintrag((int)$rid)['art'] ?? '') === 'patient') continue;
             $weg = [...$weg, ...$pdo->query('SELECT kennung FROM drucke WHERE rid = ' . (int)$rid)->fetchAll(\PDO::FETCH_COLUMN)];

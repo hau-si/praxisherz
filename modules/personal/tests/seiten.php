@@ -315,7 +315,7 @@ check(str_contains(ort($o), 'ok=art-aus'), 'Art mit Einträgen wird nur ausgesch
 
 // Erinnerung per E-Mail (Haken „erinnern“): Auftrag im Ausgang der Basis, ohne Gehalt
 mkdir("$dir/ausgang", 0700);
-file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel']]));
+file_put_contents("$dir/verbindungen/personal.json", json_encode(FRISTEN + ['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel']]));
 $haken = static function () use ($dir): array {
     $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $GLOBALS["pe_test_modul"] = new PraxisherzModul("personal", [], ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' $argv = ["haken.php", "erinnern"]; require ' . var_export(dirname(__DIR__) . '/lib/haken.php', true) . ';';
@@ -581,12 +581,12 @@ check((int)db($dir)->query("SELECT zu FROM zeit_monate WHERE mitarbeiter = 1 AND
 check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'monat-oeffnen', 'ma' => '1', 'monat' => '2026-11']))), 'ok=monat-offen'), 'Monat wieder geöffnet');
 check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'ueberstunden-nicht', 'ma' => '1', 'tag' => '2026-12-01', 'grund' => '']))), 'fehler='), '„nicht werten“ nur mit Grund');
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');
-check(str_contains($o, 'name="zeit_pause_auto" value="1"') && str_contains($o, 'name="zeit_aufbewahren"') && str_contains($o, 'placeholder="nie"'), 'Einstellungen: Pausenregel und Löschfrist');
+check(str_contains($o, 'name="zeit_pause_auto" value="1"') && !str_contains($o, 'zeit_aufbewahren') && str_contains($o, 'Einrichtung → Übersichten') && str_contains($o, 'nie von selbst löschen'), 'Einstellungen: Pausenregel und Weg zur Löschfrist');
 $pa = static fn(): array => db($dir)->query("SELECT name, wert FROM einstellungen WHERE name LIKE 'zeit_%' AND name <> 'zeit_aufbewahren' ORDER BY name")->fetchAll();
 $vorher = $pa();
-check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'zeit-aufbewahren', 'zeit_aufbewahren' => '3']))), 'fehler='), 'Löschfrist nur mit Recht');
-check(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-aufbewahren', 'zeit_aufbewahren' => '3']))) === '/personal/einstellungen?ok=art#aufbewahrung' && $pa() === $vorher, 'Löschfrist gespeichert, Zeiterfassung unverändert');
-check(str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten'), 'name="zeit_aufbewahren" value="3"'), 'Löschfrist steht im Formular');
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'zeit-aufbewahren', 'zeit_aufbewahren' => '3']))), 'fehler=') && $pa() === $vorher && !db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'zeit_aufbewahren'")->fetchColumn(), 'die Löschfrist ist hier nicht mehr einstellbar');
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('zeit_aufbewahren', '3')");
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten'), 'nach 3 Jahren'), 'der früher gespeicherte Wert gilt weiter');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten');
 check(str_contains($o, 'name="schutz_von"') && str_contains($o, 'name="schutz_bis"'), 'Schutzzeit im Reiter Zeiten');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '', 'schutz_von' => '2027-03-01', 'schutz_bis' => '']));
@@ -621,7 +621,7 @@ check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['
 db($dir)->exec("UPDATE einstellungen SET wert = '' WHERE name = 'einspringen'");
 
 // ---- Urlaub, Abwesenheiten und Stundenkonto (heute: Freitag, 04.12.2026; Anna arbeitet Mo–Do, 24 Urlaubstage) ----------------
-file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel'],
+file_put_contents("$dir/verbindungen/personal.json", json_encode(FRISTEN + ['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel'],
     'zeiten' => ['format' => 1, 'ereignisse' => [['id' => 'f-1', 'art' => 'feiertag', 'titel' => 'Heilige Drei Könige', 'von' => '2027-01-06', 'bis' => '2027-01-06'],
         ['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Praxisurlaub', 'von' => '2027-01-25', 'bis' => '2027-01-29', 'stunden' => []]]]]));
 $o = aufruf($dir, '/personal/urlaub', 'anna', 'eigenes');
@@ -837,7 +837,7 @@ check(count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'ei
 check(ort(aufruf($dir, $dp, 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'tausch-anbieten', 'dienst' => '1', 'notiz' => 'Termin <b>']))) === $dp . '&ok=tausch-an', 'zum Tausch angeboten');
 // ---- Sonderöffnung und stundenweise Schließung im Dienstplan ----
 $verbVor = (string)file_get_contents("$dir/verbindungen/personal.json");
-file_put_contents("$dir/verbindungen/personal.json", json_encode(['zeiten' => ['format' => 1, 'ereignisse' => [
+file_put_contents("$dir/verbindungen/personal.json", json_encode(FRISTEN + ['zeiten' => ['format' => 1, 'ereignisse' => [
     ['id' => 's1', 'art' => 'sonder', 'titel' => 'Impfsamstag', 'von' => '2026-12-12', 'bis' => '2026-12-12', 'zeiten' => ['09:00-12:00'], 'stunden' => []],
     ['id' => 'z2', 'art' => 'fortbildung', 'titel' => 'Teamfortbildung', 'von' => '2026-12-09', 'bis' => '2026-12-09', 'stunden' => ['14:00-18:00']]]]]));
 $vor = (int)db($dir)->query('SELECT COUNT(*) FROM dienste')->fetchColumn();
@@ -1239,9 +1239,9 @@ check(str_contains(urldecode(ort(aufruf($dir, $lp, 'ben', 'eigenes,zeiten', 'mit
 $o = aufruf($dir, $lp . '&ab=' . $jahr . '-01&p=' . $lid . '&zusage=' . $lid, 'ben', 'eigenes,akte');
 check(str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="lb"') && str_contains($o, '07.–11.06.' . $jahr) && str_contains($o, 'Hallo Mia,') && str_contains($o, 'Zusage: Blockpraktikum in der Praxis Dr. med. Erika Beispiel')
     && str_contains($o, 'data-hochladen="/personal/hochladen?lehr=' . $lid . '"') && str_contains($o, 'class="ls"') && str_contains($o, 'Per E-Mail schicken'), 'Person mit Kalender, Zusage und Ablage');
-check(str_contains($o, 'Wird mit allen Dokumenten am 11.09.' . ($jahr + 10) . ' von selbst gelöscht, 10 Jahre nach dem Ende des Praktikums.')
+check(str_contains($o, 'Wird mit allen Dokumenten am ' . date('d.m.Y', (int)strtotime("$jahr-09-11") + 3660 * 86400) . ' von selbst gelöscht, 10 Jahre nach dem Ende des Praktikums.')
     && str_contains(aufruf($dir, $lp . '&p=' . $jid, 'ben', 'eigenes,akte'), 'Wird nicht von selbst gelöscht: kein Zeitraum geplant oder geleistet.'), 'Löschdatum an der Person');
-check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'Lehrpraxis nach einer Zusage immer 10 Jahre nach dem Ende'), 'Aufbewahrung nennt die Lehrpraxis');
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'Lehrpraxis nach einer Zusage 10 Jahre nach dem Ende'), 'Aufbewahrung nennt die Lehrpraxis');
 check(str_contains(ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'vorlage' => '1', 'betreff' => 'Ihr {art}', 'text' => 'Hallo {vorname}, bis bald: {zeitraum}'])), 'ok=lehr-vorlage')
     && str_contains(aufruf($dir, $lp . '&zusage=' . $lid, 'ben', 'eigenes,akte'), 'Hallo Mia, bis bald:'), 'eigene Vorlage der Zusage');
 $o = ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'betreff' => 'Zusage', 'text' => 'Guten Tag, wir sagen zu.']));

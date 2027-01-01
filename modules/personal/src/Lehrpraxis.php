@@ -29,10 +29,8 @@ final class Lehrpraxis {
     public const MAX_WAHL = 60;
     /** Höchstens so viele Wochen je Bewerbung über die Homepage werden Anfragen (gleich PRAXISHERZ_LEHRE_WAHL im Plugin); beim PJ gilt der freie Text. */
     public const MAX_WUNSCH = ['block' => 2, 'famulatur' => 6, 'pj' => 0];
-    /** Löschfristen für Bewerbungen über Homepage und Fragebogen ohne Zusage: nach Absage, Archiv oder verstrichenem Wunsch; nie bearbeitete ohne Zeitraum später. */
+    /** Nie bearbeitete Bewerbung ohne Wunschzeitraum: so viele Tage nach dem Eingang. Alle anderen Fristen stehen in fristen.json (lehrpraxis, lehre_ohne_zusage). */
     public const LOESCHEN_OFFEN = 365;
-    /** Nach einer Zusage (jede Herkunft): so viele Kalenderjahre nach dem Ende des Praktikums, bei einer Rechnung nie früher als so lange nach ihrem Hochladen. */
-    public const LOESCHEN_JAHRE = 10;
     /** Mitgelieferte Texte je Lehrplatz (Vorgabe, bis die Praxis eigene speichert). */
     public const PLATZ_TEXTE = [
         'block' => 'Im Blockpraktikum lernen Sie den Alltag in unserer Praxis kennen: Sie begleiten die Sprechstunde, untersuchen selbst und besprechen die Befunde mit uns.',
@@ -165,24 +163,20 @@ final class Lehrpraxis {
     }
     private static function zeitGut(int $zeit): bool { return $zeit >= 946684800; }   // ab dem Jahr 2000
 
-    /** Beginn des Tages, an dem LOESCHEN_JAHRE Kalenderjahre nach $tag vorbei sind: Der Jahrestag selbst zählt noch (29.02. ⇒ 28.02., wenn es ihn nicht gibt). */
-    private static function nachJahren(string $tag): int {
-        [$j, $m, $t] = array_map('intval', explode('-', $tag));
-        $j += self::LOESCHEN_JAHRE;
-        if (!checkdate($m, $t, $j)) $t = 28;
-        return (int)mktime(0, 0, 0, $m, $t + 1, $j);
-    }
+    /** Beginn des Tages nach $tag: Der Tag selbst zählt noch ganz zum Praktikum. */
+    private static function danach(string $tag): int { return (int)strtotime($tag . ' +1 day'); }
 
     /**
      * Wann die Person mit allen Dokumenten von selbst gelöscht wird (`zeit` = Unix-Zeit, null = nie) und der Satz dazu für die Karte. Das Löschen ist
-     * unwiderruflich: Was sich nicht sicher berechnen lässt (ungültiges Datum, Zusage ohne Zeitraum), bleibt.
-     * - geplant oder geleistet (jede Herkunft), auch zugesagte Anfragen: LOESCHEN_JAHRE nach dem spätesten Ende
-     * - sonst nur Homepage und Fragebogen: Absage oder Archiv ⇒ sechs Monate danach, Anfrage ohne Entscheidung ⇒ sechs Monate nach dem gewünschten
+     * unwiderruflich: Was sich nicht sicher berechnen lässt (ungültiges Datum, Zusage ohne Zeitraum, Fristen der Basis fehlen oder ruhen), bleibt.
+     * - geplant oder geleistet (jede Herkunft), auch zugesagte Anfragen: Frist „lehrpraxis“ nach dem spätesten Ende
+     * - sonst nur Homepage und Fragebogen: Absage oder Archiv ⇒ Frist „lehre_ohne_zusage“ danach, Anfrage ohne Entscheidung ⇒ dieselbe Frist nach dem gewünschten
      *   Zeitraum, ohne Zeitraum ⇒ LOESCHEN_OFFEN Tage nach dem Eingang
-     * - eine Rechnung hält alles bis LOESCHEN_JAHRE nach dem Hochladen
+     * - eine Rechnung hält alles, bis die Frist „lehrpraxis“ vorbei ist, gerechnet ab dem Hochladen
+     * $f: einmal gelesene Fristen, wenn viele Personen auf einmal geprüft werden.
      * @return array{zeit:?int, text:string}
      */
-    public static function loeschStand(array $p): array {
+    public static function loeschStand(array $p, ?\PraxisherzFristen $f = null): array {
         $nie = static fn(string $text): array => ['zeit' => null, 'text' => 'Wird nicht von selbst gelöscht: ' . $text];
         $mit = static fn(string ...$status): array => array_values(array_filter($p['zeiten'], static fn($z) => in_array($z['status'], $status, true)));
         $anfragen = $mit('anfrage');
@@ -192,36 +186,42 @@ final class Lehrpraxis {
         foreach ($p['zeiten'] as $z) {
             if (!isset(self::STATUS[$z['status']]) || ($z['status'] !== 'abgesagt' && (!self::tagGut($z['von']) || !self::tagGut($z['bis']) || $z['bis'] < $z['von']))) return $nie('Ein Zeitraum hat kein gültiges Datum. Bitte neu eintragen.');
         }
-        $monate = Bewerbungen::LOESCHEN_TAGE * 86400;
-        $wunsch = $anfragen ? (int)strtotime(max(array_column($anfragen, 'bis')) . ' 12:00:00') + $monate : 0;
+        $f ??= pe_modul()->fristen();
+        $jetzt = Bewerbungen::jetzt();
+        if (!$f->sicher('lehrpraxis') || !$f->sicher('lehre_ohne_zusage')) return $nie($f->ruht() ? 'Nach dem Zurückspielen einer Sicherung ruhen die Löschfristen (Einrichtung → Übersichten).' : 'Die Löschfristen der Basis sind gerade nicht lesbar.');
+        // Ohne Zusage hat die Frist immer eine Obergrenze; käme trotzdem „nie“, bleibt die Person.
+        $ohne = static fn(int $seit): int => $f->endet('lehre_ohne_zusage', $seit, null, $jetzt) ?? PHP_INT_MAX;
+        $jahre = static fn(string $tag): int => $f->endet('lehrpraxis', self::danach($tag), null, $jetzt) ?? PHP_INT_MAX;
+        $wunsch = $anfragen ? $ohne((int)strtotime(max(array_column($anfragen, 'bis')) . ' 12:00:00')) : 0;
         if ($fest) {
-            $weg = max(self::nachJahren(max(array_column($fest, 'bis'))), $wunsch);
-            $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . self::LOESCHEN_JAHRE . ' Jahre nach dem Ende des Praktikums.';
+            $weg = max($jahre(max(array_column($fest, 'bis'))), $wunsch);
+            $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . $f->text('lehrpraxis') . ' nach dem Ende des Praktikums.';
         } else {
             if (!self::zeitGut($p['zeit'])) return $nie('Das Datum des Eingangs fehlt.');
-            $zu = $p['geschlossen'] > 0 ? $p['geschlossen'] + $monate : 0;
+            $zu = $p['geschlossen'] > 0 ? $ohne($p['geschlossen']) : 0;
             $text = 'Wird ohne Zusage am %s von selbst gelöscht.';
-            if ($anfragen) $weg = max($p['zeit'] + $monate, $wunsch, $zu);
+            if ($anfragen) $weg = max($ohne($p['zeit']), $wunsch, $zu);
             elseif ($p['zusage'] > 0 && (!$p['zeiten'] || ($p['geschlossen'] > 0 && $p['geschlossen'] < $p['zusage']))) return $nie('Zur Zusage fehlt der Zeitraum. Bitte eintragen.');
             elseif ($p['zeiten']) {
                 // Alles abgesagt. Wann, ist bei Einträgen von vor Datenbank 24 nicht vermerkt: dann zählt der abgesagte Zeitraum.
                 $bis = max(array_column($p['zeiten'], 'bis'));
                 if ($zu === 0 && !self::tagGut($bis)) return $nie('Ein Zeitraum hat kein gültiges Datum. Bitte neu eintragen.');
-                $weg = max(max($p['zeit'], $p['zusage']) + $monate, $zu ?: (int)strtotime($bis . ' 12:00:00') + $monate);
+                $weg = max($ohne(max($p['zeit'], $p['zusage'])), $zu ?: $ohne((int)strtotime($bis . ' 12:00:00')));
                 $text = 'Wird nach der Absage am %s von selbst gelöscht.';
-            } else $weg = $p['offen'] === 1 || $zu === 0 ? max($p['zeit'] + self::LOESCHEN_OFFEN * 86400, $zu) : max($p['zeit'] + $monate, $zu);
+            } else $weg = $p['offen'] === 1 || $zu === 0 ? max($p['zeit'] + self::LOESCHEN_OFFEN * 86400, $zu) : max($ohne($p['zeit']), $zu);
         }
         $rechnungen = array_column(array_filter(self::dokumente($p['id']), static fn($d) => $d['kategorie'] === 'rechnung'), 'zeit');
         if ($rechnungen) {
             if (!self::zeitGut(min($rechnungen))) return $nie('Bei einer Rechnung fehlt das Datum.');
-            $r = self::nachJahren(date('Y-m-d', max($rechnungen)));
-            if ($r > $weg) { $weg = $r; $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . self::LOESCHEN_JAHRE . ' Jahre nach der letzten Rechnung.'; }
+            $r = $jahre(date('Y-m-d', max($rechnungen)));
+            if ($r > $weg) { $weg = $r; $text = 'Wird mit allen Dokumenten am %s von selbst gelöscht, ' . $f->text('lehrpraxis') . ' nach der letzten Rechnung.'; }
         }
-        return ['zeit' => $weg, 'text' => $weg < Bewerbungen::jetzt() ? 'Die Löschfrist ist abgelaufen. Wird beim nächsten täglichen Aufräumen von selbst gelöscht.' : sprintf($text, date('d.m.Y', $weg))];
+        if ($weg === PHP_INT_MAX) return $nie('Die Löschfrist steht auf „unbegrenzt“.');
+        return ['zeit' => $weg, 'text' => $weg < $jetzt ? 'Die Löschfrist ist abgelaufen. Wird beim nächsten täglichen Aufräumen von selbst gelöscht.' : sprintf($text, date('d.m.Y', $weg))];
     }
 
     /** Unix-Zeit aus loeschStand; null = nie. */
-    public static function loeschZeit(array $p): ?int { return self::loeschStand($p)['zeit']; }
+    public static function loeschZeit(array $p, ?\PraxisherzFristen $f = null): ?int { return self::loeschStand($p, $f)['zeit']; }
 
     /**
      * Personen nach Ablauf ihrer Frist samt Zeiträumen und Dokumenten löschen (täglich im Haken „erinnern“). Jede für sich und unter der Schreibsperre
@@ -229,9 +229,11 @@ final class Lehrpraxis {
      */
     public static function aufraeumen(): int {
         $n = 0;
+        $f = pe_modul()->fristen();
+        if (!$f->sicher('lehrpraxis') || !$f->sicher('lehre_ohne_zusage')) return 0;
         foreach (self::pdo()->query('SELECT id FROM lehr_personen ORDER BY id')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
             try {
-                $faellig = static function () use ($id): bool { $p = self::person((int)$id); $weg = $p ? self::loeschZeit($p) : null; return $weg !== null && $weg < Bewerbungen::jetzt(); };
+                $faellig = static function () use ($id, $f): bool { $p = self::person((int)$id); $weg = $p ? self::loeschZeit($p, $f) : null; return $weg !== null && $weg < Bewerbungen::jetzt(); };
                 if (!$faellig()) continue;
                 $n += Speicher::gesperrt(static function () use ($id, $faellig): int { if (!$faellig()) return 0; self::personLoeschen((int)$id); return 1; });
             } catch (\Throwable $e) { error_log('personal: Löschfrist Lehrpraxis: ' . get_class($e)); }
@@ -352,7 +354,8 @@ final class Lehrpraxis {
         if ((strtotime($bis) - strtotime($von)) / 86400 > self::MAX_TAGE) throw new InvalidArgumentException('Ein Zeitraum darf höchstens ' . self::MAX_TAGE . ' Tage lang sein. Längere Zeiten bitte teilen.');
         if ($status !== 'abgesagt') {
             // Vertipptes Jahr (2017 statt 2027): Die Person wäre beim nächsten Aufräumen unwiderruflich weg.
-            if (self::nachJahren($bis) <= (int)strtotime(self::heute() . ' 12:00:00')) throw new InvalidArgumentException('Das Ende liegt mehr als ' . self::LOESCHEN_JAHRE . ' Jahre zurück. Bitte das Jahr prüfen; so alte Einträge löscht Praxisherz sofort.');
+            $jahre = pe_modul()->fristen()->wert('lehrpraxis');
+            if ($jahre !== null && (int)strtotime($bis . ' +' . $jahre . ' years +1 day') <= (int)strtotime(self::heute() . ' 12:00:00')) throw new InvalidArgumentException('Das Ende liegt mehr als ' . $jahre . ' Jahre zurück. Bitte das Jahr prüfen; so alte Einträge löscht Praxisherz sofort.');
             foreach (self::zeiten($person) as $z) {
                 if ($z['id'] !== $id && $z['status'] !== 'abgesagt' && $z['von'] <= $bis && $von <= $z['bis']) throw new InvalidArgumentException('Für diese Person ist die Zeit schon eingetragen.');
             }

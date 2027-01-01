@@ -3,6 +3,8 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // nichts eingestellt: Es gelten die Vorgaben
 use PraxisherzDoku\{Akte, Anweisung, Aufgaben, Aufnahmen, Auskunft, Bestaetigung, Entwurf, Ki, Konflikt, Sitzungen, Speicher, Start, Unvollstaendig, Woerter, Zuordnung};
 // Modul Doku ohne Webseite: Entwurf, Start (GDT, FHIR), Aufnahme in Teilen, KI, zwei Fenster, Rückweg (GDT, FHIR, Device Flow), Löschfristen. Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -226,9 +228,9 @@ Sitzungen::loeschen($k, $di); Sitzungen::loeschen($k, $ohne);
 check(Aufgaben::zahl() === 2, 'Gespräch gelöscht: Aufgaben bleiben');
 $l = array_values(Aufgaben::alle($k, 'offen'))[0];
 Aufgaben::abhaken((int)$l[0]['id'], true, 'Carla', time() - 8 * 86400);
-Aufgaben::aufraeumen(time());
+Aufgaben::aufraeumen(time(), $k->fristen());
 check(Aufgaben::zahl('erledigt') === 0 && Aufgaben::zahl() === 1, 'Erledigtes nach 7 Tagen weg, Offenes bleibt');
-Aufgaben::abhaken((int)$l[1]['id'], true, 'Carla', time() - 8 * 86400); Aufgaben::aufraeumen(time());
+Aufgaben::abhaken((int)$l[1]['id'], true, 'Carla', time() - 8 * 86400); Aufgaben::aufraeumen(time(), $k->fristen());
 Aufgaben::einstellen(Aufgaben::VORGABE, false, Aufgaben::pruefwert());
 PraxisherzModul::$kiNachbau = $wieBisher;
 

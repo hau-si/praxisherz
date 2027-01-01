@@ -11,8 +11,6 @@ use InvalidArgumentException;
 final class Antraege {
     public const ARTEN = ['kleidung' => 'Arbeitskleidung', 'fahrt' => 'Fahrtkosten', 'arzt' => 'Arzttermin'];
     public const STATUS = ['offen' => 'beantragt', 'ja' => 'genehmigt', 'nein' => 'abgelehnt'];
-    /** Danach löscht aufraeumen() von selbst. */
-    public const JAHRE = 1;
     /** So lange weist die Startseite auf eine Entscheidung hin. */
     public const NEU_TAGE = 7;
     private const MAX_OFFEN = 30;
@@ -85,10 +83,12 @@ final class Antraege {
         return (int)$st->fetchColumn();
     }
 
-    /** Ein Jahr nach der Entscheidung; Offenes bleibt, bis jemand entscheidet. */
+    /** Nach Ablauf der Löschfrist ab der Entscheidung; Offenes bleibt, bis jemand entscheidet. */
     public static function aufraeumen(): int {
+        $grenze = pe_modul()->fristen()->grenze('antraege', null, Zeiten::jetzt());
+        if ($grenze === null) return 0;
         $st = self::pdo()->prepare('DELETE FROM antraege WHERE status <> \'offen\' AND e_zeit < ?');
-        $st->execute([(int)strtotime('-' . self::JAHRE . ' year', Zeiten::jetzt())]);
+        $st->execute([$grenze]);
         return $st->rowCount();
     }
 }

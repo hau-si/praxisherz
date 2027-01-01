@@ -4,6 +4,7 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Qualifikationen für Hausbesuche – Akte (Rechte, passende Zeilen), „Mein Bereich“, Verlauf und die Datei für die Basis. Nur erfundene Daten.
 require __DIR__ . '/seiten-hilfe.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
 use PraxisherzPersonal\{Auskunft, Bewerbungen, Kalender, Personal, Qualifikationen, Speicher, Zeiten};
 
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }

@@ -88,7 +88,11 @@ final class Dateien {
     public static function alleWeg(string $art, int $bezug): void { foreach (self::liste($art, $bezug) as $d) self::weg($d); }
 
     /** Reste abgebrochener Übertragungen nach einem Tag. */
-    public static function aufraeumen(): void { foreach (glob(Speicher::ordner('tmp') . '/datei-*') ?: [] as $f) if (is_file($f) && filemtime($f) < time() - 86400) @unlink($f); }
+    public static function aufraeumen(): void {
+        $grenze = qm_modul()->fristen()->grenze('import');
+        if ($grenze === null) return;
+        foreach (glob(Speicher::ordner('tmp') . '/datei-*') ?: [] as $f) if (is_file($f) && filemtime($f) < $grenze) @unlink($f);
+    }
 
     /** Datei ausliefern, Videos auch in Ausschnitten (Range), damit der Browser springen kann. */
     public static function senden(array $d, string $bereich): never {

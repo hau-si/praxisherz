@@ -107,10 +107,10 @@ check($d->liegen() === [], 'verworfen');
 // ---- Textbausteine ----
 check(Besuchsdoku::bausteine(['Herz | Herz: rhythmisch.', 'Trinkt wenig.', '| x', ' ']) === [['Herz', 'Herz: rhythmisch.'], ['Trinkt wenig.', 'Trinkt wenig.'], ['x', 'x']], 'Kurz | Text');
 check(Besuchsdoku::bausteine(['Wunde | Wunde: '])[0][1] === 'Wunde: ', 'Leerzeichen am Ende bleibt: Dort schreibt man weiter');
-$h->dokuEinstellen(['anamnese' => '', 'befund' => "Herz | Herz: rhythmisch.\n\n", 'therapie' => 'Verband', 'doku' => '20']);
-$h->einstellungenSpeichern(['mitnehmen' => 'Lampe', 'danach' => 'Rezept', 'behalten' => '30']);
+$env->db->store('hausbesuche.einst', '{"doku":20}');
+$h->dokuEinstellen(['anamnese' => '', 'befund' => "Herz | Herz: rhythmisch.\n\n", 'therapie' => 'Verband']);
+$h->einstellungenSpeichern(['mitnehmen' => 'Lampe', 'danach' => 'Rezept']);
 check($h->bausteine() === ['anamnese' => [], 'befund' => [['Herz', 'Herz: rhythmisch.']], 'therapie' => [['Verband', 'Verband']]] && $h->einstellungen()['doku'] === 20 && $h->einstellungen()['mitnehmen'] === ['Lampe'], 'beide Formulare lassen einander stehen');
-$wirft(static fn() => $h->dokuEinstellen(['doku' => '3']), '14 bis 365');
 
 // ---- Im Browser: Karte, Speichern beim Tippen, Weg zum Modul Telefon, Druck, Rechte ----
 $b = $h->vormerken($eva, ['tag' => 'heute', 'grund' => 'Kontrolle'], 'Carla')['id'];

@@ -1,5 +1,11 @@
 # Kalender – Release-Notizen
 
+## 0.1.3-beta.3
+
+- **Löschfristen** stellt ein Admin jetzt unter Einrichtung → Übersichten → Löschfristen ein, mit Anzahl und belegtem Platz. Bisherige Werte gelten weiter.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.2
 
 - Die Laborliste öffnet sich mit einem Klick auf den Tropfen oben am Tag, von heute aus gleich für den nächsten Praxistag.

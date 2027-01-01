@@ -13,6 +13,8 @@ file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med' => ['base_
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const ALLE = 'auftrag,befund,bausteine';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 
 /** Ruft eine Seite auf; Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
@@ -27,7 +29,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ($roh !== null ? ' $GLOBALS["sono_eingabe"] = stream_get_contents(STDIN);' : '')
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["sono_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ($GLOBALS['um'] ?? []) + ['PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
+    $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ($GLOBALS['um'] ?? []) + ['PRAXISHERZ_FRISTEN_DATEI' => (string)getenv('PRAXISHERZ_FRISTEN_DATEI'), 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
@@ -66,8 +68,9 @@ check(str_contains((string)db($dir)->query('SELECT plaetze FROM geraete')->fetch
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'geraet', 'g' => '0', 'name' => 'Zwei', 'ae' => 'HS40']));
 check(str_contains(ort($o), 'fehler='), 'doppeltes Gerät wird gemeldet');
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'beides', 'ablage_ordner' => 'Sono/Praxis']));
-$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'aufbewahrung', 'behalten_monate' => '24', 'warteliste_stunden' => '8']));
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'aufbewahrung', 'behalten_monate' => '99', 'warteliste_stunden' => '8']));
 check(str_contains(ort($o), 'ok=') && str_ends_with(trim(ort($o)), '#aufbewahrung'), 'Aufbewahrung: zurück zum selben Teil: ' . ort($o));
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('behalten_monate', '24')");      // aus der Zeit vor den zentralen Löschfristen
 $werte = static fn(): array => db($dir)->query('SELECT name, wert FROM einstellungen')->fetchAll(PDO::FETCH_KEY_PAIR);
 $e = $werte();
 check($e['behalten_monate'] === '24' && $e['warteliste_stunden'] === '8' && $e['clips'] === 'beides' && $e['ablage_ordner'] === 'Sono/Praxis', 'Aufbewahrung ändert nur ihre Felder');
@@ -76,8 +79,8 @@ $e = $werte();
 check($e['behalten_monate'] === '24' && $e['warteliste_stunden'] === '8' && $e['clips'] === 'einzel' && $e['ablage_ordner'] === 'Sono/Praxis', 'Bilder speichern setzt die Aufbewahrung nicht zurück');
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'aufbewahrung', 'warteliste_stunden' => '8']));
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'bilder', 'clips' => 'beides']));
-check($werte()['behalten_monate'] === '24', 'fehlendes Feld bleibt, wie es war');
-check(code(aufruf($dir, '/sono/einstellungen', ALLE, 'mitarbeiter', $post(['aktion' => 'aufbewahrung', 'behalten_monate' => '1']))) === 403 && $werte()['behalten_monate'] === '24', 'Aufbewahrung nur für Admins');
+check($werte()['behalten_monate'] === '24', 'früherer Wert bleibt, das Modul ändert ihn nicht mehr');
+check(code(aufruf($dir, '/sono/einstellungen', ALLE, 'mitarbeiter', $post(['aktion' => 'aufbewahrung', 'warteliste_stunden' => '1']))) === 403 && $werte()['warteliste_stunden'] === '8', 'Aufbewahrung nur für Admins');
 // Einstellungen nach Thema: Reihenfolge und alle bisherigen Kennungen
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
 $lage = array_map(static fn(string $id): int|false => strpos($o, ' id="' . $id . '"'), ['g-geraet', 'geraete', 'zustand', 'messwerte', 'g-bilder', 'bilder', 'uebernahme', 'pdf', 'tirads', 'akte', 'aufbewahrung']);
@@ -85,6 +88,7 @@ $sortiert = $lage; sort($sortiert);
 check(!in_array(false, $lage, true) && $lage === $sortiert && substr_count($o, 'class="einst-thema"') === 2, 'Themen und Teile: ' . json_encode($lage));
 check(str_contains($o, 'unter Einrichtung → Module → Sono auf „Mehr“') && !str_contains($o, 'unter Einrichtung → Dienste'), 'Weg zum Neustart');
 check(str_contains($o, 'Ohne Netzwerkordner bleiben alle Bilder auf dem Server (Einstellungen → Bilder und Netzwerkordner)'), 'Aufbewahrung ohne Netzwerkordner');
+check(str_contains($o, '<a href="/verwaltung/uebersichten">Einrichtung → Übersichten</a>') && !str_contains($o, 'behalten_monate'), 'Löschfristen nur in der Basis');
 // Empfang aus: oben in der Spalte mit Folge und Weg, für alle
 $o = aufruf($dir, '/sono/', 'auftrag');
 check(str_contains($o, '<p class="error" role="alert">Der Empfang für die Sonogeräte läuft nicht, neue Bilder kommen nicht an (Einrichtung → Module → Sono).</p>') && strpos($o, 'neue Bilder kommen nicht an') < strpos($o, 'id="so-liste"'), 'Hinweis Empfang');

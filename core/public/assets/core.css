@@ -2623,3 +2623,20 @@ fieldset.api-zu * { cursor: not-allowed; }
 }
 /* Handy: Der Anlass im Recall bricht um, statt mit „…“ zu enden */
 .patient-karte.handy .pk-reihe > li.pk-recall { white-space: normal; } .patient-karte.handy .pk-reihe > li.pk-recall > span { padding: 4px 0; overflow: visible; }
+/* Einrichtung → Übersichten → Löschfristen (Entwurf A, 01.01.2027): eine Karte je Modul, ein Speichern-Knopf für alle */
+.fr-zahlen { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0 0 12px; } .fr-zahlen div[hidden] { display: none; } .fr-zahlen dt { font-size: 14px; color: var(--muted); } .fr-zahlen dd { margin: 0; font-size: 18px; font-weight: 650; }
+.fr-reicht { margin: 0 0 6px; } .fr-reicht.warn { padding: 10px 14px; border-radius: 10px; background: var(--gelb-1); color: var(--gelb-5); font-weight: 650; }
+.fr-ruht { border-color: var(--gelb-3); background: var(--gelb-1); } .fr-ruht h2 { margin-top: 0; } .fr-ruht form { margin: 0; }
+.fr-suche { margin: 0 0 14px; } .fr-suche[hidden], .fr-leer[hidden] { display: none; } .fr-suche input { max-width: 420px; margin: 0; }
+.fr-karte > h2 { margin-top: 0; } .fr-karte details.fold { margin-top: 8px; }
+.fr-zeile { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 4px 24px; align-items: center; padding: 12px 0; border-top: 1px solid var(--grau-4); } .fr-zeile:first-child { border-top: 0; }
+.fr-was { min-width: 0; overflow-wrap: break-word; } .fr-was label { display: inline; margin: 0; font-weight: 600; }
+.fr-info { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); } .fr-info[hidden] { display: none; } .fr-bald, .fr-nie { color: var(--gelb-5); }
+.fr-wahl select { width: 100%; margin: 0; } .fr-wahl .button { margin: 4px 0 0; } .fr-wert { display: block; overflow-wrap: break-word; }
+.fr-zeile.geaendert .fr-wahl select { border-color: var(--teal); background: var(--gruen-1); }
+.fr-speichern { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; margin: 14px 0 0; padding: 12px 24px; border: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--weiss); } .fr-speichern button { margin: 0; }
+.fr-frage ul { margin: 0 0 14px; padding-left: 20px; } .fr-frage li { margin: 0 0 10px; } .fr-knoepfe { display: flex; flex-wrap: wrap; gap: 10px; } .fr-knoepfe > * { margin: 0; }
+@media (max-width: 760px) {
+  .fr-zeile { grid-template-columns: minmax(0, 1fr); gap: 8px; } .fr-wahl select, .fr-suche input { min-height: 44px; max-width: none; } .fr-bald button.link { min-height: 44px; }
+  .fr-speichern { bottom: calc(66px + env(safe-area-inset-bottom)); padding: 10px 14px; } .fr-speichern button, .fr-knoepfe > * { flex: 1 1 140px; min-height: 44px; } .fr-zahlen { gap: 10px 24px; }
+}

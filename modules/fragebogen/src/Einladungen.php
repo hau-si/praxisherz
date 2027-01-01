@@ -31,24 +31,22 @@ final class Einladungen {
     public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
         'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
 
-    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, ohne_tage:int, automatisch:bool, pruefung_sperre:bool, kontakt_telefon:string, kontakt_email:string, kontakt_wer:string, kontakt_wann:int} */
+    /** @return array{faktor:string, link_tage:int, automatisch:bool, pruefung_sperre:bool, kontakt_telefon:string, kontakt_email:string, kontakt_wer:string, kontakt_wann:int} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('einstellungen'), true);
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'ohne_tage' => $zahl('ohne_tage', 90, 7, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
+            'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
             'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage',
             // Die Regeln ändern nur Admins (public/index.php); wer sie zuletzt wann geändert hat
             'kontakt_wer' => is_string($d['kontakt_wer'] ?? null) ? $d['kontakt_wer'] : '', 'kontakt_wann' => is_int($d['kontakt_wann'] ?? null) ? $d['kontakt_wann'] : 0];
     }
 
     /** Teile der Einstellungen: je Formular die Felder, die es ändert. */
-    private const TEILE = ['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email'],
-        'aufbewahrung' => ['behalten_tage', 'abgelaufen_tage', 'ohne_tage']];
+    private const TEILE = ['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email']];
     /** Feld => [kleinster, größter Wert, Name in der Meldung] */
-    private const TAGE = ['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'],
-        'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen'], 'ohne_tage' => [7, 365, 'Löschen ohne Zuordnung']];
+    private const TAGE = ['link_tage' => [1, 90, 'Gültigkeit des Links']];
 
     /** Speichert genau einen Teil (Schlüssel aus TEILE); alles andere bleibt, wie es ist. Ein fehlendes Häkchen des Teils heißt „aus“. */
     public static function einstellungenSpeichern(string $teil, array $p, string $wer = ''): void {
@@ -67,7 +65,7 @@ final class Einladungen {
             }
         }
         if ($teil === 'kontaktdaten') { $o['kontakt_wer'] = mb_substr($wer, 0, 80); $o['kontakt_wann'] = time(); }
-        Speicher::setzen('einstellungen', (string)json_encode($o, JSON_UNESCAPED_UNICODE));
+        Speicher::setzen('einstellungen', (string)json_encode($o + Aufbewahrung::behalten('einstellungen'), JSON_UNESCAPED_UNICODE));
     }
 
     /** Fehlende Handynummer bzw. E-Mail-Adresse an einer offenen Einladung nachtragen, damit der Link dorthin gehen kann. */
@@ -929,25 +927,22 @@ final class Einladungen {
         return ['ok' => true, 'meldung' => '', 'neu' => $neu, 'verworfen' => $verworfen];
     }
 
-    /** Zurückgezogene Einladungen nach so vielen Tagen löschen; eine kürzere Frist der Praxis für abgelaufene gilt auch hier. */
-    public const ZURUECK_TAGE = 7;
-
-    public static function zurueckTage(): int { return min(self::ZURUECK_TAGE, self::einstellungen()['abgelaufen_tage']); }
-
-    /** Abgelaufene Einladungen markieren (Schlüssel löschen); nach den eingestellten Fristen ganz löschen. */
+    /** Abgelaufene Einladungen markieren (Schlüssel löschen); nach den Löschfristen (Aufbewahrung) ganz löschen. */
     public static function aufraeumen(?int $jetzt = null): void {
         $jetzt ??= time();
-        $e = self::einstellungen();
         $pdo = Speicher::pdo();
         // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('UPDATE einladungen SET geheim = \'\', anhang = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Anlagen::FERTIG . ' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelaufen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        $weg = static function (string $name, string $wo) use ($pdo, $jetzt): void {
+            if (($g = Aufbewahrung::grenze($name, $jetzt)) !== null) $pdo->prepare('DELETE FROM einladungen WHERE ' . $wo . ' < ?')->execute([$g]);
+        };
+        $weg('abgelegt', 'status = \'abgelegt\' AND daten = \'\' AND ' . Anlagen::FERTIG . ' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt');
+        $weg('abgelaufen', 'status = \'abgelaufen\' AND weg_offen = 0 AND geaendert');
         // weg_offen = 1: Der Briefkasten hat das Löschen noch nicht bestätigt; so lange bleibt die Einladung stehen, sonst fehlte ihm der Auftrag dazu.
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'zurueckgezogen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - self::zurueckTage() * 86400]);
+        $weg('zurueckgezogen', 'status = \'zurueckgezogen\' AND weg_offen = 0 AND geaendert');
         Lehranmeldung::aufraeumen($jetzt);
-        FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
+        FesteLinks::aufraeumen($jetzt);
         Daten::aufraeumen($jetzt);
         Datenschutz::aufraeumen($jetzt);
         Start::aufraeumen($pdo, $jetzt);

@@ -899,12 +899,6 @@ try {
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($aktion, $_POST, $wer);
                     fb_weiter($base . '/einstellungen#' . $aktion, 'einst');
-                case 'aufbewahrung':
-                    // Fristen der Einladungen und der Scores stehen in einem Formular: alles oder nichts
-                    $darf($r['admin']);
-                    if (!isset($_POST['verlauf_tage'])) throw new InvalidArgumentException('Bitte alle Fristen angeben.');
-                    Speicher::zusammen(static function (): void { Einladungen::einstellungenSpeichern('aufbewahrung', $_POST); Scores::einstellungenSpeichern(['verlauf_tage' => $_POST['verlauf_tage']]); });
-                    fb_weiter($base . '/einstellungen#aufbewahrung', 'einst');
                 case 'stiftdaten':
                     $darf($r['admin']);
                     Speicher::setzen('stift_im_pdf', ($_POST['stift_im_pdf'] ?? '') === '1' ? '1' : '');

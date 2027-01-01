@@ -116,7 +116,7 @@ function test_leise(): void {
 }
 
 function test_zeit_und_bremse(): void {
-    check(Notruf::DAUER === 15 * 60 && Notruf::TAGE === 30, '15 Minuten, 30 Tage');
+    check(Notruf::DAUER === 15 * 60, '15 Minuten');
     [$env, $n, $pc] = nr_env();
     an($n, $pc);
     spaeter(60);
@@ -135,7 +135,7 @@ function test_zeit_und_bremse(): void {
     check($still !== '', 'ein leiser Ruf geht immer ohne sichtbare Nachfrage hinaus');
     $n->beenden($still, 'fehlalarm', 'Anna');
     check(isset($n->ausloesen('laut', $g, 'anna', 'Anna', '', true)['id']) && isset($n->ausloesen('laut', $n->geraet($pc['Sprechzimmer 2']), 'ben', 'Ben')['id']), 'nie gesperrt, andere nicht betroffen');
-    spaeter(Notruf::TAGE * 86400 + 1);
+    spaeter(30 * 86400 + 1);
     $n->rahmen(null, 'x');
     check((int)$env->db->one('SELECT COUNT(*) n FROM notrufe')['n'] === 0 && (int)$env->db->one('SELECT COUNT(*) n FROM notruf_geraete')['n'] === 0, 'nach 30 Tagen gelöscht, auch ohne Seite des Protokolls');
 }
@@ -248,7 +248,7 @@ function test_schnittstellen(): void {
     check($x['an'] === true && $x['raum'] === 'Labor' && count($x['rufe']) === 2 && $x['rufe'][0]['eigen'], 'der Agent bekommt die Lage mit seiner Abfrage');
 
     // Einstellungen
-    check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=notruf')->body, 'Protokoll der letzten 30 Tage') && str_contains($b->last->body, '<kbd>N</kbd>'), 'Seite');
+    check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=notruf')->body, 'Aufbewahrt: 30 Tage.') && str_contains($b->last->body, '<kbd>N</kbd>'), 'Seite');
     check($b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'notruf-aus'])->status === 303 && !str_contains($b->get('/')->body, 'data-notruf='), 'aus: keine Knöpfe, keine Abfrage');
     check(json_decode($b->get('/notruf')->body, true) === ['aus' => true, 'rufe' => [], 'vorbei' => []], 'aus: offene Seiten räumen ihre Fenster weg');
     [$s, $j] = $ruf('/notruf', ['aktion' => 'ausloesen', 'art' => 'laut'], ['x-praxisherz-csrf' => $m[1]]);

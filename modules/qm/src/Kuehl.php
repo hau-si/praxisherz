@@ -17,7 +17,6 @@ final class Kuehl {
     public const LUECKE_AB = 7200;
     public const MAX_KUEHLSCHRAENKE = 12;
     public const VORGABE = ['min' => 200, 'max' => 800, 'toleranz' => 0];
-    public const JAHRE = 5;
     public const TEXT_MAX = 500;
     /** Letzte Sekunde eines Ereignisses: Der Wert, der es beendet, gehört nicht mehr dazu (sonst zählte ein Ende um 00:00 Uhr zum nächsten Tag). */
     private const SCHLUSS = "(CASE WHEN ende = 0 THEN letzte WHEN art = 'luecke' OR ende > letzte THEN ende - 1 ELSE ende END)";
@@ -633,20 +632,17 @@ final class Kuehl {
 
     // ---- Aufbewahrung ------------------------------------------------------------------------------------------------
 
-    public static function jahre(): int { return max(1, min(20, (int)self::einst('kuehl_jahre', (string)self::JAHRE))); }
-
-    public static function jahreSetzen(mixed $j): void {
-        if (!is_scalar($j) || !preg_match('/^\d{1,2}$/D', (string)$j) || (int)$j < 1 || (int)$j > 20) throw new \InvalidArgumentException('Bitte 1 bis 20 Jahre eintragen.');
-        self::einstSetzen('kuehl_jahre', (string)(int)$j);
-        self::einstSetzen('kuehl_aufgeraeumt', '');
-    }
+    /** Löschfrist, die das Modul bis zu den zentralen Fristen selbst speicherte (Jahre); null = nie eingestellt. */
+    public static function fristBisher(): ?int { $j = self::einst('kuehl_jahre'); return $j === '' ? null : max(0, (int)$j); }
 
     /** Einmal am Tag: einzelne Werte und PDF-Belege nach der Frist löschen; Tageswerte, Abweichungen und Antworten bleiben. */
     public static function aufraeumen(): void {
         $heute = self::tagVon(self::jetzt());
         if (self::einst('kuehl_aufgeraeumt') === $heute) return;
+        $grenze = qm_modul()->fristen()->tag('kuehl_werte', self::fristBisher(), self::jetzt());
+        if ($grenze === null) return;
         self::einstSetzen('kuehl_aufgeraeumt', $heute);
-        $ab = self::tagBeginn(date('Y-m-01', (int)strtotime($heute . ' 12:00:00 -' . self::jahre() . ' years')));
+        $ab = self::tagBeginn(substr($grenze, 0, 7) . '-01');      // ganze Monate
         if ($ab <= self::werteAb()) return;
         self::sperre(static function () use ($ab): void {
             self::einstSetzen('kuehl_werte_ab', (string)$ab);

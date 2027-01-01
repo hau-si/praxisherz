@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.3-beta.2
+
+- **Löschfristen** für erledigte Anliegen, Papierkorb, Aufnahmen, Wahlprotokoll, Statistik und kurzen Verlauf stellen Sie jetzt unter Einrichtung → Übersichten → Löschfristen ein, fast alle auch „unbegrenzt“, mit Platzbedarf. Ohne Ihr Zutun bleiben die bisherigen Fristen.
+- Die Listen „Erledigt“ und „Papierkorb“ zeigen die letzten 1.000 Anliegen.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.1
 
 - Die Liste der Anliegen nennt Patienten wie die Patientenkarte: „Nachname, Vorname“. Die Suche findet beide Reihenfolgen.

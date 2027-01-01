@@ -6,7 +6,6 @@ namespace PraxisherzAuswertung;
 final class Einst {
     public const SCHWELLEN = [10, 15, 20, 25, 30, 40, 50];
     public const MINDEST = [10, 20, 30, 50, 100];
-    public const AUFHEBEN = [0, 3, 5, 10];
 
     public static function lesen(string $name, mixed $sonst = null): mixed {
         // Eine Seite fragt dieselben Einstellungen tausendfach: alle auf einmal lesen, jede einmal auspacken
@@ -24,8 +23,8 @@ final class Einst {
     public static function mindest(): int { return (int)self::lesen('mindest', 20); }
     /** Zahlen je Benutzer (alle Beschäftigten): ab Werk aus. */
     public static function jeBenutzer(): bool { return self::lesen('je_benutzer', false) === true; }
-    /** Jahre, nach denen eingelesene Quartale gelöscht werden; 0 = nie. */
-    public static function aufheben(): int { return (int)self::lesen('aufheben', 0); }
+    /** Löschfrist der Quartale, wie sie früher hier eingestellt wurde: null = nie gewählt, 0 = nie löschen. Sie gilt weiter, bis die Praxis unter Einrichtung → Übersichten eine andere festlegt. */
+    public static function fristBisher(): ?int { $w = self::lesen('aufheben'); return is_int($w) ? max(0, $w) : null; }
 
     /** @return array<string, array{login:string, name:string}> Kürzel aus T2med → Person */
     public static function personen(): array { return (array)self::lesen('personen', []); }

@@ -12,7 +12,7 @@ namespace PraxisherzKasse;
  */
 final class Laborauftraege {
     public static string $austausch = '/var/spool/praxisherz/austausch/kalender_kasse';
-    /** So lange nach dem Termin bleibt ein Auftrag (Nachfragen, offene Überweisung). Abgesagt und nie bezahlt: Name und Werte sind sofort weg. */
+    /** In der Spalte bis steht der Termin und so viele Tage dazu. Wie lange ein Auftrag wirklich bleibt, sagt die Löschfrist „laborauftraege“ (weg()). Abgesagt und nie bezahlt: Name und Werte sind sofort weg. */
     public const BEHALTEN_TAGE = 90;
     /** Mehr Zeilen nimmt der Vertrag nicht (Seite::MAX_LEISTUNGEN im Modul Signatur) */
     public const ZEILEN_MAX = 60;
@@ -92,15 +92,22 @@ final class Laborauftraege {
             return;
         }
         $bis = (new \DateTimeImmutable($w['termin']['tag']))->modify('+' . self::BEHALTEN_TAGE . ' days')->format('Y-m-d');
-        if ($bis < $this->heute()) return;
+        if (($weg = $this->weg()) !== null && $bis < $weg) return;
         $this->db->query('INSERT INTO laborauftraege(kennung,fassung,pruef,daten,gilt,bis) VALUES(?,?,?,?,1,?)
             ON CONFLICT(kennung) DO UPDATE SET fassung=excluded.fassung,pruef=excluded.pruef,daten=excluded.daten,gilt=1,bis=excluded.bis', [$kennung, $w['fassung'], $d['pruef'], $this->geheim($w), $bis]);
+    }
+
+    /** Was in der Spalte bis davor liegt, ist über die Löschfrist hinaus; null = nichts löschen */
+    private function weg(): ?string {
+        $tag = Aufbewahrung::tag('laborauftraege');
+        return $tag === null ? null : (new \DateTimeImmutable($tag))->modify('+' . self::BEHALTEN_TAGE . ' days')->format('Y-m-d');
     }
 
     /** Nach Ablauf der Frist verschwindet der Auftrag, auch wenn es das Modul Kalender nicht mehr gibt. Wirft nie. */
     private function loeschen(): void {
         try {
-            foreach ($this->db->query('SELECT kennung FROM laborauftraege WHERE bis < ?', [$this->heute()])->fetchAll() as $z) {
+            if (($weg = $this->weg()) === null) return;
+            foreach ($this->db->query('SELECT kennung FROM laborauftraege WHERE bis < ?', [$weg])->fetchAll() as $z) {
                 @unlink(self::$austausch . '/stand/' . $z['kennung'] . '.json');
                 $this->db->query('DELETE FROM laborauftraege WHERE kennung=?', [$z['kennung']]);
             }

@@ -36,6 +36,9 @@ final class Connections {
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'texte' => is_array($s['texte'] ?? null) ? $s['texte'] : null,
+            // Löschfristen: null = der root-Dienst ist noch zu alt; stand '' = noch nie etwas verteilt
+            'fristen' => is_string($s['fristen']['stand'] ?? null) ? ['stand' => $s['fristen']['stand'], 'ruht' => ($s['fristen']['ruht'] ?? true) !== false] : null,
+            'fristen_fehler' => is_array($s['fristen_fehler'] ?? null) ? $s['fristen_fehler'] : null,
             'virenschutz' => is_array($s['virenschutz'] ?? null) ? $s['virenschutz'] + ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0] : ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0],
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
@@ -402,6 +405,9 @@ final class Connections {
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
     public function saveZeiten(array $paket): void { $this->write(['action' => 'zeiten', 'daten' => $paket]); }
+
+    /** Löschfristen (Paket aus Fristen::paket) an alle Module verteilen lassen. */
+    public function saveFristen(array $paket): void { $this->write(['action' => 'fristen', 'daten' => $paket]); }
 
     /** Texte und Signatur (Paket aus Texte::paket) an die Module verteilen lassen. */
     public function saveTexte(array $paket): void { $this->write(['action' => 'texte', 'daten' => $paket]); }

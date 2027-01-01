@@ -57,7 +57,7 @@ class Auskunft(unittest.TestCase):
                 self.assertIn(ordner.name, PFADE, 'neues Modul: src/Auskunft.php anlegen und hier eintragen')
                 roh = self.auskunft(ordner.name)
                 pfad = re.search(r'^path = "(/[^"]*)"', (ordner / 'module.toml').read_text(), re.M).group(1)
-                gut = check_auskunft(json.dumps(roh), pfad)
+                gut = check_auskunft(json.dumps(roh), pfad, ordner.name)
                 for art in ('fristen', 'ki', 'mails'):
                     self.assertEqual(len(gut[art]), len(roh['auskunft'][art]), art)
                     for a, b in zip(gut[art], roh['auskunft'][art], strict=True):
@@ -87,10 +87,7 @@ class Auskunft(unittest.TestCase):
 
     def test_telefon_werte(self):
         nach = [z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']]
-        tage = [konstante('modules/telefon/lib/anlage.py', n) for n in ('ERLEDIGT_TAGE', 'TON_TAGE', 'WAHLPROTOKOLL_TAGE')]
-        self.assertEqual(nach[:3], [f'{tage[0]} Tagen', f'{tage[1]} Tagen, wenn erledigt', f'{tage[2]} Tagen'])   # Aufnahmen offener Anliegen bleiben
-        self.assertEqual(konstante('modules/telefon/lib/telefon-ereignisse', 'AUFBEWAHREN') // (366 * 86400), 2)
-        self.assertEqual(nach[3], '2 Jahren')
+        self.assertEqual(nach[:5], ['7 Tagen', '7 Tagen', '14 Tagen, wenn erledigt', '30 Tagen', '24 Monaten'])   # Aufnahmen offener Anliegen bleiben
         fristen = {z['was']: z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']}
         self.assertEqual(fristen['Anmeldungen der Telefone an der Anlage (Nebenstelle, Adresse)'], f"{konstante('modules/telefon/lib/anlage.py', 'ANMELDUNG_TAGE')} Tagen")
         self.assertEqual(fristen['Tagesliste der Anrufer (Rufnummern)'], '20 Uhr am nächsten Praxistag')
@@ -103,8 +100,9 @@ class Auskunft(unittest.TestCase):
 
     def test_sono_werte(self):
         nach = {z['was']: z['nach'] for z in self.auskunft('sono')['auskunft']['fristen']}
-        for was, name in (('Aus dem Netzwerkordner zurückgeholte Bilder', 'GEHOLT_TAGE'), ('Nicht lesbare Dateien vom Gerät', 'FEHLER_TAGE')):
-            self.assertEqual(nach[was], f"{konstante('modules/sono/lib/sonodienst.py', name)} Tagen")
+        self.assertEqual(nach['Aus dem Netzwerkordner zurückgeholte Bilder'], '7 Tagen')
+        self.assertEqual(nach['Nicht lesbare Dateien vom Gerät'], '30 Tagen')
+        self.assertEqual(nach['Bilder auf dem Server (danach nur noch im Netzwerkordner)'], '', 'ab Werk unbegrenzt')
 
     def test_kasse_buchhaltung(self):
         # Mit eingeschalteter Buchhaltung (PDF mitgeben) bleiben bezahlte Rechnungen länger liegen als im Eingang eingestellt.

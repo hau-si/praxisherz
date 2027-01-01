@@ -17,6 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LIB = HERE.parent / 'lib'
+sys.path.insert(0, str(HERE.parents[2] / 'tests'))
+from fristen_attrappe import attrappe  # noqa: E402
 
 
 def lade(name, datei):
@@ -248,9 +250,26 @@ class Statistik(unittest.TestCase):
         self.assertEqual(con.execute("SELECT id, ergebnis, sekunden FROM warten WHERE id LIKE 'q:7_.1'").fetchall(), [('q:71.1', 'rueckruf', 130)])
         roh = (t / 'statistik.sqlite').read_bytes()
         self.assertNotIn(b'01701234567', roh)
-        ereignisse.aufraeumen(con, jetzt + 3 * 366 * 86400)
+        with attrappe({}):
+            ereignisse.aufraeumen(con, jetzt + 3 * 366 * 86400)
         con.commit()
         self.assertEqual(con.execute('SELECT COUNT(*) FROM anrufe').fetchone()[0], 0)
+
+    def test_statistik_loeschfrist(self):
+        """Ab Werk 24 Monate, mindestens 732 Tage wie früher; einstellbar, auch unbegrenzt; im Zweifel bleibt alles."""
+        jetzt, alter = 1_790_000_000, (10, 200, 725, 760, 1500)
+        for werte, ruht, tage in (({}, False, 745), ({'telefon.statistik': 3}, False, 100), ({'telefon.statistik': 36}, False, 1100), ({'telefon.statistik': 0}, False, 9999),
+                                  (None, False, 9999), ('{', False, 9999), ({}, True, 9999), ({'telefon.statistik': {'wert': -1, 'ab': 0, 'vorher': None}}, False, 9999)):
+            with self.subTest(f'{werte} {ruht}'), tempfile.TemporaryDirectory() as d, attrappe(werte, ruht):
+                con = ereignisse.db(Path(d) / 'statistik.sqlite')
+                for t in alter:
+                    ereignisse.anruf(con, f'17.{t}', jetzt - t * 86400)
+                    con.execute('INSERT INTO routen VALUES (?, ?)', (f'17.{t}', 'queue'))
+                    ereignisse.warten_schreiben(con, f'17.{t}', 'angenommen', '5', jetzt - t * 86400)
+                ereignisse.aufraeumen(con, jetzt)
+                n = len([t for t in alter if t < tage])
+                self.assertEqual([con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ('anrufe', 'routen', 'warten')], [n] * 3)
+                con.close()
 
     def test_statistik_aufraeumen_gibt_platz_zurueck(self):
         import uuid
@@ -274,7 +293,8 @@ class Statistik(unittest.TestCase):
             con.commit()
             self.assertEqual(zahlen(), [6000, 6000, 6000])
             voll = f.stat().st_size
-            ereignisse.aufraeumen(con, ab + 4 * 366 * 86400)
+            with attrappe({}):
+                ereignisse.aufraeumen(con, ab + 4 * 366 * 86400)
             con.commit()
             self.assertEqual(zahlen(), [0, 0, 0])
             # Liest gerade jemand, bleibt die Datei, wie sie ist; beim nächsten Mal wird sie kleiner

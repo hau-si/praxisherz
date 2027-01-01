@@ -8,7 +8,7 @@ namespace PraxisherzTelefon;
  * Der Worker legt jeden Vorgang verschlüsselt ab (Format von Kienzlefon: AES-256-CBC, Schlüssel per RSA mit dem öffentlichen
  * Schlüssel des Moduls) unter <daten>/kienzlefon/vorgaenge/<id>.json.enc. Den geheimen RSA-Schlüssel erzeugt diese Klasse einmal;
  * er liegt nur verschlüsselt mit dem Modulschlüssel der Basis vor. Der Worker kann Vorgänge also schreiben, aber nicht lesen.
- * „Erledigt“ verschiebt nach vorgaenge/erledigt/; dort löscht die Pflege nach 7 Tagen (lib/anlage.py, ERLEDIGT_TAGE).
+ * „Erledigt“ verschiebt nach vorgaenge/erledigt/; dort löscht die Pflege nach der Frist „erledigt“ (lib/anlage.py, fristen.json).
  * Inhalte von Vorgängen kommen nie ins Protokoll.
  */
 final class Vorgaenge {
@@ -90,7 +90,7 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage, nicht auf der Liste für den nächsten Kontakt) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage, nicht auf der Liste für den nächsten Kontakt) und kein vergeblicher Anruf daran hängt. Es liegt dann im Papierkorb. Sonst meldet das Telefon
      * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Mit ab (Zeit, höchstens 120 Sekunden voraus) bleibt
      * die Datei bis dahin liegen: So lange kann Dokumente sie mit „Rückgängig“ noch löschen. Liefert die Zahl.
      */
@@ -142,7 +142,7 @@ final class Vorgaenge {
     }
 
     /**
-     * Das ganze E-Mail-Anliegen nach Dokumente geben: Dort wird es weiter bearbeitet, mit dem Patienten von hier und den Notizen. Hier liegt es 7 Tage im
+     * Das ganze E-Mail-Anliegen nach Dokumente geben: Dort wird es weiter bearbeitet, mit dem Patienten von hier und den Notizen. Hier liegt es im
      * Papierkorb (Meldung vor dem Verschieben: Ohne sie bliebe es dort ein Anliegen des Telefons, das es hier nicht mehr gibt).
      */
     public static function nachDokumente(\PraxisherzModul $k, string $id, ?array $patient): void {
@@ -1331,6 +1331,12 @@ final class Vorgaenge {
         $ort = in_array($bereich, ['erledigt', 'papierkorb'], true) ? $bereich : 'offen';
         $dateien = glob(self::ordner() . self::ORTE[$ort] . '/*.json.enc') ?: [];
         if (!$dateien) return [];
+        if ($ort !== 'offen' && count($dateien) > self::ZEIGEN) {        // die zuletzt erledigten bzw. gelöschten: Mit einer langen Frist sind es beliebig viele
+            $zeit = [];
+            foreach ($dateien as $f) $zeit[$f] = (int)@filemtime($f);
+            arsort($zeit);
+            $dateien = array_slice(array_keys($zeit), 0, self::ZEIGEN);
+        }
         $geheim = self::geheimerSchluessel($k);
         $out = [];
         foreach ($dateien as $f) {
@@ -1421,7 +1427,33 @@ final class Vorgaenge {
         return $out;
     }
 
-    /** Seit wann ein Anliegen unter „Erledigt“ liegt (Löschfrist: 7 Tage). */
+    /** Löschfrist als Satz: $mit mit „{frist}“, $ohne, wenn nie gelöscht wird. */
+    public static function fristSatz(string $name, string $mit, string $ohne, bool $nach = false): string {
+        $f = tf_modul()->fristen();
+        return $f->wert($name) === null ? $ohne : str_replace('{frist}', $f->text($name, null, $nach), $mit);
+    }
+
+    /** Was einer Frist unterliegt, für den Platzbedarf: je Anliegen bzw. Aufnahme [Zeit, Bytes]. $name = erledigt | papierkorb | ton. */
+    public static function posten(string $name): \Generator {
+        if ($name !== 'ton') {
+            foreach (glob(self::ordner() . self::ORTE[$name] . '/*.json.enc') ?: [] as $f) {
+                $b = 0;
+                foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) $b += (int)@filesize(substr($f, 0, -strlen('.json.enc')) . $e);
+                yield [(int)@filemtime($f), $b];
+            }
+            return;
+        }
+        foreach (['ready', 'error'] as $st) foreach (glob(self::spoolOrdner() . "/$st/*", GLOB_ONLYDIR) ?: [] as $o) {
+            $id = basename($o);
+            if (is_file(self::pfad($id, 'offen')) || is_file(self::textOrdner() . "/$id.json.enc")) continue;       // offene Anliegen behalten ihre Aufnahme
+            $b = 0;
+            foreach (glob("$o/audio/*") ?: [] as $f) $b += (int)@filesize($f);
+            $t = \DateTimeImmutable::createFromFormat('Ymd_His', substr($id, 0, 15));
+            yield [$t ? $t->getTimestamp() : (int)@filemtime($o), $b];
+        }
+    }
+
+    /** Seit wann ein Anliegen unter „Erledigt“ liegt (ab da läuft die Löschfrist). */
     public static function seitErledigt(string $id): int { return (int)@filemtime(self::pfad($id, 'erledigt')); }
 
     /** Ein Anliegen (wie ein Eintrag von liste()), null wenn es es nicht gibt. */
@@ -1596,7 +1628,7 @@ final class Vorgaenge {
         return self::herkunft($id) === 'email' ? self::mailMelden($id, $nach, ab: $ab) : '';   // E-Mail-Archiv in Dokumente: erledigt, wieder offen oder gelöscht
     }
 
-    // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
+    // ---- Tonaufnahmen (Spool von Kienzlefon, Frist „ton“; lib/anlage.py pflege) --------------------------------------------
     private static function spool(string $id): ?string {
         foreach (['recording', 'queue', 'processing', 'ready', 'error'] as $st) {       // in dieser Reihenfolge wandert ein Anruf
             $d = Anlage::$data . "/kienzlefon/spool/$st/$id";
@@ -1641,7 +1673,7 @@ final class Vorgaenge {
         }
     }
 
-    /** „Löschen“: erst in den Papierkorb (7 Tage, wiederherstellbar), aus dem Papierkorb endgültig (samt Tonaufnahmen). */
+    /** „Löschen“: erst in den Papierkorb (wiederherstellbar), aus dem Papierkorb endgültig (samt Tonaufnahmen). */
     public static function loeschen(string $id): bool {
         return self::gesperrt(static function () use ($id): bool {
             $ort = self::ortOderFehler($id);
@@ -1801,12 +1833,18 @@ final class Vorgaenge {
         return $o;
     }
 
+    /** So viele zuletzt erledigte bzw. gelöschte Anliegen zeigt die Liste; ältere stehen in der Übersicht des Patienten. */
+    public const ZEIGEN = 1000;
+
     /** Stand aller Dateien, aus denen die Listen entstehen, samt der Zahl schon fälliger Wiedervorlagen (die ändert sich ohne neue Datei). */
     public static function listenStand(): string {
         $t = '';
-        foreach (self::ORTE as $o) {
+        foreach (self::ORTE as $ort => $o) {
             $ordner = self::ordner() . $o;
-            foreach (@scandir($ordner) ?: [] as $f) if (preg_match('/\.(json\.enc|stand\.json|kommentare)$/D', $f)) { $s = @stat("$ordner/$f"); $t .= $f . ':' . ($s['mtime'] ?? 0) . ':' . ($s['ino'] ?? 0) . ':' . ($s['size'] ?? 0) . "\n"; }
+            $namen = @scandir($ordner) ?: [];
+            // Viele Erledigte: Jedes Schreiben dort benennt eine Datei um und ändert den Ordner. Die Seite fragt alle paar Sekunden, da zählt nicht jede Datei.
+            if ($ort !== 'offen' && count($namen) > 3 * self::ZEIGEN) { clearstatcache(true, $ordner); $t .= "$ort:" . count($namen) . ':' . (int)@filemtime($ordner) . "\n"; continue; }
+            foreach ($namen as $f) if (preg_match('/\.(json\.enc|stand\.json|kommentare)$/D', $f)) { $s = @stat("$ordner/$f"); $t .= $f . ':' . ($s['mtime'] ?? 0) . ':' . ($s['ino'] ?? 0) . ':' . ($s['size'] ?? 0) . "\n"; }
         }
         $dran = 0;
         foreach (self::wiedervorlagen() as $wv) if (Wiedervorlage::faellig(['wv' => $wv])) $dran++;

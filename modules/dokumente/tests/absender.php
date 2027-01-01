@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use Praxisherz\Core\Verzeichnis;
 use PraxisherzDokumente\{Dokumente, Faxen, Speicher, Wissen};
 
@@ -117,7 +119,7 @@ $x = $neu('fax', '+49307770996');
 Dokumente::angabenSpeichern((int)$x['id'], ['art' => '', 'absender' => 'Sanitätshaus Muster', 'kurz' => '', 'datum' => ''], 'Anna Muster');
 check($kennt('fax:+49307770996'), 'andere Absender lernt es weiter');
 // Aufräumen einmal am Tag: zwei Jahre ungenutzt oder inzwischen Patient
-$alt = time() - (Wissen::WISSEN_TAGE + 1) * 86400;
+$alt = time() - 731 * 86400;
 $merken('fax:+49307770998', 'Lange her', $alt); $merken('fax:+49307770997', 'Kommt noch', $alt);
 $merken('email:erna.mustermann@example.org', 'privat', time()); $merken('scan:erna mustermann', 'privat', time());
 Wissen::anwenden((int)$neu('fax', '+49307770997')['id']);

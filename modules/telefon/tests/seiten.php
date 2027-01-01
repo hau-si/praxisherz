@@ -884,6 +884,13 @@ $c = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
 check(($c['warteschlange']['rueckruf'] ?? null) === ['an' => true, 'minuten' => 3, 'texte' => ['angebot' => 'Rückruf? Bitte die {taste}.']], 'Rückruf gespeichert ' . json_encode($c['warteschlange'] ?? null));
 aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf, 'minuten' => '2']);
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin'), 'name="aktion" value="rueckrufliste"'), 'Haken der Rückrufliste');
+// Kurzer Verlauf: hier nur noch ein und aus, die Frist steht in der Basis
+$kv = aufruf($dir, '/telefon/einstellungen?b=verlauf', '', 'admin');
+check(str_contains($kv, 'value="kurzverlauf"') && str_contains($kv, 'Aufbewahrt: 12 Monate.') && str_contains($kv, 'Einrichtung → Übersichten') && !str_contains($kv, 'name="monate"'), 'Kurzer Verlauf: Schalter und Frist');
+aufruf($dir, '/telefon/einstellungen?b=verlauf', '', 'admin', ['aktion' => 'kurzverlauf', 'praxisherz-csrf' => $csrf]);
+check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=verlauf', '', 'admin'), 'Aufbewahrt:'), 'Kurzer Verlauf aus');
+aufruf($dir, '/telefon/einstellungen?b=verlauf', '', 'admin', ['aktion' => 'kurzverlauf', 'praxisherz-csrf' => $csrf, 'an' => '1']);
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=verlauf', '', 'admin'), 'Aufbewahrt: 12 Monate.'), 'Kurzer Verlauf wieder an');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', 'nebenstellen', 'benutzer', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Haken nur für Admins');
 aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf, 'zu' => '1']);
 check(json_decode((string)file_get_contents("$dir/daten/rueckrufliste.json"), true) === ['an' => false, 'zu' => true, 'mehrfach' => false], 'Haken gespeichert');

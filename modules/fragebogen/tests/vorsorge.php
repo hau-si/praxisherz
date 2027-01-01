@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Gruppe „Vorarzt und Vorsorge“ (src/Vorsorge.php): Muster und Sprachen, Altersgrenzen, „Fragen ergänzen“, Akteneintrag, Kasten für die Abrechnung, Übergabe an das Modul Auswertung. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Ansicht, Boegen, Einladungen, Entwurf, Gliederung, Muster, Scores, Speicher, Vorsorge};
 
 date_default_timezone_set('Europe/Berlin');

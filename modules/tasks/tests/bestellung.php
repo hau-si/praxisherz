@@ -2,6 +2,9 @@
 declare(strict_types=1);
 // Modul tasks: Bestellliste (Lieferanten, Artikel, Melden mit Schutz gegen Doppelbestellung, Bestellen, Zurücknehmen). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzTasks\{Ansicht, Bestellung, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

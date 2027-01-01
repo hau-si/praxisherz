@@ -1,0 +1,10 @@
+{
+  "abgelegt": {"was": "In T2med abgelegte Fragebögen", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true, "hinweis": "maßgeblich ist der Eintrag in der T2med-Akte; Dokumente der Patienten und der Strichverlauf gehen mit dem Fragebogen"},
+  "abgelaufen": {"was": "Abgelaufene Einladungen", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true},
+  "zurueckgezogen": {"was": "Zurückgezogene Einladungen (sobald der Briefkasten sie gelöscht hat)", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "ohne_patient": {"was": "Über feste Links ausgefüllt und keinem Patienten zugeordnet", "einheit": "tage", "vorgabe": 90, "min": 7, "unbegrenzt": true, "hinweis": "mindestens 7 Tage zum Zuordnen; mit offenem Warnzeichen wird nie gelöscht"},
+  "scores_verlauf": {"was": "Verlauf der Scores", "einheit": "tage", "vorgabe": 730, "min": 1, "unbegrenzt": true},
+  "scores_angaben": {"was": "Gemerkte Angaben für die Scores", "einheit": "tage", "vorgabe": 730, "min": 1, "unbegrenzt": true, "nicht_kuerzer_als": ["fragebogen.scores_verlauf"], "hinweis": "nicht kürzer als der Verlauf der Scores"},
+  "datenschutz": {"was": "Abgelaufene Datenschutz-Unterschriften (nur Prüfwerte und Zeiten)", "einheit": "jahre", "vorgabe": 1, "nach": "{dauer} nach dem Ablauf", "wie": "signatur.einwilligungen"},
+  "lehranmeldung": {"was": "Anmeldungen zur Lehrpraxis, die das Modul Personal übernommen hat", "einheit": "tage", "vorgabe": 30, "fest": "nur eine Kopie; die Anmeldung selbst und ihre Frist führt Personal"}
+}

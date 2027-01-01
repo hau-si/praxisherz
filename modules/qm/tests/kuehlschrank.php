@@ -4,6 +4,8 @@ declare(strict_types=1);
 // Praxistage, Nachweis, E-Mail-Weg, Aufbewahrung. Alle Dateien sind hier erzeugt und erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzQm\{Kuehl, KuehlDatei, KuehlEingang, Speicher};
 date_default_timezone_set('Europe/Berlin');
 
@@ -283,8 +285,8 @@ file_put_contents($dir . '/austausch/stand.json', '{"format":1,"postfach":true,"
 check(KuehlEingang::postabruf() === 1780000000, 'Postabruf läuft');
 
 // ---- Aufbewahrung ----
-wirft(fn() => Kuehl::jahreSetzen('0'), 'null Jahre');
-Kuehl::jahreSetzen('1');
+check(Kuehl::fristBisher() === null, 'nie eingestellt');
+Kuehl::einstSetzen('kuehl_jahre', '1');      // früher im Modul eingestellt: gilt weiter
 Kuehl::$jetzt = $t('2027-07-15 09:00:00');
 Kuehl::aufraeumen();
 [$z] = Kuehl::werte($impf, 0, $t('2027-01-01'));
@@ -387,7 +389,7 @@ Kuehl::einstSetzen('kuehl_versuch', 'mail-20260803_091500-dddddddddddd.json');
 check(KuehlEingang::einsammeln() === 0 && glob($dir . '/austausch/mail-*') === [] && str_contains(implode(' ', array_column(KuehlEingang::wartende(), 'meldung')), 'ließ sich nicht einlesen'), 'nach einem Abbruch gemeldet statt endlos wiederholt: ' . json_encode([glob($dir . '/austausch/*'), KuehlEingang::wartende()], JSON_UNESCAPED_UNICODE));
 
 // ---- Tempo: ein Jahr mit 10-Minuten-Werten, dann ein Tag dazu ----
-Kuehl::jahreSetzen('5');
+Kuehl::einstSetzen('kuehl_jahre', '5'); Kuehl::einstSetzen('kuehl_aufgeraeumt', '');
 $gross = Kuehl::speichern(0, ['name' => 'Groß']);
 $z = $w = [];
 for ($i = 0, $a = $t('2024-01-01'); $i < 157680; $i++) { $z[] = $a + $i * 600; $w[] = 500 + $i % 40; }

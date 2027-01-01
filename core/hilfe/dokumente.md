@@ -37,6 +37,8 @@ Klicken Sie auf [[In die Akte]]. Gehört es in keine Akte, zum Beispiel Werbung,
 
 > Klappt nicht: Meldet Praxisherz, dass es diesen PC nicht kennt? Öffnen Sie **Mein Konto → Mein Arbeitsplatz** und klicken Sie auf [[Diesen PC erkennen]]. Danach noch einmal [[In die Akte]]. Das Dokument bleibt so lange offen, es geht nichts verloren.
 
+> Achtung: Steht „Signatur nicht gültig“ an einem Dokument aus KIM, ist nicht sicher, von wem es kommt. Fragen Sie beim Absender nach, bevor Sie es verwenden.
+
 ## Fax oder Dokument verschicken {#senden}
 
 #### Ein Dokument aus dem Posteingang faxen

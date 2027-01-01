@@ -16,6 +16,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LIB = HERE.parent / 'lib' / 'anlage.py'
+sys.path.insert(0, str(HERE.parents[2] / 'tests'))
+from fristen_attrappe import attrappe  # noqa: E402
 
 
 def load(data: Path):
@@ -52,6 +54,9 @@ class Anlage(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.a = load(self.tmp)
+        frist = attrappe({})                      # Löschfristen der Basis: nichts eingestellt
+        frist.__enter__()
+        self.addCleanup(frist.__exit__, None, None, None)
 
     def tearDown(self):
         subprocess.run(['rm', '-r', '--', str(self.tmp)], check=False)
@@ -707,7 +712,7 @@ class Anlage(unittest.TestCase):
         self.assertEqual(sorted(x.name for x in kzf.iterdir()), ['ansagen-ivr-audit.jsonl', 'frisch.jsonl', 'telefonie-audit.jsonl'])
         # Obergrenze: die neuesten Zeilen bleiben
         wahl.write_text(''.join(zeile(1, f'03012345{i:02d}') for i in range(30)), encoding='utf-8')
-        self.assertEqual(self.a.protokoll_kuerzen(wahl, now, hoechstens=10), 20)
+        self.assertEqual(self.a.protokoll_kuerzen(wahl, now - 30 * 86400, hoechstens=10), 20)
         self.assertEqual([json.loads(z)['gewaehlt'] for z in wahl.read_text(encoding='utf-8').splitlines()], [f'03012345{i:02d}' for i in range(20, 30)])
         # Fehlende Datei und Verweis: nichts tun
         self.assertEqual(self.a.protokoll_kuerzen(kzf / 'fehlt.jsonl', now), 0)
@@ -716,7 +721,59 @@ class Anlage(unittest.TestCase):
         (kzf / 'verweis.jsonl').symlink_to(ziel)
         self.assertEqual(self.a.protokoll_kuerzen(kzf / 'verweis.jsonl', now), 0)
         self.assertIn('0301234507', ziel.read_text(encoding='utf-8'))
-        self.assertGreaterEqual(self.a.WAHLPROTOKOLL_TAGE, 7)
+
+    FRISTEN = {'erledigt': 7, 'papierkorb': 7, 'ton': 14, 'wahlprotokoll': 30}
+    ALTER = (1, 9, 20, 50, 300)
+
+    def _rest(self, werte, ruht=False) -> dict:
+        """Je Frist Daten in jedem Alter frisch anlegen, Pflege laufen lassen; liefert je Frist, welche Alter übrig sind."""
+        import datetime
+        now, kzf = time.time(), self.tmp / 'kienzlefon'
+        shutil.rmtree(kzf, ignore_errors=True)
+        for ort in ('erledigt', 'papierkorb'):
+            (kzf / 'vorgaenge' / ort).mkdir(parents=True)
+            for t in self.ALTER:
+                for e in ('json.enc', 'stand.json', 'kommentare'):
+                    f = kzf / 'vorgaenge' / ort / f'20261201_080000_{t:06d}.{e}'
+                    f.write_text('{}')
+                    os.utime(f, (now - t * 86400,) * 2)
+        for t in self.ALTER:
+            d = kzf / 'spool' / 'ready' / (time.strftime('%Y%m%d_%H%M%S', time.localtime(now - t * 86400)) + f'_{t:06d}')
+            (d / 'audio').mkdir(parents=True)
+            (d / 'audio' / 'anliegen.wav').write_bytes(b'x')
+        zeit = {t: datetime.datetime.fromtimestamp(now - t * 86400, datetime.timezone.utc).isoformat() for t in self.ALTER}
+        (kzf / 'telefonie-audit.jsonl').write_text(''.join(json.dumps({'zeit': z, 't': t}) + '\n' for t, z in zeit.items()))
+        with attrappe(werte, ruht):
+            self.a.pflege(now=now)
+        o = {n: sorted({int(f.name.split('.')[0][-6:]) for f in (kzf / 'vorgaenge' / n).iterdir()}) for n in ('erledigt', 'papierkorb')}
+        o['ton'] = sorted(int(d.name[-6:]) for d in (kzf / 'spool' / 'ready').iterdir())
+        o['wahlprotokoll'] = [json.loads(z)['t'] for z in (kzf / 'telefonie-audit.jsonl').read_text().splitlines()]
+        return o
+
+    def _soll(self, **anders) -> dict:
+        return {n: [t for t in self.ALTER if t < anders.get(n, v)] for n, v in self.FRISTEN.items()}
+
+    def test_loeschfristen(self):
+        """Kein Wert, kürzer, länger, unbegrenzt: Jede Frist wirkt nur auf ihre Daten."""
+        self.assertEqual(self._rest({}), self._soll())
+        for name, kurz in (('erledigt', 7), ('papierkorb', 2), ('ton', 2), ('wahlprotokoll', 5)):
+            for wert, gilt in ((kurz, kurz), (100, 100), (0, 9999)):
+                with self.subTest(f'{name} {wert}'):
+                    self.assertEqual(self._rest({f'telefon.{name}': wert}), self._soll(**{name: gilt}))
+        self.assertEqual(self._rest({'telefon.erledigt': 1}), self._soll(), 'nie unter der Untergrenze')
+        # Kürzen gilt erst ab dem beschlossenen Zeitpunkt
+        self.assertEqual(self._rest({'telefon.ton': {'wert': 2, 'ab': int(time.time()) + 3600, 'vorher': None}}), self._soll())
+
+    def test_loeschfristen_im_zweifel_nichts(self):
+        alles = self._soll(**dict.fromkeys(self.FRISTEN, 9999))
+        for name, werte, ruht in (('fehlt', None, False), ('kaputt', '{"fristen":', False), ('ohne Fristen', '{}', False), ('ruht', {}, True),
+                                  ('ungültig', {f'telefon.{n}': {'wert': '7', 'ab': 0, 'vorher': None} for n in self.FRISTEN}, False)):
+            with self.subTest(name):
+                self.assertEqual(self._rest(werte, ruht), alles)
+
+    def test_wahlprotokoll_lange_frist_kuerzt_nicht_nach_zeilen(self):
+        with mock.patch.object(self.a, 'WAHLPROTOKOLL_ZEILEN', 2):
+            self.assertEqual(self._rest({'telefon.wahlprotokoll': 365})['wahlprotokoll'], list(self.ALTER))
 
     def test_status_wenige_aufrufe(self):
         """Der Zustand kostet höchstens vier Aufrufe von Asterisk; läuft die Anlage nicht, nur einen."""
@@ -763,6 +820,9 @@ class KienzlefonBruecke(unittest.TestCase):
         p = mock.patch.dict(os.environ, {'PRAXISHERZ_PATIENTEN_ORDNER': str(self.tmp / 'zentral')})   # Patientenverzeichnis der Basis
         p.start()
         self.addCleanup(p.stop)
+        frist = attrappe({})
+        frist.__enter__()
+        self.addCleanup(frist.__exit__, None, None, None)
 
     def tearDown(self):
         subprocess.run(['rm', '-r', '--', str(self.tmp)], check=False)

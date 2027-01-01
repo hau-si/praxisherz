@@ -480,19 +480,18 @@ final class Scores {
 
     // ---- Einstellungen -------------------------------------------------------------------------------------------------------
 
-    /** @return array{verlauf_tage:int, angaben_tage:int, kuerzel:string} */
+    /** @return array{angaben_tage:int, kuerzel:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('score_einstellungen'), true);
         $d = is_array($d) ? $d : [];
-        return ['verlauf_tage' => is_int($d['verlauf_tage'] ?? null) ? max(1, min(3650, $d['verlauf_tage'])) : 730,
-            'angaben_tage' => is_int($d['angaben_tage'] ?? null) ? max(1, min(3650, $d['angaben_tage'])) : 180,
+        return ['angaben_tage' => is_int($d['angaben_tage'] ?? null) ? max(1, min(3650, $d['angaben_tage'])) : 180,
             'kuerzel' => is_string($d['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/Du', $d['kuerzel']) ? $d['kuerzel'] : 'SCORE'];
     }
 
-    /** Ändert nur die mitgeschickten Angaben (sie stehen in drei Bereichen der Einstellungen: Aufbewahrung, Scores, Kürzel in T2med). */
+    /** Ändert nur die mitgeschickten Angaben (sie stehen in zwei Bereichen der Einstellungen: Scores, Kürzel in T2med). */
     public static function einstellungenSpeichern(array $p): void {
         $o = self::einstellungen();
-        foreach (['verlauf_tage' => 'Aufbewahrung des Verlaufs', 'angaben_tage' => 'Vorbelegen gemerkter Angaben'] as $n => $text) {
+        foreach (['angaben_tage' => 'Vorbelegen gemerkter Angaben'] as $n => $text) {
             if (!isset($p[$n])) continue;
             $w = trim((string)$p[$n]);
             if (!preg_match('/^\d{1,4}$/D', $w) || (int)$w < 1 || (int)$w > 3650) throw new \InvalidArgumentException($text . ': bitte 1 bis 3650 Tage.');
@@ -503,6 +502,6 @@ final class Scores {
             if (!preg_match('/^[A-Za-z0-9ÄÖÜäöü]{1,10}$/Du', $kuerzel)) throw new \InvalidArgumentException('Kürzel für „Scores“: 1 bis 10 Buchstaben oder Ziffern.');
             $o['kuerzel'] = $kuerzel;
         }
-        Speicher::setzen('score_einstellungen', (string)json_encode($o, JSON_UNESCAPED_UNICODE));
+        Speicher::setzen('score_einstellungen', (string)json_encode($o + Aufbewahrung::behalten('score_einstellungen'), JSON_UNESCAPED_UNICODE));
     }
 }

@@ -5,7 +5,7 @@ namespace PraxisherzKalender;
 /**
  * Verpasste und kurzfristig abgesagte oder verschobene Termine zählen, nur als Anzeige für das Team; der Patient erfährt davon nichts. Ab wann das Team jemanden ansprechen soll, regelt Regeln. Vorgabe aus;
  * solange der Schalter aus ist, tut kein Aufruf etwas. „Kurzfristig“ heißt genau: Der Patient hat vorher die Warnung gesehen (terminarten.warn_minuten, 0 = nie). Nie gezählt wird,
- * was die Praxis absagt oder verlegt, und niemand, der nicht sicher feststeht. Eine Zeile hängt an der Person und an der Kennung des Termins; sie bleibt zwölf Monate, auch wenn
+ * was die Praxis absagt oder verlegt, und niemand, der nicht sicher feststeht. Eine Zeile hängt an der Person und an der Kennung des Termins; sie bleibt bis zu ihrer Löschfrist, auch wenn
  * der Termin selbst schon gelöscht ist.
  */
 final class Zaehler {
@@ -64,12 +64,14 @@ final class Zaehler {
         return $o;
     }
 
-    /** „In 12 Monaten: 2 × nicht erschienen, 1 × kurzfristig abgesagt“, '' = nichts */
+    /** „In 12 Monaten: 2 × nicht erschienen, 1 × kurzfristig abgesagt“ (die Löschfrist; ohne sie „Bisher: …“), '' = nichts */
     public static function satz(array $eintraege): string {
         $n = array_count_values(array_column($eintraege, 'was'));
         $t = [];
         foreach (self::WAS as $was => $text) if (!empty($n[$was])) $t[] = $n[$was] . ' × ' . $text;
-        return $t ? 'In 12 Monaten: ' . implode(', ', $t) : '';
+        if (!$t) return '';
+        $f = kal_modul()->fristen();
+        return ($f->wert('zaehler') === null ? 'Bisher' : 'In ' . $f->text('zaehler', null, true)) . ': ' . implode(', ', $t);
     }
 
     /** Graue Zeile am offenen Termin; mit data-kal-p, damit „Namen ausblenden“ sie mit ausblendet */
@@ -97,9 +99,9 @@ final class Zaehler {
         });
     }
 
-    /** Stündliche Pflege, vor dem Löschen von Personen ohne Termin: nach zwölf Monaten weg */
-    public static function loeschen(): void { Speicher::tun('DELETE FROM zaehler WHERE tag < ?', [((int)substr(Zeit::heute(), 0, 4) - 1) . substr(Zeit::heute(), 4)]); }
+    /** Stündliche Pflege, vor dem Löschen von Personen ohne Termin. „termin“ gehört zur Höchstzahl je Quartal (Regeln::merken). */
+    public static function loeschen(): void {
+        if (($tag = kal_modul()->fristen()->tag('zaehler', null, Zeit::jetzt())) !== null) Speicher::tun("DELETE FROM zaehler WHERE was <> 'termin' AND tag < ?", [$tag]);
+    }
 
-    /** Löschfristen für „Einrichtung → Übersichten“. @return list<array{was:string, nach:string, link:string}> */
-    public static function fristen(): array { return self::an() ? [['was' => 'Verpasste und kurzfristig geänderte Termine (Zähler je Patient)', 'nach' => '12 Monaten', 'link' => '/kalender/einstellungen#zaehler']] : []; }
 }

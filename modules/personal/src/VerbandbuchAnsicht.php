@@ -128,7 +128,8 @@ final class VerbandbuchAnsicht {
     }
 
     private static function wasSichtbar(): string {
-        return '<p class="vb-hinweis">' . Ansicht::ico('schloss') . '<span>' . (self::recht() ? 'Sie sehen alle Einträge. Andere sehen nur ihre eigenen.' : 'Sie sehen nur Ihre eigenen Einträge. Alle Einträge sieht nur, wer das Recht dafür hat.') . ' Nach fünf Jahren löscht Praxisherz einen Eintrag von selbst.</span></p>';
+        $nach = pe_modul()->fristen()->wert('verbandbuch');
+        return '<p class="vb-hinweis">' . Ansicht::ico('schloss') . '<span>' . (self::recht() ? 'Sie sehen alle Einträge. Andere sehen nur ihre eigenen.' : 'Sie sehen nur Ihre eigenen Einträge. Alle Einträge sieht nur, wer das Recht dafür hat.') . ($nach === null ? ' Einträge werden nicht von selbst gelöscht.' : ' Nach ' . ($nach === 5 ? 'fünf' : $nach) . ' Jahren löscht Praxisherz einen Eintrag von selbst.') . '</span></p>';
     }
 
     private static function fruehere(array $liste): string {
@@ -184,7 +185,7 @@ final class VerbandbuchAnsicht {
         foreach ($e['nachtraege'] as $n) $o .= '<div class="vb-nachtrag"><small>Nachtrag · ' . pe_h($n['name'] . ', ' . self::uhr($n['zeit'])) . '</small><p>' . nl2br(pe_h($n['text'])) . '</p></div>';
         $o .= '<div class="vb-ergaenzen' . (self::$nachtrag !== null ? ' offen' : '') . '" id="nachtrag">' . str_replace('<form ', '<form autocomplete="off" data-nicht-merken ', Ansicht::form('verband-nachtrag', ['id' => $e['id']], '', $hier))
             . '<label>Nachtrag<textarea name="text" rows="3" maxlength="2000" required>' . pe_h((string)self::$nachtrag) . '</textarea></label><p class="muted">Der Eintrag selbst bleibt unverändert. Ihr Name und die Zeit stehen am Nachtrag.</p><p class="actions"><button class="primary mit-icon">' . Ansicht::ico('haken') . 'Nachtrag speichern</button></p></form></div>';
-        return $o . '<p class="vb-hinweis vb-frist">' . Ansicht::ico('archiv') . '<span>Bleibt fünf Jahre vertraulich gespeichert, bis ' . Personal::d(Verbandbuch::bis($e)) . '. Danach löscht Praxisherz den Eintrag von selbst.</span></p></section>';
+        return $o . '<p class="vb-hinweis vb-frist">' . Ansicht::ico('archiv') . '<span>' . (Verbandbuch::bis($e) === '' ? 'Bleibt vertraulich gespeichert und wird nicht von selbst gelöscht.' : 'Bleibt vertraulich gespeichert, bis ' . Personal::d(Verbandbuch::bis($e)) . '. Danach löscht Praxisherz den Eintrag von selbst.') . '</span></p></section>';
     }
 
     // ---- Druck -----------------------------------------------------------------------------------------------------------------
@@ -206,7 +207,7 @@ final class VerbandbuchAnsicht {
             $o .= '</ul>';
         }
         foreach ($e['nachtraege'] as $i => $n) $o .= ($i === 0 ? '<h2>Nachträge</h2>' : '') . '<div class="vd-nachtrag"><p class="nw-klein">' . pe_h(date('d.m.Y, H:i', $n['zeit']) . ' Uhr · ' . $n['name']) . '</p><p>' . nl2br(pe_h($n['text'])) . '</p></div>';
-        return $o . '<p class="nw-klein">Eingetragen am ' . date('d.m.Y, H:i', $e['erstellt']) . ' Uhr von ' . pe_h($e['von']['name']) . '. Aufbewahrung bis ' . Personal::d(Verbandbuch::bis($e)) . '.</p></body></html>';
+        return $o . '<p class="nw-klein">Eingetragen am ' . date('d.m.Y, H:i', $e['erstellt']) . ' Uhr von ' . pe_h($e['von']['name']) . '.' . (Verbandbuch::bis($e) === '' ? '' : ' Aufbewahrung bis ' . Personal::d(Verbandbuch::bis($e)) . '.') . '</p></body></html>';
     }
 
     // ---- Einstellungen und Hinweis ---------------------------------------------------------------------------------------------

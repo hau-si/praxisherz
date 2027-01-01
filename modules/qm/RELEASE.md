@@ -1,5 +1,11 @@
 # Release-Notizen QM
 
+## 0.1.2-beta.3
+
+- **Löschfristen** für Kühlschrankwerte, Schwarzes Brett, Team-Ecke, Diskussionen und Fortbildungsnachweise sind unter Einrichtung → Übersichten → Löschfristen einstellbar. Bisher Eingestelltes gilt weiter.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.2
 
 - **Team-Ecke auf der Startseite von Praxisherz:** Frage der Woche, eigene Danke-Karten und „Danke sagen“ stehen in der Spalte „Team“. Den Text einer Danke-Karte sieht dort nur, wer sie bekommen hat; Tipps und Lösungen stehen nie da. Braucht die Basis 0.22.4-beta.8.

@@ -59,9 +59,10 @@ final class AntragAnsicht {
         }
         $alt = Antraege::alle(false);
         if ($alt) {
+            $frist = pe_modul()->fristen()->wert('antraege');
             $o .= '<details class="how"><summary>Entschiedene Anträge</summary><ul class="pe-liste">';
             foreach ($alt as $a) $o .= '<li><span class="pe-was">' . pe_h($namen[$a['mitarbeiter']] ?? '') . ' · ' . Antraege::ARTEN[$a['art']] . '<small>' . pe_h(self::text($a)) . '</small></span><span>' . self::status($a) . '</span></li>';
-            $o .= '</ul><p class="pe-hin">Ein Jahr nach der Entscheidung werden Anträge von selbst gelöscht.</p></details>';
+            $o .= '</ul><p class="pe-hin">' . ($frist === null ? 'Entschiedene Anträge werden nicht von selbst gelöscht.' : ($frist === 1 ? 'Ein Jahr' : $frist . ' Jahre') . ' nach der Entscheidung werden Anträge von selbst gelöscht.') . '</p></details>';
         }
         return $o . '</section>';
     }

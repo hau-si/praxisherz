@@ -47,6 +47,9 @@ class Postfach:
         self.nutzer = 'eingang@example.org'
         self.passwort = 'geheim-nur-im-test'
         self.gesehen_nutzer = ''
+        # Störungen: Anmeldung „belegt“, Abmelden scheitert (nichts wird gelöscht), Nachricht wird verweigert bzw. die Verbindung bricht darin ab
+        self.belegt, self.quit_fehler, self.verweigert, self.abbruch = '', False, set(), set()
+        self.geholt: list = []
 
 
 class Pop3(socketserver.StreamRequestHandler):
@@ -75,9 +78,15 @@ class Pop3(socketserver.StreamRequestHandler):
                 box.gesehen_nutzer = rest
                 self.sende('+OK')
             elif befehl == 'PASS':
+                if box.belegt:
+                    self.sende('-ERR ' + box.belegt)
+                    continue
                 angemeldet = nutzer == box.nutzer and rest == box.passwort
                 self.sende('+OK' if angemeldet else '-ERR abgelehnt')
             elif befehl == 'QUIT':
+                if box.quit_fehler:
+                    self.sende('-ERR Löschen gescheitert')
+                    return
                 for nr in weg:
                     box.nachrichten.pop(liste[nr - 1][0], None)
                 self.sende('+OK')
@@ -95,7 +104,15 @@ class Pop3(socketserver.StreamRequestHandler):
                     self.sende(f'{nr} {len(roh)}')
                 self.sende('.')
             elif befehl == 'RETR':
+                uid = liste[int(rest) - 1][0]
+                box.geholt.append(uid)
+                if uid in box.verweigert:
+                    self.sende('-ERR gerade nicht')
+                    continue
                 self.sende('+OK')
+                if uid in box.abbruch:
+                    self.wfile.write(b'From: x@example.org\r\nSubj')
+                    return
                 for z in liste[int(rest) - 1][1].split(b'\r\n'):
                     self.wfile.write((b'.' + z if z.startswith(b'.') else z) + b'\r\n')
                 self.sende('.')
@@ -447,7 +464,7 @@ class Abruf(unittest.TestCase):
             'a5': nachricht('Arztbrief', [('arztbrief.pdf', PDF + b'%zwei', 'application/pdf')], {'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2', 'X-KIM-DecryptionResult': '00'}),
         })
         port = self.starten(Pop3, box)
-        a = self.rufen(self.auftrag(port))
+        a = self.rufen(self.auftrag(port, kim=True))
         self.assertTrue(a['ok'], a)
         self.assertEqual(a['alle'], ['a1', 'a2', 'a3', 'a4', 'a5'])
         stand = {n['kennung']: n['stand'] for n in a['nachrichten']}
@@ -489,6 +506,117 @@ class Abruf(unittest.TestCase):
         # Gewöhnliche E-Mail: keine Prüfung auf Dienste oder Labordaten
         b = self.rufen(self.auftrag(port, kennt=['k1', 'k2', 'k3', 'k5', 'k6']))
         self.assertEqual([(n['kennung'], n['stand']) for n in b['nachrichten']], [('k4', 'ok')])
+
+    KIM = {'kim': True, 'ohne_dienste': ['eAU', 'Arztbrief;Eingangsbest', 'KIM-Mail;Abwesen'], 'nur_dienste': ['Arztbrief', 'eArztbrief', 'KIM-Mail'],
+           'sichere_dienste': ['Arztbrief;VHitG', 'eArztbrief;VHitG', 'KIM-Mail;Default']}
+
+    def test_kim_meldungen_sind_kein_befund(self) -> None:
+        """Fehlermeldungen des Clientmoduls, Berichte, Nichtentschlüsseltes und Eingangsbestätigungen: nie übernehmen, auch nicht mit angehängter PDF."""
+        pdf = [('befund.pdf', PDF, 'application/pdf')]
+        default = {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'}
+
+        def bericht(art: str, status: str = '') -> bytes:
+            return (f'From: MAILER-DAEMON@kim.example.org\r\nSubject: Bericht\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type={art}; boundary="g"\r\n\r\n'
+                    f'--g\r\nContent-Type: text/plain\r\n\r\nBericht\r\n--g\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; x\r\n\r\n{status}\r\n'
+                    '--g\r\nContent-Type: message/rfc822\r\n\r\n').encode() + nachricht('Eigene', pdf) + b'\r\n--g--\r\n'
+        box = Postfach({
+            'f1': nachricht('Fehler', pdf, {**default, 'X-KIM-Fehlermeldung': '4003'}),
+            'f2': nachricht('Fehler ohne Wert', pdf, {'X-KIM-Fehlermeldung': ''}),
+            'f3': bericht('delivery-status', 'Final-Recipient: rfc822; weg@heim.kim.telematik\r\nAction: failed\r\nStatus: 5.1.1'),
+            'f4': bericht('delivery-status', 'Action: delayed\r\nStatus: 4.4.1'),
+            'f5': bericht('disposition-notification'),
+            'e1': nachricht('Nicht entschlüsselt', pdf, {**default, 'X-KIM-DecryptionResult': '04'}),
+            'd1': nachricht('Eingang', pdf, {'X-KIM-Dienstkennung': 'Arztbrief; Eingangsbestätigung;V1.2'}),
+            'd2': nachricht('Abwesend', pdf, {'X-KIM-Dienstkennung': 'KIM-Mail;Abwesend;V1.0'}),
+            'd3': nachricht('Unbekannte Art', pdf, {'X-KIM-Dienstkennung': 'Arztbrief;Neues;V2.0'}),
+            'd4': nachricht('Automatisch', pdf, {**default, 'Auto-Submitted': 'auto-replied'}),
+            'g1': nachricht('Gut', pdf, {**default, 'X-KIM-DecryptionResult': '00', 'X-KIM-IntegrityCheckResult': '01'}),
+            'g2': nachricht('Automatisch erzeugter Befund', pdf, {**default, 'Auto-Submitted': 'auto-generated'}),
+        })
+        # doppelte Kopfzeile mit verschiedenen Werten: gilt als Fehler
+        box.nachrichten['e2'] = b'X-KIM-DecryptionResult: 04\r\n' + box.nachrichten['g1']
+        box.nachrichten['s1'] = b'X-KIM-IntegrityCheckResult: 02\r\n' + box.nachrichten['g1']
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, **self.KIM))['nachrichten']}
+        self.assertEqual({k: x['stand'] for k, x in n.items()}, {'f1': 'fehler', 'f2': 'fehler', 'f3': 'fehler', 'f4': 'leer', 'f5': 'leer', 'e1': 'warten', 'e2': 'warten',
+                                                                'd1': 'dienst', 'd2': 'dienst', 'd3': 'ok', 'd4': 'ok', 'g1': 'ok', 'g2': 'ok', 's1': 'ok'})
+        self.assertEqual({k: x['bleibt'] for k, x in n.items() if x.get('bleibt')}, {'d3': ['dienst'], 'd4': ['antwort'], 's1': ['signatur']})
+        self.assertEqual({k for k, x in n.items() if x['dateien']}, {'d3', 'd4', 'g1', 'g2', 's1'})
+        # eigene Nachricht: Die Fehlermeldung des Clientmoduls wird ihr zugeordnet, auch wenn sie kein genormter Bericht ist
+        eigen = '<176.0a1b@beispiel.kim.telematik>'
+        box.nachrichten = {'u1': nachricht('Fehler', [('original.txt', f'Message-ID: {eigen}'.encode(), 'application/octet-stream')], {'X-KIM-Fehlermeldung': 'X99'})}
+        u = self.rufen(self.auftrag(port, **self.KIM, gesendet=[eigen]))['nachrichten'][0]
+        self.assertEqual((u['unzustellbar'], u['fremd']), ({'kennung': eigen, 'an': '', 'code': ''}, False))
+
+    def test_rest_verhindert_das_loeschen(self) -> None:
+        """Was nicht übernommen wird, steht in „rest“ bzw. „bleibt“; fehlt Inhalt (Word, TIFF), gilt eine KIM-Nachricht als unvollständig."""
+        pdf = ('befund.pdf', PDF, 'application/pdf')
+        docx = ('bericht.docx', b'PK\x03\x04' + b'x' * 50, 'application/octet-stream')
+        box = Postfach({
+            'x1': nachricht('eEB', [pdf, ('eeb.xml', b'<Bundle xmlns="http://hl7.org/fhir"/>', 'application/xml')]),
+            'x2': nachricht('Signiert', [pdf, ('befund.pdf.p7s', b'\x30\x82sig', 'application/pkcs7-signature')]),
+            'x3': nachricht('Word', [pdf, docx]),
+            'x4': nachricht('Nur TIFF', [('scan.tif', b'II*\x00' + b'y' * 50, 'image/tiff')]),
+            'x5': nachricht('Kleines Bild', [pdf, ('klein.png', b'\x89PNG\r\n\x1a\n' + b'k' * 500, 'image/png')]),
+            'x6': nachricht('Nur PDF', [pdf]),
+        })
+        lang = EmailMessage()
+        lang['From'], lang['Subject'] = 'erika.beispiel@example.org', 'Lang'
+        lang.set_content('Zeile mit Text.\n' * 2000)
+        lang.add_attachment(PDF, maintype='application', subtype='pdf', filename='a.pdf')
+        box.nachrichten['x7'] = lang.as_bytes()
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, **self.KIM))['nachrichten']}
+        self.assertEqual({k: (x['stand'], x.get('rest'), x.get('bleibt')) for k, x in n.items()}, {
+            'x1': ('ok', ['eeb.xml'], ['rest']), 'x2': ('ok', ['befund.pdf.p7s'], ['rest']), 'x3': ('teil', ['bericht.docx'], ['rest']), 'x4': ('teil', ['scan.tif'], ['rest']),
+            'x5': ('ok', ['klein.png'], ['rest']), 'x6': ('ok', None, None), 'x7': ('ok', None, ['text'])})
+        self.assertEqual(n['x6']['nachricht'], 'Sehr geehrte Damen und Herren,\nanbei der Bericht.')
+        # gewöhnliche E-Mail: kein Alarm, aber ebenso gekennzeichnet
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port))['nachrichten']}
+        self.assertEqual((n['x3']['stand'], n['x3']['bleibt'], n['x4']['stand']), ('ok', ['rest'], 'leer'))
+
+    def test_belegt_ist_keine_falsche_anmeldung(self) -> None:
+        box = Postfach({})
+        port = self.starten(Pop3, box)
+        for wort in ('[IN-USE] Postfach gesperrt', 'maildrop already locked', '[LOGIN-DELAY] zu oft'):
+            box.belegt = wort
+            a = self.rufen(self.auftrag(port))
+            self.assertEqual((a['ok'], a.get('belegt')), (False, True), wort)
+            self.assertIn('gerade belegt', a['fehler'])
+        for wort in ('[AUTH] falsches Passwort', 'Konto gesperrt'):
+            box.belegt = wort
+            a = self.rufen(self.auftrag(port))
+            self.assertNotIn('belegt', a)
+            self.assertIn('Anmeldung', a['fehler'])
+
+    def test_geloescht_erst_nach_dem_abmelden(self) -> None:
+        box = Postfach({'a': nachricht('A', []), 'b': nachricht('B', [])})
+        box.quit_fehler = True
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, kennt=['a', 'b'], weg=['a']))
+        self.assertEqual((a['ok'], a['geloescht'], sorted(box.nachrichten)), (True, [], ['a', 'b']))
+        box.quit_fehler = False
+        self.assertEqual(self.rufen(self.auftrag(port, kennt=['a', 'b'], weg=['a']))['geloescht'], ['a'])
+
+    def test_zeilen_und_einzelne_stoerung(self) -> None:
+        """Jede Nachricht kommt sofort als eigene Zeile; an einer gescheiterten sieht man, welche es war, und sie hält die übrigen nicht auf."""
+        def zeilen(**mehr) -> tuple[list, list, dict]:
+            p = subprocess.run([sys.executable, '-I', '-B', str(SKRIPT)], input=json.dumps(self.auftrag(port, zeilen=True, **mehr)), capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.stderr, '')
+            z = [json.loads(x) for x in p.stdout.splitlines()]
+            return [x['beginnt'] for x in z if 'beginnt' in x], [x['nachricht']['kennung'] for x in z if 'nachricht' in x], z[-1]
+        box = Postfach({k: nachricht(k, []) for k in ('a', 'b', 'c')})
+        port = self.starten(Pop3, box)
+        box.verweigert = {'a'}
+        begonnen, da, ende = zeilen()
+        self.assertEqual((begonnen, da, ende['ok'], ende['nachrichten'], ende['alle']), (['a', 'b', 'c'], ['b', 'c'], True, [], ['a', 'b', 'c']))
+        box.verweigert, box.abbruch = set(), {'b'}
+        begonnen, da, ende = zeilen()
+        self.assertEqual((begonnen, da, ende['ok']), (['a', 'b'], ['a'], False))
+        begonnen, da, ende = zeilen(zuletzt=['b'])
+        self.assertEqual((begonnen, da), (['a', 'c', 'b'], ['a', 'c']))
+        box.abbruch = set()
+        self.assertEqual(zeilen(frist=0.000001)[1], ['a'])          # Zeit um: nach der ersten Nachricht ist Schluss, der Rest folgt beim nächsten Abruf
 
     def test_kim_benutzername_und_falsches_passwort(self) -> None:
         box = Postfach({})

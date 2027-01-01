@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.22.4-beta.9",
+    "punkte": [
+      {
+        "titel": "Löschfristen an einer Stelle",
+        "text": "Wie lange Praxisherz Daten aufhebt, stellen Sie jetzt zentral ein, auch länger oder unbegrenzt. Ohne Ihr Zutun bleibt alles wie bisher.",
+        "link": "/verwaltung/uebersichten",
+        "admin": true
+      },
+      {
+        "titel": "Platzbedarf gleich dabei",
+        "text": "Zu jeder Frist steht, wie viel Platz die Daten heute brauchen und bei Ihrer Auswahl etwa brauchen werden. Wird der Server knapp, steht eine Warnung oben.",
+        "link": "/hilfe/loeschfristen",
+        "admin": true
+      },
+      {
+        "titel": "KIM und E-Mail: Nichts geht beim Abruf verloren",
+        "text": "Praxisherz löscht eine Nachricht im Postfach nur noch, wenn sie vollständig im Posteingang liegt. Sonst bleibt sie liegen, und das Dokument nennt den Grund.",
+        "link": "/hilfe/dokumente",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.8",
     "punkte": [
       {

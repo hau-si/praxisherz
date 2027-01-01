@@ -104,7 +104,9 @@ final class Import {
 
     /** Reste abgebrochener Importe (Übertragung, ihr Plan, Zwischendatei) nach einem Tag löschen; läuft bei jeder Abfrage der Hinweise mit. */
     public static function aufraeumen(): void {
-        foreach (glob(Speicher::ordner('tmp') . '/{upload-,imp}*', GLOB_BRACE) ?: [] as $f) if (is_file($f) && filemtime($f) < time() - 86400) @unlink($f);
+        $grenze = qm_modul()->fristen()->grenze('import');
+        if ($grenze === null) return;
+        foreach (glob(Speicher::ordner('tmp') . '/{upload-,imp}*', GLOB_BRACE) ?: [] as $f) if (is_file($f) && filemtime($f) < $grenze) @unlink($f);
     }
 
     /**

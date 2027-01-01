@@ -6,6 +6,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Faxen, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -250,7 +252,7 @@ check(Faxen::liste('offen', 'Überweisung')[0]['quelle'] === 'ordner', 'Entwurf 
 $vorher = count(Faxen::liste('offen')) + count(Faxen::liste('gesendet'));
 check(Faxen::aufraeumen(time() + 5 * 86400) === 0, 'nichts zu alt');
 $entwuerfe = count(array_filter(Faxen::liste('offen'), fn($x) => $x['status'] === 'entwurf'));
-check(Faxen::aufraeumen(time() + (Faxen::ENTWURF_TAGE + 1) * 86400) === $entwuerfe && $entwuerfe >= 2, 'alte Entwürfe weg');
+check(Faxen::aufraeumen(time() + 31 * 86400) === $entwuerfe && $entwuerfe >= 2, 'alte Entwürfe weg');
 check(Faxen::aufraeumen(time() + 91 * 86400) === 2 && Faxen::eins($id) === null, 'fertige Faxe nach 90 Tagen weg');
 Speicher::setzen('fax_tage', '0');
 check(count(glob("$dir/daten/ausgang/*.pdf")) === count(Faxen::liste('offen')), 'keine verwaisten Dateien');

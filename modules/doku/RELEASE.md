@@ -1,5 +1,12 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.1-beta.2
+
+- **Löschfristen** für übertragene und offene Gespräche und erledigte Aufgaben sind jetzt unter Einrichtung → Übersichten → Löschfristen einstellbar, mit Platzbedarf.
+- Die Liste der Gespräche lässt sich blättern.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.1
 
 - Am Handy und am Tablet hochkant führt oben „Offene Aufnahmen“ direkt zur Liste.

@@ -123,7 +123,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   nicht, wie er technisch entstanden ist. Gehören mehrere Bereiche zusammen, stehen sie in einem Thema untereinander:
   `<section class="einst-thema" id="g-akte" data-titel="In die Akte" data-symbol="herz">` mit den bisherigen `details.fold`/`section.card` (ihre `id` bleiben, damit alle Links gelten).
   Ab drei Teilen zeigt `core.js` oben deren Namen zum Anspringen. **Gleiches heißt in jedem Modul gleich:** „In die Akte“ (T2med, Kürzel, automatische Ablage), „Drucken“, „Versand“,
-  „Einwilligung(en)“, „Aufbewahrung“ (alle Löschfristen des Moduls, immer an dieser einen Stelle, steht unten). Eine Einstellung steht nur an einer Stelle.
+  „Einwilligung(en)“. Eine Einstellung steht nur an einer Stelle.
+- **Löschfristen** stellt ein Modul nie selbst ein: Sie stehen alle in der Basis unter Einrichtung → Übersichten (`fristen.json`, `docs/MODUL-SCHNITTSTELLE.md`, „Löschfristen“). Nennt eine Seite eine Frist,
+  liest sie den geltenden Wert (`$k->fristen()->text(…)`) und schreibt nie eine feste Zahl. Ein Bereich „Aufbewahrung“ steht nur noch dort, wo es dazu etwas zu sehen gibt: geltende Frist, Stand und der Weg.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Links (ohne Zwischenüberschriften, acht Themen) `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben

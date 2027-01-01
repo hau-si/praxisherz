@@ -470,9 +470,9 @@ final class FesteLinks {
         return (int)$s->fetchColumn();
     }
 
-    public static function aufraeumen(int $tage, int $jetzt): void {
+    public static function aufraeumen(int $jetzt): void {
         $pdo = Speicher::pdo();
-        $pdo->prepare('DELETE FROM einladungen WHERE vertretung = ? AND ausgefuellt < ? AND ' . Warnzeichen::loeschbar($jetzt))->execute([self::MARKE, $jetzt - $tage * 86400]);
+        if (($g = Aufbewahrung::grenze('ohne_patient', $jetzt)) !== null) $pdo->prepare('DELETE FROM einladungen WHERE vertretung = ? AND ausgefuellt < ? AND ' . Warnzeichen::loeschbar($jetzt))->execute([self::MARKE, $g]);
         $pdo->prepare('DELETE FROM pakete WHERE zeit < ?')->execute([$jetzt - 400 * 86400]);
         $pdo->prepare('DELETE FROM feste_staende WHERE gesehen < ?')->execute([$jetzt - self::STAND_TAGE * 86400]);
         // Gelöschter Bogen: Schlüssel und Adresse erst weg, wenn im Briefkasten nichts mehr davon liegen kann

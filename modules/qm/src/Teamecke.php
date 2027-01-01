@@ -15,7 +15,6 @@ final class Teamecke {
     public const ARTEN = ['schaetz' => 'Schätzfrage', 'quiz' => 'Quizfrage'];
     public const VORRAT = ['woche' => 'Frage der Woche', 'wissen' => 'Schätzfrage mit Lösung', 'praxis' => 'Schätzfrage aus der Praxis'];
     /** So viele Jahre nach dem Eintragen werden Karten, Fragen mit Antworten, Ziele, Ziehungen und Steckbriefe gelöscht. Der Fragenvorrat bleibt. */
-    public const JAHRE = 1;
     /** So viele verschiedene Personen müssen eine Karte bekommen haben, bevor gezogen wird; in kleinen Teams weniger ({@see mindestens}). */
     public const LOSTOPF = 5;
     public const MAX_VORRAT = 500;
@@ -366,7 +365,8 @@ final class Teamecke {
     }
 
     public static function aufraeumen(?int $jetzt = null): void {
-        $g = (int)strtotime('-' . self::JAHRE . ' year', $jetzt ?? time());
+        $g = qm_modul()->fristen()->grenze('teamecke', null, $jetzt);
+        if ($g === null) return;
         self::transaktion(static function () use ($g): void {
             self::tun('DELETE FROM team_antworten WHERE frage IN (SELECT id FROM team_fragen WHERE angelegt < ?)', [$g]);
             foreach (['team_fragen' => 'angelegt', 'team_danke' => 'angelegt', 'team_ziele' => 'angelegt', 'team_held' => 'am', 'team_steck' => 'am'] as $t => $s) self::tun("DELETE FROM $t WHERE $s < ?", [$g]);

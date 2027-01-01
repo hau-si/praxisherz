@@ -3,6 +3,9 @@ declare(strict_types=1);
 // Rechnungs-PDF als Datei neben der Datenbank (RechnungPdf): Speichern, Löschen, Fristen, Reste, fehlende und beschädigte Dateien, gleichzeitige Drucke. Nur erfundene Daten.
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
+PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 use PraxisherzKasse\{App, Config, Database, HttpClient, InboxOverview, Problem, RechnungPdf};
 
 function check(bool $ok, string $m): void { if (!$ok) throw new RuntimeException($m); }

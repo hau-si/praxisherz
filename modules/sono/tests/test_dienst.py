@@ -15,6 +15,8 @@ from unittest import mock
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, '..', 'lib'))
+sys.path.insert(1, os.path.join(HIER, '..', '..', '..', 'tests'))
+from fristen_attrappe import attrappe  # noqa: E402
 try:
     import numpy as np
     import pydicom
@@ -110,6 +112,9 @@ class Grund(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp(prefix='sono-dienst-')
         self.addCleanup(shutil.rmtree, self.dir, True)
+        basis = attrappe({})                       # Löschfristen der Basis: nichts eingestellt
+        basis.__enter__()
+        self.addCleanup(basis.__exit__, None, None, None)
         code = 'require $argv[1]; PraxisherzSono\\Speicher::$data = $argv[2]; PraxisherzSono\\Speicher::pdo();'
         subprocess.run(['php', '-r', code, os.path.join(HIER, '..', 'src', 'Speicher.php'), self.dir], check=True)
         self.c = sonodienst.db(self.dir)
@@ -447,6 +452,58 @@ class Dienst(Grund):
         self.assertEqual(sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt), 1)
         self.assertFalse(os.path.exists(pfad))
         self.assertEqual(self.c.execute('SELECT geholt FROM bilder').fetchone()['geholt'], 0)
+
+    def test_loeschfristen(self) -> None:
+        """Je Löschstelle dieselben Fälle: kein Wert, kürzer, länger, unbegrenzt, Datei fehlt oder kaputt, ruht, alter Modulwert."""
+        tag, uralt, fehler = 86400, 4000, os.path.join(self.dir, 'fehler')
+        os.makedirs(os.path.join(self.dir, 'studien', '1'))
+        os.makedirs(fehler)
+
+        def bilder(tage: float) -> int:
+            self.c.execute('DELETE FROM bilder')
+            self.c.execute('UPDATE studien SET erstellt=?', (self.jetzt - int(tage * tag),))
+            self.c.execute("INSERT INTO bilder (studie, nr, datei, zeit, abgelegt, nas) VALUES (1, 1, '001.jpg', 1, 2, '{}')")
+            open(os.path.join(self.dir, 'studien', '1', '001.jpg'), 'wb').close()
+            sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt)
+            weg = self.c.execute('SELECT ausgelagert FROM bilder').fetchone()[0] > 0
+            self.assertEqual(os.path.exists(os.path.join(self.dir, 'studien', '1', '001.jpg')), not weg)
+            return int(not weg)
+
+        def geholt(tage: float) -> int:
+            bilder(1)
+            self.c.execute('UPDATE studien SET erstellt=?', (self.jetzt - uralt * tag,))
+            self.c.execute('UPDATE bilder SET geholt=?', (self.jetzt - int(tage * tag),))
+            return 1 - sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt)
+
+        def unlesbar(tage: float) -> int:
+            pfad = os.path.join(fehler, '1_x.dcm')
+            open(pfad, 'wb').close()
+            os.utime(pfad, (self.jetzt - int(tage * tag),) * 2)
+            sonodienst.aufraeumen(self.c, self.dir, lambda: self.jetzt)
+            return int(os.path.exists(pfad))
+
+        mit = {'sono.bilder': 1}                  # Zurückgeholtes geht nur, wenn überhaupt ausgelagert wird
+        for name, pruefe, v, einheit, dazu in (('bilder', bilder, 0, 31, {}), ('geholt', geholt, 7, 1, mit), ('fehler', unlesbar, 30, 1, {})):
+            k = f'sono.{name}'
+            faelle = [({k: 2}, False, 2), ({k: 60}, False, 60), ({k: 0}, False, None), (None, False, None), ('{kaputt', False, None),
+                      ({k: {'wert': '7', 'ab': 0, 'vorher': None}}, False, None),
+                      ({k: 2}, True, None), ({k: {'wert': 2, 'ab': int(time.time()) + tag, 'vorher': 0}}, False, None), ({}, False, v or None)]
+            for werte, ruht, frist in faelle:
+                with self.subTest(k, werte=werte, ruht=ruht), attrappe({**dazu, **werte} if isinstance(werte, dict) else werte, ruht):
+                    if frist is None:
+                        self.assertEqual(pruefe(uralt), 1)
+                    else:
+                        vor = frist * (30 if einheit > 1 else 1) - 0.5
+                        self.assertEqual((pruefe(vor), pruefe(frist * einheit + 0.5 + frist // 12 * (einheit > 1))), (1, 0))
+        # Nicht lesbare Dateien: Die Grenze in Bytes gilt auch ohne Frist
+        with attrappe({'sono.fehler': 0}), mock.patch.object(sonodienst, 'FEHLER_MAX', -1):
+            self.assertEqual(unlesbar(1), 0)
+        # Früherer Wert des Moduls gilt, bis die Basis einen eigenen hat; Unsinn zählt als nie gespeichert
+        for alt, basis, tage, bleibt in (('12', {}, 340, 1), ('12', {}, 380, 0), ('0', {}, uralt, 1), ('12', {'sono.bilder': 24}, 380, 1),
+                                        ('12', {'sono.bilder': 0}, uralt, 1), ('x', {}, uralt, 1)):
+            self.c.execute("REPLACE INTO einstellungen (name, wert) VALUES ('behalten_monate', ?)", (alt,))
+            with self.subTest(alt=alt, basis=basis, tage=tage), attrappe(basis):
+                self.assertEqual(bilder(tage), bleibt)
 
     def test_uebernahme_alter_dicom_dateien(self) -> None:
         """DICOM-Dateien aus einem alten Bilderordner: abgeschlossene Untersuchung am Untersuchungstag, nichts für den Netzwerkordner, nie doppelt."""

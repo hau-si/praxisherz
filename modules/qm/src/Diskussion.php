@@ -18,7 +18,6 @@ final class Diskussion {
     public const MAX_ANTWORTEN = 8;
     public const MAX_BEITRAEGE = 500;
     /** So viele Jahre nach dem Abschluss wird eine Diskussion mit Beiträgen, Umfragen und Unterlagen gelöscht; das Ergebnis steht dann im Handbuch oder im Protokoll. */
-    public const JAHRE = 2;
 
     public static function eine(int $id): ?array { return self::tun('SELECT * FROM diskussionen WHERE id = ?', [$id])->fetch() ?: null; }
     private static function muss(int $id): array { return self::eine($id) ?? throw new \InvalidArgumentException('Die Diskussion ist nicht mehr da.'); }
@@ -196,7 +195,9 @@ final class Diskussion {
     }
 
     public static function aufraeumen(?int $jetzt = null): void {
-        $alt = self::tun("SELECT id FROM diskussionen WHERE stand = 'fertig' AND fertig_am < ?", [(int)strtotime('-' . self::JAHRE . ' years', $jetzt ?? time())])->fetchAll(\PDO::FETCH_COLUMN);
+        $grenze = qm_modul()->fristen()->grenze('diskussionen', null, $jetzt);
+        if ($grenze === null) return;
+        $alt = self::tun("SELECT id FROM diskussionen WHERE stand = 'fertig' AND fertig_am < ?", [$grenze])->fetchAll(\PDO::FETCH_COLUMN);
         if ($alt) self::transaktion(static function () use ($alt): void { foreach ($alt as $id) self::weg((int)$id); });
     }
 }

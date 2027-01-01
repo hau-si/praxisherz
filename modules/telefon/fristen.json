@@ -1,0 +1,10 @@
+{
+  "erledigt": {"was": "Erledigte Anliegen", "einheit": "tage", "vorgabe": 7, "min": 7, "unbegrenzt": true, "hinweis": "mindestens 7 Tage, weil der kurze Verlauf je Patient erst nach fünf Tagen geschrieben wird; was noch auf der Liste für den nächsten Kontakt steht, bleibt mindestens 30 Tage"},
+  "papierkorb": {"was": "Papierkorb der Anliegen", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "ton": {"was": "Tonaufnahmen der Anliegen", "nach": "{frist}, wenn erledigt", "einheit": "tage", "vorgabe": 14, "min": 2, "unbegrenzt": true, "sicherung": false, "hinweis": "gezählt ab dem Anruf; bei offenen Anliegen bleibt die Aufnahme immer. Aufnahmen stehen nicht in der Datensicherung"},
+  "wahlprotokoll": {"was": "Wahlprotokoll (Rufnummern)", "einheit": "tage", "vorgabe": 30, "min": 1, "max": 365, "hinweis": "höchstens 365 Tage, weil darin steht, wer wann welche Nummer gewählt hat"},
+  "statistik": {"was": "Statistik der Anrufe", "einheit": "monate", "vorgabe": 24, "min": 3, "unbegrenzt": true, "hinweis": "mindestens 3 Monate, weil die Seite „Statistik“ so weit zurückreicht"},
+  "anmeldungen": {"was": "Anmeldungen der Telefone an der Anlage (Nebenstelle, Adresse)", "einheit": "tage", "vorgabe": 2, "fest": "nur zur Fehlersuche, steht im Arbeitsspeicher; länger entstünde ein Bewegungsbild der Mitarbeiter"},
+  "kurzverlauf": {"was": "Kurzer Verlauf je Patient (nur Zeit, Art, wer)", "einheit": "monate", "vorgabe": 12, "min": 3, "unbegrenzt": true, "hinweis": "ganz ausschalten: Telefon → Einstellungen → Kurzer Verlauf je Patient"},
+  "besuchsmerker": {"was": "Merker, welche Hausbesuche schon in der Akte stehen", "einheit": "tage", "vorgabe": 30, "min": 14, "unbegrenzt": true, "wie": "basis.besuchsdoku"}
+}

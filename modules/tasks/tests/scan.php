@@ -3,6 +3,9 @@ declare(strict_types=1);
 // Modul tasks: Scannen von Packungen (PZN, Ablaufdatum, Charge aus dem Code), Merken je Code, „Ersetzt“ per Scan und Bestellartikel
 // über das eigene Etikett oder den Strichcode der Packung. Nur erfundene Nummern (Prüfziffern berechnet).
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzTasks\{Bestellung, Scan, Speicher, Vorrat};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

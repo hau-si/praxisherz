@@ -2,6 +2,9 @@
 declare(strict_types=1);
 // Modul personal: Ausbildungsweg (Plan, Stand gegen den Zeitplan, Abzeichnen ohne Doppelte) und weitere Anträge (Arbeitskleidung, Fahrtkosten, Arzttermin ohne Grund). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzPersonal\{Antraege as An, Ausbildung as A, Personal, Speicher, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -111,7 +114,7 @@ $um('2026-12-23 10:00');
 check(An::neuEntschieden($anna) === 0, 'nach einer Woche nicht mehr');
 $um('2027-12-15 09:00');
 check(An::aufraeumen() === 0, 'vor Ablauf bleibt alles');
-$um('2027-12-15 11:00');
+$um('2027-12-17 11:00');      // ein Jahr zählt 366 Tage
 check(An::aufraeumen() === 1 && An::offene() === 1, 'ein Jahr nach der Entscheidung gelöscht, Offenes bleibt');
 
 // ---- Akte löschen nimmt alles mit ----

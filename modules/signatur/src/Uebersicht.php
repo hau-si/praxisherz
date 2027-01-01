@@ -5,7 +5,7 @@ namespace PraxisherzSignatur;
 
 /**
  * Teil des Moduls an der Übersicht des Patienten (Praxis → Verzeichnis, PraxisherzKarte „uebersicht“): Dokumente zur Unterschrift mit Titel, Datum und
- * Stand – nie der Text oder die Antworten. Vorgänge werden nach 30 Tagen gelöscht; danach bleibt nur, was die Einwilligungen ohnehin merken (Titel, Tag).
+ * Stand – nie der Text oder die Antworten. Vorgänge werden nach ihrer Löschfrist (Vorgabe 30 Tage) gelöscht; danach bleibt nur, was die Einwilligungen ohnehin merken (Titel, Tag).
  */
 final class Uebersicht {
     /** Vorgänge genau dieses Patienten, neueste zuerst; ohne Mitarbeiter-Erklärungen und „Daten prüfen“. @return list<array> */

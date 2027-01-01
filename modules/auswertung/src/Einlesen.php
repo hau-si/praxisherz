@@ -133,11 +133,11 @@ final class Einlesen {
     /** Lässt sich dieser Lauf noch zurücknehmen? */
     public static function lauf(string $lauf): bool { return preg_match('/^[0-9a-f]{16}$/D', $lauf) === 1 && Speicher::zahl('SELECT COUNT(*) FROM einlesungen e WHERE e.lauf = ? AND ' . self::JUENGSTE, [$lauf]) > 0; }
 
-    /** Alte Quartale nach der Einstellung löschen (nur, wenn eine Frist gesetzt ist) und abgelaufene Vorschauen. */
+    /** Alte Quartale nach der Löschfrist „quartale“ löschen (ab Werk unbegrenzt) und abgelaufene Vorschauen. */
     public static function aufraeumen(): void {
         Speicher::tun('DELETE FROM vorschau WHERE zeit < ?', [Quartal::jetzt() - self::FRIST]);
-        if (($j = Einst::aufheben()) > 0) {
-            $grenze = Quartal::minus(Quartal::laufend(), $j * 4);
+        if (($tag = aw_modul()->fristen()->tag('quartale', Einst::fristBisher(), Quartal::jetzt())) !== null) {
+            $grenze = Quartal::vom($tag);      // nur ganze Quartale davor
             foreach (['einlesungen', 'geprueft', 'sicherung', 'pruefstatistik', 'bescheide', 'nachmelden'] as $t) Speicher::tun("DELETE FROM $t WHERE quartal < ?", [$grenze]);
             Speicher::tun("DELETE FROM einstellungen WHERE name LIKE 'quartal:%' AND substr(name, 9) < ?", [$grenze]); BescheidTeile::aufraeumen();
         }

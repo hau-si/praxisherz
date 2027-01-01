@@ -16,9 +16,6 @@ final class Auftraege {
     public const MAX_OFFEN = 30;
     /** Erledigtes bleibt so viele Tage bei der Person stehen, die es verschickt hat. */
     public const ZEIGEN_TAGE = 7;
-    /** Erledigtes und nicht zu Ende gelesene Nachrichten werden nach so vielen Tagen gelöscht. */
-    private const BEHALTEN = 30;
-    private const NACHRICHT_TAGE = 90;
     private const TAGE = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
     private static function plus(string $tag, int $n): string { return (new \DateTimeImmutable($tag))->modify('+' . $n . ' days')->format('Y-m-d'); }
@@ -77,10 +74,14 @@ final class Auftraege {
         return $id;
     }
 
-    private static function aufraeumen(int $zeit): void {
+    /** Löschfristen „auftraege“ (Erledigtes, auch Nachrichten, die alle gelesen haben) und „nachrichten“ (spätestens, ab dem Schreiben). Offene Aufträge bleiben. */
+    public static function aufraeumen(?int $zeit = null): void {
         $p = Speicher::pdo();
-        $p->prepare('DELETE FROM auftraege WHERE erledigt > 0 AND erledigt < ?')->execute([$zeit - self::BEHALTEN * 86400]);
-        $p->prepare("DELETE FROM auftraege WHERE art = 'nachricht' AND zeit < ?")->execute([$zeit - self::NACHRICHT_TAGE * 86400]);
+        $f = tk_modul()->fristen();
+        $auftraege = $f->grenze('auftraege', null, $zeit);
+        $nachrichten = $f->grenze('nachrichten', null, $zeit);
+        if ($auftraege !== null) $p->prepare("DELETE FROM auftraege WHERE erledigt > 0 AND erledigt < ?")->execute([$auftraege]);
+        if ($nachrichten !== null) $p->prepare("DELETE FROM auftraege WHERE art = 'nachricht' AND zeit < ?")->execute([$nachrichten]);
     }
 
     public static function eins(int $id): ?array {

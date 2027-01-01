@@ -19,7 +19,7 @@ class Ansicht {
         'aufgabe' => 'Aufgabe angelegt.', 'akte-nochmal' => 'Erneut an T2med geschickt. Bitte dort nachsehen.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'unterwegs' => 'Das Dokument geht an T2med. Sobald es am PC geschrieben ist, gilt es als erledigt.', 'akte-teil' => 'Vermerkt. Der Rest fehlt noch in der Akte: bitte den Knopf oben drücken.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
         'gewaehlt' => 'Patient zugeordnet.', 'patient-stimmt' => 'Patient bestätigt.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'neu-lesen-spaeter' => 'Die KI ist gerade nicht da. Das Dokument wartet auf sie und wird von selbst neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
-        'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
+        'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch im Papierkorb.',
         'regel-weg' => 'Regel gelöscht.',
         'wiedervorlage' => 'Wird wieder vorgelegt. Bis dahin steht das Dokument unter „Später“.', 'wiedervorlage-weg' => 'Die Wiedervorlage ist aufgehoben.',
         'erinnert' => 'Im Recall vorgemerkt. Verschickt wird erst von dort (Praxis → Recall).', 'erinnert-weg' => 'Zurückgenommen: Es ist nichts mehr vorgemerkt.',
@@ -156,6 +156,7 @@ class Ansicht {
         if ($unterwegs) $info[] = 'geht an T2med';
         $marken = $dringend ? '<span class="tag err">Dringend</span>' : '';
         $marken .= FristAnsicht::marke($d);
+        if (str_contains((string)($d['vorgabe'] ?? ''), '"warnung"')) $marken .= '<span class="tag err">Signatur ungültig</span>';
         $fax = (string)($d['fax_stand'] ?? '');
         if ($fax === 'fehler') $marken .= '<span class="tag err">Fax nicht angekommen</span>';
         if ($offen && !$unterwegs && $d['fehler'] !== '') $marken .= '<span class="tag err">Nicht in T2med</span>';
@@ -703,6 +704,10 @@ class Ansicht {
         $o = '';
         if ($status === 'lesen') $o .= '<p class="notice dk-kasten">' . ((int)$d['ki_versuche'] > 0 && $d['ki_fehler'] !== '' ? 'Die KI hat das Dokument noch nicht gelesen (' . dk_h($d['ki_fehler']) . '). Nächster Versuch in Kürze.' : 'Die KI liest das Dokument gerade. Sie können schon damit arbeiten.') . '</p>';
         elseif ($d['ki_stand'] === 'wartet' && in_array($status, ['offen', 'vidiert', 'arzt'], true)) $o .= self::kiFolgt();
+        // Was die Nachricht (E-Mail, KIM) außer der Datei mitbrachte
+        $bei = json_decode((string)($d['vorgabe'] ?? ''), true);
+        if (is_string($bei['warnung'] ?? null)) $o .= '<p class="dk-hin dk-unklar" role="alert">' . self::ico('warnung') . '<span><strong>Signatur nicht gültig</strong> ' . dk_h($bei['warnung']) . '</span></p>';
+        if (is_string($bei['text'] ?? null)) $o .= '<details class="dk-unter dk-nachricht"><summary>' . self::ico('mail') . 'Text der Nachricht</summary><div>' . nl2br(dk_h($bei['text'])) . '</div></details>';
         if ((int)$d['dringend'] === 1 && $status !== 'papierkorb' && ($status !== 'erledigt' || Dokumente::dringendOffen($d))) {
             $o .= '<p class="dk-hin dk-dringend" role="alert">' . self::ico('warnung') . '<span><strong>Dringend</strong> ' . dk_h($d['dringend_grund'] !== '' ? $d['dringend_grund'] : '') . ' '
                 . ($d['vidiert_zeit'] ? ($d['vidiert_notiz'] !== '' ? '' : '<small>gesehen von ' . dk_h($d['vidiert_name']) . ', ' . dk_h(self::zeit((int)$d['vidiert_zeit'])) . '</small>') : (Speicher::wert('dringend_arzt') === '1' ? '<small title="Noch von keiner Ärztin, keinem Arzt gesehen – steht bis dahin unter „Zu vidieren“.">noch nicht ärztlich gesehen</small>' : '')) . '</span></p>';
@@ -1314,16 +1319,15 @@ class Ansicht {
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }
 
-    /** Einstellungen → Aufbewahrung: alle Löschfristen des Moduls an einer Stelle (eigene Aktion, ändert nur diese drei Felder). */
+    /** Einstellungen → Aufbewahrung: was gerade gilt; eingestellt wird in der Basis. */
     private static function aufbewahrung(): string {
-        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Nach so vielen Tagen löscht Praxisherz von selbst. 0 = nie.</p>' . self::einstForm('aufbewahrung',
-            self::feld('Erledigte Dokumente', 'aufbewahren', Speicher::eigen('aufbewahren') ? Speicher::wert('aufbewahren') : '', 'inputmode="numeric" maxlength="4" placeholder="' . dk_h(Speicher::VORGABE['aufbewahren']) . '"')
-            . '<p class="dk-klein">Leer: ' . Dokumente::AKTE_TAGE . ' Tage, wenn T2med die Annahme über die Schnittstelle bestätigt hat, sonst ' . Speicher::VORGABE['aufbewahren'] . ' Tage. Tragen Sie eine Zahl ein, gilt sie für alle. Dokumente mit offener Aufgabe bleiben.</p>'
-            . self::feld('Gesendete und fehlgeschlagene Faxe', 'fax_tage', Speicher::wert('fax_tage'), 'inputmode="numeric" maxlength="4"')
-            . self::feld('Werbung und Spam bei den E-Mails (kommt zuerst in den Papierkorb)', 'werbung_tage', Speicher::wert('mail_werbung_tage', '30'), 'inputmode="numeric" maxlength="4"')
-            . '<button class="button secondary">Speichern</button>')
-            . '<p class="dk-klein">Fest eingestellt: Der Papierkorb leert sich nach ' . Dokumente::PAPIERKORB_TAGE . ' Tagen, nie gesendete Entwürfe im Ausgang verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen. Alle anderen E-Mails im Archiv bleiben. '
-            . 'Einzelnes früher wegräumen: <a href="#regeln">Regeln für Dokumente</a>.</p></div></details>';
+        $f = dk_modul()->fristen();
+        $o = '';
+        $akte = Speicher::fristBisher('aufbewahren');
+        foreach (['akte' => $akte, 'erledigt' => $akte, 'papierkorb' => null, 'faxe' => Speicher::fristBisher('fax_tage'), 'entwuerfe' => null, 'werbung' => Speicher::fristBisher('mail_werbung_tage')] as $name => $bisher)
+            $o .= '<li>' . dk_h($f->regel($name)['was']) . ': ' . dk_h($f->text($name, $bisher)) . '</li>';
+        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Die Löschfristen stellt ein Admin unter Einrichtung → Übersichten ein. Im Moment gilt:</p><ul>' . $o . '</ul>'
+            . '<p class="dk-klein">Dokumente mit offener Aufgabe oder laufender Frist und ungesehenes Dringendes bleiben immer. Alle anderen E-Mails im Archiv bleiben. Einzelnes früher wegräumen: <a href="#regeln">Regeln für Dokumente</a>.</p></div></details>';
     }
 
     /** Einstellungen → Regeln für Dokumente: feste Vorgaben ohne KI und was die Praxis an Absendern schon korrigiert hat. */
@@ -1368,7 +1372,7 @@ class Ansicht {
         } elseif (count($regeln) < Wissen::REGELN_MAX) $o .= '<p><a class="button secondary mit-icon" href="' . dk_h(self::u('/einstellungen', ['regel' => 'neu'])) . '#regeln">' . self::ico('plus') . 'Regel hinzufügen</a></p>';
         $n = Wissen::gelerntZahl();
         return $o . '<h3>Absender lernen</h3><p>Korrigieren Sie bei einem Fax, einer E-Mail oder einer KIM-Nachricht Art, Absender oder Kurzname, merkt sich Praxisherz das für diese Nummer oder Adresse und setzt es beim nächsten Dokument von dort gleich richtig ein. '
-            . 'Bei einem Scan gibt es keine Nummer: Dort schlägt Praxisherz den Absender vor, wenn die KI ihn wieder genauso liest. Steht der Absender im Verzeichnis der Praxis, geht das Verzeichnis vor. Gemerkt wird nur die Zuordnung, nie etwas über Patienten. Kommt zwei Jahre nichts mehr von dort, wird sie gelöscht.</p>'
+            . 'Bei einem Scan gibt es keine Nummer: Dort schlägt Praxisherz den Absender vor, wenn die KI ihn wieder genauso liest. Steht der Absender im Verzeichnis der Praxis, geht das Verzeichnis vor. Gemerkt wird nur die Zuordnung, nie etwas über Patienten. ' . (($w = dk_modul()->fristen())->wert('absender') === null ? '' : 'Kommt ' . $w->text('absender') . ' lang nichts mehr von dort, wird sie gelöscht.') . '</p>'
             . self::einstForm('lernen', self::haken('lernen', 'Aus Korrekturen lernen', Wissen::lernenAn()) . '<p class="dk-klein">Bisher gelernt: ' . $n . ($n === 1 ? ' Absender.' : ' Absender.') . '</p>'
                 . ($n > 0 ? self::haken('vergessen', 'Alles Gelernte vergessen', false) : '') . '<button class="button secondary">Speichern</button>') . '</div></details>';
     }

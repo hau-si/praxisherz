@@ -1,5 +1,11 @@
 # Release-Notizen Signatur
 
+## 0.1.3-beta.2
+
+- **Löschfristen** für Vorgänge und abgelaufene Einwilligungen sind unter Einrichtung → Übersichten → Löschfristen einstellbar. Lesbare Stiftdaten abgeschlossener Vorgänge werden weiterhin spätestens nach 30 Tagen gelöscht.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.1
 
 - Namen stehen in den Listen als „Nachname, Vorname“, wenn die Patientennummer bekannt ist.

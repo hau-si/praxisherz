@@ -625,7 +625,8 @@ final class Ansicht {
         if ($unterwegs) return '<p class="hinweis so-fernzeile" data-so-holen="' . (int)$s['id'] . '" aria-busy="true">' . self::ico('aktualisieren') . ' ' . ($unterwegs === 1 ? 'Ein Bild wird' : $unterwegs . ' Bilder werden') . ' aus dem Netzwerkordner geholt …</p>';
         return '<form method="post" action="' . sono_h(self::u('/')) . '" class="so-fernzeile">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="holen"><input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="zurueck" value="' . sono_h($zurueck) . '">'
             . '<p class="hinweis">' . ($fern === 1 ? 'Ein Bild liegt' : $fern . ' Bilder liegen') . ' nur noch im Netzwerkordner – hier ist die kleine Vorschau zu sehen. '
-            . self::hilfe('Ältere Bilder werden nach der eingestellten Zeit ausgelagert (Einstellungen → Aufbewahrung), damit der Server nicht vollläuft. Mit „Bilder holen“ kommen sie in voller Größe zurück, zum Beispiel für den Vergleich. Nach einer Woche liegen sie von selbst wieder nur im Netzwerkordner.') . '</p>'
+            . self::hilfe('Ältere Bilder werden nach der eingestellten Zeit ausgelagert (Einrichtung → Übersichten), damit der Server nicht vollläuft. Mit „Bilder holen“ kommen sie in voller Größe zurück, zum Beispiel für den Vergleich.'
+                . (($t = sono_modul()->fristen()->text('geholt', null, true)) === 'unbegrenzt' ? '' : ' Nach ' . $t . ' liegen sie von selbst wieder nur im Netzwerkordner.')) . '</p>'
             . '<button class="secondary mit-icon" type="submit">' . self::ico('herunter') . 'Bilder holen</button></form>';
     }
 

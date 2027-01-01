@@ -4,6 +4,8 @@ declare(strict_types=1);
 // der Signatur (echte Klassen beider Module über einen Austauschordner), ohne Signatur, Sammelbogen und Entwurf. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 require_once dirname(__DIR__, 2) . '/signatur/src/bootstrap.php';
 use PraxisherzFragebogen\{Boegen, Datenschutz, Einladungen, Entwurf, FesteLinks, Pad, Sammelbogen, Scores, Speicher, Zentral};
 use PraxisherzSignatur\{Datenschutz as SgDatenschutz, Karte as SgKarte, Seite, Speicher as SgSpeicher};

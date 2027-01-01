@@ -833,8 +833,8 @@ try {
                 Anrufer::einstellungenSpeichern(($_POST['an'] ?? '') === '1', ($_POST['zu'] ?? '') === '1', ($_POST['mehrfach'] ?? '') === '1');
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'kurzverlauf') {
-                Kurzverlauf::speichern(preg_match('/^\d{1,2}$/D', (string)($_POST['monate'] ?? '')) ? (int)$_POST['monate'] : -1);
-                $meldung = Kurzverlauf::monate() === 0 ? 'Gespeichert. Der kurze Verlauf ist aus und gelöscht.' : 'Gespeichert.';
+                Kurzverlauf::schalten(($_POST['an'] ?? '') === '1');
+                $meldung = !Kurzverlauf::an() ? 'Gespeichert. Der kurze Verlauf ist aus und gelöscht.' : 'Gespeichert.';
             } elseif ($aktion === 'ws-abmelden') {
                 Anrufe::abmeldenSetzen(($_POST['abmelden'] ?? '') === '1');
                 $meldung = 'Gespeichert.';
@@ -985,7 +985,7 @@ try {
                         if (Vorgaenge::ort($id) === 'papierkorb' && ($_POST['endgueltig'] ?? '') === '1') { Vorgaenge::loeschen($id); return 'Anliegen endgültig gelöscht.'; }
                         $wer = $werWas($id);
                         $abKennung = Vorgaenge::abschliessen($k, $id, 'papierkorb', $sekunden);
-                        return 'In den Papierkorb gelegt: ' . $wer . '. Dort bleibt es 7 Tage.';
+                        return 'In den Papierkorb gelegt: ' . $wer . '. ' . Vorgaenge::fristSatz('papierkorb', 'Dort bleibt es {frist}.', 'Dort bleibt es.');
                     })(),
                     'vorgang-sms' => (function () use ($k, $id, $warten, $halten, &$auftrag) { Sofort::hinweisPruefen($k, $id, Sms::handy((string)($_POST['an'] ?? '')), $_POST['fremd'] ?? ''); Sofort::freiPruefen($k, $id, Sms::handy((string)($_POST['an'] ?? '')), (string)($_POST['text'] ?? ''), $_POST); $auftrag = Vorgaenge::smsSenden($k, $id, (string)($_POST['an'] ?? ''), (string)($_POST['text'] ?? ''), $halten); return $warten > 0 ? 'SMS wird gleich verschickt.' : 'SMS wird verschickt (innerhalb einer Minute). Der Stand steht an der Karte.'; })(),
                     'vorgang-senden-zurueck' => (function () use ($k, $id, $akteBleibt) {

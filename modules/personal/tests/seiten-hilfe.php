@@ -3,11 +3,15 @@ declare(strict_types=1);
 // Gemeinsam für seiten.php und verbandbuch-seiten.php: public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, mit open_basedir). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 date_default_timezone_set('Europe/Berlin');   // wie das Modul, sonst stimmen Datumsvergleiche zwischen 0 und 1 Uhr nicht
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
 $dir = sys_get_temp_dir() . '/personal-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/personal.key", bin2hex(random_bytes(32)));
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/']));
+// Löschfristen der Basis: nichts eingestellt. Die Datei liegt im Testordner, damit open_basedir sie zulässt.
+define('FRISTEN', (array)json_decode((string)file_get_contents(fristen_attrappe()), true));
+file_put_contents("$dir/verbindungen/personal.json", json_encode(FRISTEN));
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eigenes']], ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['eigenes']],
     ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => true, 'r' => []]];
 const ALLE = 'eigenes,akte,gehalt,gespraeche,fortbildungen,zeiten,terminal,urlaub,dienstplan';

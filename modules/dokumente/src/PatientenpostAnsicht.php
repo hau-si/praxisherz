@@ -102,7 +102,7 @@ final class PatientenpostAnsicht {
                 . '<button class="button primary mit-icon"' . ($frage !== '' ? ' data-frage="' . dk_h($frage) . '"' : '') . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
                 . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“. ' . Textbausteine::link('Begleittext ändern', 'dokument_mail') . '</p>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
-                . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
+                . '<span class="dk-klein">' . Faxen::entwurfSatz() . '</span></div></section>';
             return $o;
         }
         $wie = ($d['form'] === 'pdf' ? 'PDF mit Passwort' : 'ZIP mit Passwort') . ', ' . ($d['passwort'] === 'geb' ? 'Passwort = Geburtsdatum' : 'Passwort per SMS');

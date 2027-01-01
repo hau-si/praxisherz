@@ -4,6 +4,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul qm: HTML-Reinigung, Word-Import, Ordner, Ablauf Entwurf → Prüfung → Vidieren → Vorlegen → Gelesen, Suche, Wiedervorlage. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzQm\{AufgabenModul, Docx, Dokumente, Gerueste, Html, Import, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

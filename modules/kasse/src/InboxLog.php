@@ -6,12 +6,11 @@ namespace PraxisherzKasse;
  * Abgelehnte Rechnungsdrucke: Zeit, Grund und eine maskierte Zeilenübersicht (nur Beschriftungen und
  * Beträge, nie Namen, Geburtsdaten oder Rechnungs-PDFs). Dient der Einrichtung neuer T2med-Vorlagen.
  * Die abgelehnte PDF selbst bleibt für die Nachbearbeitung (Kasse → Einstellungen → Rechnungseingang) höchstens
- * KEEP_DAYS Tage in einem privaten Ordner (Rechte 0700/0600) und wird danach, beim Leeren der Liste und nach
+ * bis zur Löschfrist „nicht_erkannt“ (Vorgabe 7 Tage) in einem privaten Ordner (Rechte 0700/0600) und wird danach, beim Leeren der Liste und nach
  * der Übernahme gelöscht.
  */
 final class InboxLog {
     private const MAX_ENTRIES = 30;
-    public const KEEP_DAYS = 7;
     public const MAX_PDF = 5 * 1024 * 1024;
 
     public function __construct(private string $stateDir) {}
@@ -64,9 +63,14 @@ final class InboxLog {
         @unlink($this->path());
     }
 
-    /** Einträge und PDFs, die älter als KEEP_DAYS Tage sind, löschen (PDFs ohne Eintrag ebenfalls). */
+    /** Für die Übersicht der Basis: [Zeit, Bytes] je gemerkter Datei. @return list<array{0:int, 1:int}> */
+    public function belegt(): array {
+        return array_map(static fn(string $f): array => [(int)@filemtime($f), (int)@filesize($f)], glob($this->folder() . '/*.pdf') ?: []);
+    }
+
+    /** Einträge und PDFs nach der Löschfrist entfernen (PDFs ohne Eintrag ebenfalls). */
     private function purge(): void {
-        $limit = time() - self::KEEP_DAYS * 86400;
+        if (($limit = Aufbewahrung::grenze('nicht_erkannt')) === null) return;
         $entries = $this->entries();
         $keep = array_values(array_filter($entries, fn($e) => (int)($e['at'] ?? 0) >= $limit));
         if (count($keep) !== count($entries)) $this->write($keep);

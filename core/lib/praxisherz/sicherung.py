@@ -61,6 +61,8 @@ PRAXISHERZ_ETC = Path(E('PRAXISHERZ_SICHERUNG_PRAXISHERZ_ETC', '/etc/praxisherz'
 DATA = Path(E('PRAXISHERZ_SICHERUNG_DATA', '/var/lib/praxisherz'))
 HALT_TEILE = ('core', 'kalender')             # hier geht etwas von selbst an Patienten hinaus: nach dem Zurückholen angehalten (_halt_setzen)
 HALT_DATEI = 'wiederhergestellt'
+FRISTEN_RUHEN = 'fristen-ruhen'                # im Ordner core: Löschfristen ruhen nach dem Zurückholen, bis ein Admin bestätigt (verbindungen.fristen_fuer_module, Fristen.php)
+VERTEILEN = E('PRAXISHERZ_SICHERUNG_VERTEILEN', '/opt/praxisherz/core/current/bin/praxisherz-verbindungen')
 MODULES = Path(E('PRAXISHERZ_SICHERUNG_MODULES', '/var/lib/praxisherz/core/modules.json'))
 TARGETS = Path(E('PRAXISHERZ_SICHERUNG_ZIELE', '/etc/praxisherz/verbindungen/konfiguration.json'))
 MNT = Path(E('PRAXISHERZ_SICHERUNG_MNT', '/run/praxisherz/sicherung'))
@@ -160,8 +162,22 @@ def set_status(**changes) -> dict:
     s['aufbewahren'] = {**KEEP_DEFAULT, **{k: v for k, v in (settings().get('aufbewahren') or {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     s['online'] = online_public()                                               # ohne Zugangsdaten
     s['reste'] = _reste()
+    s['ziel_lokal'] = _ziel_lokal()
     _write(STATE / 'status.json', s, 0o644)
     return s
+
+
+def _ziel_lokal() -> bool | None:
+    """Liegt die Sicherung auf demselben Datenträger wie die Daten (Platzbedarf unter Übersichten)? None = nicht bekannt, z. B. Ordner gerade nicht da."""
+    ziel = settings().get('ziel')
+    if not isinstance(ziel, dict):
+        return None
+    if ziel.get('art') != 'lokal':
+        return False
+    try:
+        return os.stat(str(ziel.get('pfad'))).st_dev == os.stat(DATA).st_dev
+    except OSError:
+        return None
 
 
 def warnings(s: dict) -> list[str]:
@@ -1519,6 +1535,8 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
         # Besitz und Rechte schon hier: Scheitert das, ist noch nichts angehalten und nichts getauscht.
         neue_daten = tmp / str(DATA).lstrip('/')
         _halt_setzen(part, neue_daten)
+        if part == 'core':
+            _fristen_ruhen(neue_daten)
         _fix_owner(part, neue_daten)
         if part == 'core':
             _patienten_rechte(neue_daten)
@@ -1538,6 +1556,8 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
             for cmd in start:
                 _quiet(cmd)
             _starten(angehalten)
+    if part == 'core':
+        _quiet(f'{VERTEILEN} verteilen')                     # sagt allen Modulen, dass die Fristen ruhen
     set_status(letzte_wiederherstellung={'ok': True, 'zeit': int(time.time()), 'teil': part, 'snapshot': snapshot[:16]})
     return f'{"Basis" if part == "core" else part}: Daten aus Sicherung {snapshot[:8]} wiederhergestellt.'
 
@@ -1684,6 +1704,19 @@ def _halt_setzen(part: str, wurzel: Path) -> None:
         _write(f, f'{int(time.time())}\n', 0o600)
 
 
+def _fristen_ruhen(wurzel: Path) -> None:
+    """Mit der Basis kommen auch die Löschfristen von damals zurück, vielleicht kürzere als zuletzt: Bis ein Admin bestätigt, löscht niemand nach Frist."""
+    d = wurzel / 'core'
+    if d.is_dir() and not d.is_symlink():
+        f = d / FRISTEN_RUHEN
+        f.unlink(missing_ok=True)
+        _write(f, f'{int(time.time())}\n', 0o600)
+
+
+def fristen_ruhen() -> bool:
+    return (DATA / 'core' / FRISTEN_RUHEN).is_file()
+
+
 def _fix_owner(part: str, wurzel: Path | None = None) -> None:
     """Besitzer der Daten eines Teils; wurzel: noch nicht eingesetzte Daten im Zwischenordner statt des Datenordners."""
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1':
@@ -1806,6 +1839,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
                 _write(ETC / name, alt.read_text(encoding='utf-8'), 0o600)
         for part in HALT_TEILE:
             _halt_setzen(part, DATA)
+        _fristen_ruhen(DATA)
         for part in ('core', 'ablage'):
             if (DATA / part).is_dir():
                 _fix_owner(part)
@@ -2098,6 +2132,8 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
                         besitz = (pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
                     dateien.schreiben(dest.parent, dest.name, tar.extractfile(m), m.mode & 0o777, besitz)
                     done.append('/' + m.name)
+                if apply and any(Path(n).name in ('fristen.json', 'core.sqlite') for n in done):
+                    _fristen_ruhen(DATA)                                              # auch hier vielleicht kürzere Löschfristen als zuletzt
                 if apply and str(TARGETS) in done:
                     (TARGETS.parent / t2med_geheim.DATEI).unlink(missing_ok=True)      # es gilt nur, was im Export steht
                     t2med_geheim.umstellen(TARGETS.parent)

@@ -150,7 +150,7 @@ final class ScoreAnsicht {
         $e = Scores::einstellungen();
         return '<section class="card" id="scores" data-symbol="statistik">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Gemerkte Angaben (Größe, Gewicht, Laborwerte) werden in neuen Scores nur vorbelegt, solange sie nicht zu alt sind.') . '</h2><div class="fb-raster">'
             . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label></div>'
-            . '<p class="muted klein">Wie lange der Verlauf bleibt: Einstellungen → Aufbewahrung. Kürzel des Akteneintrags: Einstellungen → Kürzel in T2med.</p>'
+            . '<p class="muted klein">Wie lange der Verlauf bleibt, stellt ein Admin unter Einrichtung → Übersichten ein. Kürzel des Akteneintrags: Einstellungen → Kürzel in T2med.</p>'
             . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med → Drittanbieter stehen die Einstiege „Geri-Assessment“ (<code>praxisherz://?aktion=' . Start::AKTION_GERI . '&amp;…</code>) und „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich dort.</p>'
             . '<button class="primary">Speichern</button></form></section>';
     }

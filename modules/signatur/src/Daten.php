@@ -18,6 +18,8 @@ final class Daten {
     private const FEHLER_FRIST = 86400;
     /** So lange nennt die Patientenkarte, dass eine Prüfung ohne Antwort endete. */
     private const ENDE_SICHTBAR = 7200;
+    /** Länger bleibt keine Prüfung liegen, auch keine beantwortete, die die Basis nicht abholt (Zwischenstand, keine Löschfrist zum Einstellen). */
+    private const RESTE = 30 * 86400;
     private const FERTIG = 'Der Patient war schon fertig, seine Antwort ';
     /** Der Patient ist fertig; ein solcher Vorgang darf erst weg, wenn seine Antwort gemeldet ist. */
     private const BEANTWORTET = ['bestaetigt', 'unterschrieben', 'uebertragen'];
@@ -237,7 +239,7 @@ final class Daten {
         // Am Pad abgebrochen, abgelaufen, vom Pad genommen oder Dienst neu gestartet: sonst nichts zu behalten.
         foreach ($pdo->query("SELECT id, erstellt, status FROM vorgaenge WHERE art = 'daten' AND unterschrieben = 0 AND status IN ('wartet', 'abgebrochen', 'fehler')")->fetchAll() as $v)
             if ($v['status'] !== 'fehler' || (int)$v['erstellt'] < $jetzt - self::FEHLER_FRIST) Seite::vorgangLoeschen((int)$v['id']);
-        $pdo->prepare("DELETE FROM datenpruefung WHERE (stand = 'offen' AND vorgang_id NOT IN (SELECT id FROM vorgaenge)) OR (stand = 'ende' AND erstellt < CAST(? AS INTEGER)) OR erstellt < CAST(? AS INTEGER)")->execute([$jetzt - self::ENDE_SICHTBAR, $jetzt - Seite::AUFBEWAHRUNG_TAGE * 86400]);
+        $pdo->prepare("DELETE FROM datenpruefung WHERE (stand = 'offen' AND vorgang_id NOT IN (SELECT id FROM vorgaenge)) OR (stand = 'ende' AND erstellt < CAST(? AS INTEGER)) OR erstellt < CAST(? AS INTEGER)")->execute([$jetzt - self::ENDE_SICHTBAR, $jetzt - self::RESTE]);
         $pdo->exec("DELETE FROM vorgaenge WHERE status = 'bestaetigt' AND art = 'daten' AND id NOT IN (SELECT vorgang_id FROM datenpruefung)");
         $fertig = $pdo->query("SELECT d.kennung, d.vorgang_id FROM datenpruefung d JOIN vorgaenge v ON v.id = d.vorgang_id WHERE d.stand = 'offen' AND v.status IN ('bestaetigt', 'unterschrieben', 'uebertragen')")->fetchAll();
         foreach ($fertig as $f) {

@@ -471,6 +471,15 @@ final class Zeiten {
         $this->db->store('zeiten.notdienst', self::text($text, 'Hinweis zum Bereitschaftsdienst', 160));
     }
 
+    /** Bleibt ein Eintrag, der an diesem Tag endet, nach der Löschfrist „schliessungen“? Ohne verlässliche Frist bleibt alles. */
+    private function bleibt(string $bis): bool {
+        $ab = $this->merke('frist', fn(): ?string => (new Fristen($this->db))->tag('schliessungen', self::$heute === null ? null : (int)strtotime(self::heute() . ' 12:00:00')));
+        return $ab === null || $bis >= $ab;
+    }
+
+    /** Länger Vergangenes zählt nicht gegen die Höchstzahlen, sonst sperrte eine lange Löschfrist neue Einträge. */
+    private static function zaehlt(array $x): bool { return $x['bis'] >= self::plus(self::heute(), -60); }
+
     public function praxisLoeschen(string $id): void {
         foreach ($this->dienste() as $d) {
             if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum'], $d['jaehrlich']) . '). Bitte dort zuerst ändern (Praxis → Öffnungszeiten → Bereitschaftsdienst).', 409);
@@ -498,8 +507,8 @@ final class Zeiten {
             if (isset($alt['anfragen'])) $e['anfragen'] = $alt['anfragen'];
             if (!array_key_exists('vnotiz', $in) && isset($alt['vnotiz'])) $e['vnotiz'] = $alt['vnotiz'];
         }
-        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
-        if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
+        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $this->bleibt($x['bis'])));
+        if (count(array_filter($alle, self::zaehlt(...))) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
         $alle[] = $e;
         $this->schreiben('ereignisse', $alle);
         return $e['id'];
@@ -942,14 +951,13 @@ final class Zeiten {
             $z[$von . '|' . $bis] = ['von' => $von, 'bis' => $bis];
         }
         if (!$z) throw new Problem('Bitte mindestens einen Zeitraum eintragen.', 422);
-        if (count($z) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Zeiträume je Eintrag.', 422);
+        if (count(array_filter($z, self::zaehlt(...))) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Zeiträume je Eintrag.', 422);
         ksort($z);
         $e = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'praxis' => $praxis, 'zeitraeume' => array_values($z),
             'notiz' => self::text($in['notiz'] ?? '', 'Notiz', 200)];
-        // Vergangene Einträge fallen nach 60 Tagen heraus (wie Schließungen).
-        $grenze = self::plus(self::heute(), -60);
-        $alle = array_values(array_filter($this->vertretungen(), fn($x) => $x['id'] !== $e['id'] && end($x['zeitraeume'])['bis'] >= $grenze));
-        if (count($alle) >= self::MAX_VERTRETEN) throw new Problem('Höchstens ' . self::MAX_VERTRETEN . ' Einträge „Wir vertreten“.', 422);
+        // Vergangene Einträge fallen nach derselben Frist heraus wie Schließungen.
+        $alle = array_values(array_filter($this->vertretungen(), fn($x) => $x['id'] !== $e['id'] && $this->bleibt(end($x['zeitraeume'])['bis'])));
+        if (count(array_filter($alle, fn($x) => self::zaehlt(end($x['zeitraeume'])))) >= self::MAX_VERTRETEN) throw new Problem('Höchstens ' . self::MAX_VERTRETEN . ' Einträge „Wir vertreten“.', 422);
         $alle[] = $e;
         $this->schreiben('vertreten', $alle);
         return $e['id'];
@@ -988,8 +996,8 @@ final class Zeiten {
             $alt = null;
             foreach ($this->vertretungen() as $v) if ($v['praxis'] === $pid) { $alt = $v; break; }
             $z = self::vereinigen(array_merge($alt['zeitraeume'] ?? [], [['von' => $von, 'bis' => $bis]]));
-            // Vergangenes fällt heraus, damit die Zahl der Zeiträume nicht wächst.
-            $z = array_values(array_filter($z, fn($x) => $x['bis'] >= self::plus(self::heute(), -60)));
+            // Vergangenes fällt nach der Löschfrist heraus, damit die Zahl der Zeiträume nicht wächst.
+            $z = array_values(array_filter($z, fn($x) => $this->bleibt($x['bis'])));
             $this->vertretungSpeichern(['id' => $alt['id'] ?? '', 'praxis' => $pid, 'z_von' => array_column($z, 'von'), 'z_bis' => array_column($z, 'bis'),
                 'notiz' => $notiz !== '' ? $notiz : ($alt['notiz'] ?? '')]);
         }

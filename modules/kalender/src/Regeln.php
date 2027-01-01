@@ -183,9 +183,9 @@ final class Regeln {
 
     public static function aufheben(int $id, string $wer): void { Speicher::tun('UPDATE sperren SET aufgehoben = ?, aufgehoben_wer = ? WHERE id = ? AND aufgehoben IS NULL', [Zeit::jetzt(), mb_substr($wer, 0, 120), $id]); }
 
-    /** Stündliche Pflege: Sperren und Gespräche zwölf Monate nach ihrem Ende löschen. */
+    /** Stündliche Pflege: Sperren und Gespräche nach der Löschfrist (ab ihrem Ende) löschen. */
     public static function loeschen(): void {
-        $alt = ((int)substr(Zeit::heute(), 0, 4) - 1) . substr(Zeit::heute(), 4);
+        if (($alt = kal_modul()->fristen()->tag('sperren', null, Zeit::jetzt())) === null) return;
         $punkt = (int)Zeit::punkt($alt, 0);
         Speicher::tun('DELETE FROM sperren WHERE bis < ? OR (aufgehoben IS NOT NULL AND aufgehoben < CAST(? AS INTEGER))', [$alt, $punkt]);
         Speicher::tun('DELETE FROM rueckfragen WHERE zeit < CAST(? AS INTEGER) AND id NOT IN (SELECT rueckfrage FROM sperren)', [$punkt]);

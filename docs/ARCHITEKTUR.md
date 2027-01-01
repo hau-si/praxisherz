@@ -404,7 +404,11 @@ Der Server läuft oft als VM, deren Datenträger jeden einmal beschriebenen Bloc
 - Optional Festplattenverschlüsselung der VM (Ubuntu 26.04 unterstützt TPM-gestützte Verschlüsselung; in der VM über vTPM).
 - Datensparsamkeit: an externe Dienste nur, was nötig ist (SumUp: Betrag und Referenz, keine Patientendaten).
   Für Anbieter, die Patientendaten verarbeiten (z. B. Letterxpress, SMS, externe KI), braucht die Praxis Verträge zur Auftragsverarbeitung.
-- Löschfristen je Modul einstellbar (Rechnungen: steuerliche Aufbewahrung; Faxe, Aufnahmen, Transkripte: kurz).
+- **Löschfristen** stellt nur ein Admin der Basis ein, alle an einer Stelle (Einrichtung → Übersichten, `Fristen.php`, Format in `docs/MODUL-SCHNITTSTELLE.md`). Jede Frist ist in `fristen.json` beschrieben: Vorgabe,
+  kleinster und größter Wert mit Grund; was nicht einstellbar ist, nennt den Grund. Module lesen nur (`$k->fristen()`), sie speichern keine eigene Frist.
+  Ein Update ändert ohne Zutun keine Frist. Kürzen gilt erst nach 24 Stunden und lässt sich bis dahin zurücknehmen. **Im Zweifel wird nichts gelöscht:** Fehlen die Angaben der Basis, sind sie unlesbar oder wurde
+  eine Sicherung zurückgespielt (bis ein Admin bestätigt), ruhen alle einstellbaren Fristen. Ein Jahr zählt 366 und ein Monat mindestens 30,5 Tage: gelöscht wird eher einige Tage später, nie früher.
+  Der Platzbedarf kommt als Summe aus den Modulen (Anzahl und Bytes, nie Inhalte). Gesetzliche Aufbewahrungsfristen prüft Praxisherz nicht, dafür ist die Praxis verantwortlich.
 - Das Modul Aufgaben speichert als einzigen Patientenbezug die Patientennummer von Abläufen „bei Bedarf“ und löscht den Durchgang nach dem Abschluss von selbst (Vorgabe 30 Tage).
 - Protokolle ohne Patientendaten; ein Änderungsprotokoll hält fest, wer wann welche Einstellung geändert hat.
 

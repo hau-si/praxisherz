@@ -227,7 +227,7 @@ final class PatientenSeite {
     private function listeEinstellung(array $l): string {
         return '<section class="card" id="kontaktliste"><h2>' . V::icon('liste') . ' Für den nächsten Kontakt</h2>' . $this->form('liste-einst', '<label class="feld-kurz">Ohne Datum überfällig nach (Wochen) ' . V::hilfe('Punkte auf der Liste eines Patienten, die so lange warten, stehen auf der Startseite und unter „Überfällig“. 0 = nie. Punkte mit Datum erscheinen dort immer an ihrem Tag.')
             . '<input type="number" name="wochen" min="0" max="52" required inputmode="numeric" value="' . $l['wochen'] . '"></label>'
-            . '<label class="feld-kurz">Erledigte Punkte löschen nach (Tage)<input type="number" name="behalten" min="7" max="3650" required inputmode="numeric" value="' . $l['behalten'] . '"></label><button class="primary">Speichern</button>') . '</section>';
+            . '<button class="primary">Speichern</button>') . '<p class="muted">Wann erledigte Punkte gelöscht werden, steht unter Einrichtung → Übersichten.</p></section>';
     }
 
     private static function nummernFelder(array $nummern): string {

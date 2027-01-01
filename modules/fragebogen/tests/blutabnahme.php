@@ -4,6 +4,8 @@ declare(strict_types=1);
 // neutrale SMS, Antwort an den Kalender. Die Liste baut die Kasse selbst. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Boegen, Einladungen, Entwurf, FesteLinks, Kurzbogen, Laborwahl, Postfach, Rechnungsversand, Scores, Speicher};
 
 date_default_timezone_set('Europe/Berlin');

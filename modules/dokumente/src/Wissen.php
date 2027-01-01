@@ -94,16 +94,16 @@ final class Wissen {
             ->execute([$s, str_starts_with($s, 'scan:') ? '' : $angaben['art'], $angaben['kurz'], $angaben['absender'], time()]);
     }
 
-    /** So lange bleibt Gelerntes, ohne dass von dort etwas kommt. */
-    public const WISSEN_TAGE = 730;
-
-    /** Gelerntes aufräumen (Dienst): einmal am Tag weg, was zwei Jahre niemand brauchte oder was inzwischen zu einem Patienten gehört. Liefert die Anzahl. */
+    /** Gelerntes aufräumen (Dienst): einmal am Tag weg, was nach der Löschfrist der Basis niemand mehr brauchte oder was inzwischen zu einem Patienten gehört. Liefert die Anzahl. */
     public static function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
         if (Speicher::wert('wissen_geprueft') === date('Y-m-d', $jetzt)) return 0;
-        $weg = Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE zeit < ?');
-        $weg->execute([$jetzt - self::WISSEN_TAGE * 86400]);
-        $n = $weg->rowCount();
+        $n = 0;
+        if (($grenze = dk_modul()->fristen()->grenze('absender', null, $jetzt)) !== null) {
+            $weg = Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE zeit < CAST(? AS INTEGER)');
+            $weg->execute([$grenze]);
+            $n = $weg->rowCount();
+        }
         $weg = Speicher::pdo()->prepare('DELETE FROM absender_wissen WHERE schluessel = ?');
         try {
             foreach (Speicher::pdo()->query('SELECT schluessel, absender FROM absender_wissen')->fetchAll() as $z) {
@@ -356,7 +356,7 @@ final class Wissen {
             $woher[] = 'Regel „' . $r['name'] . '“';
         }
         $v = json_decode((string)$d['vorgabe'], true);
-        if (is_array($v)) {
+        if (is_array($v) && array_intersect_key($v, ['absender' => 1, 'patient' => 1])) {      // sonst nur Text oder Warnung der Nachricht
             // Ohne Betreff: der Titel eines eArztbriefs ist meist „E-Arztbrief zu <Name> <Geburtsdatum>“ – den Betreff schreibt die KI (Wunsch des Nutzers 16.12.2026).
             foreach (['absender', 'kurz', 'datum'] as $f) if (is_string($v[$f] ?? null) && $v[$f] !== '') $felder[$f] = $v[$f];
             if (!isset($felder['art']) && is_string($v['art'] ?? null) && isset(Dokumente::ARTEN[$v['art']])) $felder['art'] = $v['art'];

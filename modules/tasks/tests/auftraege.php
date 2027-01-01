@@ -6,6 +6,8 @@ mkdir($dir, 0700);
 putenv('PRAXISHERZ_DATEN=' . $dir);
 putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 date_default_timezone_set('Europe/Berlin');
 use PraxisherzTasks\{Auftraege, Praxistage, Speicher};
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });

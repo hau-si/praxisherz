@@ -32,7 +32,7 @@ final class Backup {
             'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null, 'laeuft' => (string)($s['laeuft'] ?? ''),
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
             'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null), 'umfang' => $this->umfang($s['umfang'] ?? null), 'netzordner' => self::netzordner($s['netzordner'] ?? null),
-            'platz' => self::platz($s['platz'] ?? null), 'reste' => self::reste($s['reste'] ?? null),
+            'ziel_lokal' => is_bool($s['ziel_lokal'] ?? null) ? $s['ziel_lokal'] : null, 'platz' => self::platz($s['platz'] ?? null), 'reste' => self::reste($s['reste'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
             'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
             'online_pruefung' => is_array($s['online_pruefung'] ?? null) ? $s['online_pruefung'] : null,

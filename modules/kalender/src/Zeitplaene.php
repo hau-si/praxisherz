@@ -278,7 +278,7 @@ final class Zeitplaene {
 
     /** Stündlich: vergangene Tage nach der Löschfrist, abgelöste Stände, sobald der nächste länger als die Löschfrist gilt, alte Bestätigungen. */
     public static function aufraeumen(\PraxisherzModul $k): void {
-        $grenze = Zeit::plus(Zeit::heute(), -Pflege::tage());
+        $grenze = Pflege::grenztag() ?? '';                                                          // ohne Löschfrist vor jedem Tag: nichts zu löschen
         $alt = static fn(): array => Speicher::zeilen("SELECT id FROM zeitplaene p WHERE (regel = 'tag' AND ab < ?) OR (regel = 'normal' AND EXISTS (SELECT 1 FROM zeitplaene q WHERE q.terminart = p.terminart AND q.regel = 'normal' AND q.ab > p.ab AND q.ab < ?))", [$grenze, $grenze]);
         if ($alt()) Speicher::schreiben(static function () use ($alt): void { foreach ($alt() as $z) self::weg((int)$z['id']); });
         T2medSperre::aufraeumen();

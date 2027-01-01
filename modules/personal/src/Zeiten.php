@@ -16,10 +16,7 @@ final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
     public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_zweite' => '1', 'zeit_frei' => 'woche', 'zeit_modell' => '0',
-        'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1', 'zeit_pause_auto' => '1', 'zeit_aufbewahren' => '0'];
-    /** Aufbewahrung der Arbeitszeiten: frühestens nach so vielen Jahren löschen (§ 16 Abs. 2 ArbZG und § 17 MiLoG verlangen mindestens zwei). */
-    public const AUFBEWAHREN_MIN = 2;
-    public const AUFBEWAHREN_MAX = 30;
+        'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1', 'zeit_pause_auto' => '1'];
     /** Mutterschutz: höchstens 8,5 Stunden am Tag, nicht zwischen 20 und 6 Uhr, nicht an Sonn- und Feiertagen (§§ 4–6 MuSchG; Ausnahmen kennt Praxisherz nicht). */
     public const SCHUTZ_TAG = 510;
     /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
@@ -56,13 +53,10 @@ final class Zeiten {
         }
     }
 
-    /** Löschfrist der Arbeitszeiten: eigenes Formular unter Einstellungen → Aufbewahrung. */
-    public static function aufbewahrenSpeichern(array $d): void {
-        $jahre = is_string($d['zeit_aufbewahren'] ?? null) ? trim($d['zeit_aufbewahren']) : throw new InvalidArgumentException('Bitte die Löschfrist eintragen oder leer lassen (nie löschen).');
-        if ($jahre !== '' && $jahre !== '0' && (!ctype_digit($jahre) || (int)$jahre < self::AUFBEWAHREN_MIN || (int)$jahre > self::AUFBEWAHREN_MAX)) {
-            throw new InvalidArgumentException('Arbeitszeiten löschen nach: bitte ' . self::AUFBEWAHREN_MIN . ' bis ' . self::AUFBEWAHREN_MAX . ' Jahre eintragen oder leer lassen (nie löschen).');
-        }
-        Speicher::einstellen('zeit_aufbewahren', $jahre === '' ? '0' : (string)(int)$jahre);
+    /** Löschfrist der Arbeitszeiten, die das Modul bis zu den zentralen Fristen selbst speicherte: Jahre, 0 = nie löschen, null = nie eingestellt. */
+    public static function fristBisher(): ?int {
+        $w = Speicher::einstellung('zeit_aufbewahren', '');
+        return $w === '' ? null : ((int)$w < 2 ? 0 : (int)$w);      // unter zwei Jahren löschte das Modul noch nie
     }
 
     /** Minuten als „7:45“. */

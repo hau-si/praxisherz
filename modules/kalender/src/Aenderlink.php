@@ -90,7 +90,7 @@ final class Aenderlink {
     public static function nummer(?array $a): int { $nr = (int)($a['nr'] ?? 0); return $nr <= self::NR_MAX ? $nr : 0; }
 
     /** So viele Tage nach dem abgesagten Termin gilt der Link mit „n“; länger, als der Termin aufgehoben wird, geht es nicht. */
-    public static function neuTage(): int { return min(self::NEU_TAGE, Pflege::tage()); }
+    public static function neuTage(): int { return min(self::NEU_TAGE, kal_modul()->fristen()->wert('termine', Pflege::bisher(), Zeit::jetzt()) ?? self::NEU_TAGE); }
 
     /**
      * Regeln für die Seite hinter dem Link (Feld „texte“ in soll.json). Öffentlich lesbar: nur Nummern und Einstellungen, nie der Name einer Terminart. a = die Praxis ruft an.

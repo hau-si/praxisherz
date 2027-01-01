@@ -7,6 +7,8 @@ $dir = sys_get_temp_dir() . '/qm-kuehl-seiten-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 $csrf = str_repeat('b', 64);
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+copy(fristen_attrappe(), "$dir/fristen.json");      // Löschfristen der Basis: nichts eingestellt
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']],
     ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Arzt'], 'a' => true, 'r' => []]];
@@ -21,7 +23,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . (isset($GLOBALS["qm_ort"]) ? "\n#ORT=" . $GLOBALS["qm_ort"] : ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN' => "$dir/austausch", 'PRAXISHERZ_AUSTAUSCH_DOKUMENTE' => "$dir/dokumente", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_FRISTEN_DATEI' => "$dir/fristen.json", 'PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN' => "$dir/austausch", 'PRAXISHERZ_AUSTAUSCH_DOKUMENTE' => "$dir/dokumente", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'date.timezone=Europe/Berlin', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -163,7 +165,7 @@ check(is_file("$dir/daten/qm.db"), 'fremde Pfade werden nie angefasst');
 // ---- Einstellungen, Löschen nur Admin ------------------------------------------------------------------------------
 $o = aufruf($dir, '/qm/kuehlschrank/einstellungen?k=1', 'anna', $mfa);
 check(str_contains($o, 'value="bericht@example.org"') && !str_contains($o, 'kuehl-loeschen') && !str_contains($o, 'kuehl-zuruecknehmen'), 'ohne Admin kein Löschen');
-check(str_contains(ort($tut('kuehl-loeschen', ['id' => '1'])), 'fehlt+Ihnen+das+Recht') && str_contains(ort($tut('kuehl-jahre', ['jahre' => '3'])), 'fehlt+Ihnen+das+Recht'), 'Löschen und Aufbewahrung nur Admin');
+check(str_contains(ort($tut('kuehl-loeschen', ['id' => '1'])), 'fehlt+Ihnen+das+Recht'), 'Löschen nur Admin');
 $o = aufruf($dir, '/qm/kuehlschrank/einstellungen?k=1', 'erika', '', 'admin');
 check(preg_match('/<button[^>]*data-loeschen=/', $o) === 1 && str_contains($o, 'kuehl-loeschen'), 'Admin löscht mit Rückfrage');
 $tut('kuehl-aus', ['id' => '1', 'aus' => '1']);
@@ -171,8 +173,8 @@ check(json_decode((string)file_get_contents("$dir/dokumente/absender.json"), tru
 $o = $tut('kuehl-loeschen', ['id' => '1'], $mfa, 'admin');
 check(str_contains($o, '#CODE=303') && $zahl('SELECT COUNT(*) FROM kuehlschraenke') === 0 && $zahl('SELECT COUNT(*) FROM kuehl_werte') === 0, 'gelöscht samt Werten');
 
-// ---- Meldung bleibt, wenn das Ziel eine Sprungmarke hat --------------------------------------------------------------
-$o = $tut('kuehl-jahre', ['jahre' => '6'], $mfa, 'admin');
-check(preg_match('/\?ok=gespeichert#aufbewahrung$/', ort($o)) === 1, 'Meldung vor der Sprungmarke: ' . ort($o));
+// ---- Löschfrist: nur noch nennen, eingestellt wird unter Einrichtung → Übersichten ------------------------------------
+$o = aufruf($dir, '/qm/kuehlschrank/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'nach 5 Jahren gelöscht') && str_contains($o, 'Einrichtung → Übersichten') && !str_contains($o, 'name="jahre"') && !str_contains($o, 'kuehl-jahre'), 'Aufbewahrung ohne eigenes Formular');
 
 echo "qm kühlschrank, seiten: alle Tests grün\n";

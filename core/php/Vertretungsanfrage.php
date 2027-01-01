@@ -215,8 +215,8 @@ final class Vertretungsanfrage {
     }
 
     private function auftraegeSpeichern(array $a): void {
-        // Erledigte nach 60 Tagen weg
-        $a = array_filter($a, fn($x) => (int)($x['seit'] ?? 0) > time() - 60 * 86400);
+        // Erledigte nach der Löschfrist weg (null = nichts löschen)
+        if (($grenze = (new Fristen($this->db))->grenze('vertretungsanfragen')) !== null) $a = array_filter($a, fn($x) => (int)($x['seit'] ?? 0) > $grenze);
         $this->db->store('zeiten.mailauftraege', json_encode($a, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 

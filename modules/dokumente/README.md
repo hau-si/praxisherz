@@ -42,7 +42,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   „Steht schon in der Akte“); so lange lässt sich das Fax nicht löschen.
 - **Direkt am Dokument faxen:** „Senden“ faxt jedes Dokument sofort an den Absender, einen Favoriten oder einen Eintrag mit Faxnummer, auf Wunsch
   „danach erledigt“. In der Liste steht „Fax unterwegs“, „Fax angekommen“ oder „Fax nicht angekommen“. Für mehrere Empfänger, Anhänge oder KIM:
-  „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen werden sie gelöscht.
+  „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen (Vorgabe) werden sie gelöscht.
 - **Fax ans Pflegeheim vorgewählt:** Wohnt der Patient des Dokuments laut Verzeichnis in einem Heim, steht dessen Faxnummer schon als Empfänger da
   (Wohnbereich vor Heim, „Heim des Patienten“). Gibt es einen Absender oder haben Sie selbst gewählt, geht das vor, und das Heim ist ein Klick daneben. Gesendet wird nie von selbst;
   wechselt der Patient, wechselt die Vorwahl mit. Ohne sichere Zuordnung wird nichts vorgewählt.
@@ -119,7 +119,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   („Krankenhausbrief Klinikum Beispielstadt 08.12.2026“).
 - **Patient in T2med:** Suche mit Nachname, Vorname und Geburtsdatum; bei mehreren Treffern wählt die Anmeldung.
 - **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person, einen Arbeitsplatz aus dem Modul Aufgaben oder alle, mit Fälligkeit; „Mein Tag“ in Aufgaben zeigt ihre Zahl), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur
-  Ansicht schicken, erledigen, Papierkorb (7 Tage).
+  Ansicht schicken, erledigen, Papierkorb (Vorgabe 7 Tage).
 - **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist –
   auch wenn es schon in der Akte liegt oder erledigt ist.
   Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung; war das Dokument schon erledigt, öffnet er es wieder.
@@ -160,13 +160,15 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 1. Einrichtung → Module → „Dokumente“ installieren.
 2. Einrichtung → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: unter Einrichtung → Verbindungen → KI einen Anbieter anlegen.
-4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte (auch die Knöpfe beim Vidieren), Fax und Versand nach Bedarf einstellen. Alle Löschfristen stehen unter Aufbewahrung. Erledigte Dokumente löscht das Modul nach 30 Tagen, nach 14 Tagen, wenn T2med die Annahme über die Schnittstelle bestätigt hat (nicht bei GDT) und nichts mehr auf das Dokument verweist; tragen Sie eine Zahl ein, gilt nur sie. Seitenbilder für die Ansicht bleiben zwei Tage und verschwinden beim Erledigen; sie entstehen beim Ansehen neu. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
+4. Dokumente → Einstellungen: Eingänge, Erkennen und benennen (Aufbereitung, KI, Benennung), Sortieren und Regeln, Arzt und Akte (auch die Knöpfe beim Vidieren), Fax und Versand nach Bedarf einstellen. Die Löschfristen stellt ein Admin unter Einrichtung → Übersichten ein, auch „unbegrenzt“; was gilt, steht unter Aufbewahrung. Ab Werk: Erledigte Dokumente löscht das Modul nach 30 Tagen, nach 14 Tagen, wenn T2med die Annahme über die Schnittstelle bestätigt hat (nicht bei GDT) und nichts mehr auf das Dokument verweist. Ist nicht klar, welche Frist gilt, wird nichts gelöscht. Seitenbilder für die Ansicht bleiben zwei Tage und verschwinden beim Erledigen; sie entstehen beim Ansehen neu. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
 5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → Postfächer abrufen. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
    lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
    Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument;
-   eine Nachricht mit mehr als 10 Anhängen oder einem zu großen Anhang wird nie gelöscht und steht dort als „nicht vollständig übernommen“.
+   gelöscht wird eine Nachricht nur, wenn sie vollständig im Posteingang liegt. Mit mehr als 10 oder zu großen Anhängen, mit Word, TIFF oder XML, mit ungültiger Signatur
+   oder nicht entschlüsselt bleibt sie im Postfach; was jemand ansehen soll (auch Fehlermeldungen des Clientmoduls), steht in den Einstellungen und als Hinweis für Admins.
+   Der Text der Nachricht steht am Dokument. Kommt dieselbe PDF noch einmal und liegt sie im Papierkorb, holt Praxisherz sie zurück. Abruf und Senden laufen je KIM-Konto nie zugleich.
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Verzeichnis → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.

@@ -1,0 +1,11 @@
+{
+  "akte": {"was": "Erledigte Dokumente, deren Annahme T2med bestätigt hat", "einheit": "tage", "vorgabe": 14, "min": 1, "unbegrenzt": true},
+  "erledigt": {"was": "Alle anderen erledigten Dokumente", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true, "nicht_kuerzer_als": ["dokumente.akte"], "hinweis": "nicht kürzer als bei den von T2med bestätigten, denn hier fehlt diese Bestätigung"},
+  "papierkorb": {"was": "Papierkorb", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "faxe": {"was": "Gesendete und fehlgeschlagene Faxe", "einheit": "tage", "vorgabe": 90, "min": 30, "unbegrenzt": true, "hinweis": "auch KIM-Nachrichten und E-Mails aus dem Ausgang; mindestens 30 Tage, weil Meldungen über unzustellbare KIM-Nachrichten so lange kommen"},
+  "entwuerfe": {"was": "Nie gesendete Entwürfe im Ausgang", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true},
+  "werbung": {"was": "E-Mails: Werbung und Spam (dann Papierkorb)", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true},
+  "mailanhaenge": {"was": "Anhänge von E-Mail-Anliegen, die niemand übernimmt", "einheit": "tage", "vorgabe": 30, "min": 30, "unbegrenzt": true, "hinweis": "mindestens 30 Tage, weil ein Anliegen so lange offen sein kann"},
+  "merkmale": {"was": "Merkmale für den Spamfilter (nur Prüfwerte)", "einheit": "tage", "vorgabe": 60, "fest": "nur Prüfwerte ohne Inhalt; länger lernt der Filter aus einer Nachricht nichts mehr"},
+  "absender": {"was": "Gelernte Absender (Fax, E-Mail, KIM, Scans; nie Patienten)", "nach": "{frist} ohne neues Dokument", "einheit": "tage", "vorgabe": 730, "min": 60, "unbegrenzt": true, "hinweis": "mindestens 60 Tage, weil nur einmal im Monat vermerkt wird, dass von dort noch etwas kommt"}
+}

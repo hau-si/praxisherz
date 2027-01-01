@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pydicom  # noqa: E402
 from pydicom.dataset import Dataset, FileMetaDataset  # noqa: E402
 
+import fristen  # noqa: E402
 import sonobild  # noqa: E402
 import sonosr  # noqa: E402
 import sonotor  # noqa: E402
@@ -40,14 +41,12 @@ ABLAGE_TAKT = 10
 ABLAGE_PAUSE = 300                             # nach einem Lauf, der nichts bewegt hat (z. B. Ziel in der Basis entfernt)
 PLATZ_MIN = 200 << 20                          # weniger frei: ein Fehler beim Wandeln liegt am Server, nicht an der Datei
 SERVERFEHLER = {errno.ENOSPC, errno.EDQUOT, errno.EIO, errno.EMFILE, errno.ENFILE, errno.ENOMEM, errno.EROFS, errno.EACCES, errno.EPERM, errno.EAGAIN}
-FEHLER_TAGE = 30                               # nicht lesbare Empfangsdateien (Ordner fehler), höchstens FEHLER_MAX Bytes
-FEHLER_MAX = 2 << 30
+FEHLER_MAX = 2 << 30                           # so viele Bytes nicht lesbarer Empfangsdateien (Ordner fehler) höchstens, auch ohne Löschfrist
 ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
          'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'thorax': 'Thoraxsonographie', 'aorta': 'Aortenscreening',
          'frei': 'Sonographie'}
 # Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
 KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'thorax': 'THX', 'aorta': 'AO', 'frei': 'SONO'}
-GEHOLT_TAGE = 7        # aus dem Netzwerkordner zurückgeholte Bilder bleiben so lange auf dem Server
 ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0, 'lage': None}
 STAU: dict[str, tuple[int, float]] = {}        # Ordner → (Versuche, nicht vor)
 
@@ -433,7 +432,7 @@ def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
 
 
 def _reste_entfernen(daten: str, nun: int) -> None:
-    """Abgebrochene Übernahmen (import/teil-…) und Zwischenordner nach einem Tag, nicht lesbare Dateien nach FEHLER_TAGE bzw. über FEHLER_MAX."""
+    """Abgebrochene Übernahmen (import/teil-…) und Zwischenordner nach einem Tag, nicht lesbare Dateien nach ihrer Löschfrist bzw. über FEHLER_MAX."""
     def eintraege(ordner: str) -> list:
         try:
             with os.scandir(os.path.join(daten, ordner)) as liste:
@@ -449,31 +448,38 @@ def _reste_entfernen(daten: str, nun: int) -> None:
                 shutil.rmtree(e.path, ignore_errors=True)
             elif ordner == 'import' and e.name.startswith('teil-') and e.is_file(follow_symlinks=False):
                 os.unlink(e.path)
+    grenze = fristen.fuer('sono').grenze('fehler', None, nun)          # None = nach der Zeit nichts löschen
     summe = 0
     for st, e in sorted(eintraege('fehler'), key=lambda x: -x[0].st_mtime):
         summe += st.st_size
-        if e.is_file(follow_symlinks=False) and (st.st_mtime < nun - FEHLER_TAGE * 86400 or summe > FEHLER_MAX):
+        if e.is_file(follow_symlinks=False) and ((grenze is not None and st.st_mtime < grenze) or summe > FEHLER_MAX):
             os.unlink(e.path)
 
 
+def behalten(c) -> int | None:
+    """Monate aus den früheren Einstellungen des Moduls (0 = unbegrenzt); gilt, bis die Basis einen eigenen Wert hat. None = nie gespeichert."""
+    w = wert(c, 'behalten_monate').strip()
+    return min(240, int(w)) if re.fullmatch(r'[0-9]{1,6}', w) else None
+
+
 def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
-    """Bilder nach der eingestellten Zeit auslagern (0 = behalten): große Dateien liegen dann nur noch im Netzwerkordner; abgelaufene Zugänge entfernen."""
+    """Bilder nach der Löschfrist auslagern (fristen.json, None = behalten): große Dateien liegen dann nur noch im Netzwerkordner; abgelaufene Zugänge entfernen."""
     nun = int(jetzt())
     c.execute('DELETE FROM kontexte WHERE bis < ?', (nun,))
     c.execute('DELETE FROM starts WHERE bis < ?', (nun,))
     c.execute('DELETE FROM unbekannt WHERE zeit < ?', (nun - 30 * 86400,))
     _reste_entfernen(daten, nun)
-    monate = max(0, min(240, int(wert(c, 'behalten_monate', '0') or 0)))
-    if monate == 0:
+    f = fristen.fuer('sono')                   # bei jedem Lauf neu lesen
+    if (grenze := f.grenze('bilder', behalten(c), nun)) is None:
         return 0
+    geholt = f.grenze('geholt', None, nun)
     weg = 0
-    grenze = nun - monate * 30 * 86400
     # Auslagern: die große Datei (Bild, bei Clips der Film) liegt im Netzwerkordner und wird hier gelöscht; Vorschaubild und Eintrag bleiben,
-    # damit die Untersuchung sichtbar bleibt und die Bilder bei Bedarf zurückgeholt werden können. Zurückgeholte bleiben GEHOLT_TAGE.
+    # damit die Untersuchung sichtbar bleibt und die Bilder bei Bedarf zurückgeholt werden können. Zurückgeholte bleiben bis zu ihrer eigenen Frist.
     # abgelegt = Uhrzeit der Ablage; 1 = Kopie aus einer Übernahme (Studien::ausUebernahme), die nie im Netzwerkordner lag und deshalb hier bleibt.
     alt = ("SELECT b.id, b.studie, b.datei, b.film, b.art FROM bilder b JOIN studien s ON s.id=b.studie WHERE s.erstellt < ? AND b.abgelegt > 1 AND b.nas != '' "
            "AND b.ausgelagert = 0 AND b.hol_job = '' AND (b.geholt = 0 OR b.geholt < ?) AND s.quelle != 'import'")
-    for b in c.execute(alt, (grenze, nun - GEHOLT_TAGE * 86400)).fetchall():
+    for b in c.execute(alt, (grenze, -1 if geholt is None else geholt)).fetchall():
         name = b['film'] if b['art'] == 'clip' and b['film'] else b['datei']
         if not name or not re.fullmatch(r'\d{1,6}(-\d{1,4})?\.(jpg|mp4)', name):
             continue

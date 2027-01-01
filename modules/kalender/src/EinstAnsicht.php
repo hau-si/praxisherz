@@ -59,8 +59,8 @@ final class EinstAnsicht extends Ansicht {
 
     /** @return array{0:string, 1:string} */
     private static function aufbewahrung(): array {
-        return ['<p>Vergangene Termine werden mit Patient, Anlass und Verlauf von selbst gelöscht. In der Akte in T2med steht davon nichts.</p>'
-            . self::form('aufbewahrung', [], '<label>Löschen nach Tagen<input type="number" name="tage" min="1" max="' . Pflege::TAGE_MAX . '" value="' . Pflege::tage() . '"></label><button>Speichern</button>', 'kal-schmal'), self::n(Pflege::tage(), 'Tag', 'Tage')];
+        return ['<p>Vergangene Termine ' . (($f = kal_modul()->fristen())->wert('termine', Pflege::bisher()) === null ? 'bleiben, sie werden nicht von selbst gelöscht.' : 'werden nach ' . $f->text('termine', Pflege::bisher(), true) . ' mit Patient, Anlass und Verlauf von selbst gelöscht.') . ' In der Akte in T2med steht davon nichts.</p>'
+            . '<p>Alle Löschfristen des Kalenders stellt ein Admin ein: <a href="/verwaltung/uebersichten">Einrichtung → Übersichten</a>.</p>', $f->text('termine', Pflege::bisher())];
     }
 
     /** Link zum Absagen auch in der SMS zu Terminen, die das Team vergibt; geht auch ohne Online-Buchung. */

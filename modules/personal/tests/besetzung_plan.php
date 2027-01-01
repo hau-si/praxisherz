@@ -4,6 +4,7 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: plan.json für Tag, Woche und Jahr des Moduls Kalender (wer abwesend ist, Praktikanten, weniger Personal – nie warum). Nur erfundene Daten.
 require __DIR__ . '/seiten-hilfe.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
 use PraxisherzPersonal\{Besetzungsplan, Dienst, Lehrpraxis, Personal, Speicher, Urlaub, Zeiten};
 
 Speicher::$data = "$dir/daten";

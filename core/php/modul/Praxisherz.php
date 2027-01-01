@@ -432,6 +432,14 @@ final class PraxisherzModul {
     }
 
     /**
+     * Löschfristen dieses Moduls (core_api 28): $k->fristen()->grenze('termine') liefert den Zeitpunkt, vor dem gelöscht wird, oder null = nichts löschen.
+     * Jeder Aufruf liest neu (Dauerdienste bekommen Änderungen so von selbst mit); in Schleifen das Ergebnis merken. $beschreibung: Pfad der fristen.json, nur für Tests.
+     */
+    public function fristen(?string $beschreibung = null): PraxisherzFristen {
+        return PraxisherzFristen::fuerModul($this->id, $this->verbindungen . '/' . $this->id . '.json', $beschreibung);
+    }
+
+    /**
      * Zugang zu T2med ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet; Basis ab 0.22.0-beta.204). Nur für Module, die in
      * [[connections]] „t2med_geraet“ anmelden und die Praxis unter Einrichtung → T2med angemeldet hat. Liefert
      * ['token' => Bearer-Token, 'bis' => Ablauf, 'base_url' => FHIR-Adresse, 'lanr' => LANR, 'bsnr' => BSNR] oder null (nicht angemeldet, abgelaufen).
@@ -3702,4 +3710,241 @@ final class PraxisherzKiEntwurf {
         }
         exit;
     }
+}
+
+/**
+ * Löschfristen (core_api 28; docs/MODUL-SCHNITTSTELLE.md, „Löschfristen“). Eingestellt werden sie nur unter Einrichtung → Übersichten, beschrieben sind sie in der
+ * fristen.json des Moduls. Oberste Regel: Im Zweifel wird nichts gelöscht. Dieselben Regeln rechnet modules/<id>/lib/fristen.py (Test tests/core/test_fristen.py).
+ */
+final class PraxisherzFristen {
+    public const EINHEITEN = ['tage' => ['Tag', 'Tage', 'Tagen'], 'monate' => ['Monat', 'Monate', 'Monaten'], 'jahre' => ['Jahr', 'Jahre', 'Jahren'], 'quartale' => ['Quartal', 'Quartale', 'Quartalen']];
+    /** Stufen der Auswahl, je Einheit. */
+    public const STUFEN = ['tage' => [7, 14, 30, 60, 90, 180, 365, 730, 1095, 1825, 3650], 'monate' => [1, 3, 6, 12, 24, 36, 60, 120], 'jahre' => [1, 2, 3, 5, 10], 'quartale' => [5, 9, 13, 21]];
+    public const WERT_MAX = 36500;
+    /** So lange darf ein Aufruf insgesamt zählen (Sekunden); danach ist der Platzbedarf „unbekannt“. */
+    public const ZAEHLEN_SEKUNDEN = 5;
+    private const ZONE = 'Europe/Berlin';
+    private static ?float $zaehlenBis = null;
+    /** @var array<string,true> */
+    private static array $gewarnt = [];
+
+    /**
+     * $stand: {"format":1,"werte":{…},"ruht":bool} der Basis, null = fehlt oder unlesbar. Die Basis selbst übergibt id „basis“ und ihre eigenen Werte (Fristen::regeln).
+     * @param array<string,array<string,mixed>> $beschreibung Inhalt der fristen.json
+     */
+    public function __construct(private string $id, private array $beschreibung, private ?array $stand, private string $merker = '') {
+        if ($stand !== null && (($stand['format'] ?? null) !== 1 || !is_array($stand['werte'] ?? null) || !is_bool($stand['ruht'] ?? null))) $this->stand = null;
+    }
+
+    /** PRAXISHERZ_FRISTEN_DATEI: andere Verbindungsdatei, nur für Tests (tests/fristen_attrappe.php). */
+    public static function fuerModul(string $id, string $datei, ?string $beschreibung = null): self {
+        $lesen = static function (string $f): ?array { $d = json_decode((string)@file_get_contents($f), true); return is_array($d) ? $d : null; };
+        if ($beschreibung === null) {
+            $quelle = dirname(__DIR__, 3) . '/modules/' . $id . '/fristen.json';        // im Repository; auf dem Server die installierte Version
+            $beschreibung = is_file($quelle) ? $quelle : '/opt/praxisherz/' . $id . '/current/fristen.json';
+        }
+        $stand = $lesen(getenv('PRAXISHERZ_FRISTEN_DATEI') ?: $datei)['fristen'] ?? null;
+        return new self($id, array_filter($lesen($beschreibung) ?? [], 'is_array'), is_array($stand) ? $stand : null, '/run/praxisherz/' . $id . '/fristen-warnung');
+    }
+
+    /** @return list<string> Namen aus der fristen.json */
+    public function namen(): array { return array_map('strval', array_keys($this->beschreibung)); }
+
+    /** Beschreibung einer Frist mit allen Feldern. */
+    public function regel(string $name): array {
+        $r = $this->beschreibung[$name] ?? null;
+        if (!is_array($r) || !isset(self::EINHEITEN[$r['einheit'] ?? '']) || !is_int($r['vorgabe'] ?? null)) throw new InvalidArgumentException('Löschfrist nicht beschrieben: ' . $this->id . '.' . $name);
+        return $r + ['was' => '', 'nach' => '{frist}', 'min' => 1, 'max' => 0, 'unbegrenzt' => false, 'nicht_kuerzer_als' => [], 'nicht_laenger_als' => [], 'wie' => '', 'fest' => '', 'hinweis' => '', 'sicherung' => true];
+    }
+
+    private static function ganz(mixed $x, int $max): bool { return is_int($x) && $x >= 0 && $x <= $max; }
+
+    /** Eintrag der Basis: null = keiner, false = da, aber nicht brauchbar. */
+    private function eintrag(string $name, array $r): array|false|null {
+        $werte = $this->stand['werte'] ?? [];
+        $k = $r['wie'] !== '' ? $r['wie'] : $this->id . '.' . $name;
+        if (!array_key_exists($k, $werte)) return null;
+        $e = $werte[$k];
+        return is_array($e) && self::ganz($e['wert'] ?? null, self::WERT_MAX) && self::ganz($e['ab'] ?? null, PHP_INT_MAX)
+            && array_key_exists('vorher', $e) && ($e['vorher'] === null || self::ganz($e['vorher'], self::WERT_MAX)) ? $e : false;
+    }
+
+    /**
+     * Was gerade gilt, in der Einheit der Frist; null = unbegrenzt. Für Anzeige und Texte, nie zum Löschen (dafür grenze()).
+     * Reihenfolge: Wert der Basis, sonst $bisher (früher im Modul gespeicherter Wert, 0 = unbegrenzt, null = nie eingestellt), sonst die Vorgabe.
+     */
+    public function wert(string $name, ?int $bisher = null, ?int $jetzt = null): ?int {
+        $r = $this->regel($name);
+        if ($r['fest'] !== '') return $r['vorgabe'] > 0 ? $r['vorgabe'] : null;
+        $e = $this->eintrag($name, $r);
+        $w = is_array($e) ? (($jetzt ?? time()) >= $e['ab'] ? $e['wert'] : $e['vorher']) : null;      // vorher null = vor dem Kürzen galt noch kein Wert der Basis
+        if ($w !== null) return $w === 0 ? null : max($w, (int)$r['min']);
+        $w = $bisher ?? $r['vorgabe'];
+        return $w > 0 ? $w : null;
+    }
+
+    /** Darf gerade nach dieser Frist gelöscht werden? Nein, wenn die Angaben der Basis fehlen, unlesbar sind oder nach dem Zurückspielen einer Sicherung ruhen. */
+    public function sicher(string $name): bool {
+        try { $r = $this->regel($name); } catch (InvalidArgumentException $e) { return $this->warnen($e->getMessage() . '. Es wird nichts gelöscht.'); }
+        if ($r['fest'] !== '') return true;
+        if ($this->stand === null) return $this->warnen('Die Löschfristen der Basis fehlen oder sind unlesbar. Es wird nichts gelöscht.');
+        if ($this->stand['ruht']) return false;
+        return $this->eintrag($name, $r) !== false || $this->warnen('Die Löschfrist ' . $this->id . '.' . $name . ' ist ungültig gespeichert. Es wird nichts gelöscht.');
+    }
+
+    /** Ruhen die Fristen, bis ein Admin sie nach dem Zurückspielen einer Sicherung bestätigt? */
+    public function ruht(): bool { return ($this->stand['ruht'] ?? false) === true; }
+
+    /** Höchstens einmal am Tag ins Protokoll, sonst schriebe es jeder Minutendienst. */
+    private function warnen(string $text): bool {
+        if (isset(self::$gewarnt[$text])) return false;
+        self::$gewarnt[$text] = true;
+        if ($this->merker !== '' && @is_dir(dirname($this->merker))) {
+            clearstatcache(true, $this->merker);
+            if ((int)@filemtime($this->merker) > time() - 86400) return false;
+            @touch($this->merker);
+        }
+        error_log('Praxisherz ' . $this->id . ': ' . $text);
+        return false;
+    }
+
+    /** Zeitpunkt, vor dem gelöscht wird (Unix-Zeit), oder null = nichts löschen. Wirft nie. */
+    public function grenze(string $name, ?int $bisher = null, ?int $jetzt = null): ?int {
+        if (!$this->sicher($name)) return null;
+        $jetzt ??= time();
+        $w = $this->wert($name, $bisher, $jetzt);
+        return $w === null ? null : self::zurueck($w, $this->regel($name)['einheit'], $jetzt);
+    }
+
+    /** Dasselbe als Datum JJJJ-MM-TT für Spalten mit Tagen (gelöscht wird, was davor liegt), oder null = nichts löschen. */
+    public function tag(string $name, ?int $bisher = null, ?int $jetzt = null): ?string {
+        $jetzt ??= time();
+        if (($g = $this->grenze($name, $bisher, $jetzt)) === null) return null;
+        // Tage nach dem Kalender zählen: Über die Zeitumstellung verschöbe sich sonst der Tag.
+        if ($this->regel($name)['einheit'] === 'tage') return self::ort($jetzt)->modify('-' . $this->wert($name, $bisher, $jetzt) . ' days')->format('Y-m-d');
+        return self::ort($g)->format('Y-m-d');
+    }
+
+    /** Wann verschwindet, was seit $seit zählt („Wird am … gelöscht“)? null = nie, unbekannt oder ruht. Ein schon beschlossenes Kürzen zählt mit. */
+    public function endet(string $name, int $seit, ?int $bisher = null, ?int $jetzt = null): ?int {
+        if (!$this->sicher($name)) return null;
+        $jetzt ??= time();
+        $r = $this->regel($name);
+        $aus = ($w = $this->wert($name, $bisher, $jetzt)) === null ? null : self::vor($w, $r['einheit'], $seit);
+        $k = $this->kommt($name, $jetzt);
+        if ($k !== null && $k['wert'] !== null) { $neu = max($k['ab'], self::vor($k['wert'], $r['einheit'], $seit)); $aus = $aus === null ? $neu : min($aus, $neu); }
+        return $aus;
+    }
+
+    /** Beschlossener Wert, der noch nicht gilt (Kürzen wirkt nach 24 Stunden). @return array{wert:?int,ab:int}|null */
+    public function kommt(string $name, ?int $jetzt = null): ?array {
+        $r = $this->regel($name);
+        $e = $r['fest'] === '' ? $this->eintrag($name, $r) : null;
+        return is_array($e) && $e['ab'] > ($jetzt ?? time()) ? ['wert' => $e['wert'] === 0 ? null : max($e['wert'], (int)$r['min']), 'ab' => $e['ab']] : null;
+    }
+
+    private static function ort(int $zeit): DateTimeImmutable { return (new DateTimeImmutable('@' . $zeit))->setTimezone(new DateTimeZone(self::ZONE)); }
+
+    /**
+     * $n Einheiten zurück. Tage: je 24 Stunden. Monate und Jahre: nach dem Kalender, mindestens aber 30,5 bzw. 366 Tage je Einheit, damit keine Frist kürzer ist, als sie
+     * ein Modul früher rechnete; den 31. gibt es notfalls am Monatsletzten. Quartale: Das laufende zählt mit, geliefert wird der Beginn des ersten, das bleibt.
+     */
+    public static function zurueck(int $n, string $einheit, int $jetzt): int {
+        if ($einheit === 'tage') return $jetzt - $n * 86400;
+        $d = self::ort($jetzt);
+        [$jahr, $monat, $tag] = array_map('intval', explode('-', $d->format('Y-n-j')));
+        if ($einheit === 'quartale') {
+            $q = $jahr * 4 + intdiv($monat - 1, 3) - $n + 1;
+            return $d->setDate(intdiv($q, 4), $q % 4 * 3 + 1, 1)->setTime(0, 0)->getTimestamp();
+        }
+        if ($einheit === 'jahre') $n *= 12;
+        $m = $jahr * 12 + $monat - 1 - $n;
+        $erster = $d->setDate(intdiv($m, 12), $m % 12 + 1, 1);
+        return min($erster->setDate(intdiv($m, 12), $m % 12 + 1, min($tag, (int)$erster->format('t')))->getTimestamp(), $jetzt - $n * 2635200);
+    }
+
+    /** Umkehrung von zurueck(): Ab wann liegt $seit vor der Grenze? */
+    private static function vor(int $n, string $einheit, int $seit): int {
+        if ($einheit === 'tage') return $seit + $n * 86400;
+        $d = self::ort($seit);
+        $m = (int)$d->format('Y') * 12 + (int)$d->format('n') - 1;
+        if ($einheit === 'quartale') { $m = intdiv($m, 3) * 3 + $n * 3; return $d->setDate(intdiv($m, 12), $m % 12 + 1, 1)->setTime(0, 0)->getTimestamp(); }
+        $m += $n *= $einheit === 'jahre' ? 12 : 1;
+        return max($d->setDate(intdiv($m, 12), $m % 12 + 1, (int)$d->format('j'))->getTimestamp(), $seit + $n * 2635200);
+    }
+
+    /** „14 Tage“, mit $nach „14 Tagen“ (nach …), null „unbegrenzt“. */
+    public static function dauer(?int $n, string $einheit, bool $nach = false): string {
+        return $n === null ? 'unbegrenzt' : $n . ' ' . self::EINHEITEN[$einheit][$n === 1 ? 0 : ($nach ? 2 : 1)];
+    }
+
+    /** Die geltende Frist in Worten: „14 Tage“ oder „unbegrenzt“; mit $nach „14 Tagen“ für „nach 14 Tagen“. */
+    public function text(string $name, ?int $bisher = null, bool $nach = false): string { return self::dauer($this->wert($name, $bisher), $this->regel($name)['einheit'], $nach); }
+
+    /** Werte für die Auswahl: Stufen in den Grenzen, dazu Vorgabe und heutiger Wert; 0 = unbegrenzt zuletzt, wenn erlaubt. @return list<int> */
+    public function stufen(string $name, ?int $bisher = null): array {
+        $r = $this->regel($name);
+        $w = array_filter(self::STUFEN[$r['einheit']], static fn(int $s): bool => $s >= $r['min'] && ($r['max'] === 0 || $s <= $r['max']));
+        $jetzt = $this->wert($name, $bisher);
+        $w = array_values(array_unique(array_filter([...$w, $r['vorgabe'], $jetzt ?? 0])));
+        sort($w);
+        return $r['unbegrenzt'] || $r['vorgabe'] === 0 || $jetzt === null ? [...$w, 0] : $w;
+    }
+
+    /**
+     * Fertige Zeile für src/Auskunft.php. $zahlen = Abfrage für den Platzbedarf wie bei zahlen(); gefragt wird nur, wenn die Basis es gerade will.
+     * $was und $nach ersetzen die Texte aus der fristen.json, wenn sie von einer Einstellung abhängen.
+     */
+    public function auskunft(string $name, ?int $bisher = null, ?callable $zahlen = null, ?string $was = null, ?string $nach = null): array {
+        $r = $this->regel($name);
+        $w = $this->wert($name, $bisher);
+        $nach ??= $w === null ? '' : strtr($r['nach'], ['{frist}' => self::dauer($w, $r['einheit'], true), '{dauer}' => self::dauer($w, $r['einheit'])]);
+        return ['was' => $was ?? $r['was'], 'nach' => $nach, 'link' => '', 'kennung' => $this->id . '.' . $name, 'einheit' => $r['einheit'], 'wert' => $w, 'vorgabe' => $r['vorgabe'],
+            'min' => $r['min'], 'max' => $r['max'], 'unbegrenzt' => $r['unbegrenzt'], 'sicherung' => $r['sicherung'], 'fest' => $r['fest'], 'hinweis' => $r['hinweis'], 'wie' => $r['wie'],
+            'nicht_kuerzer_als' => $r['nicht_kuerzer_als'], 'nicht_laenger_als' => $r['nicht_laenger_als'], 'zahlen' => $zahlen !== null && self::zaehlen() ? $this->zahlen($name, $zahlen, $bisher) : null];
+    }
+
+    /** Will die Basis gerade den Platzbedarf wissen? (Haken setup-overview, höchstens einmal je Stunde) */
+    public static function zaehlen(): bool { return getenv('PRAXISHERZ_ZAHLEN') === '1'; }
+
+    /**
+     * Platzbedarf einer Frist. $posten liefert, was der Frist unterliegt: je Eintrag [Zeit, Bytes] oder zusammengefasst [Zeit, Bytes, Anzahl]; Zeit = Unix-Zeit, ab der die Frist
+     * läuft (bei einer Zusammenfassung je Tag die früheste). Bytes null = unbekannt. Was zu keiner Frist zählt (Offenes), gehört nicht hinein, und nichts in zwei Fristen zugleich.
+     * Ergebnis: anzahl, bytes, je_tag (Zuwachs je Tag, Mittel der letzten 30 Tage; null = noch nicht schätzbar), alter (ältester Eintrag in Tagen), weg (Stufe => wie viele Einträge
+     * dann sofort wegfielen). Scheitert es oder dauert es zu lange: null = unbekannt, nie 0.
+     * @param callable():iterable<array{0:int,1:?int,2?:int}> $posten
+     */
+    public function zahlen(string $name, callable $posten, ?int $bisher = null, ?int $jetzt = null): ?array {
+        $jetzt ??= time();
+        self::$zaehlenBis ??= microtime(true) + self::ZAEHLEN_SEKUNDEN;
+        if (microtime(true) > self::$zaehlenBis) return null;
+        try {
+            $r = $this->regel($name);
+            $w = $this->wert($name, $bisher, $jetzt);
+            $tage = $w === null ? 30 : intdiv($jetzt - self::zurueck($w, $r['einheit'], $jetzt), 86400);
+            $fenster = max(1, min(30, $tage));
+            $weg = $grenzen = [];
+            foreach ($this->stufen($name, $bisher) as $s) if ($s > 0 && count($weg) < 20) { $weg[$s] = 0; $grenzen[$s] = self::zurueck($s, $r['einheit'], $jetzt); }
+            $anzahl = $bytes = $neu = 0; $erster = null;
+            foreach ($posten() as $i => $p) {
+                if ($i % 500 === 0 && microtime(true) > self::$zaehlenBis) return null;
+                [$zeit, $b, $n] = [(int)$p[0], $p[1] === null ? null : max(0, (int)$p[1]), max(0, (int)($p[2] ?? 1))];
+                $anzahl += $n;
+                $bytes = $b === null || $bytes === null ? null : $bytes + $b;
+                if ($zeit > $jetzt - $fenster * 86400) $neu += $b ?? 0;
+                if ($n > 0 && ($erster === null || $zeit < $erster)) $erster = $zeit;
+                foreach ($grenzen as $s => $g) if ($zeit < $g) $weg[$s] += $n;
+            }
+            if (microtime(true) > self::$zaehlenBis) return null;
+            $alter = $erster === null ? null : max(0, intdiv($jetzt - $erster, 86400));
+            // Ein Wochenende ohne Einträge am Anfang des Zeitraums zählt noch als voller Bestand.
+            $reicht = $alter !== null && $alter >= max(1, $fenster - 3);
+            return ['anzahl' => $anzahl, 'bytes' => $bytes, 'je_tag' => $reicht && $bytes !== null ? intdiv($neu, min($fenster, $alter + 1)) : null, 'alter' => $alter, 'weg' => (object)$weg];
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /** Nur für Tests: Zeitgrenze und gemerkte Warnungen vergessen. */
+    public static function zuruecksetzen(?float $zaehlenBis = null): void { self::$zaehlenBis = $zaehlenBis; self::$gewarnt = []; }
 }

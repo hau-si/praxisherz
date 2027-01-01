@@ -15,6 +15,8 @@ define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/',
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 /** Ruft eine Seite auf; Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
     $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/fragebogen', 'PRAXISHERZ_BENUTZER' => 'anna',
         'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => $rolle, 'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => CSRF, 'HTTP_HOST' => 'praxis.example.org',
@@ -25,7 +27,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitar
         . ' $GLOBALS["fb_test_modul"] = new PraxisherzModul("fragebogen", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["fb_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_FRAGEBOGEN_SCORES' => $GLOBALS['fb_scores'] ?? "$dir/keine-scores", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_AUSTAUSCH_SIGNATUR' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten"];
+    $env = ['PRAXISHERZ_FRAGEBOGEN_SCORES' => $GLOBALS['fb_scores'] ?? "$dir/keine-scores", 'PRAXISHERZ_FRISTEN_DATEI' => (string)getenv('PRAXISHERZ_FRISTEN_DATEI'), 'PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_AUSTAUSCH_SIGNATUR' => "$dir/austausch", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten"];
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -108,7 +110,9 @@ $ss = static fn() => json_decode((string)db($dir)->query("SELECT wert FROM einst
 $sp = static function (string $aktion, array $f) use ($dir, $post): string { return ort(aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => $aktion] + $f))); };
 check($sp('ablage', ['automatisch' => '1']) === '/fragebogen/einstellungen?ok=einst#ablage', 'automatische Ablage');
 check($sp('kontaktdaten', ['kontakt_telefon' => 'zusatz', 'kontakt_email' => 'leer']) === '/fragebogen/einstellungen?ok=einst#kontaktdaten', 'Kontaktdaten');
-check($sp('aufbewahrung', ['behalten_tage' => '60', 'abgelaufen_tage' => '20', 'ohne_tage' => '45', 'verlauf_tage' => '365']) === '/fragebogen/einstellungen?ok=einst#aufbewahrung', 'Aufbewahrung');
+// Löschfristen aus der Zeit vor den zentralen Fristen bleiben beim Speichern der übrigen Einstellungen stehen
+db($dir)->prepare("UPDATE einstellungen SET wert = ? WHERE name = 'einstellungen'")->execute([json_encode(['behalten_tage' => 60, 'abgelaufen_tage' => 20, 'ohne_tage' => 45] + $es())]);
+db($dir)->prepare("REPLACE INTO einstellungen (name, wert) VALUES ('score_einstellungen', ?)")->execute([json_encode(['verlauf_tage' => 365])]);
 check($sp('score-einstellungen', ['angaben_tage' => '90']) === '/fragebogen/einstellungen?ok=einst#scores', 'Scores');
 check($sp('eintragstypen', ['eintrag_familie' => 'fa', 'eintrag_sozial' => 'soz', 'eintrag_alkohol' => 'alc', 'score_kuerzel' => 'SC']) === '/fragebogen/einstellungen?ok=einst#eintraege', 'Kürzel');
 check($sp('schutz', ['faktor' => 'waehlen', 'link_tage' => '10']) === '/fragebogen/einstellungen?ok=einst#schutz', 'Schutz');
@@ -118,11 +122,11 @@ check(array_diff_key($eJetzt, ['kontakt_wer' => 1, 'kontakt_wann' => 1]) == ['fa
     && $ss() == ['verlauf_tage' => 365, 'angaben_tage' => 90, 'kuerzel' => 'SC'], 'kein Teil setzt die anderen zurück: ' . json_encode([$es(), $ss()]));
 $vorher = [$es(), $ss()];
 check($sp('stiftdaten', ['stift_im_pdf' => '1']) === '/fragebogen/einstellungen?ok=einst#stiftdaten' && $sp('stiftdaten', []) === '/fragebogen/einstellungen?ok=einst#stiftdaten', 'Strichverlauf an und aus');
-$x = $sp('aufbewahrung', ['behalten_tage' => '61', 'abgelaufen_tage' => '21', 'ohne_tage' => '46', 'verlauf_tage' => '0']);
-check(str_contains(urldecode($x), 'Verlaufs') && str_ends_with($x, '#aufbewahrung') && [$es(), $ss()] === $vorher, 'eine falsche Frist: nichts gespeichert');
+$sp('aufbewahrung', ['behalten_tage' => '61', 'abgelaufen_tage' => '21', 'ohne_tage' => '46', 'verlauf_tage' => '5']);
+check([$es(), $ss()] === $vorher, 'Löschfristen lassen sich im Modul nicht mehr ändern');
 $x = $sp('eintragstypen', ['eintrag_familie' => 'xx', 'score_kuerzel' => 'zu lang!']);
 check(str_ends_with($x, '#eintraege') && !str_contains((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'eintragstypen'")->fetchColumn(), 'xx') && $ss() === $vorher[1], 'falsches Kürzel: nichts gespeichert');
-foreach (['schutz', 'ablage', 'kontaktdaten', 'aufbewahrung', 'stiftdaten', 'eintragstypen', 'score-einstellungen'] as $x) check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'vorlagen,einladen', 'mitarbeiter', $post(['aktion' => $x]))), 'ok='), "$x nur für Admins");
+foreach (['schutz', 'ablage', 'kontaktdaten', 'stiftdaten', 'eintragstypen', 'score-einstellungen'] as $x) check(!str_contains(ort(aufruf($dir, '/fragebogen/', 'vorlagen,einladen', 'mitarbeiter', $post(['aktion' => $x]))), 'ok='), "$x nur für Admins");
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
 check(str_contains(aufruf($dir, '/fragebogen/', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>') && str_contains(aufruf($dir, '/fragebogen/bewertung', '', 'admin'), 'einstellungen#briefkasten">Briefkasten verbinden</a>')
     && str_contains(aufruf($dir, '/fragebogen/bewertung', 'bewertung'), 'bitte den Admin fragen'), 'ohne Briefkasten: direkter Weg');
@@ -133,11 +137,12 @@ $aufbau = [];
 foreach ($xp->query('//div[@data-einst]/section') as $s) $aufbau[$s->getAttribute('id')] = array_map(static fn($n) => $n->getAttribute('id'), iterator_to_array($xp->query('./section[@id] | ./details[contains(@class, "fold")]', $s), false));
 check($aufbau === ['g-ausfuellen' => ['briefkasten', 'tablets', 'schutz', 'feste'], 'g-akte' => ['ablage', 'kontaktdaten', 'eintraege'], 'einwilligung' => [], 'scores' => [], 'aufbewahrung' => [], 'stiftdaten' => []], 'Themen: ' . json_encode($aufbau));
 foreach (['schutz' => ['faktor', 'link_tage', 'pruefung_sperre'], 'ablage' => ['automatisch'], 'kontaktdaten' => ['kontakt_telefon', 'kontakt_email'], 'eintraege' => ['eintrag_familie', 'score_kuerzel'], 'scores' => ['angaben_tage'],
-    'aufbewahrung' => ['behalten_tage', 'abgelaufen_tage', 'ohne_tage', 'verlauf_tage'], 'einwilligung' => ['bogen']] as $id => $namen) foreach ($namen as $n) {
+    'einwilligung' => ['bogen']] as $id => $namen) foreach ($namen as $n) {
     $da = $xp->query('//form//*[@name="' . $n . '"]');
     check($da->length > 0, "$n steht in den Einstellungen");
     foreach ($da as $f) check($xp->query('ancestor::section[@id="' . $id . '"]', $f)->length === 1, "$n steht unter $id");
 }
+check($xp->query('//section[@id="aufbewahrung"]//a[@href="/verwaltung/uebersichten"]')->length === 1 && $xp->query('//section[@id="aufbewahrung"]//form')->length === 0, 'Aufbewahrung: nur der Weg zu den Löschfristen');
 check($xp->query('//*[@id="pvs"]')->length === 1 && $xp->query('//*[@id="ohne-aufruf"]/ancestor::section[@id="ablage"]')->length === 1 && !str_contains($o, ' style="'), 'PVS-Text und Ablage ohne Aufruf');
 $ids = array_map(static fn($n) => $n->nodeValue, iterator_to_array($xp->query('//@id'), false));
 check(count($ids) === count(array_unique($ids)), 'keine Kennung doppelt');
@@ -664,7 +669,7 @@ check((int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 2, 
 check(str_contains(ort(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'score-loeschen', 'id' => (string)$neuId]))), 'ok=score-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM scores')->fetchColumn() === 1, 'Score gelöscht');
 // Einstellungen und Starter „Scores“
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin');
-check(str_contains($o, 'value="365"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
+check(str_contains($o, 'name="angaben_tage" min="1" max="3650" required value="90"') && str_contains($o, 'value="SC"'), 'Einstellungen gespeichert');
 
 // Mitgelieferte Scores: stehen ausgeschaltet unter Vorlagen, auf der Score-Seite erst nach dem Einschalten
 $GLOBALS['fb_scores'] = dirname(__DIR__) . '/scores';

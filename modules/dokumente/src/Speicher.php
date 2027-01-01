@@ -7,11 +7,11 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 28;
+    public const VERSION = 29;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
-    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
-        'dringend_arzt' => '1', 'fax_tage' => '90', 'fax_ausland' => '', 'fax_mail' => '', 'fax_drucker' => ''];
+    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'eintrag' => '1', 'kuerzel' => 'n',
+        'dringend_arzt' => '1', 'fax_ausland' => '', 'fax_mail' => '', 'fax_drucker' => ''];
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/dokumente.db';
@@ -54,6 +54,9 @@ final class Speicher {
         $s->execute([$schluessel]);
         return (bool)$s->fetchColumn();
     }
+
+    /** Löschfrist in Tagen, die die Praxis früher hier eingestellt hat (0 = nie); null = nie eingestellt. Sie gilt, bis unter Einrichtung → Übersichten etwas anderes gewählt ist. */
+    public static function fristBisher(string $schluessel): ?int { return self::eigen($schluessel) ? max(0, (int)self::wert($schluessel)) : null; }
 
     /** Zurück zur Vorgabe. */
     public static function vergessen(string $schluessel): void { self::pdo()->prepare('DELETE FROM werte WHERE schluessel = ?')->execute([$schluessel]); }
@@ -333,6 +336,8 @@ final class Speicher {
             $pdo->exec('CREATE INDEX dokumente_dringend ON dokumente (status, eingang) WHERE dringend = 1');
             $pdo->exec("CREATE INDEX dokumente_pid ON dokumente (p_pid) WHERE p_pid != ''");
         }
+        // Früher galt eine Nachricht auch dann als ganz übernommen („ok“), wenn ein Anhang fehlte: nie nachträglich im Postfach löschen (Post::umgangSpeichern)
+        if ($v > 0 && $v < 29) $pdo->exec("UPDATE post_gesehen SET stand = 'gesehen' WHERE stand = 'ok'");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 }

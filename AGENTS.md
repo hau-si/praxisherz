@@ -130,7 +130,7 @@ Die Seite eines Moduls kommt über `$k->rahmen()` in den gemeinsamen Rahmen. Neu
 - Selbst wiederholte Abfragen tragen `X-Praxisherz-Hintergrund: 1`, sonst läuft die Sitzung nie ab.
 - `/hinweise` je Modul liefert Zahlen und Texte für Startseite und Menü: ohne Patientennamen, ohne Modulnamen verständlich, Links nur ins eigene Modul.
 - Rechte des Alltags mit `mfa = true` in `module.toml`. Modulseite mit eigenem Recht ⇒ `View::SUCHE_RECHTE`; neue Seite oder Einstellung ⇒ `View::SUCHE_MODULE` bzw. `SUCHE_BASIS` mit Alltagswörtern.
-- Jedes Modul nennt in `src/Auskunft.php` Löschfristen, KI-Aufgaben und automatische E-Mails, Fristen aus derselben Konstante wie das Löschen.
+- Jedes Modul nennt in `src/Auskunft.php` Löschfristen, KI-Aufgaben und automatische E-Mails; einstellbare Fristen nur über `$k->fristen()->auskunft(…)`, feste aus derselben Konstante wie das Löschen.
 
 ## Dienste und Austausch
 
@@ -168,6 +168,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 | Ärztliche Vertretung | `core/php/ArztVertretung.php`, kommt mit `$k->personen()` |
 | Drucker | `druckerRollen()`; später oder im Hintergrund `druckerFuer(rolle, pc)` |
 | Netzwerkspeicher | `$k->ablegen()`, `holen()`, `auflisten()` |
+| Löschfristen | `fristen.json` je Modul, `$k->fristen()` (Python: `lib/fristen.py`, Kopie aus `modules/beispiel`); eingestellt nur unter Einrichtung → Übersichten |
 | Internetadressen der Praxis | `$k->internet()` |
 
 ## Patientenverzeichnis (`Verzeichnis.php`, Praxis → Verzeichnis)
@@ -240,6 +241,9 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
   Aus einem Zwischenordner Umgezogenes ist oft das einzige Exemplar und darf nie gelöscht werden.
 - **Aufräumen** (`aufraeumen.py` `PUNKTE`, `Wartung.php`): nur, was sich neu erzeugen lässt; Unbekanntes nur nennen.
 - **Einrichtungs-Überblick** (`Overview.php`): neuer Punkt mit genauem Sprungziel und verständlichem Hinweis; nötige Einrichtung der Basis auch in `Web::ersteSchritte`.
+- **Löschfristen** (`Fristen.php`, `PraxisherzFristen`, `docs/MODUL-SCHNITTSTELLE.md`): `grenze()` bzw. `tag()` liefern `null` = nichts löschen (unbegrenzt, ruht, Datei fehlt oder kaputt); `null` nie als 0 lesen.
+  Kein Feld für Löschfristen in Modulen. Neue Löschstelle ⇒ Eintrag in `fristen.json` mit Vorgabe wie im Code, Platzbedarf und Test `fristen.php`; eine Vorgabe nie kürzen. Kürzen gilt erst nach 24 Stunden.
+  Nach dem Zurückspielen und nach dem Einspielen von Einstellungen ruhen die Fristen (`fristen-ruhen`), bis ein Admin bestätigt.
 - **Verarbeitungsverzeichnis** (`Verarbeitungen.php`): neues Modul oder neuer Teil der Basis mit Personenbezug ⇒ Zeile in `KATALOG`. Fristen und Empfänger nie speichern, sie kommen aus `Auskunft` und `Avv::bedarf`.
 
 # Querschnittsregeln
@@ -303,6 +307,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Faxe zum Dokument nur über `Faxen::dokumentSenden`; die Marke lehnt ab, wenn sich Patient oder Nummer geändert haben. Empfänger stehen im Verzeichnis, nicht im Modul.
 - Befund mitteilen (`Mitteilen`): nur feste Texte ohne Name, Wert oder Art des Befunds. Frist (`Frist`): Texterkennung und KI schlagen nur vor. `Erinnern::vormerken` hat genau einen Aufrufer, den Klick.
 - Betreff, Text, Datei- und ZIP-Name an Patienten nie mit Titel oder Inhalt. ZIP-Namen sind auch im verschlüsselten Archiv lesbar.
+- Abruf (`Post`, `lib/postabruf.py`): Im Postfach gelöscht wird nur Stand „ok“ = vollständig übernommen; fehlt etwas oder ist die Art unbekannt, bleibt die Nachricht liegen und das Dokument nennt den Grund.
 - E-Mail: `Anliegen` übergibt ans Telefon, `Spamfilter` speichert nur Prüfwerte, `Virenscan` prüft alle Anhänge einer Nachricht zusammen, PDFs nur über `Verarbeitung::sauber` ausliefern. Nie eine Meldung verwerfen, nach der die andere Seite etwas löscht.
 - Zusammenfassung nur über `Dokumente::zusammenfassungSpeichern`; vor Änderungen von Hand `Ki::vorHand`.
 - Dateien in `dateien/`, `ausgang/`, `mailanhang/`, `anliegen/` nur ersetzen (neu schreiben, umbenennen), nie überschreiben. Neue Tabelle mit Verweis auf ein Dokument ⇒ Bedingung in `Dokumente::aufraeumen`.

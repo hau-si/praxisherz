@@ -88,6 +88,7 @@ try {
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         Vorrat::automatik();   // nur wenn eingeschaltet: Ablaufendes mit Bestellartikel einmal auf die Bestellliste
+        Aufgaben::taeglich();
         Ablaeufe::aufraeumen();   // die Startseite fragt minütlich: abgeschlossene Durchgänge mit Patientennummer verschwinden so auch ohne Aufruf des Moduls
         if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];

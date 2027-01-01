@@ -11,8 +11,9 @@ namespace PraxisherzTelefon;
  */
 final class Besuchsakte {
     private const TEIL = 'Hausbesuch';
-    /** So lange bleibt der Merker (Tage): länger, als die Basis die Dokumentation behält. */
+    /** So lange bleibt der Merker mindestens (Tage), und immer um LAENGER länger, als die Basis die Dokumentation behält: Sonst ginge sie ein zweites Mal in die Akte. */
     private const BEHALTEN = 400;
+    private const LAENGER = 370;
     /** Procedere hat in T2med ein kurzes Textfeld: längere Therapie geht in mehreren Einträgen hinaus, nichts wird abgeschnitten. */
     private const TEXT_MAX = 4000;
     /** Karteikartentyp „Notiz“ in T2med. */
@@ -176,6 +177,9 @@ final class Besuchsakte {
     }
 
     private static function aufraeumen(int $jetzt): void {
-        foreach (glob(Anlage::$data . '/besuchsakte/*.json') ?: [] as $f) if ((int)@filemtime($f) < $jetzt - self::BEHALTEN * 86400) @unlink($f);
+        $doku = tf_modul()->fristen()->grenze('besuchsmerker', null, $jetzt);
+        if ($doku === null) return;             // die Basis löscht die Dokumentation nie (oder gerade nicht): dann auch den Merker nicht
+        $grenze = min($doku - self::LAENGER * 86400, $jetzt - self::BEHALTEN * 86400);
+        foreach (glob(Anlage::$data . '/besuchsakte/*.json') ?: [] as $f) if ((int)@filemtime($f) < $grenze) @unlink($f);
     }
 }

@@ -19,6 +19,9 @@ final class Statistik {
         return new \PDO('sqlite:' . self::datei(), null, null, [\PDO::SQLITE_ATTR_OPEN_FLAGS => \PDO::SQLITE_OPEN_READONLY, \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
     }
 
+    /** Was der Frist unterliegt, je Tag [früheste Zeit, geschätzte Bytes, Anrufe]. */
+    public static function posten(): iterable { return self::db()?->query('SELECT MIN(zeit), COUNT(*) * 260, COUNT(*) FROM anrufe GROUP BY zeit / 86400', \PDO::FETCH_NUM) ?? []; }
+
     private static function tag(int $t): string { return (new \DateTimeImmutable('@' . $t))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d'); }
 
     /** Kennzahlen und Verläufe für den Zeitraum (woche, monat, quartal) bis heute. */

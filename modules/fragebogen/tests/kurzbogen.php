@@ -4,6 +4,8 @@ declare(strict_types=1);
 // eigener SMS-Text und kurze Gültigkeit, Auftrag vom Modul Telefon und Antwort zurück (src/Kurzbogen.php). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Ansicht, Auswahl, Boegen, Einladungen, Fachbaustein, Kurzbogen, Kurzfassung, Muster, Postfach, Scores, Speicher, Vorsorge, Warnzeichen};
 
 date_default_timezone_set('Europe/Berlin');

@@ -66,7 +66,7 @@ Klicken Sie links auf die Aufnahme und suchen Sie oben den Patienten. Erst danac
 Klicken Sie oben in der Leiste auf die Mülltonne und wählen Sie den richtigen Patienten. Gespräch und Entwurf bleiben erhalten. Nach dem Übertragen geht das nicht mehr.
 
 ## Später weitermachen {#offen}
-Links stehen alle Aufnahmen: unter [[Offen]], was noch nicht übertragen ist, daneben das Übertragene. Alle, die aufnehmen dürfen, sehen diese Liste. Am Handy führt oben [[Offene Aufnahmen]] dorthin. Offenes wird 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen.
+Links stehen alle Aufnahmen: unter [[Offen]], was noch nicht übertragen ist, daneben das Übertragene. Alle, die aufnehmen dürfen, sehen diese Liste. Am Handy führt oben [[Offene Aufnahmen]] dorthin. Offenes wird ab Werk 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen ([Löschfristen](/hilfe/loeschfristen)).
 
 ## Ohne KI {#ohne-ki}
 Gespräch und Entwurf können Sie auch selbst schreiben und übertragen. Hat die KI keinen Entwurf geliefert, klicken Sie auf [[Entwurf schreiben lassen]].

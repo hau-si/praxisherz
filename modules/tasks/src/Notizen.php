@@ -6,11 +6,10 @@ use InvalidArgumentException;
 
 /**
  * Pinnwand im Team (Entwurf C, Wahl des Nutzers 29.11.2026): kurze Notizen je Arbeitsplatz für die Übergabe. Eine Notiz bleibt, bis
- * jemand sie abhakt; Abgehaktes wird nach AUFBEWAHREN Tagen gelöscht. Keine Patientennamen (Hinweis an der Eingabe).
+ * jemand sie abhakt; Abgehaktes wird nach der Löschfrist „notizen“ gelöscht. Keine Patientennamen (Hinweis an der Eingabe).
  */
 final class Notizen {
     public const MAX_JE_PLATZ = 20;
-    public const AUFBEWAHREN = 30;
 
     /** @return array<int,list<array>> offene Notizen je Arbeitsplatz, älteste zuerst */
     public static function offen(): array {
@@ -26,9 +25,14 @@ final class Notizen {
         $text = Aufgaben::zeile($text, 'Notiz', 300);
         if (count(self::offen()[$platz] ?? []) >= self::MAX_JE_PLATZ) throw new InvalidArgumentException('An diesem Arbeitsplatz hängen schon ' . self::MAX_JE_PLATZ . ' Notizen. Bitte zuerst Erledigtes abhaken.');
         $p = Speicher::pdo();
-        $p->prepare('DELETE FROM notizen WHERE erledigt > 0 AND erledigt < ?')->execute([($zeit ?? time()) - self::AUFBEWAHREN * 86400]);
+        self::aufraeumen($zeit);
         $p->prepare('INSERT INTO notizen (platz, text, login, name, zeit) VALUES (?, ?, ?, ?, ?)')->execute([$platz, $text, $wer['login'], $wer['name'], $zeit ?? time()]);
         return (int)$p->lastInsertId();
+    }
+
+    public static function aufraeumen(?int $jetzt = null): void {
+        $grenze = tk_modul()->fristen()->grenze('notizen', null, $jetzt);
+        if ($grenze !== null) Speicher::pdo()->prepare('DELETE FROM notizen WHERE erledigt > 0 AND erledigt < ?')->execute([$grenze]);
     }
 
     /** Abhaken darf jede Person mit Zugang (die Notiz ist für die Nächste gedacht, nicht für die Schreiberin). */
@@ -41,7 +45,7 @@ final class Notizen {
     /** @return list<array> zuletzt Abgehaktes (für den Verlauf) */
     public static function erledigt(int $tage = 30): array {
         $st = Speicher::pdo()->prepare('SELECT n.*, p.name AS platz_name FROM notizen n JOIN plaetze p ON p.id = n.platz WHERE n.erledigt >= ? ORDER BY n.erledigt DESC LIMIT 100');
-        $st->execute([time() - max(1, min(self::AUFBEWAHREN, $tage)) * 86400]);
+        $st->execute([time() - max(1, $tage) * 86400]);
         return $st->fetchAll();
     }
 }

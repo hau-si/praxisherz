@@ -201,7 +201,7 @@ final class HomepageAnsicht {
     // ---- Verdacht ----------------------------------------------------------------------------------------------------------
 
     private static function verdacht(array $liste): string {
-        $o = '<section class="card pe-hpm pe-hpbreit"><h2>Verdacht</h2><p class="muted">Auffällige Bewerbungen von der Homepage. Sie zählen nicht als neu und wurden nicht bestätigt; nach ' . Verdacht::TAGE . ' Tagen löscht Praxisherz sie von selbst.</p>';
+        $o = '<section class="card pe-hpm pe-hpbreit"><h2>Verdacht</h2><p class="muted">Auffällige Bewerbungen von der Homepage. Sie zählen nicht als neu und wurden nicht bestätigt; nach ' . pe_modul()->fristen()->text('verdacht', null, true) . ' löscht Praxisherz sie von selbst.</p>';
         if (!$liste) return $o . '<p class="muted leerstand">Nichts Auffälliges.</p></section>';
         $o .= '<ul class="pe-verdacht">';
         foreach ($liste as $v) {
@@ -213,7 +213,7 @@ final class HomepageAnsicht {
             foreach (['nachricht', 'ziele', 'zeitraum', 'adresse', 'fach', 'ab'] as $f) if (($d[$f] ?? '') !== '') $o .= '<blockquote class="pe-bw-text">' . nl2br(self::h($d[$f])) . '</blockquote>';
             if ($v['dateien']) $o .= '<p class="muted">Unterlagen (öffnen erst nach „Ist echt“): ' . self::h(implode(', ', $v['dateien'])) . '</p>';
             $hier = self::u(['w' => 'verdacht']);
-            $o .= '<p class="muted">Wird am ' . date('d.m.Y', $v['weg']) . ' von selbst gelöscht.</p></div><span class="pe-lehrknoepfe">' . Ansicht::form('verdacht-echt', ['id' => $v['id']], 'inline', $hier)
+            $o .= '<p class="muted">' . ($v['weg'] === null ? 'Wird zurzeit nicht von selbst gelöscht.' : 'Wird am ' . date('d.m.Y', $v['weg']) . ' von selbst gelöscht.') . '</p></div><span class="pe-lehrknoepfe">' . Ansicht::form('verdacht-echt', ['id' => $v['id']], 'inline', $hier)
                 . '<button class="secondary mit-icon" title="Wie jede andere Bewerbung übernehmen, mit Eingangsbestätigung">' . Ansicht::ico('haken') . 'Ist echt</button></form>' . Ansicht::form('verdacht-weg', ['id' => $v['id']], 'inline', $hier) . Ansicht::muell('Bewerbung löschen', 'Endgültig löschen?') . '</form></span></li>';
         }
         return $o . '</ul></section>';

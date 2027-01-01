@@ -4,6 +4,9 @@ declare(strict_types=1);
 // Prüfen, erwartete Ablehnung, Testeinstellungen in einem eigenen Temp-Ordner, Besuch über Startcode öffnen, Aufräumen.
 // Nur erfundene Daten; es gibt keine Netzwerkaufrufe (die Tests ersetzen HttpClient, Mailer und Drucker).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
+PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 use PraxisherzKasse\{App, Config, HttpClient, Problem, ReceiptPrinter, TransportError};
 
 /** Bricht den Test mit $fehler ab, wenn $ok nicht gilt. */

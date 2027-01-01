@@ -36,15 +36,24 @@ final class Auskunft {
         $modelle = $l['an'] ? array_unique(array_filter([Ki::modellWirksam($k, $l['anbieter'], $l['modell'], 'gespraech'), Ki::modellWirksam($k, $l['anbieter_ton'], $l['modell_ton'], 'ton')])) : [];
         $ki[] = ['aufgabe' => 'Gespräch mit der KI am Telefon', 'anbieter' => implode(', ', array_unique(array_filter(array_merge($namen, array_values($extern))))), 'modell' => implode(', ', $modelle), 'extern' => $l['an'] ? $extern !== [] : null,
             'an' => $l['an'] && $grund === '', 'grund' => $grund, 'link' => $hier . '?b=ki'];
-        // Werte wie ERLEDIGT_TAGE, TON_TAGE, WAHLPROTOKOLL_TAGE, ANMELDUNG_TAGE in lib/anlage.py und AUFBEWAHREN in lib/telefon-ereignisse (Test tests/test_auskunft.py)
+        $f = $k->fristen();
         return (($t = Antworttexte::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
-            ['was' => 'Erledigte Anliegen und Papierkorb', 'nach' => '7 Tagen', 'link' => ''],
-            ['was' => 'Tonaufnahmen der Anliegen', 'nach' => '14 Tagen, wenn erledigt', 'link' => ''],
-            ['was' => 'Wahlprotokoll (Rufnummern)', 'nach' => '30 Tagen', 'link' => ''],
-            ['was' => 'Statistik der Anrufe', 'nach' => '2 Jahren', 'link' => ''],
-            ['was' => 'Anmeldungen der Telefone an der Anlage (Nebenstelle, Adresse)', 'nach' => '2 Tagen', 'link' => ''],
+            $f->auskunft('erledigt', null, static fn() => Vorgaenge::posten('erledigt')),
+            $f->auskunft('papierkorb', null, static fn() => Vorgaenge::posten('papierkorb')),
+            $f->auskunft('ton', null, static fn() => Vorgaenge::posten('ton')),
+            $f->auskunft('wahlprotokoll', null, self::wahlprotokoll(...)),
+            $f->auskunft('statistik', null, Statistik::posten(...)),
+            $f->auskunft('anmeldungen'),
             ['was' => 'Tagesliste der Anrufer (Rufnummern)', 'nach' => Anrufer::LOESCHEN_AB . ' Uhr am nächsten Praxistag', 'link' => ''],
-            ['was' => 'Kurzer Verlauf je Patient (nur Zeit, Art, wer)', 'nach' => ($m = Kurzverlauf::monate()) > 0 ? $m . ' Monaten' : 'nicht gespeichert', 'link' => $hier . '?b=verlauf'],
+            Kurzverlauf::an() ? $f->auskunft('kurzverlauf', Kurzverlauf::bisher(), Kurzverlauf::posten(...)) : ['was' => 'Kurzer Verlauf je Patient (nur Zeit, Art, wer)', 'nach' => 'nicht gespeichert', 'link' => $hier . '?b=verlauf'],
             ['was' => 'Offene Anliegen, auch Rückrufliste „Hat aufgelegt“', 'nach' => '', 'link' => $hier . '?b=rueckruf']], 'ki' => $ki, 'mails' => []];
+    }
+
+    /** Zeilen der Wahlprotokolle von Kienzlefon, je Zeile [Zeit, Bytes]. */
+    private static function wahlprotokoll(): \Generator {
+        foreach (['telefonie-audit.jsonl', 'ansagen-ivr-audit.jsonl'] as $n) {
+            if (!is_file($d = Anlage::$data . '/kienzlefon/' . $n)) continue;
+            foreach (new \SplFileObject($d) as $z) if (is_string($z) && ($t = strtotime((string)(json_decode($z, true)['zeit'] ?? ''))) !== false) yield [$t, strlen($z)];
+        }
     }
 }

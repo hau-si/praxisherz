@@ -1,0 +1,6 @@
+{
+  "uebertragen": {"was": "Übertragene Gespräche und Entwürfe", "einheit": "tage", "vorgabe": 7, "min": 3, "unbegrenzt": true, "hinweis": "mindestens 3 Tage, damit sich ein nicht geschriebener Eintrag noch einmal übertragen lässt"},
+  "offen": {"was": "Nicht übertragene Gespräche und Entwürfe (nach der letzten Änderung)", "einheit": "tage", "vorgabe": 30, "min": 7, "unbegrenzt": true, "hinweis": "mindestens 7 Tage, damit nach einem freien Tag noch übertragen werden kann"},
+  "aufgaben": {"was": "Erledigte Aufgaben am Empfang (offene bleiben, bis jemand sie abhakt)", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "leer": {"was": "Aufrufe aus T2med ohne Aufnahme", "einheit": "tage", "vorgabe": 1, "fest": "leer, es gibt nichts aufzubewahren"}
+}

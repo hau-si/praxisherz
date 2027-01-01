@@ -1,5 +1,11 @@
 # Release-Notizen Homepage
 
+## 0.1.1-beta.3
+
+- Die Übersicht der Löschfristen nennt jetzt, warum die Fristen beim Hoster fest sind.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.2
 
 - Mitteilungen nennen die Orte und freiwilligen Felder in Alltagssprache („Eigene Stelle auf der Homepage“, „freiwillig“).

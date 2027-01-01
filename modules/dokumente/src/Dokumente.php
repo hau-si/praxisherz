@@ -12,7 +12,6 @@ final class Dokumente {
     public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'anfrage' => 'Anfrage Kasse oder Amt', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
     public const MAX_PDF = 30 * 1024 * 1024;
-    public const PAPIERKORB_TAGE = 7;
     public const AUFGABE_MAX = 200;
     public const BETREFF_MAX = 120;
 
@@ -48,6 +47,30 @@ final class Dokumente {
         }
         $id = (int)$pdo->lastInsertId();
         self::vermerken($id, '', self::QUELLEN[$quelle] . ' eingegangen');
+        return $id;
+    }
+
+    /**
+     * Dieselbe PDF kam noch einmal (anlegen() lieferte 0): am vorhandenen Dokument vermerken und aus dem Papierkorb zurückholen, sonst bliebe die neue
+     * Nachricht unbemerkt. $eigene: Dokumente derselben Nachricht, $vorgabe: was die Nachricht mitbringt (ihr Text kommt dazu). Liefert die Nummer, 0 = gibt es nicht mehr.
+     */
+    public static function nochmalEingegangen(string $pdf, string $quelle, array $eigene = [], array $vorgabe = []): int {
+        $s = Speicher::pdo()->prepare('SELECT id, status, vor_papierkorb, vorgabe FROM dokumente WHERE pruef = ?');
+        $s->execute([hash('sha256', $pdf)]);
+        $d = $s->fetch(\PDO::FETCH_ASSOC);
+        if (!$d) return 0;
+        $id = (int)$d['id'];
+        if (in_array($id, $eigene, true)) return $id;
+        $felder = [];
+        if ($d['status'] === 'papierkorb') $felder['status'] = in_array($d['vor_papierkorb'], ['lesen', 'arzt', 'vidiert'], true) ? $d['vor_papierkorb'] : 'offen';
+        $alt = json_decode((string)$d['vorgabe'], true);
+        $alt = is_array($alt) ? $alt : [];
+        $neu = $alt;
+        $text = (string)($vorgabe['text'] ?? '');
+        if ($text !== '' && !str_contains((string)($alt['text'] ?? ''), $text)) $neu['text'] = mb_substr($text . (isset($alt['text']) ? "\n\nFrühere Nachricht:\n" . $alt['text'] : ''), 0, 60000);
+        if ($neu !== $alt) $felder['vorgabe'] = (string)json_encode($neu, JSON_UNESCAPED_UNICODE);
+        self::setzen($id, $felder);
+        self::vermerken($id, '', 'Noch einmal eingegangen (' . self::QUELLEN[$quelle] . ')' . (isset($felder['status']) ? ', aus dem Papierkorb zurückgeholt' : ''));
         return $id;
     }
 
@@ -629,9 +652,6 @@ final class Dokumente {
         self::entfernen($d);
     }
 
-    /** Erledigtes, dessen Annahme T2med bestätigt hat, nach so vielen Tagen löschen (nur ohne eigene Einstellung der Praxis). */
-    public const AKTE_TAGE = 14;
-
     private static function entfernen(array $d): void {
         @unlink(self::pfad($d));
         if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
@@ -640,30 +660,48 @@ final class Dokumente {
         Ki::vorherWeg((int)$d['id']);
     }
 
+    /** T2med hat die Annahme bestätigt, und nichts verweist mehr auf das Dokument (Fax, Übergabe an einen PC, vorgemerkte Erinnerung, Mitteilung unterwegs, Hinweis „gibt es schon“). */
+    private const AKTE_SQL = "(dok_ok = 1 AND dok_bestaetigt > 0 AND akte_unklar = '' AND fehler = '' AND NOT EXISTS (SELECT 1 FROM faxe f WHERE f.dokument = dokumente.id)
+        AND NOT EXISTS (SELECT 1 FROM uebergaben u WHERE u.dokument = dokumente.id) AND NOT EXISTS (SELECT 1 FROM erinnerungen e WHERE e.dokument = dokumente.id AND e.weg = 0)
+        AND NOT EXISTS (SELECT 1 FROM mitteilungen m WHERE m.dokument = dokumente.id AND m.stand IN ('wartet','fehler')) AND NOT EXISTS (SELECT 1 FROM dokumente x WHERE x.gleich = dokumente.id AND x.status NOT IN ('erledigt','papierkorb')))";
+
+    /** Erledigtes im Posteingang, das einer Frist unterliegt: $name = akte (Annahme bestätigt) oder erledigt (alles andere). Nie ungesehenes Dringendes, offene Aufgaben, laufende Fristen. */
+    private static function erledigtSql(string $name): string {
+        return "mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT (frist != '' AND beantwortet = 0)
+            AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0) AND " . ($name === 'akte' ? '' : 'NOT ') . self::AKTE_SQL;
+    }
+
     /**
-     * Aufräumen (Dienst): Papierkorb nach 7 Tagen, Erledigtes nach der eingestellten Zahl von Tagen (0 = nie) – das Original liegt dann in der
-     * Akte bzw. beim Absender. Hat die Praxis nichts eingestellt, reichen AKTE_TAGE, wenn T2med die Annahme bestätigt hat und nichts mehr auf das
-     * Dokument verweist (Fax, Übergabe an einen PC, vorgemerkte Erinnerung, Mitteilung unterwegs, Hinweis „gibt es schon“). Liefert die Anzahl.
+     * Aufräumen (Dienst) nach den Löschfristen der Basis: Papierkorb und Erledigtes; das Original liegt dann in der Akte bzw. beim Absender. Die frühere eigene
+     * Einstellung „aufbewahren“ galt für alles Erledigte und gilt deshalb für beide Fristen weiter. Liefert die Anzahl.
      */
     public static function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
+        $f = dk_modul()->fristen();
         $n = 0;
         Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE weg = 1 AND erledigt < ?')->execute([$jetzt - self::VERGEBEN_TAGE * 86400]);
         Speicher::pdo()->prepare('DELETE FROM rueck WHERE zeit < ?')->execute([$jetzt - 86400]);
-        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'papierkorb' AND geaendert < ?");
-        $s->execute([$jetzt - self::PAPIERKORB_TAGE * 86400]);
-        foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
-        $fristen = [[(int)Speicher::wert('aufbewahren'), '']];
-        if (!Speicher::eigen('aufbewahren')) $fristen[] = [self::AKTE_TAGE, " AND dok_ok = 1 AND dok_bestaetigt > 0 AND akte_unklar = '' AND fehler = '' AND NOT EXISTS (SELECT 1 FROM faxe f WHERE f.dokument = dokumente.id)
-            AND NOT EXISTS (SELECT 1 FROM uebergaben u WHERE u.dokument = dokumente.id) AND NOT EXISTS (SELECT 1 FROM erinnerungen e WHERE e.dokument = dokumente.id AND e.weg = 0)
-            AND NOT EXISTS (SELECT 1 FROM mitteilungen m WHERE m.dokument = dokumente.id AND m.stand IN ('wartet','fehler')) AND NOT EXISTS (SELECT 1 FROM dokumente x WHERE x.gleich = dokumente.id AND x.status NOT IN ('erledigt','papierkorb'))"];
-        foreach ($fristen as [$tage, $nur]) {
-            if ($tage <= 0) continue;
-            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT (? = '1' AND " . self::dringendSql() . ") AND NOT (frist != '' AND beantwortet = 0) AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)$nur");
-            $s->execute([$jetzt - $tage * 86400, Speicher::wert('dringend_arzt')]);
+        $loeschen = static function (string $wo, array $werte) use (&$n): void {
+            $s = Speicher::pdo()->prepare('SELECT * FROM dokumente WHERE ' . $wo);
+            $s->execute($werte);
             foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
+        };
+        // null = unbegrenzt oder unklar: nichts löschen
+        if (($grenze = $f->grenze('papierkorb', null, $jetzt)) !== null) $loeschen("status = 'papierkorb' AND geaendert < CAST(? AS INTEGER)", [$grenze]);
+        $bisher = Speicher::fristBisher('aufbewahren');
+        foreach (['akte', 'erledigt'] as $name) {
+            if (($grenze = $f->grenze($name, $bisher, $jetzt)) !== null) $loeschen('erledigt < CAST(? AS INTEGER) AND ' . self::erledigtSql($name), [$grenze, Speicher::wert('dringend_arzt')]);
         }
         return $n;
+    }
+
+    /** Was je Frist liegt, für den Platzbedarf in den Übersichten: [Zeit, Bytes, Anzahl] je Tag. $name = papierkorb | akte | erledigt */
+    public static function posten(string $name): iterable {
+        $zeit = $name === 'papierkorb' ? 'geaendert' : 'erledigt';
+        $s = Speicher::pdo()->prepare("SELECT MIN($zeit), SUM(groesse + LENGTH(CAST(text AS BLOB)) + 1000), COUNT(*) FROM dokumente WHERE " . ($name === 'papierkorb' ? "status = 'papierkorb'" : self::erledigtSql($name)) . " GROUP BY $zeit / 86400");
+        $s->execute($name === 'papierkorb' ? [] : [Speicher::wert('dringend_arzt')]);
+        $s->setFetchMode(\PDO::FETCH_NUM);
+        return $s;
     }
 
     /** Offene Aufgabe oder laufende Frist: „Mehrere erledigen“ lässt es liegen. */
@@ -898,9 +936,11 @@ final class Dokumente {
             $viren = Virenscan::gestoertSeit();
             if ($viren > 0 && time() - $viren >= 600) $h[] = ['titel' => 'Virenschutz antwortet nicht', 'text' => 'Anhänge aus E-Mail und KIM warten oder kommen ungeprüft an. Bitte unter Einrichtung → Sicherheit → Virenschutz nachsehen',
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
-            $teil = array_sum(Post::unvollstaendig());
-            if ($teil > 0) $h[] = ['titel' => $teil === 1 ? 'Eine Nachricht nicht vollständig übernommen' : $teil . ' Nachrichten nicht vollständig übernommen',
-                'text' => 'E-Mail oder KIM: zu viele oder zu große Anhänge. Bitte im Postfach von Hand ansehen; die Nachricht wird nicht gelöscht.',
+            $gruende = [];
+            foreach (Post::ansehen() as $je) foreach ($je as $g => $n) $gruende[$g] = ($gruende[$g] ?? 0) + $n;
+            $teil = array_sum($gruende);
+            if ($teil > 0) $h[] = ['titel' => $teil === 1 ? 'Eine Nachricht im Postfach bitte ansehen' : $teil . ' Nachrichten im Postfach bitte ansehen',
+                'text' => 'E-Mail oder KIM: ' . implode('; ', Post::ansehenText($gruende)) . '. Gelöscht wird davon nichts.',
                 'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
         }
         return $h;

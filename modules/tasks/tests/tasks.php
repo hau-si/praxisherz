@@ -3,6 +3,9 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul tasks: Fachlogik (Zeiträume, Abhaken, Arbeitsplatz heute, Funktionen, Gerätebuch). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
+putenv('PRAXISHERZ_SUITE_HILFE=' . dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzTasks\{Aufgaben, Geraete, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }

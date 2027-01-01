@@ -1,5 +1,11 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.1-beta.2
+
+- An die neue Fassung der Basis angepasst; an den Löschfristen ändert sich nichts.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.1-beta.1
 
 - Klarere Beschriftungen: Der Probedruck heißt überall „Beispiel-Terminzettel drucken“, das Papier überall „Zettel“.

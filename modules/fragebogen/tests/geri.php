@@ -7,6 +7,8 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Fhir, Geri, Mappe, Pdf, Scores, Speicher, Start};
 
 $dir = sys_get_temp_dir() . '/fragebogen-geri-' . bin2hex(random_bytes(4));

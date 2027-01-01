@@ -54,6 +54,6 @@ final class StatistikAnsicht extends Ansicht {
             }
             $o .= '</tr>';
         }
-        return $o . '</table></section><p class="muted klein">Gespeichert werden nur Zeitpunkte, gewählte Anliegen und Wartezeiten, keine Nummern oder Namen; nach zwei Jahren gelöscht.</p></div>';
+        return $o . '</table></section><p class="muted klein">Gespeichert werden nur Zeitpunkte, gewählte Anliegen und Wartezeiten, keine Nummern oder Namen; ' . tf_h(Vorgaenge::fristSatz('statistik', 'nach {frist} gelöscht.', 'sie werden nicht gelöscht.', true)) . '</p></div>';
     }
 }

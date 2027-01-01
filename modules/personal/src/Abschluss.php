@@ -327,15 +327,13 @@ final class Abschluss {
 
     /** Tag, vor dem Arbeitszeiten gelöscht werden ('' = nie). */
     public static function loeschGrenze(?string $heute = null): string {
-        $jahre = (int)Zeiten::einstellung('zeit_aufbewahren');
-        if ($jahre < Zeiten::AUFBEWAHREN_MIN) return '';
-        $heute ??= Zeiten::heute();
-        return ((int)substr($heute, 0, 4) - $jahre) . '-01-01';   // immer ganze Kalenderjahre: Das laufende und die letzten „n“ Jahre bleiben vollständig
+        $tag = pe_modul()->fristen()->tag('zeiten', Zeiten::fristBisher(), (int)strtotime(($heute ?? Zeiten::heute()) . ' 12:00:00'));
+        return $tag === null ? '' : substr($tag, 0, 4) . '-01-01';   // immer ganze Kalenderjahre: Das laufende und die letzten „n“ Jahre bleiben vollständig
     }
 
     /**
      * Löscht Arbeitszeiten vor der Grenze samt Pausen, Änderungsprotokoll, Korrekturanträgen, Entscheidungen und Monatsabschlüssen.
-     * Läuft einmal am Tag im Dienst des Moduls; ohne eingestellte Frist geschieht nichts. @return int Zahl der gelöschten Einträge
+     * Läuft einmal am Tag im Dienst des Moduls; ohne Frist (Einrichtung → Übersichten) geschieht nichts. @return int Zahl der gelöschten Einträge
      */
     public static function aufraeumen(?string $heute = null): int {
         $grenze = self::loeschGrenze($heute);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 // Einwilligung. Alles erfunden; mit PRAXISHERZ_ZUSATZ=<Ordner> zusätzlich die echten Dateien.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Abrechnung, Boegen, Muster, Pad, Scores, Speicher, Zusatz};
 
 date_default_timezone_set('Europe/Berlin');

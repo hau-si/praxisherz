@@ -24,7 +24,7 @@ final class Terminlink {
     private const KEINE_ZEIT = 'Auf der Homepage ist gerade keine passende Zeit frei. Es ging keine SMS hinaus.';
     /** So lange kann die Homepage einen beendeten Link noch annehmen: Ein Angebot gilt dort 15 Minuten ohne neue Übertragung. */
     private const NOCH = 1800;
-    private const OFFEN = "('wartet', 'offen')";
+    public const OFFEN = "('wartet', 'offen')";
     /** Steht in job, solange die SMS beansprucht, aber noch nicht abgelegt ist */
     private const ABGELEGT = 'abgelegt';
     /** Steht in folge, wenn die Zeile unter „Bitte klären“ weggeräumt ist */
@@ -32,9 +32,8 @@ final class Terminlink {
     /** Diese Links stehen in einer Nachricht, die ein anderer verschickt (Absage, Recall der Basis): Von hier geht dafür keine SMS hinaus. */
     private const IN_ANDERER = "('absage', 'recall')";
     private static function inAnderer(string $quelle): bool { return in_array($quelle, ['absage', 'recall'], true); }
-    /** So viele Tage zeigt die Seite „Terminlinks“ zurück; danach noch etwas länger aufgehoben, bis die Homepage sie sicher vergessen hat. */
+    /** So viele Tage zeigt die Seite „Terminlinks“ zurück; aufgehoben werden sie mindestens 45 Tage (fristen.json), bis die Homepage sie sicher vergessen hat. */
     public const ZEIGEN = 30;
-    private const AUFHEBEN = 45;
     public const STAENDE = ['wartet' => 'wird verschickt', 'offen' => 'unterwegs', 'gebucht' => 'gebucht', 'abgelaufen' => 'nicht benutzt', 'fehler' => 'kam nicht an', 'zurueck' => 'zurückgezogen', 'ersetzt' => 'durch neuen ersetzt', 'erledigt' => 'erledigt, Termin vergeben'];
 
     // ---- Code, Adresse, Wortlaut ------------------------------------------------------------------------------------
@@ -417,9 +416,11 @@ final class Terminlink {
 
     /** Alte Links löschen (stündliche Pflege, in der Schreibsperre), mit ihrer Standdatei. */
     public static function loeschen(): void {
-        $alt = [Zeit::jetzt() - self::AUFHEBEN * 86400];
-        foreach (Speicher::zeilen("SELECT vorgang FROM terminlinks WHERE vorgang <> '' GROUP BY vorgang HAVING MAX(geaendert) < CAST(? AS INTEGER)", $alt) as $z) Anliegen::standWeg((string)$z['vorgang'], 'links');
-        Speicher::tun('DELETE FROM terminlinks WHERE stand NOT IN ' . self::OFFEN . ' AND geaendert < CAST(? AS INTEGER)', $alt);
+        if (($grenze = kal_modul()->fristen()->grenze('terminlinks', null, Zeit::jetzt())) !== null) {
+            $alt = [$grenze];
+            foreach (Speicher::zeilen("SELECT vorgang FROM terminlinks WHERE vorgang <> '' GROUP BY vorgang HAVING MAX(geaendert) < CAST(? AS INTEGER)", $alt) as $z) Anliegen::standWeg((string)$z['vorgang'], 'links');
+            Speicher::tun('DELETE FROM terminlinks WHERE stand NOT IN ' . self::OFFEN . ' AND geaendert < CAST(? AS INTEGER)', $alt);
+        }
         Speicher::tun('UPDATE terminlinks SET termin = NULL WHERE termin IS NOT NULL AND termin NOT IN (SELECT id FROM termine)');
     }
 

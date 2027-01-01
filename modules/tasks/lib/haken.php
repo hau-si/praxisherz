@@ -8,7 +8,6 @@ $haken = (string)($argv[1] ?? '');
 try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
-        PraxisherzTasks\Aufgaben::aufraeumen();
         echo "Aufgaben bereit.\n";
         exit(0);
     }

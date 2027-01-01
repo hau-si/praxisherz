@@ -85,7 +85,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **Ohne Whisper:** Unter Einstellungen → Ansagen und Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Arbeit, Beim Arzt, Später, darunter die Ablage mit Erledigt, Papierkorb und Spam; Suche, Arten), rechts das gewählte Anliegen:
-  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören (bei offenen Anliegen, bis sie erledigt sind). Oben eine Leiste mit dem Zustand der Anlage,
+  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören (Vorgabe; bei offenen Anliegen, bis sie erledigt sind). Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
 - **Kurzfragebogen schicken** (mit Modul Fragebogen): Am Anliegen den passenden Bogen antippen, der Patient bekommt eine SMS mit Link und beantwortet vor dem Rückruf wenige Fragen. Die Antworten
@@ -165,6 +165,7 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
 - **Telefon ausgefallen:** Läuft die Anlage oder die Leitung länger als etwa zwei Minuten nicht, steht das bei allen mit Zugang zum Telefon rot unter „Jetzt wichtig“ – beim Admin mit dem Weg zur richtigen Seite.
 - **Ansage bei Schließungen:** Unter Praxis → Öffnungszeiten steht an jeder Schließung, ob die Telefonansage fertig ist, mit „Anhören“; daneben Homepage und Google. Fehlt etwas, erinnert die Startseite zwei Praxistage vorher.
 - **Anruf vor dem Termin** (Vorgabe aus, eingeschaltet im Modul Kalender): Das Telefon ruft Patienten ohne SMS und E-Mail an, fragt nach dem Geburtsdatum und sagt dann Tag und Uhrzeit. Taste 1 bestätigt, 2 wünscht einen anderen Termin, 3 sagt ab.
+- **Löschfristen:** einstellbar unter Einrichtung → Übersichten, fast alle auch „unbegrenzt“. Vorgabe: Erledigte Anliegen und Papierkorb 7 Tage, Aufnahmen 14 Tage ab dem Anruf (nicht in der Datensicherung), Wahlprotokoll 30 Tage (höchstens 365), Statistik 24 Monate, kurzer Verlauf je Patient 12 Monate. Die Listen zeigen die letzten 1.000 erledigten oder gelöschten Anliegen. Ist nicht klar, welche Frist gilt, wird nichts gelöscht.
 - **Protokoll der Anmeldungen:** Welches Telefon sich wann an der Anlage angemeldet hat, bleibt 2 Tage und nur im Arbeitsspeicher (höchstens 5 MB; nach einem Neustart des Servers leer). Warnungen und Fehler bleiben 7 Tage gespeichert.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.

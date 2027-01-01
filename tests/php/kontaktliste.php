@@ -119,8 +119,8 @@ $c->post(PatientenSeite::PFAD, ['aktion' => 'liste-zurueck', 'id' => (string)$u,
 check(Kontaktliste::stand($env->db) === 1, 'zurückgenommen');
 $c->post(PatientenSeite::PFAD, ['aktion' => 'liste-erledigt', 'id' => (string)$u]); check(Kontaktliste::stand($env->db) === 0 && $l->offen($udo) === 1, 'erledigt');
 check($c->post(PatientenSeite::PFAD, ['aktion' => 'liste-erledigt', 'id' => '99999'])->status === 422, 'gibt es nicht');
-$c->post(PatientenSeite::PFAD, ['aktion' => 'liste-einst', 'wochen' => '6', 'behalten' => '30']);
-check(Kontaktliste::einstellungen($env->db) === ['wochen' => 6, 'behalten' => 30] && str_contains($c->get(PatientenSeite::PFAD . '?ansicht=einstellungen')->body, 'id="kontaktliste"'), 'Einstellung');
+$c->post(PatientenSeite::PFAD, ['aktion' => 'liste-einst', 'wochen' => '6']);
+check(Kontaktliste::einstellungen($env->db) === ['wochen' => 6, 'behalten' => 90] && str_contains($c->get(PatientenSeite::PFAD . '?ansicht=einstellungen')->body, 'id="kontaktliste"'), 'Einstellung');
 
 // ---- Patientenkarte: ein Klick mit dem Text des Moduls, Recall dazunehmen ----
 Recall::$meldungen = tmpdir(); Recall::$ausgang = tmpdir(); Recall::$tagesstand = $dir . '/tag.json'; Recall::$sono = tmpdir(); Recall::$dokumente = tmpdir();
@@ -201,7 +201,7 @@ $pia = $pat('77', 'Pia', 'Vorher'); $l->dazu($pia, ['text' => 'Wunde ansehen'], 
 Verzeichnis::importAblegen("Patientennummer;Vorname;Nachname;Geburtsdatum;Telefon (Privat);E-Mail\n77;Max;Nachfolger;09.09.1980;;\n");
 $adm->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' => 't2med']);
 check((int)$roh("SELECT COUNT(*) FROM punkte WHERE text = 'Wunde ansehen'")->fetchColumn() === 0, 'der neue Patient erbt nichts');
-$roh("UPDATE punkte SET erledigt = ? WHERE stand = 'erledigt'", [time() - 31 * 86400]);
+$roh("UPDATE punkte SET erledigt = ? WHERE stand = 'erledigt'", [time() - 31 * 86400]); $env->db->store('kontaktliste.einst', '{"wochen":6,"behalten":30}');
 $offen = (int)$roh("SELECT COUNT(*) FROM punkte WHERE stand = 'offen'")->fetchColumn();
 check($l->aufraeumen() > 0 && (int)$roh("SELECT COUNT(*) FROM punkte WHERE stand = 'erledigt'")->fetchColumn() === 0 && (int)$roh("SELECT COUNT(*) FROM punkte WHERE stand = 'offen'")->fetchColumn() === $offen, 'Erledigtes nach 30 Tagen weg, Offenes bleibt');
 $l->dazu($eva, ['text' => 'x', 'modul' => 'telefon', 'kennung' => 'z9'], 'x');

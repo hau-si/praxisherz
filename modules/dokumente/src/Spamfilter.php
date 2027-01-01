@@ -20,7 +20,6 @@ final class Spamfilter {
     public const MINUS = 3;                    // Abzug bei „ähnelt erwünschten Nachrichten“
     public const MERKMALE_MAX = 400;           // je Nachricht
     public const TABELLE_MAX = 30000;          // Merkmale insgesamt; darüber fallen die seltensten weg
-    public const HALTEN_TAGE = 60;             // so lange lässt sich zu einer Nachricht noch lernen
     private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D';
 
     private static function datei(): string { return Speicher::$data . '/spamfilter.json'; }
@@ -156,7 +155,9 @@ final class Spamfilter {
             if (self::lernen($w['kennung'], $w['spam'])) $n++;
             try { Mailarchiv::spamEntscheidung($w['kennung'], $w['spam']); } catch (\Throwable) { /* das Archiv bleibt, wie es ist */ }
         }
-        foreach (glob(Speicher::$data . '/anliegen-merkmale/*.json') ?: [] as $f) if (time() - (int)@filemtime($f) > self::HALTEN_TAGE * 86400) @unlink($f);
+        // So lange lässt sich zu einer Nachricht noch lernen (feste Frist)
+        $grenze = dk_modul()->fristen()->grenze('merkmale');
+        if ($grenze !== null) foreach (glob(Speicher::$data . '/anliegen-merkmale/*.json') ?: [] as $f) if (($zeit = @filemtime($f)) !== false && $zeit < $grenze) @unlink($f);
         return $n;
     }
 }

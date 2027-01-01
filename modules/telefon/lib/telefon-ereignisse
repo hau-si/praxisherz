@@ -38,7 +38,6 @@ DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 TZ = ZoneInfo('Europe/Berlin')
 CALL_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 ROUTE = re.compile(r'[a-z_]{1,30}')
-AUFBEWAHREN = 2 * 366 * 86400
 # Abmelden von der Warteschlange durch Taste oder Browser trägt diesen Grund (gleich WS_GRUND in lib/anlage.py und Anrufe::WS_GRUND).
 WS_GRUND = 'Praxisherz'
 WS_TELEFON = re.compile(r'PJSIP/(\d{2,8})')
@@ -265,7 +264,13 @@ def verarbeiten(con: sqlite3.Connection, e: dict, jetzt: int | None = None) -> N
 
 
 def aufraeumen(con: sqlite3.Connection, jetzt: int | None = None) -> None:
-    grenze = (jetzt or int(time.time())) - AUFBEWAHREN
+    """Statistik nach der Löschfrist der Basis (fristen.json „statistik“), jedes Mal frisch gelesen; None = nichts löschen."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fristen
+    grenze = fristen.fuer('telefon', Path(__file__).resolve().parents[1] / 'fristen.json').grenze('statistik', jetzt=jetzt)
+    if grenze is None:
+        return
     con.execute('DELETE FROM routen WHERE id IN (SELECT id FROM anrufe WHERE zeit < ?)', (grenze,))
     con.execute('DELETE FROM anrufe WHERE zeit < ?', (grenze,))
     con.execute('DELETE FROM warten WHERE zeit < ?', (grenze,))

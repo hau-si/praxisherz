@@ -34,6 +34,7 @@ final class Ziele {
         'hausbesuche-handy' => ['Praxis → Hausbesuche → Handy', '/verwaltung/hausbesuche?ansicht=handy', 'hausbesuche', 'Handy koppeln oder sperren'],
         'hausbesuche-einst' => ['Praxis → Hausbesuche → Einstellungen', '/verwaltung/hausbesuche?ansicht=einstellungen', 'hausbesuche', 'Hausbesuche einstellen'],
         'texte' => ['Praxis → Texte und Signatur', '/verwaltung/texte', 'texte', 'Texte und Signatur öffnen'],
+        'uebersichten' => ['Einrichtung → Übersichten', '/verwaltung/uebersichten', 'admin', 'Löschfristen ansehen'],
         'verarbeitungen' => ['Einrichtung → Übersichten → Verarbeitungen', '/verwaltung/verarbeitungen', 'verarbeitungen', 'Verzeichnis öffnen'],
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],

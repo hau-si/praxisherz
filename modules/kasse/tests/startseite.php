@@ -4,6 +4,9 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 // Startseite der Kasse: freie Eingabe ohne Patientenakte, Vorgang für eine Rechnung aus dem Eingang, Tageswerte, offene Rechnungen.
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
+PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 use PraxisherzKasse\{App, Config, DocNumbers, Problem, Vorgaenge};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }

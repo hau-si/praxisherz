@@ -7,7 +7,7 @@ namespace Praxisherz\Core;
  * Rechte, Einstellungen). Enthält nie Passwörter, Codes, Schlüssel, Werte von Einstellungen oder Patientendaten.
  *
  * Der Alltag der Mitarbeiterkarten (aufgelegt, angemeldet, abgenommen, Sichtschutz aufgehoben, am Sichtschutz gestempelt) steht getrennt davon in
- * einer Datei je Tag (Ordner karten-protokoll) und ist nach KARTEN_TAGE Tagen weg. Der Ordner kommt weder in die Datensicherung noch in die Kopie vor
+ * einer Datei je Tag (Ordner karten-protokoll) und ist nach der Löschfrist „kartenprotokoll“ weg (Einrichtung → Übersichten). Der Ordner kommt weder in die Datensicherung noch in die Kopie vor
  * Updates (core/lib/praxisherz: sicherung.prepare, update._nicht_sichern). Niemand liest ihn außer der Seite „Protokoll“; insbesondere stempelt die
  * Zeiterfassung nie daraus. Abgelehnte, angelernte und entfernte Karten bleiben im Änderungsprotokoll.
  * Grundlage: kienzle-suite-beta (src/AuditLog.php), erweitert um den Benutzer.
@@ -16,8 +16,6 @@ final class AuditLog {
     private const MAX_BYTES = 1048576;
     /** Ordner des Kartenprotokolls (gleicher Name in sicherung.py und update.py). */
     public const KARTEN_ORDNER = 'karten-protokoll';
-    /** So viele Kalendertage stehen im Kartenprotokoll, der heutige mitgezählt. */
-    public const KARTEN_TAGE = 7;
     /** Ereignisse, die nur ins Kartenprotokoll gehören. */
     public const KARTEN_ALLTAG = ['karte-aufgelegt', 'karte-ok', 'karte-abgenommen', 'karte-stempel', 'karte-gesperrt', 'sichtschutz-auf'];
 
@@ -61,18 +59,37 @@ final class AuditLog {
         return $out;
     }
 
-    private static function kartenAb(): string { return date('Y-m-d', (int)strtotime('today -' . (self::KARTEN_TAGE - 1) . ' days')); }
+    /** Löschfristen der Basis; null, wenn ihre Datenbank fehlt oder nicht lesbar ist. */
+    private function fristen(): ?Fristen {
+        try { return is_file($this->directory . '/core.sqlite') ? new Fristen(new Database($this->directory)) : null; } catch (\Throwable) { return null; }
+    }
 
-    /** Einträge der Mitarbeiterkarten der letzten KARTEN_TAGE Tage, neueste zuerst. */
+    /** Erster Tag, der bleibt: So viele Kalendertage stehen im Kartenprotokoll, der heutige mitgezählt. null = nichts löschen. */
+    private function kartenAb(): ?string {
+        try { $tag = $this->fristen()?->tag('kartenprotokoll'); } catch (\Throwable) { return null; }
+        return $tag === null ? null : Zeiten::plus($tag, 1);
+    }
+
+    /** „7 Tage“, zum Anzeigen. */
+    public function kartenFrist(): string { try { return $this->fristen()?->text('kartenprotokoll') ?? ''; } catch (\Throwable) { return ''; } }
+
+    /** Platz des Kartenprotokolls je Tag für die Übersicht der Löschfristen. @return list<array{0:int,1:int}> */
+    public function kartenPosten(): array { return array_map(static fn(string $tag, string $f): array => [(int)strtotime($tag), (int)@filesize($f)], array_keys($d = $this->kartenDateien()), $d); }
+
+    /** Einträge der Mitarbeiterkarten innerhalb der Frist, neueste zuerst. */
     public function karten(int $count = 200): array {
         $out = [];
+        $ab = $this->kartenAb();
         foreach ($this->kartenDateien() as $tag => $f) {
-            if ($tag < self::kartenAb() || count($out) >= $count) break;
+            if (($ab !== null && $tag < $ab) || count($out) >= $count) break;
             $out = [...$out, ...array_reverse((array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES))];
         }
         return array_slice($out, 0, $count);
     }
 
     /** Tagesdateien, die älter sind, löschen: mit der ersten Zeile eines Tages und jeden Morgen (core/bin/praxisherz-aushang). */
-    public function kartenAufraeumen(): void { foreach ($this->kartenDateien() as $tag => $f) if ($tag < self::kartenAb()) @unlink($f); }
+    public function kartenAufraeumen(): void {
+        if (($ab = $this->kartenAb()) === null) return;
+        foreach ($this->kartenDateien() as $tag => $f) if ($tag < $ab) @unlink($f);
+    }
 }

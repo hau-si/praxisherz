@@ -18,7 +18,6 @@ final class Faxen {
     public const MAX_DRUCKER = 8;                  // zusammen mit den festen Druckern vPatient und Hausbesuch höchstens 10 (Basis)
     public const MAX_EMPFAENGER = 5;
     public const MAX_ANHAENGE = 10;
-    public const ENTWURF_TAGE = 30;                // nie gesendete Entwürfe verschwinden danach
     public const ENTWURF_ALT = 7200;               // ab zwei Stunden zählt ein Entwurf als vergessen (Zahl am Knopf „Ausgang“, Hinweis)
     public const VERLOREN_NACH = 900;              // Auftrag ist weder in der Warteschlange noch als Bericht da
     /** Vorwahlen hinter der 0, die nie angewählt werden (teure Sonderrufnummern, Auskunft). Gleiche Liste: FAX_GESPERRT in telefon/lib/anlage.py. */
@@ -876,19 +875,35 @@ final class Faxen {
         return $n;
     }
 
-    /** Alte Entwürfe und (nach der eingestellten Frist) fertige Faxe löschen. */
+    /** Satz unter einem Entwurf: wie lange er bleibt. */
+    public static function entwurfSatz(): string {
+        $f = dk_modul()->fristen();
+        return $f->wert('entwuerfe') === null ? 'Entwürfe bleiben, bis jemand sie löscht.' : 'Entwürfe verschwinden nach ' . $f->text('entwuerfe', null, true) . '.';
+    }
+
+    private const FERTIG_SQL = "status IN ('gesendet','abgebrochen','fehler') AND fertig > 0 AND akte_stand NOT IN ('offen','laeuft','hand')";
+
+    /** Was je Frist liegt, für den Platzbedarf in den Übersichten: [Zeit, Bytes, Anzahl] je Tag. $name = entwuerfe | faxe */
+    public static function posten(string $name): iterable {
+        $zeit = $name === 'faxe' ? 'fertig' : 'geaendert';
+        return Speicher::pdo()->query("SELECT MIN($zeit), SUM(groesse + 1000), COUNT(*) FROM faxe WHERE " . ($name === 'faxe' ? self::FERTIG_SQL : "status = 'entwurf'") . " GROUP BY $zeit / 86400", \PDO::FETCH_NUM);
+    }
+
+    /** Alte Entwürfe und fertige Faxe nach den Löschfristen der Basis löschen; eine Grenze null heißt: nichts löschen. */
     public static function aufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
+        $fristen = dk_modul()->fristen();
         $n = 0;
-        $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE status = 'entwurf' AND geaendert < ?");
-        $s->execute([$jetzt - self::ENTWURF_TAGE * 86400]);
-        foreach ($s->fetchAll() as $f) { self::entfernen($f); $n++; }
+        if (($grenze = $fristen->grenze('entwuerfe', null, $jetzt)) !== null) {
+            $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE status = 'entwurf' AND geaendert < CAST(? AS INTEGER)");
+            $s->execute([$grenze]);
+            foreach ($s->fetchAll() as $f) { self::entfernen($f); $n++; }
+        }
         // Gibt es das Dokument nicht mehr, ist auch nichts mehr in die Akte zu schreiben: Dann gilt die normale Frist
         Speicher::pdo()->exec("UPDATE faxe SET akte_stand = '', akte_fehler = '' WHERE akte_stand IN ('offen','laeuft','hand') AND NOT EXISTS (SELECT 1 FROM dokumente d WHERE d.id = faxe.dokument)");
-        $tage = (int)Speicher::wert('fax_tage');
-        if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE status IN ('gesendet','abgebrochen','fehler') AND fertig > 0 AND fertig < ? AND akte_stand NOT IN ('offen','laeuft','hand')");
-            $s->execute([$jetzt - $tage * 86400]);
+        if (($grenze = $fristen->grenze('faxe', Speicher::fristBisher('fax_tage'), $jetzt)) !== null) {
+            $s = Speicher::pdo()->prepare('SELECT * FROM faxe WHERE fertig < CAST(? AS INTEGER) AND ' . self::FERTIG_SQL);
+            $s->execute([$grenze]);
             foreach ($s->fetchAll() as $f) { self::entfernen($f); $n++; }
         }
         return $n;

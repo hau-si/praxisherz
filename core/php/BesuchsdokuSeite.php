@@ -57,7 +57,7 @@ final class BesuchsdokuSeite {
     private function steht(array $f): string {
         return '<div class="hb-doku-fertig"><p class="hb-text"><span class="tag ok">in der Akte</span> <span class="muted">' . V::h(self::wann($f['seit']) . ($f['fertig_wer'] !== '' ? ' · ' . $f['fertig_wer'] : '') . ($f['weg'] === 'hand' ? ' · von Hand eingetragen' : '')) . '</span></p>'
             . ($f['meldung'] !== '' ? '<p class="uw-hinweis">' . V::h($f['meldung']) . '</p>' : '') . self::text($f['d'])
-            . '<p class="muted">Wird hier am ' . Zeiten::lang(date('Y-m-d', $f['seit'] + $this->h->einstellungen()['doku'] * 86400)) . ' gelöscht.</p></div>';
+            . (($bis = $this->h->fristen()->endet('besuchsdoku', (int)$f['seit'])) !== null ? '<p class="muted">Wird hier am ' . Zeiten::lang(date('Y-m-d', $bis)) . ' gelöscht.</p>' : '') . '</div>';
     }
 
     /** Unterwegs in die Akte: nur ansehen. core.js fragt das Modul nach dem Stand (data-hb-akte-stand). */
@@ -129,8 +129,8 @@ final class BesuchsdokuSeite {
         $o = '<div class="form-zwei">';
         foreach (Besuchsdoku::BAUSTEINE as $k) $o .= '<label>' . Besuchsdoku::FELDER[$k] . ', je Zeile einer<textarea name="' . $k . '" rows="9">' . V::h($w($k, implode("\n", $e[$k]))) . '</textarea></label>';
         return '<section class="card hb-neu" id="textbausteine"><h2>Textbausteine beim Hausbesuch</h2><p>So schreiben: <strong>Kurz | Text</strong>. Auf dem Knopf steht das Kurze, in die Dokumentation kommt der Text. Am Handy gelten sie nach dem nächsten Holen der Besuche.</p>'
-            . $this->form('doku-einst', [], $o . '<label>Dokumentation löschen, nachdem sie in der Akte steht (Tage)<input type="number" name="doku" min="14" max="365" required value="' . V::h($w('doku', (string)$e['doku'])) . '"></label></div>'
-            . '<p class="muted">Was noch nicht in der Akte steht, wird nie von selbst gelöscht. Diese Vorschläge hat niemand fachlich geprüft, bitte an Ihre Praxis anpassen.</p><button class="primary" type="submit">Speichern</button>') . '</section>';
+            . $this->form('doku-einst', [], $o . '</div>'
+            . '<p class="muted">Wann eine Dokumentation gelöscht wird, steht unter Einrichtung → Übersichten. Was noch nicht in der Akte steht, wird nie von selbst gelöscht. Diese Vorschläge hat niemand fachlich geprüft, bitte an Ihre Praxis anpassen.</p><button class="primary" type="submit">Speichern</button>') . '</section>';
     }
 
     /** Ausdruck der Dokumentation eines Besuchs. */

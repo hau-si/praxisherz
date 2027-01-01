@@ -6668,3 +6668,93 @@ document.addEventListener('DOMContentLoaded', function () {
   const f = document.querySelector('form[data-sofort]');
   if (f) f.submit();
 });
+
+// Einrichtung → Übersichten → Löschfristen: Platzbedarf rechnet beim Umstellen mit (gleich wie UebersichtSeite::platz, summe und reicht), dazu Suche und „geändert“
+(function () {
+  'use strict';
+  var form = document.getElementById('fr-form'), karte = document.querySelector('.fr-summe');
+  if (!form) return;
+  var KAUM = 1048576, MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  var felder = [].slice.call(form.querySelectorAll('select[data-tage]'));
+  var zahl = function (x) { return x === undefined || x === null ? null : Number(x); };
+  var bytes = function (b) {
+    var gb = b / 1073741824, stellen = function (x, n) { return x.toLocaleString('de-DE', {minimumFractionDigits: n, maximumFractionDigits: n}); };
+    return gb >= 100 ? stellen(gb, 0) + ' GB' : gb >= 1 ? stellen(gb, 1) + ' GB' : stellen(b / 1048576, 0) + ' MB';
+  };
+  var etwa = function (b) { return b < KAUM ? 'kaum Platz' : 'etwa ' + bytes(b); };
+  var setzen = function (wo, name, text) { var e = wo && wo.querySelector('[data-fr="' + name + '"]'); if (e && e.textContent !== text) e.textContent = text; return e; };
+  // [belegt, Zuwachs je Tag, Tage (0 = unbegrenzt), in der Sicherung]
+  var werte = function (s) { return [zahl(s.dataset.bytes), zahl(s.dataset.jeTag), Number(s.value) * Number(s.dataset.tage), 'sicherung' in s.dataset ? 1 : 0]; };
+
+  function zeile(s) {
+    var w = werte(s), z = s.closest('.fr-zeile'), text = 'Platz noch nicht bekannt';
+    if (w[0] !== null) {
+      text = 'belegt ' + etwa(w[0]) + ' · ';
+      if (w[1] === null) text = w[0] < KAUM ? 'kaum Platz' : text + 'bei dieser Wahl noch nicht schätzbar';
+      else if (w[2] === 0) text += 'je Jahr ' + (w[1] * 365 < KAUM ? 'kaum mehr' : etwa(w[1] * 365) + ' mehr');
+      else text += 'bei dieser Wahl ' + etwa(w[1] * w[2]);
+    }
+    setzen(z, 'platz', text);
+    var nie = z.querySelector('.fr-nie');
+    if (nie) nie.hidden = s.value !== '0';
+    z.classList.toggle('geaendert', s.value !== s.dataset.war);
+  }
+
+  function summe() {
+    var n = felder.filter(function (s) { return s.value !== s.dataset.war; }).length;
+    setzen(form, 'zahl', n === 0 ? '' : n === 1 ? '1 Frist geändert' : n + ' Fristen geändert');
+    if (!karte || !karte.querySelector('[data-fr="dann"]')) return;
+    var mal = Number(karte.dataset.mal), dann = 0, jahr = 0, wachsen = [];
+    felder.map(werte).concat(JSON.parse(karte.dataset.fest)).forEach(function (w) {
+      if (w[0] === null) return;
+      var g = w[1] || 0, voll = w[1] === null || w[2] === 0 ? w[0] : g * w[2], f = w[3] ? mal : 1;
+      dann += voll;
+      if (w[2] === 0) jahr += g * 365;
+      wachsen.push([g * f, w[2] === 0 ? Infinity : Math.max(0, voll - w[0]) * f]);
+    });
+    setzen(karte, 'dann', etwa(dann));
+    setzen(karte, 'jahr', etwa(jahr));
+    karte.querySelector('[data-fr="jahr-zeile"]').hidden = jahr < KAUM;
+    var frei = zahl(karte.dataset.frei), grenze = zahl(karte.dataset.grenze), text = 'Der Platz reicht dafür voraussichtlich mehr als zehn Jahre.', warnt = false;
+    if (frei === null || frei < grenze) return;      // steht schon da und hängt nicht von der Auswahl ab
+    for (var m = 1; m <= 120 && !warnt; m++) {
+      var mehr = wachsen.reduce(function (a, w) { return a + Math.min(w[0] * 30.4 * m, w[1]); }, 0);
+      if (frei - mehr >= grenze) continue;
+      var d = new Date((Number(karte.dataset.jetzt) + Math.floor(m * 30.4 * 86400)) * 1000);
+      warnt = true;
+      text = 'Mit dieser Auswahl wird der Platz auf dem Server etwa im ' + MONATE[d.getMonth()] + ' ' + d.getFullYear() + ' knapp.';
+    }
+    setzen(karte, 'reicht', text).classList.toggle('warn', warnt);
+  }
+
+  form.addEventListener('change', function (e) { if (e.target.matches('select[data-tage]')) { zeile(e.target); summe(); } });
+  // Die Module werden gerade gefragt: einmal neu laden, aber nie, wenn schon jemand etwas angefasst hat.
+  if ('nachladen' in form.dataset && !/[?&]neu=1/.test(location.search)) {
+    var wartet = setTimeout(function () { location.replace('/verwaltung/uebersichten?neu=1'); }, 4000);
+    ['pointerdown', 'keydown', 'input', 'wheel'].forEach(function (n) { window.addEventListener(n, function () { clearTimeout(wartet); }, {once: true, passive: true}); });
+  }
+  felder.forEach(zeile);      // nach „Zurück“ steht die Auswahl noch im Feld
+  summe();
+
+  var suche = document.getElementById('fr-suche'), leer = document.querySelector('.fr-leer');
+  suche.parentNode.hidden = false;
+  var norm = function (t) { return t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); };
+  function filtern() {
+    var worte = norm(suche.value).split(/\s+/).filter(Boolean), da = 0;
+    form.querySelectorAll('.fr-karte').forEach(function (k) {
+      var name = norm(k.querySelector('h2').textContent), treffer = 0;
+      k.querySelectorAll('.fr-zeile').forEach(function (z) {
+        var text = name + ' ' + norm(z.querySelector('.fr-was').textContent), passt = worte.every(function (w) { return text.indexOf(w) >= 0; });
+        z.classList.toggle('filter-weg', !passt);
+        if (passt) treffer++;
+      });
+      k.classList.toggle('filter-weg', !treffer);
+      var fold = k.querySelector('details.fold');
+      if (fold) { fold.classList.toggle('filter-weg', !fold.querySelector('.fr-zeile:not(.filter-weg)')); if (worte.length && !fold.classList.contains('filter-weg')) fold.open = true; }
+      da += treffer;
+    });
+    leer.hidden = da > 0;
+  }
+  suche.addEventListener('input', filtern);
+  filtern();
+})();

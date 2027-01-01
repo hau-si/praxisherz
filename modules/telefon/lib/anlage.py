@@ -1347,10 +1347,7 @@ def render(c: dict) -> dict[str, str]:
 # ---- Kienzlefon (Sprachmenü, Zeiten, Ansagen) ------------------------------------------------------------------
 KZF_SOURCE = PROGRAM / 'kienzlefon'          # unverändert übernommenes Kienzlefon 2.7 (kienzlefon/HERKUNFT.md)
 KZF_DATA = DATA / 'kienzlefon'
-ERLEDIGT_TAGE = 7                             # erledigte Vorgänge werden danach gelöscht
-TON_TAGE = 14                                 # Tonaufnahmen der Anliegen (Spool von Kienzlefon) werden danach gelöscht
-WAHLPROTOKOLL_TAGE = 30                       # Wahlprotokolle von Kienzlefon (enthalten Rufnummern): ältere Zeilen streicht die Pflege
-WAHLPROTOKOLL_ZEILEN = 20000                  # … und mehr Zeilen bleiben nie stehen (die neuesten bleiben)
+WAHLPROTOKOLL_ZEILEN = 20000                  # je angefangene 30 Tage Frist bleiben höchstens so viele Zeilen (die neuesten)
 MOH = KZF_DATA / 'wartemusik'                 # Wiedergabeformate der Wartemusik (statt /var/lib/asterisk/moh/kienzlefon-wartemusik)
 PLACHETKA = PROGRAM / 'medien' / 'johannes-plachetka-warteschlange.mp3'
 KZF_CONFIG = KZF_DATA / 'kienzlefon.toml'
@@ -1515,7 +1512,7 @@ def kienzlefon_toml(c: dict) -> str:
     for section, key, value in werte:
         text = toml_set(text, section, key, value)
     # Ohne „audio_beilegen“ behält Kienzlefon die Tonaufnahmen im Spool (spool/ready/<id>/audio); die Seite „Vorgänge“ spielt sie ab,
-    # die Pflege löscht sie nach TON_TAGE Tagen. Mit true/false würde der Worker sie sofort löschen bzw. in ein Paket für die App legen.
+    # die Pflege löscht sie nach der Frist „ton“ (fristen.json). Mit true/false würde der Worker sie sofort löschen bzw. in ein Paket für die App legen.
     text = toml_entfernen(text, 'telepraxis', 'audio_beilegen')
     if (c['kienzlefon'].get('einfach') or {}).get('an') is not False:
         text = ansagen_kuerzen(text)
@@ -2510,8 +2507,16 @@ def anmeldung_gruende(now: float | None = None, dateien: list[Path] | None = Non
     return aus
 
 
-def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, hoechstens: int = WAHLPROTOKOLL_ZEILEN) -> int:
-    """Zeilenprotokoll von Kienzlefon (JSON je Zeile mit „zeit“) kürzen: Zeilen älter als die Frist und Zeilen ohne lesbare Zeit
+def loeschfristen():
+    """Löschfristen des Moduls (fristen.json, Werte unter Einrichtung → Übersichten), jedes Mal frisch gelesen. grenze() = None heißt: nichts löschen."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fristen
+    return fristen.fuer('telefon', Path(__file__).resolve().parents[1] / 'fristen.json')
+
+
+def protokoll_kuerzen(pfad: Path, grenze: float, hoechstens: int = WAHLPROTOKOLL_ZEILEN) -> int:
+    """Zeilenprotokoll von Kienzlefon (JSON je Zeile mit „zeit“) kürzen: Zeilen vor „grenze“ und Zeilen ohne lesbare Zeit
     streichen, höchstens die neuesten „hoechstens“ Zeilen behalten. Ersetzt die Datei in einem Schritt (Rechte bleiben); hängt Kienzlefon
     genau währenddessen eine Zeile an, bleibt die Datei bis zum nächsten Lauf unverändert. Liefert die Zahl der gestrichenen Zeilen."""
     try:
@@ -2527,7 +2532,7 @@ def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, ho
             zeit = datetime.datetime.fromisoformat(str(json.loads(z).get('zeit', '')))
             if zeit.tzinfo is None:
                 zeit = zeit.astimezone()
-            if zeit.timestamp() >= now - tage * 86400:
+            if zeit.timestamp() >= grenze:
                 behalten.append(z if z.endswith(b'\n') else z + b'\n')
         except (ValueError, AttributeError, OverflowError):
             pass
@@ -2576,19 +2581,24 @@ def _auf_der_liste(ordner: Path) -> set[str]:
 
 
 def pflege(now: float | None = None) -> int:
-    """Protokolle älter als 7 Tage (Anmeldungen: ANMELDUNG_TAGE) und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
+    """Protokolle älter als 7 Tage (Anmeldungen: ANMELDUNG_TAGE) und liegengebliebene Empfangsdateien löschen; Anliegen, Aufnahmen und
+    Wahlprotokolle nach den Löschfristen der Basis. Sind die gerade nicht lesbar oder ruhen sie, bleibt alles, was sich einstellen lässt."""
     now = now or time.time()
     removed = 0
+    frist = loeschfristen()
     # Datensparsamkeit: Kienzlefon schreibt jede Wahl (Anrufer, gewählte Nummer) und jede Bedienung der Ansagen per Telefon in ein
     # Zeilenprotokoll, das sonst unbegrenzt wüchse.
-    for name in ('telefonie-audit.jsonl', 'ansagen-ivr-audit.jsonl'):
-        removed += protokoll_kuerzen(KZF_DATA / name, now)
-    # Datensparsamkeit: erledigte Vorgänge nach 7 Tagen; fertig verarbeitete Anrufe im Spool von Kienzlefon (Klartext der Anliegen)
+    wahl = frist.grenze('wahlprotokoll', jetzt=now)
+    zeilen = WAHLPROTOKOLL_ZEILEN * -(-(frist.wert('wahlprotokoll', jetzt=now) or 30) // 30)
+    for name in ('telefonie-audit.jsonl', 'ansagen-ivr-audit.jsonl') if wahl is not None else ():
+        removed += protokoll_kuerzen(KZF_DATA / name, wahl, zeilen)
+    # Datensparsamkeit: fertig verarbeitete Anrufe im Spool von Kienzlefon (Klartext der Anliegen)
     # nach 2 Tagen, fehlgeschlagene nach 7 Tagen.
-    # Spool von Kienzlefon: Tonaufnahmen (zum Anhören auf der Seite „Vorgänge“) nach TON_TAGE Tagen; die Klartext-Abschrift
+    # Spool von Kienzlefon: Tonaufnahmen (zum Anhören auf der Seite „Vorgänge“) nach der Frist „ton“; die Klartext-Abschrift
     # (call.json, steht verschlüsselt im Vorgang) fertig verarbeiteter Anrufe schon nach 2 Tagen. Alter aus der Vorgangs-ID (Anrufzeit).
     # Nie vor der Bearbeitung: Solange das Anliegen offen ist, bleibt die Aufnahme. Was noch auf die Umwandlung wartet (queue, processing),
     # wird nur gelöscht, wenn es schon als Anliegen da war (Marke „angezeigt“) und dieses nicht mehr offen ist.
+    ton = frist.grenze('ton', jetzt=now)
     for folder in (KZF_DATA / 'spool' / s for s in ('ready', 'error', 'queue', 'processing')):
         for p in folder.glob('*') if folder.is_dir() else []:
             try:
@@ -2597,7 +2607,7 @@ def pflege(now: float | None = None) -> int:
                 m = re.match(r'^(\d{8}_\d{6})_', p.name)
                 beginn = time.mktime(time.strptime(m.group(1), '%Y%m%d_%H%M%S')) if m else p.stat().st_mtime
                 wartet = folder.name in ('queue', 'processing')
-                if beginn < now - TON_TAGE * 86400:
+                if ton is not None and beginn < ton:
                     if _offen(p.name) or (wartet and not (p / 'angezeigt').is_file()):
                         continue
                     shutil.rmtree(p)
@@ -2609,12 +2619,15 @@ def pflege(now: float | None = None) -> int:
                             removed += 1
             except (OSError, ValueError):
                 pass
-    for folder, days in ((AST / 'log', LOG_KEEP_DAYS), (AST / 'spool' / 'fax-empfang', 2), (KZF_DATA / 'vorgaenge' / 'erledigt', ERLEDIGT_TAGE),
-                         (KZF_DATA / 'vorgaenge' / 'papierkorb', ERLEDIGT_TAGE)):
+    for folder, grenze in ((AST / 'log', now - LOG_KEEP_DAYS * 86400), (AST / 'spool' / 'fax-empfang', now - 2 * 86400),
+                           (KZF_DATA / 'vorgaenge' / 'erledigt', frist.grenze('erledigt', jetzt=now)),
+                           (KZF_DATA / 'vorgaenge' / 'papierkorb', frist.grenze('papierkorb', jetzt=now))):
+        if grenze is None:
+            continue
         bleibt = _auf_der_liste(folder) if folder.parent.name == 'vorgaenge' else set()
         for p in folder.glob('*') if folder.is_dir() else []:
             try:
-                if p.is_file() and not p.is_symlink() and p.stat().st_mtime < now - (30 if p.name.split('.')[0] in bleibt else days) * 86400:
+                if p.is_file() and not p.is_symlink() and p.stat().st_mtime < (min(grenze, now - 30 * 86400) if p.name.split('.')[0] in bleibt else grenze):
                     p.unlink()
                     removed += 1
             except OSError:

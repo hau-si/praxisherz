@@ -12,6 +12,8 @@ $dir = sys_get_temp_dir() . '/tasks-zust-' . bin2hex(random_bytes(4));
 foreach (['daten', 'spool/tasks', 'spool/auswertung', 'verbindungen', 'basis'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/verbindungen/tasks.json", json_encode(['arbeitsplatz' => ['ordner' => "$dir/spool/tasks"]]));
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+copy(fristen_attrappe(), "$dir/fristen.json");      // Löschfristen der Basis: nichts eingestellt
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 
 /** Seite des Moduls im eigenen PHP-Prozess; $zust = was die Basis im Kopf mitschickt (null = ältere Basis). */
@@ -24,7 +26,7 @@ function aufruf(string $dir, string $uri, string $wer, bool $admin, ?array $zust
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_POST = ' . var_export($post ?? [], true) . '; require ' . var_export($hilfe, true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
     $p = proc_open([PHP_BINARY, '-d', 'date.timezone=Europe/Berlin', '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => $hilfe, 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"]);
+        ['PRAXISHERZ_FRISTEN_DATEI' => "$dir/fristen.json", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => $hilfe, 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch", 'PRAXISHERZ_TASKS_VERBINDUNGEN' => "$dir/verbindungen"]);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
     proc_close($p);

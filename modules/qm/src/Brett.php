@@ -15,7 +15,6 @@ final class Brett {
     /** So lange hängt eine Mitteilung, wenn nichts anderes gewählt ist. */
     public const TAGE = 30;
     /** So viele Jahre nach dem Abhängen wird eine Mitteilung samt Anhängen und Lesebestätigungen gelöscht. */
-    public const JAHRE = 1;
 
     public static function eine(int $id): ?array { return self::tun('SELECT * FROM brett WHERE id = ?', [$id])->fetch() ?: null; }
     private static function muss(int $id): array { return self::eine($id) ?? throw new \InvalidArgumentException('Die Mitteilung ist nicht mehr da.'); }
@@ -113,7 +112,8 @@ final class Brett {
 
     /** Alte Mitteilungen nach der Frist löschen (schreibt nur, wenn etwas fällig ist). */
     public static function aufraeumen(?string $heute = null): void {
-        $grenze = date('Y-m-d', (int)strtotime(($heute ?? date('Y-m-d')) . ' -' . self::JAHRE . ' year'));
+        $grenze = qm_modul()->fristen()->tag('brett', null, (int)strtotime(($heute ?? date('Y-m-d')) . ' 12:00:00'));
+        if ($grenze === null) return;
         $alt = self::tun('SELECT id FROM brett WHERE bis < ?', [$grenze])->fetchAll(\PDO::FETCH_COLUMN);
         if ($alt) self::transaktion(static function () use ($alt): void { foreach ($alt as $id) self::weg((int)$id); });
     }

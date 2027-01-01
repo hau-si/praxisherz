@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.9
+
+- **Löschfristen an einer Stelle:** Unter Einrichtung → Übersichten → Löschfristen stellt ein Admin für Praxisherz und alle Module ein, wie lange Daten bleiben, auch länger oder unbegrenzt. Ohne Ihr Zutun bleibt jede Frist, wie sie ist.
+- **Platzbedarf:** Zu jeder Frist steht, wie viel Platz die Daten heute brauchen und bei Ihrer Auswahl etwa brauchen werden, mit Warnung, wenn der Server dadurch knapp wird. Liegt die Datensicherung auf demselben Server, wird sie mitgerechnet.
+- Kürzere Fristen fragen nach und gelten erst nach 24 Stunden; so lange lässt sich das Kürzen zurücknehmen. Wer es zurücknimmt, nimmt auch das Kürzen davon abhängiger Fristen zurück.
+- Ist nicht klar, welche Frist gilt, wird im Zweifel nichts gelöscht.
+- Nach dem Zurückspielen einer Datensicherung oder von Einstellungen ruhen die Löschfristen, bis ein Admin sie dort bestätigt.
+- Die Felder für Löschfristen bei Hausbesuchen und „Für den nächsten Kontakt“ sind dorthin umgezogen; eingestellte Werte gelten weiter.
+- Wer Fristen verlängert, sollte das auch in der Datenschutzinformation der Praxis nachziehen. Im Verarbeitungsverzeichnis erscheinen einige Einträge nach dem Update einmal als geändert.
+- Neue Anleitung „Löschfristen und Platzbedarf“; die übrigen Anleitungen nennen den neuen Weg.
+- Ist ein Postfach gerade belegt, steht das so da und nicht mehr „Anmeldung wurde abgelehnt“. Die Anleitung „Dokumente“ erklärt den Hinweis „Signatur nicht gültig“.
+- Schnittstelle für Module jetzt 28: Basis und Module bitte zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.8
 
 - **Team-Ecke auf der Startseite:** In der Spalte „Team“ beantwortet man die Frage der Woche, freut sich über Danke-Karten und sagt selbst Danke, ohne ins QM zu wechseln. Braucht QM 0.1.2-beta.2.

@@ -71,7 +71,7 @@ final class NotrufSeite {
     }
 
     private function protokoll(): string {
-        $o = '<section class="card" id="protokoll"><h2>Protokoll der letzten 30 Tage</h2>';
+        $o = '<section class="card" id="protokoll"><h2>Protokoll</h2><p class="muted">' . (($t = $this->n->aufbewahrt()) === 'unbegrenzt' ? 'Wird nicht von selbst gelöscht.' : 'Aufbewahrt: ' . $t . '.') . '</p>';
         $p = $this->n->protokoll();
         if (!$p) return $o . '<p class="muted leerstand">Noch kein Notfallruf.</p></section>';
         $o .= '<div class="tabelle-rollen"><table class="pc-tabelle"><thead><tr><th>Wann</th><th>Art</th><th>Raum</th><th>Gerufen</th><th>Gekommen</th><th>Ende</th></tr></thead><tbody>';

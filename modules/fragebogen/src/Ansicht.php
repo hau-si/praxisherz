@@ -394,8 +394,9 @@ final class Ansicht {
             . '<div class="fb-suche" data-fb-zuordnen data-id="' . fb_h($e['id']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '"><label>Patient suchen<input type="search" placeholder="Name, Geburtsdatum oder Patientennummer" data-fb-psuche value="' . fb_h($v ? '' : $s['nachname']) . '"></label>'
             . self::form('fest-zuordnen', ['id' => $e['id'], 'name' => '', 'geburtsdatum' => '', 'nummer' => '']) . '<p data-fb-zuordnen-text role="status" hidden></p><button class="primary mit-icon" hidden>' . self::ico('haken') . '<span>Zuordnen</span></button></form></div>'
             . ($v ? '' : '<p class="muted klein">Noch nicht in T2med? Dort anlegen und den Patienten aufrufen: Dann fragt Praxisherz unter der Patientenkarte, ob dieser Fragebogen dazugehört.</p>');
-        $t = Einladungen::einstellungen()['ohne_tage'];
-        return $o . AnlagenAnsicht::abschnitt($k, $e, false, false) . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', (int)$e['ausgefuellt'] + $t * 86400) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '') . '.</p></section>';
+        $t = Aufbewahrung::endet('ohne_patient', (int)$e['ausgefuellt']);
+        return $o . AnlagenAnsicht::abschnitt($k, $e, false, false) . '<h3>Antworten</h3>' . self::antworten($e, $inhalt) . '<p class="muted klein">' . ($t === null ? 'Ohne Zuordnung bleibt dieser Fragebogen hier liegen'
+            : 'Ohne Zuordnung wird dieser Fragebogen am ' . date('d.m.Y', $t) . ' gelöscht' . ((int)$e['warn'] === Warnzeichen::OFFEN ? ', aber nie, bevor das Warnzeichen gesehen ist' : '')) . '.</p></section>';
     }
 
     /** Zu wem gehören die Angaben zu Vorarzt und Vorsorge? Neue Patienten haben oft noch keine Nummer: Sie warten, bis sie feststeht, oder jemand wählt den Patienten hier. */
@@ -1165,7 +1166,7 @@ final class Ansicht {
         $monat = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][(int)date('n') - 1];
         foreach ($feste as $l) $fest .= '<div class="fb-fest-zeile"><a href="' . fb_h(self::u('/vorlagen', ['id' => $l['bogen_id']])) . '#fester-link">' . fb_h($l['titel']) . '</a><small class="muted">' . $l['monat_zahl'] . ' im ' . $monat . '</small>' . self::tag($l['aktiv'] ? 'an' : 'Bogen aus', $l['aktiv'] ? 'ok' : 'warn') . '</div>';
         if (!$feste) $fest .= '<p class="muted">Noch kein fester Link. In den ' . (self::$r['vorlagen'] ? '<a href="' . fb_h(self::u('/vorlagen')) . '">Vorlagen</a>' : 'Vorlagen') . ' den Fragebogen öffnen (Stift) und „Fester Link“ einschalten.</p>';
-        $fest .= '<p class="muted klein">Bögen ohne Zuordnung werden nach ' . $e['ohne_tage'] . ' Tagen gelöscht (Einstellungen → Aufbewahrung).</p></section>';
+        $fest .= '<p class="muted klein">Bögen ohne Zuordnung ' . (($t = Aufbewahrung::text('ohne_patient', true)) === 'unbegrenzt' ? 'werden nicht von selbst gelöscht' : 'werden nach ' . $t . ' gelöscht') . '.</p></section>';
         $o .= $thema('g-ausfuellen', 'Ausfüllen', 'link', $bk . self::tabletsKarte($k, $q) . $schutz . $fest);
 
         $regel = static function (string $n, string $text) use ($e): string {
@@ -1199,12 +1200,8 @@ final class Ansicht {
         $o .= '</select></label><p class="muted klein">Der Bogen braucht eine Frage mit der Bedeutung „Einwilligung“ und eine Unterschrift (wie das Muster „Versand und Einwilligung“). '
             . 'Der Text des Musters ist ein Vorschlag und nicht rechtlich geprüft.</p><button class="primary">Speichern</button></form>' . self::pvsText() . '</section>';
         $o .= ScoreAnsicht::einstellungenKarte();
-        $tage = static fn(string $n, string $text, int $min, int $max, int $wert): string => '<label>' . $text . '<input type="number" name="' . $n . '" min="' . $min . '" max="' . $max . '" required value="' . $wert . '"></label>';
-        $o .= '<section class="card" id="aufbewahrung" data-symbol="archiv">' . self::form('aufbewahrung') . '<h2>Aufbewahrung</h2><p class="muted">Danach löscht der Server von selbst. Zahlen in Tagen. Anmeldungen zur Lehrpraxis löscht er hier 30 Tage nach der Übergabe an das Modul Personal, zurückgezogene Einladungen nach ' . Einladungen::ZURUECK_TAGE . ' Tagen.</p><div class="fb-raster">'
-            . $tage('behalten_tage', 'In T2med abgelegte Fragebögen', 1, 365, $e['behalten_tage']) . $tage('abgelaufen_tage', 'Abgelaufene Einladungen', 1, 365, $e['abgelaufen_tage'])
-            . $tage('ohne_tage', 'Feste Links: Bögen ohne Zuordnung', 7, 365, $e['ohne_tage']) . $tage('verlauf_tage', 'Verlauf der Scores', 1, 3650, Scores::einstellungen()['verlauf_tage']) . '</div>'
-            . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht. Für abgelegte Fragebögen und Scores ist der Eintrag in der T2med-Akte maßgeblich.</p>'
-            . '<button class="primary">Speichern</button></form></section>';
+        $o .= '<section class="card" id="aufbewahrung" data-symbol="archiv"><h2>Aufbewahrung</h2><p>Löschfristen stellt ein Admin für alle Module unter <a href="/verwaltung/uebersichten">Einrichtung → Übersichten</a> ein.</p>'
+            . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht. Für abgelegte Fragebögen und Scores ist der Eintrag in der T2med-Akte maßgeblich.</p></section>';
         return $o . self::stiftdaten() . '</div>';
     }
 

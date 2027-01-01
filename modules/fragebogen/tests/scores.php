@@ -7,6 +7,8 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 $repo = dirname(__DIR__, 3);
 require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Boegen, Einladungen, Fhir, Formel, FormelFehlt, Mappe, ScoreAnsicht, Scores, Speicher, Start};
 
 Scores::$musterOrdner = '';   // die mitgelieferten Scores kommen erst am Ende dran
@@ -168,16 +170,16 @@ Scores::einschalten($neu[0], true);
 check(count(Scores::alle(true)) === 2, 'einschalten');
 Scores::loeschen($neu[0]);
 check(count(Scores::alle()) === 1, 'gelöscht');
-check(Scores::einstellungen() === ['verlauf_tage' => 730, 'angaben_tage' => 180, 'kuerzel' => 'SCORE'], 'Einstellungen: Vorgaben');
-check($wirft(static fn() => Scores::einstellungenSpeichern(['verlauf_tage' => '0', 'angaben_tage' => '30', 'score_kuerzel' => 'SC']), InvalidArgumentException::class, 'Verlaufs'), 'Einstellungen geprüft');
-Scores::einstellungenSpeichern(['verlauf_tage' => '365', 'angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
-check(Scores::einstellungen() === ['verlauf_tage' => 365, 'angaben_tage' => 30, 'kuerzel' => 'RISIKO'], 'Einstellungen gespeichert');
-foreach (['verlauf_tage' => '400', 'angaben_tage' => '40', 'score_kuerzel' => 'SC'] as $n => $w) {
+check(Scores::einstellungen() === ['angaben_tage' => 180, 'kuerzel' => 'SCORE'], 'Einstellungen: Vorgaben');
+check($wirft(static fn() => Scores::einstellungenSpeichern(['angaben_tage' => '0', 'score_kuerzel' => 'SC']), InvalidArgumentException::class, 'Vorbelegen'), 'Einstellungen geprüft');
+Scores::einstellungenSpeichern(['angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
+check(Scores::einstellungen() === ['angaben_tage' => 30, 'kuerzel' => 'RISIKO'], 'Einstellungen gespeichert');
+foreach (['angaben_tage' => '40', 'score_kuerzel' => 'SC'] as $n => $w) {
     $vor = Scores::einstellungen();
     Scores::einstellungenSpeichern([$n => $w]);
     check(array_keys(array_diff_assoc(Scores::einstellungen(), $vor)) === [$n === 'score_kuerzel' ? 'kuerzel' : $n], "$n allein: das andere bleibt");
 }
-Scores::einstellungenSpeichern(['verlauf_tage' => '365', 'angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
+Scores::einstellungenSpeichern(['angaben_tage' => '30', 'score_kuerzel' => 'RISIKO']);
 
 // ---- Mappe: Patient, Angaben, Verlauf ----------------------------------------------------------------------------------------
 check(Mappe::patient('x') === null, 'Patient: nur Felder');
@@ -339,10 +341,10 @@ file_put_contents("$dir/verbindungen/fragebogen.json", $scVerb);
 Speicher::pdo()->exec('DELETE FROM score_ergebnisse WHERE id = ' . (int)$zg['id']);
 Einladungen::einstellungenSpeichern('ablage', ['automatisch' => '1']);
 
-// ---- Löschfristen ----------------------------------------------------------------------------------------------------------
-Mappe::aufraeumen($jetzt + 300 * 86400);
+// ---- Löschfristen (Vorgabe 730 Tage; weitere Fälle in fristen.php) ----------------------------------------------------------------------------------------------------------
+Mappe::aufraeumen($jetzt + 729 * 86400);
 check(count(Mappe::verlauf($k, $pt['schluessel'])) === 2 && Mappe::angaben($k, $pt['schluessel']) !== [], 'innerhalb der Frist bleibt alles');
-Mappe::aufraeumen($jetzt + 366 * 86400);
+Mappe::aufraeumen($jetzt + 731 * 86400);
 check(Mappe::verlauf($k, $pt['schluessel']) === [] && Mappe::angaben($k, $pt['schluessel']) === [] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM score_ergebnisse')->fetchColumn() === 0, 'nach der Frist gelöscht');
 
 // ---- Mitgelieferte Scores: lesbar, ohne Verfasser, einmal und ausgeschaltet angelegt -----------------------------------------

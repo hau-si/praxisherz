@@ -9,15 +9,22 @@ Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
           nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer),
           messdaten: [Adresse …] (Messgeräte der Kühlschränke: nur von diesen Absendern werden CSV-Anhänge geöffnet, siehe messdaten_lesen),
-          gesendet: [Message-ID …] (nur KIM: eigene Nachrichten; Unzustellbar-Meldungen dazu kommen als „unzustellbar“, siehe kim_zustellfehler)}
+          gesendet: [Message-ID …] (nur KIM: eigene Nachrichten; Unzustellbar-Meldungen dazu kommen als „unzustellbar“, siehe kim_zustellfehler),
+          sichere_dienste: [Anfang der KIM-Dienstkennung …] (nur sie dürfen nach der Übernahme gelöscht werden; leer = alle),
+          zuletzt: [kennung …] (daran scheiterte der Abruf schon: erst nach allen anderen holen), frist: Sekunden (danach keine weitere Nachricht beginnen),
+          zeilen: true = jede Nachricht sofort als eigene Zeile {beginnt: kennung} und {nachricht: {…}} ausgeben, das Ergebnis als letzte Zeile.
+          So geht bei einem Abbruch nichts verloren, und es ist klar, an welcher Nachricht es lag.}
 Spamordner (nur IMAP): Auftrag mit spam_suchen = true und leerem „ordner“ nimmt den Ordner mit der Markierung \\Junk (sonst einen
           üblichen Namen wie „Spam“ oder „Junk“); das Ergebnis nennt ihn in „ordner“.
 Verschieben (nur IMAP, damit der Spamfilter des Anbieters mitlernt): {modus: verschieben, …Zugang, auftraege: [{id, msgid, kennung, von, nach, nach_spam}]}
           → {ok, erledigt: [id …], fehlt: [id …], ziel: {id: Ordner}}. Leeres „nach“ mit nach_spam = Spamordner suchen. Gesucht wird über die Message-ID im Ordner „von“, sonst über die Kennung (UIDVALIDITY.UID).
 Senden (KIM über das Clientmodul, das signiert und verschlüsselt): {modus: senden, host, port (SMTP des Clientmoduls), sicher, abdruck,
           nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF), datei_name, dienst (X-KIM-Dienstkennung)} → {ok, kennung}
-Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
+Ergebnis: {ok, fehler, belegt, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
            geloescht: [kennung …]}
+Stand einer Nachricht: ok | teil (Anhänge fehlen) | leer (nichts für den Posteingang) | gross | dienst (gehört der Praxissoftware) | warten (nicht entschlüsselt) |
+           fehler (Fehlermeldung des Clientmoduls oder Mailservers) | defekt (nicht lesbar). „bleibt“ = Gründe, warum sie trotz „ok“ nicht gelöscht werden darf
+           (rest, dienst, antwort, signatur, text); „rest“ = Namen nicht übernommener Anhänge; „nachricht“ = Text der Nachricht zu den Dateien.
 """
 import email
 import email.policy
@@ -38,6 +45,7 @@ import smtplib
 import socket
 import ssl
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 ZEIT = 25                        # Sekunden je Netzschritt
@@ -55,6 +63,13 @@ imaplib._MAXLINE = 10 * 1024 * 1024
 
 class Fehler(Exception):
     pass
+
+
+class Belegt(Fehler):
+    """Das Postfach ist gerade von einem anderen Programm geöffnet (POP3 kennt nur einen Zugriff zugleich); die Zugangsdaten sind in Ordnung."""
+
+
+BELEGT = re.compile(r'\[(?:IN-?USE|LOGIN-DELAY)\b|(?:maildrop|mailbox|postfach)\b.{0,30}\b(?:locked|in use|belegt|gesperrt)\b|already (?:locked|in use)', re.I)
 
 
 class Zertifikat(Exception):
@@ -145,6 +160,8 @@ def verbinden(a: dict):
         else:
             v.login(a['nutzer'], a['passwort'])
     except (poplib.error_proto, imaplib.IMAP4.error) as e:
+        if BELEGT.search(str(e)):
+            raise Belegt('Das Postfach ist gerade belegt, weil ein anderes Programm es abruft. Das gibt sich meist nach einer Minute.') from e
         raise Fehler('Die Anmeldung wurde abgelehnt (Benutzername, Passwort' + (', Mandant, Client und Arbeitsplatz' if a.get('kim') else '') + ' prüfen).') from e
     except OSError as e:
         raise Fehler('Die Verbindung brach bei der Anmeldung ab.') from e
@@ -394,15 +411,16 @@ def zustellfehler(m, roh: bytes) -> dict | None:
 DSN_AN = re.compile(rb'^(?:Final|Original)-Recipient:[ \t]*(?:[A-Za-z0-9-]+;)?[ \t]*<?([^\s<>;]+@[^\s<>;]+)>?', re.I | re.M)
 
 
-def kim_zustellfehler(m, roh: bytes, gesendet: list) -> dict | None:
-    """Unzustellbar-Meldung zu einer per KIM gesendeten Nachricht? Dann {kennung, an, code}: Message-ID (sonst '') und Empfänger aus der Meldung.
+def kim_meldung(m, roh: bytes) -> tuple[str, bytes]:
+    """Meldung statt Befund? (Art, durchsuchbarer Inhalt); Art: fehler (endgültig oder unklar) | bericht (Verzögerung, Zustell- oder Lesebestätigung) | ''.
 
-    „gesendet“ = Message-IDs der eigenen Nachrichten. Es zählen nur Berichte (multipart/report, delivery-status) oder Meldungen von
-    mailer-daemon/postmaster, die eine eigene Message-ID oder einen endgültigen Fehler mit Empfänger nennen – nie eine bloße Verzögerung."""
+    Die Kopfzeile X-KIM-Fehlermeldung bedeutet immer einen Fehler, gleich welcher Wert darin steht. Angehängtes (oft die eigene Nachricht samt PDF) ist nie ein Befund."""
     absender = email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0]
-    bericht = m.get_content_type() == 'multipart/report' and str(m.get_param('report-type', '')).lower() == 'delivery-status'
-    if not bericht and absender not in ('mailer-daemon', 'postmaster'):
-        return None
+    kopf = bool(m.get_all('X-KIM-Fehlermeldung'))
+    bericht = m.get_content_type() == 'multipart/report'
+    art = str(m.get_param('report-type', '')).lower() if bericht else ''
+    if not kopf and not bericht and absender not in ('mailer-daemon', 'postmaster'):
+        return '', b''
     ganz = roh[:2 * 1024 * 1024]
     for teil in m.walk():                              # Bericht oder Kopfzeilen können Base64-kodiert sein
         if not teil.is_multipart() and str(teil.get('Content-Transfer-Encoding', '')).strip().lower() in ('base64', 'quoted-printable') and len(ganz) < 4 * 1024 * 1024:
@@ -410,16 +428,49 @@ def kim_zustellfehler(m, roh: bytes, gesendet: list) -> dict | None:
                 ganz += b'\n' + (teil.get_payload(decode=True) or b'')[:256 * 1024]
             except (ValueError, TypeError):
                 continue
+    if kopf:
+        return 'fehler', ganz
+    if bericht and art != 'delivery-status':
+        return 'bericht', ganz                         # z. B. Lesebestätigung (disposition-notification)
+    st = DSN_STATUS.findall(ganz)
+    if st and not (re.search(rb'^Action:[ \t]*failed', ganz, re.I | re.M) or any(e[0] == b'5' for e in st)):
+        return 'bericht', ganz                         # nur verzögert oder zugestellt
+    return 'fehler' if bericht or st or absender == 'mailer-daemon' else '', ganz
+
+
+def kim_zustellfehler(m, roh: bytes, gesendet: list) -> dict | None:
+    """Unzustellbar-Meldung zu einer per KIM gesendeten Nachricht? Dann {kennung, an, code}: Message-ID (sonst '') und Empfänger aus der Meldung.
+
+    „gesendet“ = Message-IDs der eigenen Nachrichten. Es zählen nur Fehlermeldungen (kim_meldung) oder Meldungen von postmaster, die eine eigene
+    Message-ID oder einen endgültigen Fehler mit Empfänger nennen – nie eine bloße Verzögerung."""
+    art, ganz = kim_meldung(m, roh)
+    if not ganz or art == 'bericht':
+        return None
     st = DSN_STATUS.findall(ganz)
     endgueltig = re.search(rb'^Action:[ \t]*failed', ganz, re.I | re.M) is not None or any(e[0] == b'5' for e in st)
-    if st and not endgueltig:
-        return None                                    # nur verzögert oder zugestellt
     kennung = next((str(k) for k in gesendet if len(str(k)) > 5 and str(k).strip('<>').encode('utf-8', 'replace') in ganz), '')
     an = DSN_AN.search(ganz)
     if not kennung and not (endgueltig and an):
         return None
     return {'kennung': kennung, 'an': an.group(1).decode('ascii', 'replace').lower()[:160] if an else '',
             'code': next(('.'.join(x.decode() for x in e) for e in st if e[0] == b'5'), '')}
+
+
+def dienst_normal(wert) -> str:
+    """Dienstkennung zum Vergleichen: klein, ohne Leerzeichen, ä als ae."""
+    wert = re.sub(r'\s+', '', str(wert or '')).lower()
+    for umlaut, ersatz in (('ä', 'ae'), ('ö', 'oe'), ('ü', 'ue')):
+        wert = wert.replace(umlaut, ersatz)
+    return wert[:80]
+
+
+def dienst_passt(kennung: str, liste: list) -> bool:
+    return any(kennung.startswith(dienst_normal(d)) for d in liste if d)
+
+
+def kim_kopf_schlecht(m, name: str, gut: str) -> bool:
+    """Ergebnis-Kopfzeile des Clientmoduls: schlecht, sobald eine der Angaben nicht der gute Wert ist (doppelte mit verschiedenen Werten gelten als Fehler)."""
+    return any(not text(w, 20).startswith(gut) for w in m.get_all(name) or [] if text(w, 20))
 
 
 CSV_ARTEN = ('text/csv', 'text/comma-separated-values', 'application/csv')
@@ -457,33 +508,48 @@ def messdaten_lesen(m, ziel: str) -> dict:
     return aus
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False,
-              messdaten: list | None = None, gesendet: list | None = None) -> dict:
-    """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
+# Beiwerk: XML, Signaturen, Kalender- und Visitenkarten – der Befund selbst ist ohne sie vollständig zu lesen.
+BEIWERK = re.compile(r'\.(?:xml|p7s|ics|vcf|asc|sig)$|^(?:application|text)/(?:\S*xml|(?:x-)?pkcs7-signature|pgp-signature|calendar)$', re.I)
 
-    Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False,
+              messdaten: list | None = None, gesendet: list | None = None, sichere_dienste: list | None = None) -> dict:
+    """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“). „mit_brief“ = KIM.
+
+    Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen. Was hier nicht ganz übernommen wird,
+    steht in „rest“ bzw. „bleibt“: Eine solche Nachricht darf nie gelöscht werden."""
     m = email.message_from_bytes(roh, policy=email.policy.default)
     von = text(email.utils.parseaddr(str(m.get('From', '')))[1], 120)
     try:
         zeit = int(email.utils.parsedate_to_datetime(str(m.get('Date', ''))).timestamp())
     except (TypeError, ValueError, OverflowError):
         zeit = 0
-    dienst = text(m.get('X-KIM-Dienstkennung', ''), 80)
-    aus = {'von': von, 'betreff': text(m.get('Subject', ''), 150), 'zeit': zeit, 'dienst': dienst, 'dateien': [], 'stand': 'leer'}
+    dienste = [dienst_normal(w) for w in m.get_all('X-KIM-Dienstkennung') or [] if dienst_normal(w)]
+    aus = {'von': von, 'betreff': text(m.get('Subject', ''), 150), 'zeit': zeit, 'dienst': text(m.get('X-KIM-Dienstkennung', ''), 80), 'dateien': [], 'stand': 'leer'}
+    fremd = any(dienst_passt(d, ohne_dienste) or (nur_dienste and not dienst_passt(d, nur_dienste)) for d in dienste)
     zurueck = kim_zustellfehler(m, roh, gesendet) if gesendet else None
     if zurueck:
-        aus['unzustellbar'] = zurueck                  # Rückmeldung zu einer eigenen KIM-Nachricht; Stand „leer“ = bleibt im Postfach
+        aus.update({'unzustellbar': zurueck, 'fremd': fremd})   # Rückmeldung zu einer eigenen KIM-Nachricht; Stand „leer“ = bleibt im Postfach
         return aus
-    if dienst and any(dienst.lower().startswith(str(d).lower()) for d in ohne_dienste if d):
+    if fremd or (mit_brief and fuer_praxissoftware(m)):
         aus['stand'] = 'dienst'
         return aus
-    nur = [str(d).lower() for d in (nur_dienste or []) if d]
-    if dienst and nur and not any(dienst.lower().startswith(d) for d in nur):
-        aus['stand'] = 'dienst'
-        return aus
-    if mit_brief and fuer_praxissoftware(m):
-        aus['stand'] = 'dienst'
-        return aus
+    bleibt: list[str] = []
+    if mit_brief:
+        # Nicht entschlüsselt (Karte nicht gesteckt, Konnektor nicht erreichbar): später noch einmal. Was angehängt ist, ist nicht der Befund.
+        if kim_kopf_schlecht(m, 'X-KIM-DecryptionResult', '00'):
+            aus['stand'] = 'warten'
+            return aus
+        meldung = kim_meldung(m, roh)[0]
+        if meldung:
+            aus['stand'] = 'fehler' if meldung == 'fehler' else 'leer'
+            return aus
+        if kim_kopf_schlecht(m, 'X-KIM-IntegrityCheckResult', '01'):
+            bleibt.append('signatur')
+        if len(dienste) > 1 or (dienste and ';' in dienste[0] and sichere_dienste and not dienst_passt(dienste[0], sichere_dienste)):
+            bleibt.append('dienst')
+        if str(m.get('Auto-Submitted', '')).strip().lower().startswith('auto-replied') or m.get('X-Autoreply') or m.get('X-Autorespond'):
+            bleibt.append('antwort')                   # Abwesenheitsnotiz oder Eingangsbestätigung ohne eigene Dienstkennung
     if von and von.lower() in [str(x).lower() for x in (messdaten or [])]:
         werte = messdaten_lesen(m, ziel)
         if werte['dateien'] or werte['zu_gross'] or werte['andere']:
@@ -497,20 +563,29 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         if fehler:
             aus.update({'stand': 'ok', 'fehler': fehler})   # Unzustellbar-Meldung zu einer eigenen Antwort: kein Anliegen, keine Anhänge
             return aus
-    ausgelassen = 0
+    ausgelassen, texte = 0, 0
     gesperrt: list[str] = []
+    rest: list[str] = []
+    bildchen: list[str] = []                           # kleines Bild, aber ausdrücklich angehängt: vielleicht doch kein Logo
     for teil in m.walk():
         if teil.is_multipart():
             continue
+        name = text(teil.get_filename() or '', 120)
+        anhang = teil.get_content_disposition() == 'attachment'
         try:
             inhalt = teil.get_payload(decode=True)
         except (ValueError, TypeError):
+            inhalt = None
+        if not isinstance(inhalt, bytes):
+            rest.append(name or teil.get_content_type())
             continue
-        if not isinstance(inhalt, bytes) or not inhalt:
+        if not inhalt:
             continue
         if len(inhalt) > MAX_DATEI:
-            if teil.get_filename() or teil.get_content_disposition() == 'attachment' or art_von(inhalt):
+            if name or anhang or art_von(inhalt):
                 ausgelassen += 1
+            else:
+                rest.append(teil.get_content_type())
             continue
         if mit_brief and 'brief' not in aus and inhalt.lstrip()[:1] == b'<':
             brief = brief_lesen(inhalt)
@@ -519,9 +594,16 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
                 continue
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
-            # Für Anliegen: Namen der Anhänge merken, die nicht angenommen werden (alles außer PDF und Bildern) – ohne sie zu speichern.
-            if mit_text and not art and teil.get_filename() and len(gesperrt) < 10:
-                gesperrt.append(text(teil.get_filename(), 80))
+            if art:
+                if anhang and not teil.get('Content-ID'):
+                    bildchen.append(name or teil.get_content_type())
+            elif not name and not anhang and teil.get_content_type() in ('text/plain', 'text/html'):
+                texte += teil.get_content_type() == 'text/plain' and bool(inhalt.strip())
+            else:
+                rest.append(name or teil.get_content_type())
+                # Für Anliegen: Namen der Anhänge merken, die nicht angenommen werden (alles außer PDF und Bildern) – ohne sie zu speichern.
+                if mit_text and name and len(gesperrt) < 10:
+                    gesperrt.append(name[:80])
             continue
         if len(aus['dateien']) >= MAX_DATEIEN:
             ausgelassen += 1
@@ -529,55 +611,118 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         datei = secrets.token_hex(8) + '.' + art
         with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
             f.write(inhalt)
-        aus['dateien'].append({'datei': datei, 'name': text(teil.get_filename() or '', 120)})
+        aus['dateien'].append({'datei': datei, 'name': name})
+    if rest or bildchen:
+        bleibt.append('rest')
+        aus['rest'] = [r[:80] for r in (rest + bildchen)[:10]]
+    klar, links, nur_html = reiner_text(m) if mit_text or aus['dateien'] else ('', 0, False)
+    if texte > 1 or len(klar) >= MAX_TEXT:
+        bleibt.append('text')                          # gezeigt wird nur der erste Text, höchstens MAX_TEXT Zeichen
+    if bleibt:
+        aus['bleibt'] = bleibt
     if mit_text:
-        klar, links, nur_html = reiner_text(m)
         aus.update({'text': klar, 'gesperrt': gesperrt, 'echt': echtheit(m), 'spam': spam_bewerten(m, klar, links, nur_html, gesperrt),
                     'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200),
                     'an': empfaenger(m), 'bezug': bezug(m)})
         if klar and not aus['dateien'] and not ausgelassen:
             aus['stand'] = 'ok'              # Nachricht ohne Anhang ist für Anliegen vollständig
             return aus
-    if ausgelassen:
+    elif klar:
+        aus['nachricht'] = klar
+    # KIM: Ein weiterer Anhang mit eigenem Inhalt (Word, TIFF …) fehlt im Posteingang, das soll jemand sehen. Bei E-Mails steht es nur am Dokument.
+    if ausgelassen or (mit_brief and any(not BEIWERK.search(r) for r in rest)):
         aus['stand'] = 'teil'
         aus['ausgelassen'] = ausgelassen
     elif aus['dateien']:
         aus['stand'] = 'ok'
-    else:
-        # KIM: Konnte das Clientmodul nicht entschlüsseln (Karte nicht gesteckt, Konnektor nicht erreichbar), später noch einmal versuchen.
-        ergebnis = text(m.get('X-KIM-DecryptionResult', ''), 20)
-        if ergebnis and not ergebnis.startswith('00'):
-            aus['stand'] = 'warten'
     return aus
 
 
 # ---- Abruf --------------------------------------------------------------------------------------------------------
+def zeile(a: dict, was: dict) -> None:
+    if a.get('zeilen'):
+        print(json.dumps(was), flush=True)
+
+
+def fertig(aus: dict, a: dict, n: dict) -> None:
+    """Eine Nachricht ist ganz ausgewertet: sofort weitergeben (zeilen) oder ins Ergebnis."""
+    if a.get('zeilen'):
+        zeile(a, {'nachricht': n})
+    else:
+        aus['nachrichten'].append(n)
+
+
+def holen(aus: dict, a: dict, kennung: str, laden) -> None:
+    """Eine Nachricht laden und auswerten. Scheitert nur sie, geht es mit der nächsten weiter; ohne Ergebniszeile zählt das Modul einen Fehlversuch."""
+    zeile(a, {'beginnt': kennung})
+    try:
+        roh = laden()
+    except poplib.error_proto as e:
+        if e.args and isinstance(e.args[0], bytes) and e.args[0].startswith(b'-ERR'):
+            return                                     # der Server gibt genau diese Nachricht nicht heraus; die Verbindung ist in Ordnung
+        raise
+    if roh is None:
+        return
+    try:
+        n = auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')),
+                      a.get('messdaten') or [], a.get('gesendet') or [], a.get('sichere_dienste') or [])
+    except OSError:
+        return                                         # Anhang ließ sich nicht ablegen (Speicherplatz): später noch einmal
+    except Exception:                                  # Aufbau, an dem das Lesen scheitert: nie den ganzen Abruf aufhalten
+        n = {'stand': 'defekt', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []}
+    fertig(aus, a, {'kennung': kennung, **n})
+
+
+ZU_GROSS = {'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []}
+
+
+def auswahl(a: dict, kennungen: list, weg: set) -> list:
+    """Welche Nachrichten dieser Lauf holt: neue der Reihe nach, zuletzt die, an denen es schon scheiterte – so hält keine die anderen auf."""
+    kennt, spaet = set(a.get('kennt') or []), set(a.get('zuletzt') or [])
+    offen = [k for k in kennungen if k not in kennt and k not in weg]
+    offen.sort(key=lambda k: k in spaet)
+    return offen[:max(0, int(a.get('max') or MAX_JE_LAUF))]
+
+
+def zeit_um(a: dict) -> bool:
+    return bool(a.get('frist')) and time.monotonic() - START > float(a['frist'])
+
+
+START = time.monotonic()
+
+
 def pop3(v, a: dict, modus: str) -> dict:
-    kennung = {}
-    for zeile in v.uidl()[1]:
-        nr, _, uid = zeile.decode('latin-1').partition(' ')
-        if uid:
-            kennung[int(nr)] = uid.strip()[:200]
-    aus = {'alle': list(kennung.values()), 'nachrichten': [], 'geloescht': []}
+    nummer: dict[str, int] = {}
+    doppelt = set()
+    for z in v.uidl()[1]:
+        nr, _, uid = z.decode('latin-1').partition(' ')
+        uid = uid.strip()[:200]
+        if uid and uid in nummer:
+            doppelt.add(uid)                           # zwei Nachrichten mit derselben Kennung: nie löschen, sonst ginge die zweite ungelesen verloren
+        elif uid:
+            nummer[uid] = int(nr)
+    aus = {'alle': list(nummer), 'nachrichten': [], 'geloescht': []}
     if modus != 'abruf':
         return aus
     groesse = {int(z.split()[0]): int(z.split()[1]) for z in v.list()[1]}
-    kennt, weg = set(a.get('kennt') or []), set(a.get('weg') or [])
-    for nr, uid in kennung.items():
-        if uid in weg:
-            v.dele(nr)
+    weg = set(a.get('weg') or [])
+    for uid, nr in nummer.items():
+        if uid in weg and uid not in doppelt:
+            try:
+                v.dele(nr)
+            except poplib.error_proto as e:
+                if not (e.args and isinstance(e.args[0], bytes) and e.args[0].startswith(b'-ERR')):
+                    raise
+                continue
             aus['geloescht'].append(uid)
-    n = 0
-    for nr, uid in sorted(kennung.items()):
-        if uid in kennt or uid in weg or n >= int(a.get('max') or MAX_JE_LAUF):
-            continue
-        n += 1
+    for i, uid in enumerate(auswahl(a, sorted(nummer, key=lambda u: nummer[u]), weg)):
+        if i and zeit_um(a):
+            break
+        nr = nummer[uid]
         if groesse.get(nr, 0) > MAX_NACHRICHT:
-            aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
+            fertig(aus, a, {'kennung': uid, **ZU_GROSS})
             continue
-        roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
-                                                            bool(a.get('mit_text')), a.get('messdaten') or [], a.get('gesendet') or [])})
+        holen(aus, a, uid, lambda nr=nr: b'\r\n'.join(v.retr(nr)[1]))
     return aus
 
 
@@ -694,30 +839,26 @@ def imap(v, a: dict, modus: str) -> dict:
     aus = {'alle': [vor + str(u) for u in uids], 'nachrichten': [], 'geloescht': [], 'ordner': ordner}
     if modus != 'abruf':
         return aus
-    kennt = set(a.get('kennt') or [])
+    gemerkt = []
     for u in uids:
-        if vor + str(u) in weg:
-            v.uid('STORE', str(u), '+FLAGS.SILENT', '(\\Deleted)')
-            aus['geloescht'].append(vor + str(u))
-    if aus['geloescht']:
-        v.expunge()
-    n = 0
-    for u in uids:
-        k = vor + str(u)
-        if k in kennt or k in weg or n >= int(a.get('max') or MAX_JE_LAUF):
-            continue
-        n += 1
-        typ, daten = v.uid('FETCH', str(u), '(RFC822.SIZE)')
+        if vor + str(u) in weg and v.uid('STORE', str(u), '+FLAGS.SILENT', '(\\Deleted)')[0] == 'OK':
+            gemerkt.append(vor + str(u))
+    if gemerkt and v.expunge()[0] == 'OK':
+        aus['geloescht'] = gemerkt
+    for i, k in enumerate(auswahl(a, aus['alle'], weg)):
+        if i and zeit_um(a):
+            break
+        u = k[len(vor):]
+        typ, daten = v.uid('FETCH', u, '(RFC822.SIZE)')
         gross = re.search(rb'RFC822\.SIZE (\d+)', daten[0] if typ == 'OK' and daten and isinstance(daten[0], bytes) else b'')
         if gross and int(gross.group(1)) > MAX_NACHRICHT:
-            aus['nachrichten'].append({'kennung': k, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
+            fertig(aus, a, {'kennung': k, **ZU_GROSS})
             continue
-        typ, daten = v.uid('FETCH', str(u), '(BODY.PEEK[])')
-        roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
-        if roh is None:
-            continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [],
-                                                            bool(a.get('mit_text')), a.get('messdaten') or [], a.get('gesendet') or [])})
+
+        def laden(u=u):
+            typ, daten = v.uid('FETCH', u, '(BODY.PEEK[])')
+            return next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
+        holen(aus, a, k, laden)
     return aus
 
 
@@ -732,15 +873,24 @@ def lauf(a: dict) -> dict:
     if modus == 'abruf' and not os.path.isdir(str(a.get('ziel') or '')):
         raise Fehler('Zielordner fehlt.')
     v = verbinden(a)
+    zu = False
     try:
         aus = verschieben(v, a) if modus == 'verschieben' else pop3(v, a, modus) if a['protokoll'] == 'pop3' else imap(v, a, modus)
+        if aus.get('geloescht') and a['protokoll'] == 'pop3':
+            # POP3 löscht erst beim Abmelden: Scheitert es, ist nichts gelöscht, und der nächste Abruf versucht es noch einmal.
+            zu = True
+            try:
+                v.quit()
+            except (OSError, poplib.error_proto):
+                aus['geloescht'] = []
     except (poplib.error_proto, imaplib.IMAP4.error) as e:
         raise Fehler('Der Server hat den Abruf abgelehnt.') from e
     except OSError as e:
         raise Fehler('Die Verbindung brach beim Abruf ab.') from e
     finally:
         try:
-            v.quit() if a['protokoll'] == 'pop3' else v.logout()
+            if not zu:
+                v.quit() if a['protokoll'] == 'pop3' else v.logout()
         except (OSError, poplib.error_proto, imaplib.IMAP4.error):
             pass
     return {'ok': True, **aus}
@@ -834,6 +984,8 @@ def main() -> int:
         return 0
     except Zertifikat as e:
         print(json.dumps({'ok': False, 'zertifikat': str(e.args[0]), 'fehler': 'Das Zertifikat des Servers ist nicht öffentlich beglaubigt oder hat sich geändert.'}))
+    except Belegt as e:
+        print(json.dumps({'ok': False, 'belegt': True, 'fehler': str(e)}))
     except Fehler as e:
         print(json.dumps({'ok': False, 'fehler': str(e)}))
     return 1

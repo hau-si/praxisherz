@@ -168,7 +168,7 @@ final class Schutz {
         $auskunft = $this->uebersicht->auskunft();
         foreach ($auskunft as $mod) {
             if ($mod['auskunft'] === null) $unbekannt[] = $mod['name'];
-            foreach ((array)($mod['auskunft']['fristen'] ?? []) as $f) if (trim((string)$f['nach']) === '' && $f['link'] !== '' && !str_starts_with($f['was'], 'Offene ')) $ohne[$mod['name']] = true;
+            foreach ((array)($mod['auskunft']['fristen'] ?? []) as $f) if (trim((string)$f['nach']) === '' && ($f['link'] !== '' || (isset($f['kennung']) && $f['fest'] === '' && $f['wie'] === '' && $f['unbegrenzt'] && $f['vorgabe'] > 0)) && !str_starts_with($f['was'], 'Offene ')) $ohne[$mod['name']] = true;
         }
         $bleibt = $ohne && isset($hand['fristen']);
         if ($unbekannt && !$ohne) $p('fristen', 'gelb', 'Löschfristen gesetzt', 'Noch nicht festgestellt bei: ' . implode(', ', $unbekannt) . '. Mit dem Drehpfeil oben neu prüfen.');

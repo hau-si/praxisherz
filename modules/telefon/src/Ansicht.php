@@ -864,8 +864,9 @@ class Ansicht {
         }
         $o .= '<div class="vg-liste" id="tf-liste" data-live="' . $b . '/vorgaenge/live" data-bereich="' . $h($bereich) . '" data-marke="' . $h((string)($c['marke'] ?? '')) . '" data-id="' . ($gewollt && $auswahl !== null && !is_array($c['aufschreiben'] ?? null) ? $h((string)$auswahl['id']) : '') . '" data-offen="' . (($c['angeklickt'] ?? false) === true ? '1' : '') . '">'
             . self::zeilen($liste, $bereich, is_array($c['aufschreiben'] ?? null) ? '' : (string)($auswahl['id'] ?? ''), $c) . '</div>';
-        if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
-        if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
+        $mehr = count($liste) >= Vorgaenge::ZEIGEN ? ' Gezeigt werden die letzten ' . number_format(Vorgaenge::ZEIGEN, 0, ',', '.') . '; Älteres steht in der Übersicht des Patienten.' : '';
+        if ($bereich === 'erledigt') $o .= '<p class="vg-leer">' . $h(Vorgaenge::fristSatz('erledigt', 'Erledigte Anliegen werden {frist} nach dem Erledigen gelöscht.', 'Erledigte Anliegen werden nicht gelöscht.')) . $mehr . '</p>';
+        if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">' . $h(Vorgaenge::fristSatz('papierkorb', 'Gelöschte Anliegen bleiben hier {frist} und lassen sich wiederherstellen.', 'Gelöschte Anliegen bleiben hier und lassen sich wiederherstellen.')) . $mehr . '</p>';
         $o .= '</aside><div class="tf-detail" id="tf-detail"><a class="tf-zurueck" href="' . $b . '/?bereich=' . $h($bereich) . '">' . self::sym('zurueck') . 'Zur Liste</a>' . ($ort === 'danach' ? self::bestaetigung($fest) : '') . self::bestaetigung((string)($c['inzwischen'] ?? ''), ' tf-inzwischen');
         return $o . $detail . '</div></div>' . (is_array($c['aufschreiben'] ?? null) ? '' : self::listeUebrig((array)($c['uebrig'] ?? []))) . '</div>';
     }
@@ -1740,7 +1741,7 @@ class Ansicht {
         }
         $o .= $mail . $gross . $folgt . ($einzeln !== '' ? '<div class="tf-einzelne">' . $einzeln . '</div>' : '') . $angaben . ($klein !== '' ? '<div class="tf-kacheln">' . $klein . '</div>' : '') . ($felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '');
         if ($mail . $gross . $einzeln . $angaben . $klein . $felder === '' && ($v['typ'] ?? '') !== 'aufgelegt') $o .= '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
-        return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht, aber nie, solange das Anliegen offen ist.</small>' : '');
+        return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">' . tf_h(Vorgaenge::fristSatz('ton', 'Aufnahmen werden {frist} nach dem Anruf gelöscht, aber nie, solange das Anliegen offen ist.', 'Aufnahmen werden nicht gelöscht.')) . '</small>' : '');
     }
 
     /**

@@ -1,0 +1,8 @@
+{
+  "buchhaltung_pdf": {"was": "Bezahlte Rechnungen (PDF), solange die Buchhaltung sie braucht", "einheit": "tage", "vorgabe": 100, "min": 100, "unbegrenzt": true, "nach": "höchstens {frist} ab der Zahlung", "hinweis": "mindestens 100 Tage, damit DATEV und Lexware Office auch Nachträge noch mit PDF bekommen"},
+  "rechnungen": {"was": "Rechnungen im Eingang (PDF)", "einheit": "tage", "vorgabe": 14, "min": 1, "unbegrenzt": true, "hinweis": "mindestens so lange, wie die Kasse eine offene Rechnung anbietet (Kasse → Einstellungen → Rechnungseingang)"},
+  "nicht_erkannt": {"was": "Nicht erkannte Rechnungen (PDF)", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true, "hinweis": "höchstens die letzten 30 Rechnungen"},
+  "besuche": {"was": "Aufrufe der Kasse ohne jede Zahlung (Name, Geburtsdatum, Anschrift)", "einheit": "tage", "vorgabe": 90, "min": 1, "unbegrenzt": true},
+  "laborauftraege": {"was": "Zusatzwerte zur Blutabnahme (nach dem Termin)", "einheit": "tage", "vorgabe": 90, "min": 90, "unbegrenzt": true, "hinweis": "mindestens 90 Tage, für Nachfragen und offene Überweisungen"},
+  "vertraege": {"was": "Unterschriebene Verträge als Nachweis an der Kasse (Leistungen und Betrag, ohne Namen)", "einheit": "tage", "vorgabe": 730, "min": 730, "unbegrenzt": true, "hinweis": "mindestens 730 Tage, so lange kann ein Vertrag an der Kasse gelten; mit Zeitraum bleibt er immer bis zu dessen Ende"}
+}

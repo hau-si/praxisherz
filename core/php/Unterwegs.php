@@ -457,12 +457,13 @@ final class Unterwegs {
     /** Touren, die nach 24 Stunden noch nicht zurück sind: So fällt ein verlorenes Handy auf. */
     public function ueberfaellig(?int $jetzt = null): int { return (int)$this->eins("SELECT COUNT(*) FROM touren t JOIN geraete g ON g.id = t.geraet WHERE t.stand = 'offen' AND g.stand <> 'leer' AND t.ablauf < CAST(? AS INTEGER)", [$jetzt ?? time()]); }
 
-    /** Alte Codes, zurückgemeldete Touren nach 90 Tagen, leere Handys nach 90 Tagen, nie mehr gemeldete gesperrte nach einem Jahr. */
+    /** Alte Codes, zurückgemeldete Touren nach der Löschfrist „unterwegs-touren“ (solange bleibt auch ihr Handy in der Liste), leere Handys nach 90 Tagen, nie mehr gemeldete gesperrte nach einem Jahr. */
     public function aufraeumen(?int $jetzt = null): void {
         $jetzt ??= time();
         $this->tun('DELETE FROM kopplung WHERE bis < CAST(? AS INTEGER)', [$jetzt]);
-        $this->tun("DELETE FROM touren WHERE stand <> 'offen' AND geholt < CAST(? AS INTEGER)", [$jetzt - 90 * 86400]);
-        $this->tun("DELETE FROM geraete WHERE (stand = 'leer' AND gesperrt < CAST(? AS INTEGER)) OR (stand = 'gesperrt' AND zuletzt < CAST(? AS INTEGER))", [$jetzt - 90 * 86400, $jetzt - 365 * 86400]);
+        if (($grenze = (new Fristen($this->db))->grenze('unterwegs-touren', $jetzt)) !== null) $this->tun("DELETE FROM touren WHERE stand <> 'offen' AND geholt < CAST(? AS INTEGER)", [$grenze]);
+        $this->tun("DELETE FROM geraete WHERE ((stand = 'leer' AND gesperrt < CAST(? AS INTEGER)) OR (stand = 'gesperrt' AND zuletzt < CAST(? AS INTEGER)))
+            AND NOT EXISTS (SELECT 1 FROM touren t WHERE t.geraet = geraete.id AND t.stand <> 'offen')", [$jetzt - 90 * 86400, $jetzt - 365 * 86400]);
         $this->tun('DELETE FROM touren WHERE geraet NOT IN (SELECT id FROM geraete)');
     }
 }

@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.6-beta.3
+
+- **Löschfristen** für Rechnungen im Eingang, nicht erkannte Rechnungen, Aufrufe ohne Zahlung, Zusatzwerte und Verträge sind unter Einrichtung → Übersichten → Löschfristen einstellbar. Ohne Ihr Zutun bleibt alles wie bisher.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.6-beta.2
 
 - Vorgänge: Mehrere Rechnungen auf einmal abhaken oder Haken entfernen meldet jetzt, was geändert wurde, und lässt sich rückgängig machen.

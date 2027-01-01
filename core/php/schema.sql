@@ -217,7 +217,7 @@ CREATE TABLE IF NOT EXISTS karten_sitzungen (
     platz TEXT NOT NULL,
     karte TEXT NOT NULL
 );
--- Notfallruf an alle PCs (Notruf.php). Zeiten in Millisekunden; ohne Patientendaten, nach 30 Tagen gelöscht.
+-- Notfallruf an alle PCs (Notruf.php). Zeiten in Millisekunden; ohne Patientendaten, gelöscht nach der Löschfrist „notruf“.
 CREATE TABLE IF NOT EXISTS notrufe (
     id TEXT PRIMARY KEY,
     art TEXT NOT NULL,                             -- laut | leise | probe

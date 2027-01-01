@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul qm: Schwarzes Brett, Diskussionen mit Umfragen, Wissen, Markierungen und Anhänge – Fachlogik und Löschfristen. Alle Daten erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzQm\{Besprechung, Brett, Dateien, Diskussion, Dokumente, Speicher, Wissen};
 date_default_timezone_set('Europe/Berlin');
 
@@ -53,7 +55,7 @@ wirft(static fn() => $hoch('<?php echo 1;', 'boese.png'), 'Inhalt passt nicht zu
 wirft(static fn() => $hoch("MZ\x90\0", 'x.exe'), 'fremder Dateityp');
 wirft(static fn() => $hoch("\0\0\0\x18ftypheic\0\0\0\0", 'foto.heic'), 'HEIC-Foto ist kein Video');
 check($hoch("\0\0\0\x18ftypisom\0\0\0\0", 'film.mp4')['fertig'] === true, 'MP4 geht');
-$pdo->exec("UPDATE brett SET bis = '" . date('Y-m-d', (int)strtotime('-' . Brett::JAHRE . ' years -1 day')) . "' WHERE id = $v");
+$pdo->exec("UPDATE brett SET bis = '" . date('Y-m-d', (int)strtotime('-1 year -8 days')) . "' WHERE id = $v");
 Brett::aufraeumen();
 check(Brett::eine($v) === null && !is_file("$dir/daten/dateien/{$d['id']}.png") && (int)$pdo->query('SELECT COUNT(*) FROM brett_gelesen')->fetchColumn() === 0, 'nach der Frist weg, auch Datei und Bestätigungen');
 
@@ -87,9 +89,9 @@ Diskussion::abschliessen($d, 'Mittwoch bis 18 Uhr.', $anna, false);
 wirft(static fn() => Diskussion::schreiben($d, 'Zu spät', $ben), 'abgeschlossen heißt: keine Beiträge mehr');
 $dok = Diskussion::alsDokument($d, $erika);
 check(Diskussion::alsDokument($d, $erika) === $dok && str_contains(Dokumente::version((int)Dokumente::dokument($dok)['entwurf'])['inhalt'], 'Mittwoch bis 18 Uhr.'), 'Ergebnis wird einmal zum Entwurf');
-Diskussion::aufraeumen((int)strtotime('+' . Diskussion::JAHRE . ' years -1 day'));
+Diskussion::aufraeumen((int)strtotime('+2 years -1 day'));
 check(Diskussion::eine($d) !== null, 'vor der Frist bleibt die Diskussion');
-Diskussion::aufraeumen((int)strtotime('+' . Diskussion::JAHRE . ' years +1 day'));
+Diskussion::aufraeumen((int)strtotime('+2 years +8 days'));
 check(Diskussion::eine($d) === null && (int)$pdo->query('SELECT (SELECT COUNT(*) FROM umfragen) + (SELECT COUNT(*) FROM umfrage_wahl) + (SELECT COUNT(*) FROM umfrage_stimmen) + (SELECT COUNT(*) FROM diskussion_beitraege)')->fetchColumn() === 0, 'nach der Frist ist alles weg');
 check(Dokumente::dokument($dok) !== null, 'das Dokument bleibt');
 

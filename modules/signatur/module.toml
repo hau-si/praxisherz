@@ -4,8 +4,8 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.3-beta.1"
-core_api = "26"
+version = "0.1.3-beta.2"
+core_api = "28"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
 [system]

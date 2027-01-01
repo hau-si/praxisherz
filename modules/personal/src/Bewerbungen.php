@@ -8,7 +8,7 @@ use InvalidArgumentException;
  * Stellen ausschreiben und Bewerbungen bis zur Einstellung (Recht „bewerbungen“; Auftrag des Nutzers 13.12.2026, Übersicht Entwurf C,
  * einzelne Bewerbung Entwurf B). Schritte: Eingang → Gespräch → Probearbeiten → Angebot → Eingestellt; daneben Absage.
  * Stellen mit „auf der Homepage“ gehen über den Austauschordner homepage_personal an das Modul Homepage (stellen.json); Bewerbungen von der
- * Homepage (auch für die Lehrpraxis, `platz`) kommen dort als bewerbung/<kennung>.json mit PDFs zurück; Auffälliges liegt zuerst unter „Verdacht“. Abgesagte Bewerbungen werden nach LOESCHEN_TAGE gelöscht (AGG-Frist).
+ * Homepage (auch für die Lehrpraxis, `platz`) kommen dort als bewerbung/<kennung>.json mit PDFs zurück; Auffälliges liegt zuerst unter „Verdacht“. Abgesagte Bewerbungen werden nach der Löschfrist „bewerbungen“ gelöscht.
  */
 final class Bewerbungen {
     public static string $austausch = '/var/spool/praxisherz/austausch/homepage_personal';
@@ -23,7 +23,6 @@ final class Bewerbungen {
     public const UMFANG_SCHEMA = ['voll' => ['FULL_TIME'], 'teil' => ['PART_TIME'], 'voll_teil' => ['FULL_TIME', 'PART_TIME'], 'minijob' => ['PART_TIME'], 'ausbildung' => ['FULL_TIME']];
     public const SCHRITTE = ['eingang' => 'Eingang', 'gespraech' => 'Gespräch', 'probe' => 'Probearbeiten', 'angebot' => 'Angebot', 'eingestellt' => 'Eingestellt'];
     public const QUELLEN = ['homepage' => 'Homepage', 'email' => 'E-Mail', 'post' => 'Post', 'hand' => 'persönlich'];
-    public const LOESCHEN_TAGE = 183;
     public const MAX_DATEIEN = 10;
     public const MAX_STELLEN = 20;
     public const TEXT_MAX = 3000;
@@ -368,7 +367,7 @@ final class Bewerbungen {
         if ($ziel === 'absage') {
             self::pdo()->prepare("UPDATE bewerbungen SET stand = 'abgesagt', abgesagt = ?, gesehen = 1 WHERE id = ?")->execute([$jetzt, $id]);
             self::verlauf($id, 'Abgesagt' . ($meldung !== '' ? ' (E-Mail)' : ''), $wer);
-            return 'Bewerbung abgesagt. Sie wird nach ' . intdiv(self::LOESCHEN_TAGE, 30) . ' Monaten gelöscht.' . $meldung;
+            return 'Bewerbung abgesagt. Sie wird nach ' . self::fristText() . ' gelöscht.' . $meldung;
         }
         if ($ziel === 'eingang') {
             self::pdo()->prepare('UPDATE bewerbungen SET bestaetigt = ?, gesehen = 1 WHERE id = ?')->execute([$jetzt, $id]);
@@ -406,12 +405,20 @@ final class Bewerbungen {
         self::pdo()->prepare('DELETE FROM bewerbungen WHERE id = ?')->execute([$id]);
     }
 
-    /** Abgesagte Bewerbungen nach LOESCHEN_TAGE löschen (Haken „erinnern“ und Seitenaufruf). @return int Zahl */
+    /** „6 Monaten“ wie im Einwilligungstext, sonst in Tagen (für „nach …“). */
+    public static function fristText(): string {
+        $f = pe_modul()->fristen();
+        return $f->wert('bewerbungen') === 183 ? '6 Monaten' : $f->text('bewerbungen', null, true);
+    }
+
+    /** Abgesagte Bewerbungen nach Ablauf der Löschfrist löschen (Haken „erinnern“ und Seitenaufruf). @return int Zahl */
     public static function aufraeumen(): int {
         Verdacht::aufraeumen();
         Lehrpraxis::aufraeumen();
+        $grenze = pe_modul()->fristen()->grenze('bewerbungen', null, self::jetzt());
+        if ($grenze === null) return 0;
         $st = self::pdo()->prepare("SELECT id FROM bewerbungen WHERE stand = 'abgesagt' AND abgesagt > 0 AND abgesagt < ?");
-        $st->execute([self::jetzt() - self::LOESCHEN_TAGE * 86400]);
+        $st->execute([$grenze]);
         $ids = array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
         foreach ($ids as $id) self::loeschen($id);
         return count($ids);

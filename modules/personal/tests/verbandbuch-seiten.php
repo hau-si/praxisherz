@@ -34,7 +34,7 @@ $o = aufruf($dir, '/personal/verbandbuch', 'anna', 'eigenes', 'mitarbeiter', $vb
 check(preg_match('#^/personal/verbandbuch\?e=(\d+)&rueck=\1$#D', ort($o), $x) === 1 && $z() === 1, 'Adresse enthält nur die Nummer: ' . ort($o));
 $vid = (int)$x[1];
 $o = aufruf($dir, ort($o), 'anna', 'eigenes');
-check(str_contains($o, 'class="rueck"') && str_contains($o, 'value="verband-zurueck"') && str_contains($o, 'Hergangsgeheim &lt;b&gt;') && str_contains($o, '1 von 6 erledigt') && str_contains($o, 'Bleibt fünf Jahre'), 'Eintrag mit „Rückgängig“');
+check(str_contains($o, 'class="rueck"') && str_contains($o, 'value="verband-zurueck"') && str_contains($o, 'Hergangsgeheim &lt;b&gt;') && str_contains($o, '1 von 6 erledigt') && str_contains($o, 'Bleibt vertraulich gespeichert, bis '), 'Eintrag mit „Rückgängig“');
 $ohneSuche = static fn(string $s): string => (string)preg_replace('~<script type="application/json" id="menu-suchindex">.*?</script>~s', '', $s);     // Suchwörter der Hilfe stehen auf jeder Seite
 foreach (["/personal/verbandbuch?e=$vid", "/personal/verbandbuch?rueck=$vid", "/personal/verbandbuch-druck?e=$vid", '/personal/hinweise', '/personal/'] as $u) check(!preg_match('/geheim|verband-zurueck|offene Schritte/', $ohneSuche(aufruf($dir, $u, 'ben', 'eigenes'))), "$u: andere sehen nichts");
 check(!str_contains($ohneSuche(aufruf($dir, "/personal/verbandbuch?e=$vid", 'ben', ALLE)), 'geheim') && str_contains(aufruf($dir, "/personal/verbandbuch-druck?e=$vid", 'ben', ALLE), '#CODE=404'), 'auch die übrigen Leitungsrechte zeigen nichts');
@@ -78,8 +78,8 @@ check(!preg_match('/geheim/', (string)file_get_contents("$dir/daten/personal.db"
 
 // Der tägliche Haken löscht nach fünf Jahren und schreibt nichts davon ins Protokoll
 $vorher = $z();
-db($dir)->exec('INSERT INTO verbandbuch (marke, erstellt, inhalt) VALUES (\'alt\', ' . strtotime('-5 years -1 day') . ", 'x')");
-exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' erinnern 2>&1', $aus, $rc);
+db($dir)->exec('INSERT INTO verbandbuch (marke, erstellt, inhalt) VALUES (\'alt\', ' . strtotime('-6 years') . ", 'x')");
+exec('PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d date.timezone=Europe/Berlin ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' erinnern 2>&1', $aus, $rc);
 check($vorher > 0 && $z() === $vorher && (int)db($dir)->query("SELECT COUNT(*) FROM verbandbuch WHERE marke = 'alt'")->fetchColumn() === 0, 'Haken löscht Altes: ' . implode(' ', $aus));
 check(!str_contains(strtolower(implode("\n", $aus)), 'verband'), 'Protokoll nennt das Verbandbuch nicht');
 

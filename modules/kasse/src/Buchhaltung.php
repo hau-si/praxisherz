@@ -24,8 +24,6 @@ final class Buchhaltung {
     private const UNKLAR = 'Ausgang unklar. Bitte in Lexware Office nachsehen, ob der Beleg schon angelegt ist.';
 
     /** $pdf: fn(string $posten): ?string liefert die Rechnung bzw. den Stornobeleg als PDF (App::buchhaltungPdf). */
-    /** So lange nach der Zahlung bleibt die Rechnungs-PDF höchstens für die Buchhaltung liegen. */
-    public const PDF_TAGE = 100;
     /** Hält die Buchhaltung bezahlte Rechnungen länger als die Frist des Eingangs (Export mit PDF eingeschaltet)? */
     public static function pdfHalten(Config $c): bool {
         $w = static fn(string $n): bool => $c->get('buchhaltung', $n, Settings::SCHEMA['buchhaltung']['fields'][$n]['default'] ?? '') === true;
@@ -365,10 +363,10 @@ final class Buchhaltung {
         return $out;
     }
 
-    /** Ob die Original-PDF einer T2med-Rechnung noch für die Buchhaltung gebraucht wird (höchstens PDF_TAGE). */
+    /** Ob die Original-PDF einer T2med-Rechnung noch für die Buchhaltung gebraucht wird (höchstens bis zur Löschfrist „buchhaltung_pdf“; ohne sie, bis alles übertragen ist). */
     public function pdfGebraucht(string $inboxId, int $jetzt): bool {
         if (!self::pdfHalten($this->config)) return false;
-        foreach ($this->db->query("SELECT id,paid_at FROM payments WHERE inbox_id=? AND payment_status='successful' AND paid_at>?", [$inboxId, $jetzt - self::PDF_TAGE * 86400])->fetchAll() as $p) {
+        foreach ($this->db->query("SELECT id,paid_at FROM payments WHERE inbox_id=? AND payment_status='successful' AND paid_at>?", [$inboxId, Aufbewahrung::grenze('buchhaltung_pdf', $jetzt) ?? 0])->fetchAll() as $p) {
             $key = 'z:' . $p['id'];
             if ($this->datev() && !$this->db->one('SELECT 1 FROM buch_datev WHERE posten=?', [$key])) return true;
             $ab = $this->merker('lexware_ab');

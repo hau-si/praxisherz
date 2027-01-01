@@ -219,7 +219,7 @@ final class Speicher {
             $pdo->exec("UPDATE vorlagen SET ablauf=1 WHERE art='datenschutz'");
             foreach (['zweite TEXT NOT NULL DEFAULT ""', 'sprache TEXT NOT NULL DEFAULT "de"', 'ablauf INTEGER NOT NULL DEFAULT 0', 'patient_schluessel TEXT NOT NULL DEFAULT ""'] as $s)
                 $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN ' . $s);
-            // Einwilligungen bleiben länger als die Vorgänge (30 Tage): nur Schlüssel des Patienten, Vorlage und Zeitraum, kein Inhalt.
+            // Einwilligungen bleiben in der Regel länger als die Vorgänge: nur Schlüssel des Patienten, Vorlage und Zeitraum, kein Inhalt.
             $pdo->exec('CREATE TABLE einwilligungen (vorgang_id INTEGER PRIMARY KEY, schluessel TEXT NOT NULL, vorlage_id INTEGER NOT NULL, original INTEGER NOT NULL DEFAULT 0,
                 titel TEXT NOT NULL, unterschrieben INTEGER NOT NULL, bis INTEGER NOT NULL)');
             $pdo->exec('CREATE INDEX einwilligungen_schluessel ON einwilligungen(schluessel)');

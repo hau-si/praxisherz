@@ -346,6 +346,7 @@ class Sicherung(ts.Umgebung):
         self.assertEqual(self.werte(), WERTE)
 
     def test_export_und_einlesen(self):
+        (self.etc / 'fristen.json').write_text('{}')
         self.s.export_settings(self.EXPORT, with_users=False)
         datei = self.t / 'data/sicherung/export' / self.status()['export']['datei']
         ansicht = self.t / 'ansicht'
@@ -356,7 +357,9 @@ class Sicherung(ts.Umgebung):
         self.assertEqual((ansicht / str(self.etc / 'konfiguration.json').lstrip('/')).stat().st_mode & 0o777, 0o600)
         self.setzen({**KLARTEXT, 't2med': {**KLARTEXT['t2med'], 'api_key': 'api-erfunden-9'}})
         with anderer_server():
+            self.assertFalse(self.s.fristen_ruhen())
             self.s.import_settings(datei, self.EXPORT, True)
+            self.assertTrue(self.s.fristen_ruhen(), 'Löschfristen ruhen nach dem Einspielen, bis ein Admin bestätigt')
             self.assertEqual(self.werte(), WERTE)
             for w in WERTE.values():
                 self.assertNotIn(w, (self.etc / 'konfiguration.json').read_text() + (self.etc / self.gh.DATEI).read_text())

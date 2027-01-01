@@ -588,7 +588,7 @@ final class ZeitAnsicht {
         return '<details class="fold" id="zeit" data-symbol="uhr"><summary><strong>Zeiterfassung</strong> ' . (Zeiten::an() ? Ansicht::tag('an', 'ok') : Ansicht::tag('aus', 'opt')) . '</summary>'
             . '<p>Kommen, Gehen und Pausen werden gestempelt. Fehlt die vorgeschriebene Pause, markiert Praxisherz den Tag und zieht sie – je nach Einstellung unten – ab. '
             . Ansicht::hilfe('Pflichtpausen: bei mehr als 6 Stunden Arbeit 30 Minuten, bei mehr als 9 Stunden 45 Minuten; unter 18 Jahren 30 Minuten nach 4,5 und 60 Minuten nach 6 Stunden. Als Pause zählen nur Abschnitte ab 15 Minuten. '
-                . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert, solange keine Löschfrist eingetragen ist (Einstellungen → Aufbewahrung); das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
+                . 'Gewarnt wird bei mehr als 10 Stunden am Tag, weniger als 11 Stunden Ruhezeit und mehr als 48 Stunden in der Woche. Die Zeiten bleiben gespeichert, solange keine Löschfrist eingestellt ist (Einrichtung → Übersichten); das Gesetz verlangt mindestens zwei Jahre.') . '</p>'
             . Ansicht::form('zeit-speichern', [], 'pe-form', $hier . '#zeit') . $haken('zeit_an', 'Zeiterfassung eingeschaltet')
             . $haken('zeit_fragen_an', 'Nach der Anmeldung fragen: „Arbeitsbeginn jetzt stempeln?“') . $haken('zeit_fragen_ab', 'Beim Abmelden fragen: „Arbeitsende jetzt stempeln?“')
             . $haken('zeit_karte_kommt', 'Mitarbeiterkarte: Die erste Anmeldung mit der Karte am Tag stempelt den Arbeitsbeginn von selbst '
@@ -613,24 +613,24 @@ final class ZeitAnsicht {
             . 'Das Konto an diesem Rechner braucht das Recht „Stempel-Terminal bedienen“. Die Chips ordnen Sie in der Akte im Reiter „Zeiten“ zu. Noch nicht mit einem echten Lesegerät geprüft.</p></details>' . self::modelle($hier, $get);
     }
 
-    /** Einstellungen → Aufbewahrung: Löschfrist der Arbeitszeiten, älteste Aufzeichnung, alte Akten. */
+    /** Einstellungen → Aufbewahrung: was gerade gilt (eingestellt wird unter Einrichtung → Übersichten), älteste Aufzeichnung, alte Akten. */
     public static function aufbewahrung(string $hier): string {
-        $jahre = Zeiten::einstellung('zeit_aufbewahren');
-        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><strong>Aufbewahrung</strong> ' . Ansicht::tag($jahre === '0' ? 'nie von selbst löschen' : 'nach ' . (int)$jahre . ' Jahren', 'opt') . '</summary>'
-            . Ansicht::form('zeit-aufbewahren', [], 'pe-form', $hier . '#aufbewahrung') . '<div class="pe-felder">'
-            . Ansicht::feld('Arbeitszeiten löschen nach Jahren ' . Ansicht::hilfe('Leer = nie von selbst löschen. Das Gesetz verlangt, Arbeitszeiten mindestens zwei Jahre aufzubewahren; für die Lohnabrechnung gelten oft längere Fristen (bitte mit dem Lohnbüro oder der Steuerberatung klären). '
-                . 'Mit einer Zahl löscht Praxisherz einmal am Tag alle Zeiten, Pausen, Korrekturen und Monatsabschlüsse aus Kalenderjahren, die weiter zurückliegen. Das lässt sich nicht rückgängig machen (außer aus der Sicherung).'),
-                'zeit_aufbewahren', $jahre === '0' ? '' : $jahre, 'number', ' min="' . Zeiten::AUFBEWAHREN_MIN . '" max="' . Zeiten::AUFBEWAHREN_MAX . '" placeholder="nie"') . '</div>'
-            . self::aufbewahrungStand() . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
+        $w = pe_modul()->fristen()->wert('zeiten', Zeiten::fristBisher());
+        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><strong>Aufbewahrung</strong> ' . Ansicht::tag($w === null ? 'nie von selbst löschen' : 'nach ' . $w . ' Jahren', 'opt') . '</summary>'
+            . self::aufbewahrungStand() . '<p>Die Löschfristen stellt ein Admin unter Einrichtung → Übersichten ein. '
+            . Ansicht::hilfe('Das Gesetz verlangt, Arbeitszeiten mindestens zwei Jahre aufzubewahren; für die Lohnabrechnung gelten oft längere Fristen (bitte mit dem Lohnbüro oder der Steuerberatung klären). '
+                . 'Mit einer Frist löscht Praxisherz einmal am Tag alle Zeiten, Pausen, Korrekturen und Monatsabschlüsse aus Kalenderjahren, die weiter zurückliegen. Das lässt sich nicht rückgängig machen (außer aus der Sicherung).')
+            . '</p></details>';
     }
 
-    /** Was die Löschfrist bewirkt, älteste Aufzeichnung, alte Akten. */
+    /** Was die Löschfristen bewirken, älteste Aufzeichnung, alte Akten. */
     private static function aufbewahrungStand(): string {
         $alt = Abschluss::aeltester();
         $grenze = Abschluss::loeschGrenze();
+        $f = pe_modul()->fristen();
         $o = '<p class="pe-hin">' . ($alt !== '' ? 'Älteste gespeicherte Arbeitszeit: ' . Personal::d($alt) . '. ' : 'Noch keine Arbeitszeit gespeichert. ')
-            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Arbeitszeiten werden nicht von selbst gelöscht.') . ' Abgesagte Bewerbungen mit Unterlagen löscht Praxisherz immer nach ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30)
-            . ' Monaten, Angaben und Dokumente der Lehrpraxis nach einer Zusage immer ' . Lehrpraxis::LOESCHEN_JAHRE . ' Jahre nach dem Ende des Praktikums.</p>';
+            . ($grenze !== '' ? 'Gelöscht wird alles vor dem ' . Personal::d($grenze) . '.' : 'Arbeitszeiten werden nicht von selbst gelöscht.') . ' Abgesagte Bewerbungen mit Unterlagen löscht Praxisherz nach ' . Bewerbungen::fristText()
+            . ($f->wert('lehrpraxis') === null ? ', Angaben und Dokumente der Lehrpraxis nach einer Zusage nicht von selbst.' : ', Angaben und Dokumente der Lehrpraxis nach einer Zusage ' . $f->text('lehrpraxis') . ' nach dem Ende des Praktikums.') . '</p>';
         if (self::r('akte') && ($akten = Abschluss::alteAkten())) {
             $o .= '<p class="notice warn">Seit mehr als drei Jahren ausgeschieden: ' . implode(', ', array_map(static fn($m) => '<a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'zeige' => 'weg'])) . '">' . pe_h($m['name']) . '</a> (' . Personal::d((string)$m['austritt']) . ')', array_slice($akten, 0, 12)))
                 . '. Bitte prüfen, ob diese Akten noch gebraucht werden (in der Akte unter „Stammdaten“ auf „Akte löschen“). Unterlagen der Lohnabrechnung bewahrt das Lohnbüro nach eigenen Fristen auf.</p>';

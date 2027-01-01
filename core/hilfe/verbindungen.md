@@ -80,7 +80,7 @@ Laden Sie das PDF in der Zeile „Vertrag (AVV) fehlt“ hoch. Liegt der Vertrag
 Die DSGVO verlangt eine Liste, wofür die Praxis welche Daten nutzt (Artikel 30). Sehen und ändern kann sie ein Admin oder wer das Recht dafür hat.
 
 #### Vorschläge prüfen
-Öffnen Sie **Einrichtung → Übersichten → Verarbeitungen** und klicken Sie an einer Zeile auf [[Prüfen]]. Ändern Sie, was nicht passt, und klicken Sie auf [[Geprüft und übernehmen]]. Löschfristen und Empfänger trägt Praxisherz selbst ein.
+Öffnen Sie **Einrichtung → Übersichten → Verarbeitungen** und klicken Sie an einer Zeile auf [[Prüfen]]. Ändern Sie, was nicht passt, und klicken Sie auf [[Geprüft und übernehmen]]. Löschfristen und Empfänger trägt Praxisherz selbst ein. Die Fristen ändert ein Admin unter [Löschfristen](/hilfe/loeschfristen).
 
 #### Eigenes ergänzen
 Mit dem Plus tragen Sie ein, was außerhalb von Praxisherz geschieht, zum Beispiel das Lohnbüro.

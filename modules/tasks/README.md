@@ -23,7 +23,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - **Aufträge und Nachrichten:** Was, für wen, bis wann – direkt auf der Startseite von Praxisherz oder unter „Meine Aufgaben“, für jede Person mit Zugang. Einen Auftrag hakt die Kollegin
   mit einem Klick ab (oder „Egal wer“: Die Erste erledigt ihn für alle). Bei einer Nachricht an alle sehen Sie, wer sie noch nicht gelesen hat. Fehlt die gemeinte Person heute, erscheint
-  ihr Auftrag bei den anderen, sobald er drängt. Bitte keine Patientennamen: Die Startseite ist am Empfang einsehbar. Erledigtes wird nach 30 Tagen gelöscht.
+  ihr Auftrag bei den anderen, sobald er drängt. Bitte keine Patientennamen: Die Startseite ist am Empfang einsehbar. Erledigtes wird nach 30 Tagen gelöscht (Vorgabe, einstellbar unter Einrichtung → Übersichten).
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Zuständigkeiten ansteht; ganz oben die Listen, um die ich mich kümmere (z. B. DMP), nur als Zahl mit Knopf; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
 - **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt). Ebenso die Aufgaben für die Anmeldung nach Hausbesuchen (mit dem Recht „Hausbesuche“).
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);

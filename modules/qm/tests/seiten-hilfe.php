@@ -8,6 +8,8 @@ $dir = sys_get_temp_dir() . '/qm-seiten-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 define('ORDNER', $dir);
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+copy(fristen_attrappe(), ORDNER . '/fristen.json');      // Löschfristen der Basis: nichts eingestellt
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 const NAMEN = ['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'];
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']], ['l' => 'ben', 'n' => 'Ben Beispiel', 'g' => ['MFA'], 'a' => false, 'r' => ['lesen']],
@@ -22,7 +24,7 @@ function aufruf(string $uri, string $wer, string $rechte, ?array $post = null, ?
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . (isset($GLOBALS["qm_ort"]) ? "\n#ORT=" . $GLOBALS["qm_ort"] : ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN' => ORDNER . '/austausch', 'PRAXISHERZ_AUSTAUSCH_DOKUMENTE' => ORDNER . '/dokumente', 'PRAXISHERZ_DATEN' => ORDNER . '/daten', 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_FRISTEN_DATEI' => ORDNER . '/fristen.json', 'PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN' => ORDNER . '/austausch', 'PRAXISHERZ_AUSTAUSCH_DOKUMENTE' => ORDNER . '/dokumente', 'PRAXISHERZ_DATEN' => ORDNER . '/daten', 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'date.timezone=Europe/Berlin', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);

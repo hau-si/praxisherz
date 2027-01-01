@@ -13,8 +13,6 @@ use InvalidArgumentException;
 final class Verbandbuch {
     /** Unfallart → [Name, Symbol] */
     public const ARTEN = ['nadel' => ['Nadelstich', 'spritze'], 'schnitt' => ['Schnitt', 'schere'], 'sturz' => ['Sturz', 'sturz'], 'auge' => ['Spritzer ins Auge', 'tropfen'], 'anderes' => ['Anderes', 'mehr']];
-    /** Aufbewahrung; danach löscht aufraeumen() von selbst. */
-    public const JAHRE = 5;
     public const MAX_SCHRITTE = 10;
     public const TEXT_MAX = 100;
     /**
@@ -124,7 +122,7 @@ final class Verbandbuch {
         $hilfeUm = self::uhr($d['hilfe_um'] ?? '', 'Erste Hilfe um');
         $jetzt = Zeiten::jetzt();
         if (strtotime("$tag $um") > $jetzt + 120) throw new InvalidArgumentException('Der Unfall kann nicht in der Zukunft liegen.');
-        if ($tag < date('Y-m-d', (int)strtotime(Zeiten::heute() . ' 12:00 -' . self::JAHRE . ' years'))) throw new InvalidArgumentException('Tag: bitte prüfen, er liegt mehr als fünf Jahre zurück.');
+        if ($tag < date('Y-m-d', (int)strtotime(Zeiten::heute() . ' 12:00 -5 years'))) throw new InvalidArgumentException('Tag: bitte prüfen, er liegt mehr als fünf Jahre zurück.');
         // Kleinere Uhrzeit = am nächsten Tag geholfen (Sturz am Abend, versorgt am Morgen). Läge das in der Zukunft, ist es ein Tippfehler.
         $folgetag = $hilfeUm < $um;
         if (strtotime("$tag $hilfeUm" . ($folgetag ? ' +1 day' : '')) > $jetzt + 120) throw new InvalidArgumentException('Die Erste Hilfe kann nicht ' . ($folgetag ? 'vor dem Unfall' : 'in der Zukunft') . ' liegen.');
@@ -195,7 +193,7 @@ final class Verbandbuch {
     public static function alle(?int $id = null): array {
         self::$unlesbar = 0;
         $st = self::pdo()->prepare('SELECT id, erstellt, inhalt FROM verbandbuch WHERE erstellt >= ?' . ($id !== null ? ' AND id = ' . $id : ''));
-        $st->execute([self::grenze()]);
+        $st->execute([pe_modul()->fristen()->grenze('verbandbuch', null, (int)strtotime(Zeiten::heute())) ?? 0]);      // ohne Grenze alles zeigen
         $zeilen = $st->fetchAll();
         if (!$zeilen) return [];
         $mehr = [];
@@ -287,20 +285,19 @@ final class Verbandbuch {
 
     // ---- Löschfrist ------------------------------------------------------------------------------------------------------------
 
-    /** Einträge vor diesem Augenblick haben ihre fünf Jahre hinter sich; gerechnet in ganzen Tagen, damit der letzte Tag (bis) noch voll zählt. */
-    private static function grenze(): int { return (int)strtotime(Zeiten::heute() . ' -' . self::JAHRE . ' years'); }
-
-    /** Letzter Tag, an dem der Eintrag noch da ist (JJJJ-MM-TT). */
+    /** Letzter Tag der Aufbewahrung, '' = wird nicht von selbst gelöscht. */
     public static function bis(array $e): string {
-        $tag = date('m-d', $e['erstellt']);
-        return ((int)date('Y', $e['erstellt']) + self::JAHRE) . '-' . ($tag === '02-29' ? '02-28' : $tag);
+        $weg = pe_modul()->fristen()->endet('verbandbuch', (int)$e['erstellt'], null, Zeiten::jetzt());
+        return $weg === null ? '' : date('Y-m-d', $weg);
     }
 
-    /** Einmal am Tag (Haken „erinnern“): löscht, was fünf Jahre alt ist, samt Nachträgen. Braucht keinen Schlüssel. @return int Zahl der gelöschten Einträge */
+    /** Einmal am Tag (Haken „erinnern“): löscht, was älter als die Löschfrist ist, samt Nachträgen. Braucht keinen Schlüssel. @return int Zahl der gelöschten Einträge */
     public static function aufraeumen(): int {
-        return Speicher::gesperrt(static function (): int {
+        $grenze = pe_modul()->fristen()->grenze('verbandbuch', null, (int)strtotime(Zeiten::heute()));      // ganze Tage, damit der letzte Tag (bis) noch voll zählt
+        if ($grenze === null) return 0;
+        return Speicher::gesperrt(static function () use ($grenze): int {
             $st = self::pdo()->prepare('SELECT id FROM verbandbuch WHERE erstellt < ?');
-            $st->execute([self::grenze()]);
+            $st->execute([$grenze]);
             $ids = array_map('intval', $st->fetchAll(\PDO::FETCH_COLUMN));
             self::weg($ids);
             return count($ids);

@@ -9,15 +9,23 @@ use InvalidArgumentException;
  * Aufgaben enthalten keine Patientendaten; gespeichert wird nur, wer wann abgehakt hat.
  */
 final class Aufgaben {
-    /** Löschfristen (Haken install/update): Haken samt Messwerten nach so vielen Jahren zu 366 Tagen, Arbeitsplatzwahl je Tag nach so vielen Tagen. */
-    public const ERLEDIGT_JAHRE = 3;
-    public const WAHL_TAGE = 400;
-
-    /** Alte Haken, Messwerte und Tageswahlen entfernen (Datensparsamkeit; Gerätebuch und Wartungen bleiben). */
+    /** Alte Haken, Messwerte und Tageswahlen nach den Löschfristen entfernen (fristen.json; Gerätebuch und Wartungen bleiben). */
     public static function aufraeumen(?int $jetzt = null): void {
-        $jetzt ??= time();
-        self::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([$jetzt - self::ERLEDIGT_JAHRE * 366 * 86400]);
-        self::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([date('Y-m-d', $jetzt - self::WAHL_TAGE * 86400)]);
+        $f = tk_modul()->fristen();
+        $erledigt = $f->grenze('erledigt', null, $jetzt);
+        $wahl = $f->tag('wahl', null, $jetzt);
+        if ($erledigt !== null) self::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([$erledigt]);
+        if ($wahl !== null) self::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([$wahl]);
+    }
+
+    /** Einmal am Tag alles nach seiner Frist löschen; die Startseite fragt die Hinweise laufend ab, ein eigener Dienst ist nicht nötig. */
+    public static function taeglich(): void {
+        $f = \PraxisherzModul::fluechtig(Speicher::$data) . '/aufgeraeumt';
+        if (is_file($f) && date('Y-m-d', (int)filemtime($f)) === date('Y-m-d')) return;
+        @touch($f);
+        foreach ([self::aufraeumen(...), Notizen::aufraeumen(...), Bestellung::aufraeumen(...), Auftraege::aufraeumen(...), Uebernahme::aufraeumen(...)] as $tun) {
+            try { $tun(); } catch (\Throwable $e) { error_log('tasks: Löschfristen: ' . get_class($e)); }
+        }
     }
 
     public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage', 'einmal' => 'einmalig'];

@@ -6,6 +6,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Akte, Dokumente, Erinnern, Ki, Speicher, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -125,7 +127,7 @@ mkdir("$dir/fort2"); rename("$dir/fort", "$dir/weg"); wirft(fn() => $merken($u),
 
 // Löschfrist: Die Erinnerung (Anlass, Termin, Prüfwert des Patienten) geht mit dem Dokument; so steht es auch in den Übersichten der Basis
 $u = $neu(); $merken($u); $da = $zeilen(); array_map('unlink', $dateien());
-Dokumente::setzen($u, ['status' => 'papierkorb']); Speicher::pdo()->exec('UPDATE dokumente SET geaendert = ' . (time() - (Dokumente::PAPIERKORB_TAGE + 1) * 86400) . " WHERE id = $u");
+Dokumente::setzen($u, ['status' => 'papierkorb']); Speicher::pdo()->exec('UPDATE dokumente SET geaendert = ' . (time() - 8 * 86400) . " WHERE id = $u");
 Dokumente::aufraeumen();
 check(Dokumente::eins($u) === null && $zeilen() === $da - 1, 'mit dem Dokument gelöscht');
 check(str_contains((string)json_encode(PraxisherzDokumente\Auskunft::sammeln()['fristen'], JSON_UNESCAPED_UNICODE), '"was":"Vorgemerkte Erinnerungen (Anlass und Termin; der Eintrag im Recall bleibt)","nach":"dem Löschen des Dokuments"'), 'Übersichten nennen die Frist');

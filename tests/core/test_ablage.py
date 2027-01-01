@@ -656,11 +656,11 @@ class Verbindungen(Umgebung):
         self.request({'action': 'mail-adresse', 'daten': self.adresse()})
         self.request({'action': 'ziel', 'daten': self.SMB})
         beispiel = json.loads((self.t / 'etc/module/beispiel.json').read_text())
-        self.assertEqual(sorted(beispiel), ['mail', 't2med', 't2med_zugang'])   # beispiel meldet t2med und mail an
+        self.assertEqual(sorted(beispiel), ['fristen', 'mail', 't2med', 't2med_zugang'])   # beispiel meldet t2med und mail an; die Löschfristen bekommt jedes Modul
         self.assertEqual(beispiel['t2med_zugang'], {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False})
         self.assertEqual(beispiel['t2med']['api_key'], 'geheim-1')
         zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())
-        self.assertEqual(sorted(zeit), ['ablage'])                      # zeit bekommt weder T2med noch E-Mail
+        self.assertEqual(sorted(zeit), ['ablage', 'fristen'])                   # zeit bekommt weder T2med noch E-Mail
         self.assertEqual(zeit['ablage']['ziele'], [{'id': 'steuerbuero', 'name': 'Steuerbüro'}])
         self.assertNotIn('passwort', json.dumps(zeit))
         self.assertEqual(oct((self.t / 'spool/zeit').stat().st_mode & 0o7777), '0o2770')

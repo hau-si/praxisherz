@@ -371,8 +371,7 @@ final class HausbesuchSeite {
         $w = static fn(string $k, string $sonst): string => is_string($eingabe[$k] ?? null) ? $eingabe[$k] : $sonst;
         return '<section class="card hb-neu"><h2>Hausbesuche einstellen</h2>' . $this->form('einstellungen', [], '<div class="form-zwei"><label id="mitnehmen">Zum Mitnehmen, je Zeile eins<textarea name="mitnehmen" rows="8">' . V::h($w('mitnehmen', implode("\n", $e['mitnehmen']))) . '</textarea></label>'
             . '<label id="danach">Häufige Aufgaben danach, je Zeile eine<textarea name="danach" rows="8">' . V::h($w('danach', implode("\n", $e['danach']))) . '</textarea></label></div>'
-            . '<label id="loeschen">Erledigte Besuche löschen nach (Tage)<input type="number" name="behalten" min="7" max="3650" required value="' . V::h($w('behalten', (string)$e['behalten'])) . '"></label>'
-            . '<p class="muted">Eine Aufgabe, die die Anmeldung noch nicht abgehakt hat, hält ihren Besuch.</p><button class="primary" type="submit">Speichern</button>') . '</section>' . EntfernungSeite::karte($this->h->entfernung(), $this->entfernung, $this->admin, $this->csrf, ($eingabe['aktion'] ?? '') === 'entfernung' ? $eingabe : []);
+            . '<p class="muted" id="loeschen">Wann erledigte Besuche gelöscht werden, steht unter Einrichtung → Übersichten. Eine Aufgabe, die die Anmeldung noch nicht abgehakt hat, hält ihren Besuch.</p><button class="primary" type="submit">Speichern</button>') . '</section>' . EntfernungSeite::karte($this->h->entfernung(), $this->entfernung, $this->admin, $this->csrf, ($eingabe['aktion'] ?? '') === 'entfernung' ? $eingabe : []);
     }
 
     /** Seite für die Tasche: heutige Besuche ($ansicht woche = auch die dieser Woche) nach Ort, mit Platz für Notizen. */

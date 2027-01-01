@@ -13,7 +13,6 @@ final class Aufgaben {
     public const MAX = 20;
     public const KI_MAX = 8;
     /** So lange bleiben erledigte Aufgaben nachlesbar. */
-    public const TAGE_ERLEDIGT = 7;
     public const VORGABE = "Überweisung schreiben\nRezept vorbereiten\nBlutabnahme\nTermin zur Kontrolle vergeben\nBescheinigung ausstellen";
     /** Auftrag an die KI, nur wenn die Praxis die Vorschläge eingeschaltet hat. */
     public const ANWEISUNG = "Sie lesen den Text eines Gesprächs zwischen Ärztin oder Arzt und Patient aus einer Arztpraxis. Der Text stammt aus einer Spracherkennung und kann Hörfehler enthalten.\n"
@@ -174,7 +173,8 @@ final class Aufgaben {
         return (int)$q->fetchColumn();
     }
 
-    public static function aufraeumen(int $jetzt): void {
-        Speicher::pdo()->prepare("DELETE FROM aufgaben WHERE stand = 'erledigt' AND erledigt < CAST(? AS INTEGER)")->execute([$jetzt - self::TAGE_ERLEDIGT * 86400]);
+    public static function aufraeumen(int $jetzt, \PraxisherzFristen $f): void {
+        if (($grenze = $f->grenze('aufgaben', null, $jetzt)) === null) return;       // unbegrenzt oder unklar: nichts löschen
+        Speicher::pdo()->prepare("DELETE FROM aufgaben WHERE stand = 'erledigt' AND erledigt < CAST(? AS INTEGER)")->execute([$grenze]);
     }
 }

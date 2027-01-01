@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use Praxisherz\Core\Verzeichnis as V;
 use PraxisherzFragebogen\{Abrechnung, Bekannt, Boegen, Daten, Einladungen, Pad, Pdf, Sammelbogen, Scores, Speicher, Zentral};
 

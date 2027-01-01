@@ -40,7 +40,7 @@ Klicken Sie beim Ausdruck auf [[Falscher Patient?]]. Praxisherz löst ihn und fr
 
 > Achtung: Ein Ausdruck zeigt den Stand von dem Tag, an dem er gedruckt wurde. Drucken Sie vor dem Besuch neu. Der neue Medikationsplan ersetzt den alten, die neue Impfliste die alte. Unter „Sonstiges“ bleibt jeder Ausdruck stehen.
 
-> Tipp: Der letzte Ausdruck bleibt für den nächsten Hausbesuch da. Praxisherz löscht ihn erst, wenn 12 Monate lang kein Hausbesuch war. Ein ersetzter Ausdruck und einer ohne Patienten bleiben 14 Tage.
+> Tipp: Der letzte Ausdruck bleibt für den nächsten Hausbesuch da. Praxisherz löscht ihn ab Werk erst, wenn 12 Monate lang kein Hausbesuch war. Ein ersetzter Ausdruck und einer ohne Patienten bleiben 14 Tage. Ein Admin kann das ändern ([Löschfristen](/hilfe/loeschfristen)).
 
 > Klappt nicht: Fehlt „Ausdrucke aus T2med“, fehlt Ihnen das Recht „Akte“ oder der Praxis das Modul Dokumente. Fehlt der Drucker in Windows, hilft [diese Anleitung](/hilfe/drucker#virtuell).
 
@@ -94,4 +94,4 @@ Lesen Sie alles noch einmal durch. Klicken Sie auf [[In die Akte]].
 
 > Tipp: Eigene Textbausteine legen Sie unter **Praxis → Hausbesuche → Einstellungen** an. Mit dem Drucker-Symbol drucken Sie die Dokumentation aus.
 
-> Achtung: Praxisherz löscht die Dokumentation 30 Tage, nachdem sie in der Akte steht. Was noch nicht in der Akte steht, wird nie von selbst gelöscht.
+> Achtung: Praxisherz löscht die Dokumentation ab Werk 30 Tage, nachdem sie in der Akte steht ([Löschfristen](/hilfe/loeschfristen)). Was noch nicht in der Akte steht, wird nie von selbst gelöscht.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/beispiel.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
 use PraxisherzAuswertung\{CsvQuelle, Einlesen, Einst, Pakete, Speicher};
 
 /** Ordner mit den Zusatzinhalten, die nicht im Repository liegen (Aufbau: pakete/hzv/…, pakete/kranz/…, pakete/kv/BY/…); '' = nicht da */
@@ -50,6 +51,7 @@ function einrichten(): string {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
         rmdir($dir);
     });
+    copy(fristen_attrappe(), "$dir/fristen.json"); putenv("PRAXISHERZ_FRISTEN_DATEI=$dir/fristen.json");      // Löschfristen der Basis: nichts eingestellt
     Speicher::$data = $dir . '/daten'; Pakete::$geladen = $dir . '/geladen'; Pakete::$bestand = '';
     if (AW_ZUSATZ !== '') bestand($dir, AW_ZUSATZ);
     return $dir;

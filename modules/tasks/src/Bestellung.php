@@ -13,9 +13,9 @@ final class Bestellung {
     public const MAX_MENGE = 9999;
     public const MAX_ARTIKEL = 1000;
     /** Bestelltes bleibt so lange im Reiter „Bestellt“ und wird danach gelöscht. */
-    public const AUFBEWAHREN = 180;
     /** Wurde ein Artikel in so vielen Tagen bestellt, fragt das Melden nach (vermutlich noch unterwegs; Schutz gegen Doppelbestellung). */
     public const UNTERWEGS_TAGE = 14;
+    public const LISTE_MAX = 300;
 
     // ---- Lieferanten -----------------------------------------------------------------------------------------------
 
@@ -357,12 +357,17 @@ final class Bestellung {
 
     // ---- Bestellen -------------------------------------------------------------------------------------------------
 
+    public static function aufraeumen(?int $jetzt = null): void {
+        $grenze = tk_modul()->fristen()->grenze('bestellungen', null, $jetzt);
+        if ($grenze !== null) Speicher::pdo()->prepare('DELETE FROM bestellungen WHERE bestellt > 0 AND bestellt < ?')->execute([$grenze]);
+    }
+
     /** Alle offenen Meldungen eines Lieferanten als bestellt abhaken. Liefert die Zahl der Zeilen. */
     public static function bestellt(int $lieferant, array $wer, ?int $zeit = null): int {
         if (!self::lieferant($lieferant)) throw new InvalidArgumentException('Diesen Lieferanten gibt es nicht.');
         $p = Speicher::pdo();
         $zeit ??= time();
-        $p->prepare('DELETE FROM bestellungen WHERE bestellt > 0 AND bestellt < ?')->execute([$zeit - self::AUFBEWAHREN * 86400]);
+        self::aufraeumen($zeit);
         $st = $p->prepare('UPDATE bestellungen SET bestellt = ?, bestellt_name = ? WHERE bestellt = 0 AND artikel IN (SELECT id FROM artikel WHERE lieferant = ? AND aktiv = 1)');
         $st->execute([$zeit, $wer['name'], $lieferant]);
         if ($st->rowCount() === 0) throw new InvalidArgumentException('Für diesen Lieferanten ist nichts zu bestellen.');
@@ -389,12 +394,10 @@ final class Bestellung {
         $p->commit();
     }
 
-    /** @return list<array> zuletzt Bestelltes, neueste zuerst */
-    public static function bestelltListe(int $tage = self::AUFBEWAHREN): array {
-        $st = Speicher::pdo()->prepare('SELECT b.*, a.name AS artikel_name, a.artnr, a.einheit, a.mehrzahl, a.ssb, l.name AS lieferant_name FROM bestellungen b JOIN artikel a ON a.id = b.artikel
-            JOIN lieferanten l ON l.id = a.lieferant WHERE b.bestellt >= ? ORDER BY b.bestellt DESC, l.name, a.name LIMIT 300');
-        $st->execute([time() - $tage * 86400]);
-        return $st->fetchAll();
+    /** @return list<array> zuletzt Bestelltes, neueste zuerst, höchstens LISTE_MAX Zeilen */
+    public static function bestelltListe(): array {
+        return Speicher::pdo()->query('SELECT b.*, a.name AS artikel_name, a.artnr, a.einheit, a.mehrzahl, a.ssb, l.name AS lieferant_name FROM bestellungen b JOIN artikel a ON a.id = b.artikel
+            JOIN lieferanten l ON l.id = a.lieferant WHERE b.bestellt > 0 ORDER BY b.bestellt DESC, l.name, a.name LIMIT ' . self::LISTE_MAX)->fetchAll();
     }
 
     /** Bestellung als Text (zum Kopieren oder für die E-Mail). @param list<array> $zeilen */

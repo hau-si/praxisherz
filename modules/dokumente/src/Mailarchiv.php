@@ -888,12 +888,20 @@ final class Mailarchiv {
         return self::ort($id);
     }
 
-    /** Werbung nach der eingestellten Zahl von Tagen in den Papierkorb (0 = nie). Liefert die Zahl. */
+    private const WERBUNG_SQL = "mail_ordner IN (?, ?) AND status IN ('offen','vidiert') AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)";
+
+    /** Werbung und Spam für den Platzbedarf in den Übersichten: [Zeit, Bytes] je Nachricht, mit Anhängen. */
+    public static function posten(): iterable {
+        $s = Speicher::pdo()->prepare('SELECT id, eingang, groesse + LENGTH(CAST(text AS BLOB)) + LENGTH(CAST(mail AS BLOB)) + 1000 AS bytes FROM dokumente WHERE ' . self::WERBUNG_SQL);
+        $s->execute([self::fest('werbung'), self::fest('spam')]);
+        foreach ($s as $z) yield [(int)$z['eingang'], (int)$z['bytes'] + array_sum(array_map(static fn(string $f): int => (int)@filesize($f), glob(Speicher::$data . '/mailanhang/' . (int)$z['id'] . '/*') ?: []))];
+    }
+
+    /** Werbung und Spam nach der Löschfrist der Basis in den Papierkorb (null = nie). Liefert die Zahl. */
     public static function aufraeumen(?int $jetzt = null): int {
-        $tage = (int)Speicher::wert('mail_werbung_tage', '30');
-        if ($tage <= 0) return 0;
-        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE mail_ordner IN (?, ?) AND status IN ('offen','vidiert') AND eingang < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
-        $s->execute([self::fest('werbung'), self::fest('spam'), ($jetzt ?? time()) - $tage * 86400]);
+        if (($grenze = dk_modul()->fristen()->grenze('werbung', Speicher::fristBisher('mail_werbung_tage'), $jetzt)) === null) return 0;
+        $s = Speicher::pdo()->prepare('SELECT id FROM dokumente WHERE ' . self::WERBUNG_SQL . ' AND eingang < CAST(? AS INTEGER)');
+        $s->execute([self::fest('werbung'), self::fest('spam'), $grenze]);
         $n = 0;
         foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) { try { Dokumente::inPapierkorb((int)$id, ''); $n++; } catch (\Throwable) { /* bleibt */ } }
         return $n;

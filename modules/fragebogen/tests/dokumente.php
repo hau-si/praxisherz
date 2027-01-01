@@ -8,6 +8,8 @@ foreach (['node', 'qpdf', 'gs', 'pdftotext'] as $p) if (trim((string)shell_exec(
 $repo = dirname(__DIR__, 3);
 require_once $repo . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 use PraxisherzFragebogen\{Anlagen, Ansicht, Boegen, Dokumentbau, Einladungen, Fachbaustein, FesteLinks, Fhir, Postfach, Scores, Speicher, Virenscan};
 
 $dir = sys_get_temp_dir() . '/fb-dok-test-' . bin2hex(random_bytes(4));

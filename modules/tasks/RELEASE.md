@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.2-beta.2
+
+- **Löschfristen** für Notizen, Aufträge, Nachrichten, Bestellungen, abgehakte Aufgaben und die Wahl des Arbeitsplatzes sind unter Einrichtung → Übersichten → Löschfristen einstellbar.
+- Aufgeräumt wird jetzt täglich statt nur beim Update.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.1
 
 - Anleitung aus dem QM an Aufgabe oder Gerät: einfach den Link einfügen, keine Nummer mehr ablesen.

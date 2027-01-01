@@ -13,6 +13,7 @@ final class PostAnsicht {
         if (!$p['an']) return '<span class="tag">aus</span>';
         $st = $p['stand'];
         if (!$st) return '<span class="tag warn">noch nicht abgerufen</span>';
+        if (!empty($st['belegt'])) return '<span class="tag warn">gerade belegt</span>';
         if (empty($st['ok'])) return '<span class="tag err">Fehler</span>';
         return '<span class="tag ok">an</span>';
     }
@@ -25,9 +26,8 @@ final class PostAnsicht {
             $stand = empty($st['ok']) ? '<span class="dk-post-fehler">' . dk_h((string)($st['meldung'] ?? 'Fehler')) . '</span> (' . dk_h(Ansicht::zeit((int)($st['zeit'] ?? 0))) . ')'
                 : 'Zuletzt abgerufen ' . dk_h(Ansicht::zeit((int)($st['zeit'] ?? 0))) . ((int)($st['zuletzt'] ?? 0) > 0 ? ' · letztes Dokument ' . dk_h(Ansicht::zeit((int)$st['zuletzt'])) : ' · noch kein Dokument');
         }
-        $teil = Post::unvollstaendig()[$p['id']] ?? 0;
-        if ($teil > 0) $stand .= ($stand !== '' ? '<br>' : '') . '<span class="dk-post-fehler">' . ($teil === 1 ? '1 Nachricht' : $teil . ' Nachrichten')
-            . ' nicht vollständig übernommen</span> (zu viele oder zu große Anhänge) – bitte im Postfach von Hand ansehen; sie werden nicht gelöscht. '
+        $teil = Post::ansehenText(Post::ansehen()[$p['id']] ?? []);
+        if ($teil) $stand .= ($stand !== '' ? '<br>' : '') . '<span class="dk-post-fehler">' . dk_h(implode('; ', $teil)) . '</span>. Bitte im Postfach' . ($p['art'] === 'kim' ? ' oder in T2med' : '') . ' von Hand ansehen; gelöscht wird davon nichts. '
             . Ansicht::form('post-teil', 0, '<input type="hidden" name="post" value="' . $p['id'] . '"><button class="link" type="submit">Erledigt</button>', 'inline');
         return '<li class="dk-post-zeile"><div><strong>' . dk_h($p['name']) . '</strong> <span class="tag">' . Post::ARTEN[$p['art']] . '</span> ' . self::zustand($p)
             . '<br><small class="dk-klein">' . dk_h($text) . ($p['loeschen'] ? ' · löscht Übernommenes' : '') . '</small>' . ($stand !== '' ? '<br><small class="dk-klein">' . $stand . '</small>' : '') . '</div>'
@@ -40,9 +40,9 @@ final class PostAnsicht {
         $kim = $p['art'] === 'kim';
         $f = '<input type="hidden" name="post" value="' . dk_h($p['id']) . '"><input type="hidden" name="wahl" value="' . dk_h($p['id']) . '">'
             . Ansicht::haken('loeschen', $kim ? 'Befunde nach der Übernahme im KIM-Postfach löschen (damit T2med sie nicht noch einmal abruft)' : 'Nachricht nach der Übernahme vom Server löschen', (bool)$p['loeschen'], $kim
-                ? 'KIM kennt keine Markierung „abgerufen“ – nur Löschen verhindert, dass T2med denselben Befund noch einmal holt. Gelöscht werden nur Arztbriefe und KIM-Mails, aus denen ein Dokument im Posteingang entstanden ist. '
+                ? 'KIM kennt keine Markierung „abgerufen“ – nur Löschen verhindert, dass T2med denselben Befund noch einmal holt. Gelöscht werden nur Arztbriefe und KIM-Mails, die vollständig im Posteingang liegen. Hat eine Nachricht weitere Anhänge (zum Beispiel Word oder XML) oder ist ihre Signatur nicht gültig, bleibt sie im Postfach. '
                     . 'Rückmeldungen (eAU, eEB, Abrechnung), DMP, Labordaten und alles mit anderer Dienstkennung bleiben unberührt für T2med liegen.'
-                : 'Nur einschalten, wenn das Postfach allein für Praxisherz da ist. Gelöscht werden nur Nachrichten, aus denen ein Dokument übernommen wurde.');
+                : 'Nur einschalten, wenn das Postfach allein für Praxisherz da ist. Gelöscht werden nur Nachrichten, die vollständig übernommen wurden; mit weiteren Anhängen (zum Beispiel Word) bleiben sie im Postfach.');
         if (!$kim) $f .= Ansicht::haken('anliegen', 'Nachrichten als Anliegen ins Telefon geben (E-Mails von Patienten)', !empty($p['anliegen']),
             'Die Nachricht erscheint mit ihrem Text bei den Anliegen im Modul Telefon – dort wird sie dem Patienten zugeordnet und beantwortet. Anhänge (PDF, Bilder) kommen von dort mit einem Klick in den Posteingang. '
             . 'Ohne Haken kommen wie bisher nur die Anhänge in den Posteingang. Braucht das Modul Telefon.')
@@ -85,7 +85,7 @@ final class PostAnsicht {
     public static function fold(string $wahl): string {
         $alle = Post::alle();
         $an = count(array_filter($alle, fn($p) => $p['an']));
-        $fehler = count(array_filter($alle, fn($p) => $p['an'] && $p['stand'] && empty($p['stand']['ok'])));
+        $fehler = count(array_filter($alle, fn($p) => $p['an'] && $p['stand'] && empty($p['stand']['ok']) && empty($p['stand']['belegt'])));
         $marke = $fehler ? '<span class="tag err">Fehler</span>' : ($an ? '<span class="tag ok">' . $an . ' an</span>' : '<span class="tag">aus</span>');
         $form = $wahl !== '' && ($p = Post::eins($wahl)) ? self::formular($p) : '';
         $liste = '';

@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.2-beta.2
+
+- **Löschfristen:** Wie lange Bilder, zurückgeholte Bilder und nicht lesbare Dateien auf dem Server bleiben, steht jetzt unter Einrichtung → Übersichten → Löschfristen, mit belegtem Platz.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.1
 
 - Bei den Bausteinen bleibt „Speichern“ immer sichtbar, auch auf langen Seiten.

@@ -23,8 +23,8 @@ function test_uebersichten(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $con, new Backup($env->db, $env->modules), null);
     $r = $b->get('/verwaltung/uebersichten');
     check($r->status === 200 && $r->header('Refresh') == '', 'frische Angaben: kein Nachladen (' . $r->status . ')');
-    check(str_contains($r->body, 'Papierkorb &lt;b&gt;') && str_contains($r->body, '7 Tagen') && str_contains($r->body, 'nie gelöscht') && str_contains($r->body, '>fest<'), 'Löschfristen');
-    check(str_contains($r->body, 'href="/beispiel/einstellungen#x"') && !preg_match('#Fremd</td>.*?href="/verwaltung/module"#s', strstr($r->body, 'ueb-tab', false) ? substr($r->body, strpos($r->body, 'ueb-tab'), 4000) : ''), 'Links nur ins eigene Modul');
+    check(str_contains($r->body, 'Papierkorb &lt;b&gt;') && str_contains($r->body, '7 Tagen') && str_contains($r->body, 'nie gelöscht') && str_contains($r->body, 'Feste Fristen ('), 'Löschfristen');
+    check(str_contains($r->body, 'href="/beispiel/einstellungen#x"') && !preg_match('#Fremd</div><div class="fr-wahl"><span class="fr-wert">1 Tag</span><a#', $r->body) && str_contains($r->body, 'Fremd</div>'), 'Links nur ins eigene Modul');
     check(str_contains($r->body, 'Datensicherungen') && str_contains($r->body, '/verwaltung/sicherung#aufbewahrung'), 'Fristen der Basis');
     check(str_contains($r->body, '7 Tage, höchstens 50 MB') && str_contains($r->body, 'Kopie der Moduldaten vor einem Update'), 'Systemprotokoll und Kopien vor Updates');
     check(str_contains($r->body, 'Protokoll der Mitarbeiterkarten') && str_contains($r->body, 'Aufträge an die PCs'), 'Karten und Aufträge an die PCs');
@@ -39,7 +39,8 @@ function test_uebersichten(): void {
     // Veraltete Angaben: die Seite fragt selbst neu und lädt genau einmal nach
     $ablage(['zeit' => time() - 9999, 'fehler' => '', 'items' => []]);
     $r = $b->get('/verwaltung/uebersichten');
-    check(is_file($env->db->directory . '/anfragen/ueberblick.json') && str_contains((string)$r->header('Refresh'), 'neu=1'), 'neu gefragt');
+    check(is_file($env->db->directory . '/anfragen/ueberblick.json') && $r->header('Refresh') === null && str_contains($r->body, ' data-nachladen>'), 'neu gefragt; nachgeladen wird im Browser, damit keine Auswahl verloren geht');
+    check(str_contains((string)$b->get('/verwaltung/uebersichten?ansicht=ki')->header('Refresh'), 'neu=1'), 'ohne Formular lädt die Seite selbst neu');
     check($b->get('/verwaltung/uebersichten?neu=1')->header('Refresh') == '', 'keine Schleife');
     check(str_contains($r->body, 'Wird gerade geprüft: '), 'Modul ohne Auskunft wird genannt');
     check(str_contains($b->get('/verwaltung/einrichtung')->body, 'href="/verwaltung/uebersichten"'), 'Eintrag in der Seitenleiste');

@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Gemeinsame Hilfen der Tests: Kasse wie in Praxisherz, mit der echten Hilfsdatei der Basis (core/php/modul/Praxisherz.php)
 // und Ordnern im Temp-Verzeichnis statt /etc/praxisherz und /var/lib/praxisherz. Nur Beispieldaten.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();   // Löschfristen der Basis: nichts eingestellt
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 use PraxisherzKasse\Suite;
 

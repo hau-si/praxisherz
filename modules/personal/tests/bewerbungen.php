@@ -4,6 +4,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 // Modul personal: Stellen und Bewerbungen – Ausschreiben, Meldung an die Homepage, Übernahme von dort, Schritte mit E-Mail, Einstellen, Löschfrist. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzPersonal\{Bewerbungen, Dokumente, Lehrpraxis, Personal, Speicher, Textvorlagen, Verdacht};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -105,7 +107,7 @@ check(Bewerbungen::einsammeln($senden) === 1 && $post === [] && Bewerbungen::lis
 $b3 = Bewerbungen::liste()[0]['id'];
 Bewerbungen::schritt($b3, 'absage', [], $erika, null);
 check(Bewerbungen::bewerbung($b3)['stand'] === 'abgesagt' && Bewerbungen::aufraeumen() === 0, 'Absage, noch nicht gelöscht');
-Bewerbungen::$jetzt += (Bewerbungen::LOESCHEN_TAGE + 1) * 86400;
+Bewerbungen::$jetzt += (183 + 1) * 86400;
 check(Bewerbungen::aufraeumen() === 1 && Bewerbungen::bewerbung($b3) === null && Bewerbungen::bewerbung($b2) !== null, 'nach sechs Monaten gelöscht, laufende bleibt');
 
 // Mailvorlagen ändern
@@ -150,7 +152,7 @@ check(count($post) === 1 && $echt['extern'] === '1111111111111111' && count(Bewe
 Verdacht::loeschen($vl['2222222222222222']['id']);
 $lege('8888888888888888', ['nachricht' => 'https://beispiel'] + $grund, ["%PDF-1.4\n% Anhang\n"]);
 Bewerbungen::einsammeln($senden);
-Bewerbungen::$jetzt += (Verdacht::TAGE - 1) * 86400;
+Bewerbungen::$jetzt += (30 - 1) * 86400;
 Bewerbungen::aufraeumen();
 check(count(Verdacht::liste($beides)) === 3, 'nach 29 Tagen noch da');
 Bewerbungen::$jetzt += 2 * 86400;
@@ -264,7 +266,7 @@ foreach ($teils['zeiten'] as $z) Lehrpraxis::zeitraumSpeichern($z['id'], $teils[
 $gibt = static fn(array $x): bool => Lehrpraxis::person($x['id']) !== null;
 $pdfT = Lehrpraxis::dokumentSpeichern($teils['id'], 'bewerbung', 'Lebenslauf.pdf', "%PDF-1.4\n% nur Teils\n", $erika);
 $pfadT = Lehrpraxis::dokument($pdfT)['pfad'];
-Bewerbungen::$jetzt = time() + (Bewerbungen::LOESCHEN_TAGE - 1) * 86400;
+Bewerbungen::$jetzt = time() + (183 - 1) * 86400;
 Lehrpraxis::aufraeumen();
 check($gibt($teils) && $gibt($aus), 'vor Ablauf der Frist noch da');
 Bewerbungen::$jetzt += 2 * 86400;

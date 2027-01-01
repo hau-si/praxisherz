@@ -31,7 +31,10 @@ final class BesuchsdruckSeite {
         $t = date('Y-m-d', (int)$z['gedruckt']);
         return 'gedruckt ' . ($t === Zeiten::heute() ? 'heute' : ($t === Zeiten::plus(Zeiten::heute(), -1) ? 'gestern' : self::tag((int)$z['gedruckt']))) . ' ' . date('H:i', (int)$z['gedruckt']);
     }
-    private static function bald(array $z): string { return (int)$z['zeit'] < time() - Besuchsdruck::BALD_TAGE * 86400 ? 'wird am ' . self::tag((int)$z['zeit'] + Besuchsdruck::WARTEN_TAGE * 86400) . ' gelöscht' : ''; }
+    private function bald(array $z): string {
+        $bis = $this->d->endet('ausdruck-wartend', (int)$z['zeit']);
+        return $bis !== null && $bis < time() + Besuchsdruck::BALD_TAGE * 86400 ? 'wird am ' . self::tag($bis) . ' gelöscht' : '';
+    }
 
     private static function artChips(string $an): string {
         $o = '<fieldset class="hb-feld bd-art"><legend class="hb-titel">Art</legend><div class="vg-chips">';
@@ -68,7 +71,7 @@ final class BesuchsdruckSeite {
         if (!$l) return $o . '<p class="leerstand">' . V::icon('haken') . 'Alles zugeordnet.</p><p><a href="' . HausbesuchSeite::PFAD . '">Zu den Hausbesuchen</a></p></aside><div class="hb-rechts"><section class="card"><p class="leerstand">' . V::icon('drucken') . 'Hier erscheint, was Praxisherz keinem Patienten sicher zuordnen konnte.</p></section></div></div>';
         $o .= '<ul class="hb-liste">';
         foreach ($l as $x) $o .= '<li class="vg-zeile ' . (in_array($x['grund'], Besuchsdruck::FEST, true) ? 'rot' : 'gelb') . ($x['kennung'] === $z['kennung'] ? ' aktiv' : '') . '"><a class="vg-zeile-kopf" href="' . V::h(self::LISTE . '&d=' . $x['kennung']) . '"><span><strong>' . (Besuchsdruck::GRUENDE[$x['grund']] ?? 'Kein Patient erkannt') . '</strong><small>'
-            . V::h(implode(' · ', array_filter([$x['art'] !== 'sonstiges' ? Besuchsdruck::ARTEN[$x['art']] : '', self::gedruckt($x)]))) . '</small>' . (($b = self::bald($x)) !== '' ? '<small class="bd-alt">' . $b . '</small>' : '') . '</span></a></li>';
+            . V::h(implode(' · ', array_filter([$x['art'] !== 'sonstiges' ? Besuchsdruck::ARTEN[$x['art']] : '', self::gedruckt($x)]))) . '</small>' . (($b = $this->bald($x)) !== '' ? '<small class="bd-alt">' . $b . '</small>' : '') . '</span></a></li>';
         return $o . '</ul></aside><div class="hb-rechts"><a class="hb-zurueck" href="' . V::h(self::LISTE) . '">' . V::icon('zurueck') . 'Zur Liste</a>' . $this->wohin($z) . '<section class="card bd-vorschau">' . $this->bilder($z) . '</section></div></div>';
     }
 
@@ -128,7 +131,8 @@ final class BesuchsdruckSeite {
         $o = $fehlt ? '<div class="bd-zeile">' . $innen . '</div>' : '<a class="bd-zeile' . ($alt ? ' alt' : '') . '" href="' . self::ANSICHT . $z['kennung'] . $von . '">' . $innen . V::icon('weiter') . '</a>';
         $o .= '<div class="bd-unten">' . $this->form($pfad, 'ausdruck-loesen', $wo + ['ausdruck' => $z['kennung']], '<button class="link">Falscher Patient?</button>', ' class="bd-falsch"') . '<details class="bd-mehr"><summary>Mehr</summary><div>' . $this->form($pfad, 'ausdruck-art', $wo + ['ausdruck' => $z['kennung']], self::artChips($art) . '<button class="secondary">Art ändern</button>', ' class="hb-form"')
             . '<div class="bd-knoepfe"><span>Löschen</span>' . $this->form($pfad, 'ausdruck-loeschen', $wo + ['ausdruck' => $z['kennung']], '<button class="ib rot" title="Ausdruck löschen" aria-label="' . Besuchsdruck::ARTEN[$art] . ' löschen" data-loeschen="' . ($vorig ? 'Auch den vorigen löschen?' : 'Ausdruck löschen?') . '">' . V::icon('loeschen') . '</button>') . '</div>';
-        if ($vorig) $o .= '<p class="small"><a href="' . self::ANSICHT . $vorig['kennung'] . $von . '">Voriger Ausdruck vom ' . self::tag((int)$vorig['gedruckt']) . '</a> <span class="muted">(noch bis ' . self::tag((int)$vorig['ersetzt'] + Besuchsdruck::VORIGER_TAGE * 86400) . ')</span></p>';
+        $bis = $vorig ? $this->d->endet('ausdruck-ersetzt', (int)$vorig['ersetzt']) : null;
+        if ($vorig) $o .= '<p class="small"><a href="' . self::ANSICHT . $vorig['kennung'] . $von . '">Voriger Ausdruck vom ' . self::tag((int)$vorig['gedruckt']) . '</a>' . ($bis !== null ? ' <span class="muted">(noch bis ' . self::tag($bis) . ')</span>' : '') . '</p>';
         return $o . '</div></details></div>';
     }
 
@@ -168,10 +172,10 @@ final class BesuchsdruckSeite {
 
     // ---- Einstellungen --------------------------------------------------------------------------------------------------------
 
-    /** Nur für Admins: Frist und Mitnehmen aufs Handy. */
-    public static function einstellung(array $einst, bool $handy, string $csrf, array $eingabe = []): string {
-        return '<section class="card hb-neu" id="ausdrucke"><div class="kartenkopf"><h2>Ausdrucke aus T2med</h2>' . V::hilfe('Medikationsplan und Impfliste, in T2med auf den Drucker „Hausbesuch“ gedruckt. Der letzte Ausdruck bleibt für den nächsten Hausbesuch da; unter „Sonstiges“ bleiben auch frühere. Ein ersetzter und einer ohne Patienten bleiben 14 Tage.') . '</div>'
-            . '<form method="post" action="' . HausbesuchSeite::PFAD . '">' . V::csrf($csrf) . '<input type="hidden" name="aktion" value="ausdruck-einst"><label>Löschen nach so vielen Monaten ohne Hausbesuch<input type="number" name="monate" min="1" max="60" required value="' . V::h((string)($eingabe['monate'] ?? $einst['ausdruck'])) . '"></label>'
+    /** Nur für Admins: Mitnehmen aufs Handy. */
+    public static function einstellung(bool $handy, string $csrf): string {
+        return '<section class="card hb-neu" id="ausdrucke"><div class="kartenkopf"><h2>Ausdrucke aus T2med</h2>' . V::hilfe('Medikationsplan und Impfliste, in T2med auf den Drucker „Hausbesuch“ gedruckt. Der letzte Ausdruck bleibt für den nächsten Hausbesuch da; unter „Sonstiges“ bleiben auch frühere. Wann sie gelöscht werden, steht unter Einrichtung → Übersichten.') . '</div>'
+            . '<form method="post" action="' . HausbesuchSeite::PFAD . '">' . V::csrf($csrf) . '<input type="hidden" name="aktion" value="ausdruck-einst">'
             . V::checkbox('handy', '1', 'Ausdrucke mit „Unterwegs“ aufs Handy mitnehmen', $handy) . '<button class="primary" type="submit">Speichern</button></form></section>';
     }
 }

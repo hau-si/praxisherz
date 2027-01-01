@@ -296,8 +296,9 @@ final class Besuchsdoku {
         return $o;
     }
 
-    /** Fertige nach der Frist, nie Ausgefülltes am nächsten Tag. */
-    public static function aufraeumen(\PDO $pdo, int $tage, int $jetzt): void {
-        $pdo->prepare("DELETE FROM dokus WHERE (stand = 'fertig' AND seit < CAST(? AS INTEGER)) OR (stand = 'offen' AND leer = 1 AND zeit < CAST(? AS INTEGER))")->execute([$jetzt - $tage * 86400, $jetzt - 86400]);
+    /** Fertige nach der Frist ($grenze null = keine löschen), nie Ausgefülltes am nächsten Tag. */
+    public static function aufraeumen(\PDO $pdo, ?int $grenze, int $jetzt): void {
+        $pdo->prepare("DELETE FROM dokus WHERE stand = 'offen' AND leer = 1 AND zeit < CAST(? AS INTEGER)")->execute([$jetzt - 86400]);
+        if ($grenze !== null) $pdo->prepare("DELETE FROM dokus WHERE stand = 'fertig' AND seit < CAST(? AS INTEGER)")->execute([$grenze]);
     }
 }

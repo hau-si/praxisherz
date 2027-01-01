@@ -1,0 +1,10 @@
+{
+  "kuehl_werte": {"was": "Kühlschrank: einzelne Messwerte und Berichte des Messgeräts", "einheit": "jahre", "vorgabe": 5, "unbegrenzt": true,
+    "hinweis": "gelöscht werden immer ganze Monate; der Monatsnachweis bleibt"},
+  "brett": {"was": "Schwarzes Brett: abgehängte Mitteilungen mit Anhängen und Lesebestätigungen", "einheit": "jahre", "vorgabe": 1, "unbegrenzt": true},
+  "teamecke": {"was": "Team-Ecke: Danke-Karten, Fragen mit Antworten, Ziehungen, Ziele und Steckbriefe", "einheit": "jahre", "vorgabe": 1, "unbegrenzt": true},
+  "diskussionen": {"was": "Abgeschlossene Diskussionen mit Beiträgen, Umfragen und Unterlagen", "einheit": "jahre", "vorgabe": 2, "unbegrenzt": true, "nach": "{dauer}"},
+  "nachweise": {"was": "Nachweise der internen Fortbildung", "einheit": "jahre", "vorgabe": 10, "min": 4, "unbegrenzt": true, "nach": "{dauer}",
+    "hinweis": "mindestens 4 Jahre, damit Prüfer die Unterweisungen der letzten Jahre sehen"},
+  "import": {"was": "Reste abgebrochener Importe", "einheit": "tage", "vorgabe": 1, "nach": "{dauer}", "fest": "Zwischenablage, wird danach nicht mehr gebraucht"}
+}

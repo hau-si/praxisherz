@@ -131,14 +131,12 @@ final class EinstAnsicht {
         return $o . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button></p></form></section>';
     }
 
-    /** Alle Fristen an einer Stelle: einstellbare im Formular, feste als Satz (Werte wie in lib/sonodienst.py und Auskunft). */
+    /** Wie lange ein Auftrag auf der Warteliste steht; die Löschfristen stehen in der Basis. */
     private static function aufbewahrung(): string {
-        $m = (int)Speicher::wert('behalten_monate', '0');
-        return '<section class="card" id="aufbewahrung" data-symbol="archiv"><h2>Aufbewahrung</h2>' . self::form('aufbewahrung', 'aufbewahrung') . '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit ausgelagert: Die großen Dateien liegen dann nur noch im Netzwerkordner, auf dem Server bleibt eine kleine Vorschau. Die Untersuchung bleibt sichtbar; für den Vergleich holt der Knopf „Bilder holen“ die Bilder in voller Größe zurück (nach einer Woche liegen sie wieder nur im Netzwerkordner). Bitte die Ordner im Netzwerkordner dafür nicht umbenennen oder verschieben.')
-            . '<input name="behalten_monate" inputmode="numeric" maxlength="3" value="' . $m . '"></label>'
-            . '<label>Auftrag bleibt auf der Warteliste (Stunden)<input name="warteliste_stunden" inputmode="numeric" maxlength="2" value="' . (int)Speicher::wert('warteliste_stunden', '16') . '"></label></div>'
-            . ($m > 0 && Speicher::wert('ablage_ziel') === '' ? '<p class="error">Ohne Netzwerkordner bleiben alle Bilder auf dem Server (Einstellungen → Bilder und Netzwerkordner).</p>' : '')
-            . '<p class="hinweis">0 Monate = unbegrenzt. Ausgelagert wird nur, was schon im Netzwerkordner liegt. Untersuchungen und Befunde löscht Sono nie von selbst. Fest eingestellt: von der Warteliste genommene Aufträge 1 Tag, zurückgeholte Bilder 7 Tage, nicht lesbare Dateien vom Gerät 30 Tage.</p>'
+        $unbegrenzt = sono_modul()->fristen()->wert('bilder', Auskunft::bisher()) === null;
+        return '<section class="card" id="aufbewahrung" data-symbol="archiv"><h2>Aufbewahrung</h2><p>Löschfristen stellt ein Admin für alle Module unter <a href="/verwaltung/uebersichten">Einrichtung → Übersichten</a> ein. Untersuchungen und Befunde löscht Sono nie von selbst.</p>'
+            . (!$unbegrenzt && Speicher::wert('ablage_ziel') === '' ? '<p class="error">Ohne Netzwerkordner bleiben alle Bilder auf dem Server (Einstellungen → Bilder und Netzwerkordner).</p>' : '')
+            . self::form('aufbewahrung', 'aufbewahrung') . '<div class="so-felder"><label>Auftrag bleibt auf der Warteliste (Stunden)<input name="warteliste_stunden" inputmode="numeric" maxlength="2" value="' . (int)Speicher::wert('warteliste_stunden', '16') . '"></label></div>'
             . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button></p></form></section>';
     }
 

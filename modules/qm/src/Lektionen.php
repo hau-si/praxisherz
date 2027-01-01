@@ -17,7 +17,6 @@ final class Lektionen {
     /** Bestanden ab so viel Prozent richtig beantworteter Fragen. */
     public const PROZENT = 80;
     /** So viele Jahre bleiben Nachweise. */
-    public const JAHRE = 10;
     public const MONATE = [0 => 'einmal genügt', 6 => 'jedes halbe Jahr', 12 => 'jedes Jahr', 24 => 'alle 2 Jahre', 36 => 'alle 3 Jahre'];
 
     public static function eine(int $id): ?array { return self::tun('SELECT * FROM lektionen WHERE id = ?', [$id])->fetch() ?: null; }
@@ -157,7 +156,8 @@ final class Lektionen {
     }
 
     public static function aufraeumen(?int $jetzt = null): void {
-        $grenze = (int)strtotime('-' . self::JAHRE . ' years', $jetzt ?? time());
+        $grenze = qm_modul()->fristen()->grenze('nachweise', null, $jetzt);
+        if ($grenze === null) return;
         if (self::tun('SELECT 1 FROM lektion_nachweise WHERE am < ? LIMIT 1', [$grenze])->fetchColumn()) self::tun('DELETE FROM lektion_nachweise WHERE am < ?', [$grenze]);
     }
 

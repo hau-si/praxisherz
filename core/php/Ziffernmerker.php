@@ -9,8 +9,6 @@ namespace Praxisherz\Core;
  * Ziffern verraten Gesundheitsangaben (03372 heißt palliativ). Deshalb stehen sie nur hier, nie in patienten.sqlite, Verlauf, Protokoll, Nachrichten oder Austauschdateien.
  */
 final class Ziffernmerker {
-    /** Der längste Blick zurück sind acht Quartale (HZV der TK) vor dem laufenden. */
-    public const QUARTALE = 9;
     /** Ein Assessment nach EBM oder HZV: Ab dem letzten zählt die geriatrische Betreuung. */
     private const ASSESSMENT = ['03360', '03240'];
 
@@ -132,9 +130,9 @@ final class Ziffernmerker {
 
     // ---- Aufräumen ------------------------------------------------------------------------------------------------------------
 
-    public function aufraeumen(int $jetzt): void {
-        $q = Ziffern::quartal(date('Y-m-d', $jetzt)) - self::QUARTALE + 1;          // erstes Quartal, das bleibt
-        $this->tun('DELETE FROM merker WHERE tag < ?', [sprintf('%04d-%02d-01', intdiv($q, 4), $q % 4 * 3 + 1)]);
+    /** $ab = erster Tag, der bleibt (Löschfrist „ziffern“), null = nichts nach Frist löschen. */
+    public function aufraeumen(?string $ab): void {
+        if ($ab !== null) $this->tun('DELETE FROM merker WHERE tag < ?', [$ab]);
         $rids = array_map('intval', array_column($this->alle('SELECT DISTINCT rid FROM merker'), 'rid'));
         foreach (array_diff($rids, Verzeichnis::nochDa($rids, 'patient')) as $rid) $this->tun('DELETE FROM merker WHERE rid = CAST(? AS INTEGER)', [$rid]);
     }

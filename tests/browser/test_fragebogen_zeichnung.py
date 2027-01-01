@@ -58,6 +58,8 @@ class Zeichnung(unittest.TestCase):
         ab = re.search(r"'zeichnung' => '([0-9A-Za-z.-]+)'", (ROOT / 'modules/fragebogen/src/Fachbaustein.php').read_text(encoding='utf-8'))[1]
         with open(f'{cls.tmp}/briefkasten/VERSION', 'w', encoding='utf-8') as f:
             f.write(ab + '\n')
+        with open(f'{cls.tmp}/fristen.json', 'w', encoding='utf-8') as f:        # Löschfristen der Basis: nichts eingestellt
+            json.dump({'fristen': {'format': 1, 'stand': 'ab' * 16, 'werte': {}, 'ruht': False}}, f)
         os.mkdir(f'{cls.tmp}/bk')
         with open(f'{cls.tmp}/bk/config.php', 'w', encoding='utf-8') as f:
             f.write("<?php return ['geheim' => '" + 'a' * 64 + "', 'ticket' => '" + 'b' * 64 + "', 'salz' => '" + 'c' * 32 + "'];")
@@ -90,7 +92,8 @@ class Zeichnung(unittest.TestCase):
 
     def php(self, was, ident='', name=''):
         url = f'http://127.0.0.1:{self.ports["bk"]}'
-        aus = subprocess.run(['php', '-r', PHP, '--', str(ROOT), f'{self.tmp}/module', url, was, ident, name], capture_output=True, text=True, check=False)
+        aus = subprocess.run(['php', '-r', PHP, '--', str(ROOT), f'{self.tmp}/module', url, was, ident, name], capture_output=True, text=True, check=False,
+                             env=dict(os.environ, PRAXISHERZ_FRISTEN_DATEI=f'{self.tmp}/fristen.json'))
         self.assertEqual((aus.returncode, aus.stderr), (0, ''), aus.stdout[-2000:])
         return json.loads(aus.stdout)
 

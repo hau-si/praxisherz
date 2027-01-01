@@ -1,0 +1,7 @@
+{
+  "bilder": {"was": "Bilder auf dem Server (danach nur noch im Netzwerkordner)", "einheit": "monate", "vorgabe": 0, "min": 1, "unbegrenzt": true, "hinweis": "ausgelagert wird nur, was schon im Netzwerkordner liegt; eine kleine Vorschau und der Befund bleiben"},
+  "geholt": {"was": "Aus dem Netzwerkordner zurückgeholte Bilder", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "fehler": {"was": "Nicht lesbare Dateien vom Gerät", "einheit": "tage", "vorgabe": 30, "min": 1, "unbegrenzt": true, "hinweis": "zusammen höchstens 2 GB, die ältesten gehen zuerst"},
+  "kennungen": {"was": "Unbekannte Messwert-Kennungen der Geräte", "einheit": "tage", "vorgabe": 30, "fest": "Merkzettel zum Zuordnen; kommt beim nächsten Messbericht von selbst wieder"},
+  "abgebrochen": {"was": "Von der Warteliste genommene Aufträge", "einheit": "tage", "vorgabe": 1, "fest": "ohne Untersuchung gibt es nichts aufzuheben"}
+}

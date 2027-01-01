@@ -51,7 +51,7 @@ Karte verloren: in der Liste entfernen. Sie meldet dann niemanden mehr an.
 - Kontaktkarten im selben Leser (z. B. ein Praxisausweis) fasst Praxisherz nicht an: Nur kontaktlose Karten bekommen Befehle.
 - Protokoll: Abgelehnte, angelernte und entfernte Karten (`karte-abgelehnt`, `karte-angelernt`, `karte-entfernt`) stehen im Änderungsprotokoll. Der Alltag
   (`karte-aufgelegt`, `karte-ok`, `karte-abgenommen`, `sichtschutz-auf`, `karte-stempel`) steht getrennt in einer Datei je Tag
-  (`/var/lib/praxisherz/core/karten-protokoll`), ist nach 7 Tagen weg und kommt weder in die Datensicherung noch in die Kopie vor Updates. Beides zeigt
+  (`/var/lib/praxisherz/core/karten-protokoll`), ist nach 7 Tagen weg (Vorgabe; einstellbar unter Einrichtung → Übersichten, höchstens 90 Tage, sonst entstünde ein Bewegungsbild) und kommt weder in die Datensicherung noch in die Kopie vor Updates. Beides zeigt
   Einrichtung → Sicherheit → Protokoll. Stempel und Zeiterfassung lesen diese Dateien nicht.
 - Am PC (`starter.log`) stehen Kartenzeilen ohne Namen und sind nach 7 Tagen weg.
 - „Zuletzt benutzt“ in der Kartenliste ist auf den Tag genau. Die laufende Prüfung liegt nur im Arbeitsspeicher; nach einem Neustart mitten im Auflegen

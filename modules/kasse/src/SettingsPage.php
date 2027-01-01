@@ -244,7 +244,7 @@ final class SettingsPage {
     private function log(): InboxLog { return new InboxLog($this->config()->get('app', 'state_dir')); }
     private function rejectedPdf(string $id): string {
         $file = $this->log()->pdfPath($id);
-        if ($file === null) throw new Problem('Diese Rechnung liegt nicht mehr zur Nachbearbeitung vor (nach ' . InboxLog::KEEP_DAYS . ' Tagen wird sie gelöscht). Bitte in T2med erneut drucken.', 404);
+        if ($file === null) throw new Problem('Diese Rechnung liegt nicht mehr zur Nachbearbeitung vor' . (($wann = Aufbewahrung::nichtErkannt()) === '' ? '' : ' (' . $wann . ')') . '. Bitte in T2med erneut drucken.', 404);
         return $file;
     }
     /** Bildausschnitte und Vorschläge für eine abgelehnte Rechnung. */

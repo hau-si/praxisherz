@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul qm: interne Fortbildung (Wissenscheck, Nachweise, Ablauf), Lesepfade und Wundstandard (Freigabe). Alle Daten erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzQm\{Dokumente, Lektionen, Lesepfade, Speicher, Wunde};
 date_default_timezone_set('Europe/Berlin');
 
@@ -105,7 +107,7 @@ Lektionen::loeschen($l);
 check((int)$pdo->query('SELECT COUNT(*) FROM lektion_nachweise')->fetchColumn() === 4 && Lektionen::fragen($l) === [], 'Nachweise überleben die Lektion');
 Lektionen::aufraeumen();
 check((int)$pdo->query('SELECT COUNT(*) FROM lektion_nachweise')->fetchColumn() === 4, 'Frist noch nicht um');
-Lektionen::aufraeumen((int)strtotime('+' . Lektionen::JAHRE . ' years +1 day'));
+Lektionen::aufraeumen((int)strtotime('+10 years +20 days'));
 check((int)$pdo->query('SELECT COUNT(*) FROM lektion_nachweise')->fetchColumn() === 0, 'nach der Frist gelöscht');
 
 // ---- Wundstandard ---------------------------------------------------------------------------------------------------------------------

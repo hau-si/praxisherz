@@ -1,0 +1,6 @@
+{
+  "auftraege": {"was": "Erledigte Beispiel-Aufträge", "einheit": "tage", "vorgabe": 30, "min": 7, "unbegrenzt": true, "hinweis": "mindestens 7 Tage, damit Rückfragen noch beantwortet werden können"},
+  "statistik": {"was": "Zahlen je Monat (ohne Patienten)", "einheit": "monate", "vorgabe": 24, "min": 3, "unbegrenzt": true},
+  "anmeldungen": {"was": "Anmeldungen am Beispielgerät", "einheit": "tage", "vorgabe": 7, "min": 1, "max": 90, "hinweis": "höchstens 90 Tage, sonst entstünde ein Bewegungsbild der Mitarbeiter"},
+  "zwischenablage": {"was": "Reste abgebrochener Importe", "einheit": "tage", "vorgabe": 1, "fest": "Zwischenablage, wird danach nicht mehr gebraucht"}
+}

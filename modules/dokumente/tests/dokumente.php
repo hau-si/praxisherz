@@ -6,6 +6,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Akte, AufgabenModul, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Uebergabe, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -1221,7 +1223,7 @@ check(file_get_contents("$dir/kaputt.pdf") === "%PDF-1.4\nnichts" && !glob("$dir
 // --- 14 Tage nur mit bestätigter Annahme durch T2med und nur, wenn nichts mehr auf das Dokument verweist ---
 $wahl = Speicher::eigen('aufbewahren') ? Speicher::wert('aufbewahren') : null;
 Speicher::vergessen('aufbewahren');
-check(Speicher::wert('aufbewahren') === '30' && !Speicher::eigen('aufbewahren'), 'Vorgabe');
+check(Speicher::fristBisher('aufbewahren') === null, 'nichts eingestellt');
 $vor = static fn(int $tage): int => time() - $tage * 86400;
 $fall = static function (string $name, array $felder = []) use ($vor): int {
     $id = Dokumente::anlegen('scan', dk_text_pdf([['Aufbewahrung ' . $name]]), $name);
@@ -1255,7 +1257,7 @@ foreach (['0', '30', '90'] as $t) {
     Dokumente::aufraeumen();
     check(Dokumente::eins($e) !== null, "eigene Frist $t geht vor");
 }
-check(isset($auskunft()['Erledigte Dokumente']) && !isset($auskunft()['Alle anderen erledigten Dokumente']), 'eigene Frist: eine Zeile');
+check($auskunft()['Erledigte Dokumente, deren Annahme T2med bestätigt hat'] === '90 Tagen' && $auskunft()['Alle anderen erledigten Dokumente'] === '90 Tagen', 'frühere eigene Frist gilt für beide Zeilen');
 if ($wahl === null) Speicher::vergessen('aufbewahren'); else Speicher::setzen('aufbewahren', $wahl);
 check(!array_key_exists('text', Dokumente::liste('', '', '')[0]), 'Listen ohne den erkannten Text');
 // Reste abgebrochener Läufe: nach einem Tag weg, auch mit Unterordnern; ein Ordner mit frischer Datei und Ziele von Verweisen bleiben

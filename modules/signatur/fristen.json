@@ -1,0 +1,5 @@
+{
+  "vorgaenge": {"was": "Abgeschlossene und abgebrochene Vorgänge", "einheit": "tage", "vorgabe": 30, "min": 7, "unbegrenzt": true, "hinweis": "mindestens 7 Tage, damit ein unterschriebenes Dokument noch nachgedruckt oder erneut abgelegt werden kann"},
+  "stiftdaten": {"was": "Stiftdaten der Unterschrift", "einheit": "tage", "vorgabe": 30, "nach": "spätestens {frist}", "fest": "biometrische Daten, lesbar nur vorübergehend auf dem Server; verschlüsselt im PDF bleiben sie mit dem Dokument"},
+  "einwilligungen": {"was": "Abgelaufene Einwilligungen", "einheit": "jahre", "vorgabe": 1, "min": 1, "unbegrenzt": true, "nach": "{dauer} nach dem Ablauf", "hinweis": "gilt auch für die Datenschutz-Unterschriften im Modul Fragebogen"}
+}

@@ -17,8 +17,8 @@ final class Seite {
     /** So viele Zeilen aus der Kasse höchstens; app.js und Laborauftraege::ZEILEN_MAX in der Kasse gleich halten */
     public const MAX_LEISTUNGEN = 60;
     public const MAX_TEXT = 20000;
-    /** Wie lange abgeschlossene Vorgänge (übertragen, abgebrochen) aufbewahrt werden, in Tagen. */
-    public const AUFBEWAHRUNG_TAGE = 30;
+    /** So lange bleiben lesbare Stiftdaten abgeschlossener Vorgänge höchstens, in Tagen (fest; gleich wie „stiftdaten“ in fristen.json) */
+    public const STIFT_TAGE = 30;
 
     /** Mustertexte beim ersten Start. Nur Beispiele: vor Gebrauch von der Praxis (ggf. juristisch) prüfen lassen. */
     public static function muster(): array {
@@ -915,18 +915,37 @@ final class Seite {
         if ($neu === 'unterschrieben') Vertrag::melden($v);
     }
 
-    /** Entfernt abgeschlossene Vorgänge nach der Aufbewahrungszeit; Patientendaten sollen nicht länger als nötig liegen. */
+    /**
+     * Entfernt abgeschlossene Vorgänge und abgelaufene Einwilligungen nach ihren Löschfristen (fristen.json, eingestellt unter Einrichtung → Übersichten; null = nichts löschen).
+     * Die Stiftdaten (biometrisch) gehen spätestens nach STIFT_TAGE, auch wenn der Vorgang länger bleibt; verschlüsselt (.nachweis, im PDF) bleiben sie mit ihm.
+     */
     public static function aufraeumen(?int $jetzt = null): int {
-        $grenze = ($jetzt ?? time()) - self::AUFBEWAHRUNG_TAGE * 86400;
-        $alt = self::pdo()->prepare('SELECT id FROM vorgaenge WHERE status IN ("uebertragen","abgebrochen") AND erstellt < ?');
-        $alt->execute([$grenze]);
-        $ids = array_map('intval', $alt->fetchAll(\PDO::FETCH_COLUMN));
-        $st = self::pdo()->prepare('DELETE FROM vorgaenge WHERE status IN ("uebertragen","abgebrochen") AND erstellt < ?');
-        $st->execute([$grenze]);
-        foreach ($ids as $id) self::dateienLoeschen($id);
-        // Abgelaufene Einwilligungen ein Jahr nach dem Ablauf entfernen (Datensparsamkeit; bis dahin „abgelaufen“ anzeigen).
-        self::pdo()->prepare('DELETE FROM einwilligungen WHERE bis < ?')->execute([($jetzt ?? time()) - 365 * 86400]);
-        return $st->rowCount();
+        $jetzt ??= time();
+        $f = sg_modul()->fristen();
+        $alt = static function (int $grenze): array {
+            $s = self::pdo()->prepare('SELECT id FROM vorgaenge WHERE status IN ("uebertragen","abgebrochen") AND erstellt < CAST(? AS INTEGER)');
+            $s->execute([$grenze]);
+            return array_map('intval', $s->fetchAll(\PDO::FETCH_COLUMN));
+        };
+        $n = 0;
+        if (($grenze = $f->grenze('vorgaenge', null, $jetzt)) !== null) foreach ($alt($grenze) as $id) {
+            $weg = self::pdo()->prepare('DELETE FROM vorgaenge WHERE id = ? AND status IN ("uebertragen","abgebrochen") AND erstellt < CAST(? AS INTEGER)');
+            $weg->execute([$id, $grenze]);
+            if ($weg->rowCount() === 0) continue;       // eben wieder aufgenommen
+            self::dateienLoeschen($id);
+            $n++;
+        }
+        $stift = glob(self::unterschriftenOrdner() . '/*.sdb') ?: [];
+        if ($stift) {
+            $ids = array_flip($alt($jetzt - self::STIFT_TAGE * 86400));
+            foreach ($stift as $datei) if (isset($ids[(int)basename($datei)])) @unlink($datei);
+        }
+        if (($grenze = $f->grenze('einwilligungen', null, $jetzt)) !== null) {
+            $da = self::pdo()->prepare('SELECT 1 FROM einwilligungen WHERE bis < CAST(? AS INTEGER) LIMIT 1');       // erst lesen: Schreiben sperrt die Datenbank
+            $da->execute([$grenze]);
+            if ($da->fetchColumn()) { $da->closeCursor(); self::pdo()->prepare('DELETE FROM einwilligungen WHERE bis < CAST(? AS INTEGER)')->execute([$grenze]); }
+        }
+        return $n;
     }
 
     /** Ob der T2med-Kontext eines Vorgangs noch gültig ist (T2med hält ihn höchstens 4 Stunden). */
@@ -949,8 +968,8 @@ final class Seite {
              'hint' => $musterOffen > 0 ? 'Die mitgelieferten Mustertexte sind nur Beispiele. Bitte prüfen und für Ihre Praxis ändern oder abschalten.' : 'Alle aktiven Vorlagen wurden von der Praxis bearbeitet.',
              'link' => '/signatur/editor'],
             ['title' => 'Stiftdaten verschlüsselt im PDF', 'optional' => true, 'state' => self::stiftImPdf() && self::stiftKennung() === '' ? 'open' : 'done',
-             'hint' => !self::stiftImPdf() ? 'Abgeschaltet: Die Stiftdaten werden mit dem Vorgang nach ' . self::AUFBEWAHRUNG_TAGE . ' Tagen gelöscht.'
-                 : (self::stiftKennung() === '' ? 'Dafür muss die Datensicherung eingerichtet sein. Bis dahin gehen die Stiftdaten der Unterschriften nach ' . self::AUFBEWAHRUNG_TAGE . ' Tagen verloren.'
+             'hint' => !self::stiftImPdf() ? 'Abgeschaltet: Die Stiftdaten werden mit dem Vorgang gelöscht, spätestens nach ' . self::STIFT_TAGE . ' Tagen.'
+                 : (self::stiftKennung() === '' ? 'Dafür muss die Datensicherung eingerichtet sein. Bis dahin gehen die Stiftdaten der Unterschriften spätestens nach ' . self::STIFT_TAGE . ' Tagen verloren.'
                  : 'Der Nachweis bleibt so lange wie das Dokument; zu öffnen nur mit dem Schlüsselblatt.'), 'link' => '/signatur/einstellungen#stiftdaten'],
         ];
     }

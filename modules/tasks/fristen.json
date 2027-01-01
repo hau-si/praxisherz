@@ -1,0 +1,12 @@
+{
+  "notizen": {"was": "Erledigte Notizen der Pinnwand", "einheit": "tage", "vorgabe": 30, "unbegrenzt": true},
+  "bestellungen": {"was": "Bestellte Artikel (Verlauf)", "einheit": "tage", "vorgabe": 180, "min": 14, "unbegrenzt": true,
+    "hinweis": "mindestens 14 Tage, weil die Bestellliste so lange vor doppelten Bestellungen warnt"},
+  "auftraege": {"was": "Erledigte Aufträge und gelesene Nachrichten im Team", "einheit": "tage", "vorgabe": 30, "min": 7, "unbegrenzt": true,
+    "hinweis": "mindestens 7 Tage, weil Erledigtes so lange bei der Person steht, die es verschickt hat"},
+  "nachrichten": {"was": "Nachrichten im Team, die nicht alle gelesen haben", "einheit": "tage", "vorgabe": 90, "min": 7, "unbegrenzt": true},
+  "erledigt": {"was": "Abgehakte Aufgaben und Messwerte", "einheit": "jahre", "vorgabe": 3, "min": 2, "unbegrenzt": true,
+    "hinweis": "mindestens 2 Jahre, weil jährliche Aufgaben den letzten Durchgang brauchen"},
+  "wahl": {"was": "Arbeitsplatzwahl je Tag", "einheit": "tage", "vorgabe": 400, "min": 7, "unbegrenzt": true},
+  "uebernahme": {"was": "Übernommene Aufgaben Abwesender", "einheit": "tage", "vorgabe": 14, "fest": "gilt nur für den jeweiligen Tag und wird danach nicht mehr gebraucht"}
+}

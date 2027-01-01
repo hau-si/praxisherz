@@ -233,23 +233,22 @@ final class App {
         $this->db->query("DELETE FROM visits WHERE patient_id='' AND expires_at < ? AND id NOT IN (SELECT visit_id FROM launch_tickets) AND id NOT IN (SELECT visit_id FROM visit_access)", [$jetzt]);
     }
 
-    /** So lange nach dem Ende der Sitzung bleiben Aufrufe der Kasse ohne jede Zahlung stehen (Name, Geburtsdatum, Anschrift). */
-    public const BESUCH_TAGE = 90;
     private const BESUCHE_JE_LAUF = 2000;
 
     /**
-     * Aufrufe, zu denen nie eine Zahlung begann, nach BESUCH_TAGE löschen (Zeitdienst, einmal am Tag). Jede Zeile in payments zählt, auch gescheitert,
+     * Aufrufe, zu denen nie eine Zahlung begann, nach der Löschfrist „besuche“ löschen (Zeitdienst, einmal am Tag). Jede Zeile in payments zählt, auch gescheitert,
      * abgebrochen oder storniert. Liegt zu einem Aufruf noch ein Dokument bei Signatur (signatur_offen), bleibt er: Seine Ablage verweist darauf.
      * Auch ein Aufruf mit vermerkter Unterschrift (signiert_at) bleibt: Der Vermerk ist ein Nachweis.
      */
     public function besucheAufraeumen(?int $jetzt = null): int {
         $jetzt ??= time();
         $tag = date('Y-m-d', $jetzt);
+        if (($grenze = Aufbewahrung::grenze('besuche', $jetzt)) === null) return 0;
         if (($this->db->one("SELECT value FROM settings WHERE key='besuche_aufgeraeumt'")['value'] ?? '') === $tag) return 0;
-        return $this->db->transaction(function () use ($jetzt, $tag): int {
+        return $this->db->transaction(function () use ($jetzt, $tag, $grenze): int {
             $weg = array_column($this->db->query('SELECT id FROM visits WHERE expires_at < ? AND signatur_offen = 0 AND signiert_at = 0
                 AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.visit_id = visits.id) LIMIT ' . self::BESUCHE_JE_LAUF,
-                [$jetzt - self::BESUCH_TAGE * 86400])->fetchAll(), 'id');
+                [$grenze])->fetchAll(), 'id');
             foreach (array_chunk($weg, 500) as $ids) {
                 $platz = implode(',', array_fill(0, count($ids), '?'));
                 foreach (['launch_tickets WHERE visit_id', 'visit_access WHERE visit_id', 'visits WHERE id'] as $wo) $this->db->query("DELETE FROM $wo IN ($platz)", $ids);
@@ -1025,8 +1024,8 @@ final class App {
      */
     public function rechnungPdf(string $art, string $id): string {
         if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
-        $tage = (int)$this->config->get('invoice_inbox', 'max_age_days', 14);
-        $weg = new Problem('Die T2med-Rechnung liegt nicht mehr vor (sie bleibt ' . $tage . ' Tage gespeichert). Bitte in T2med erneut drucken.', 404);
+        $tage = Aufbewahrung::rechnungenText($this->config);
+        $weg = new Problem('Die T2med-Rechnung liegt nicht mehr vor' . ($tage === 'unbegrenzt' ? '' : ' (sie bleibt ' . $tage . ' gespeichert)') . '. Bitte in T2med erneut drucken.', 404);
         if ($art === 'e') {
             return RechnungPdf::lesen($this->db, $id) ?? throw $weg;
         }
@@ -1614,7 +1613,7 @@ final class App {
     /** Gelesene Rechnung speichern (getrennt vom PDF-Lesen, damit testbar). */
     public function storeInvoice(array $invoice, ?string $pdf = null, bool $viaLetter = false): array {
         if (!$viaLetter && !$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
-        // Die Original-PDF bleibt höchstens so lange wie der Eingang (invoice_inbox.max_age_days, Vorgabe 14 Tage) – zum Nachdruck aus den Vorgängen
+        // Die Original-PDF bleibt höchstens bis zur Löschfrist der Rechnungen (Aufbewahrung::rechnungen, Vorgabe 14 Tage) – zum Nachdruck aus den Vorgängen
         // (Wunsch des Nutzers 11.12.2026), für Ablage, Praxisdrucker, Post und E-Mail. Danach löscht purgeInbox() sie.
         $keep = $pdf;
         $id = self::id();
@@ -1775,13 +1774,13 @@ final class App {
     }
     /** Räumt alte Rechnungen auf; Briefe, die noch auf ihre Bestätigung warten, bleiben samt PDF, bis jemand entscheidet. */
     private function purgeInbox(): void {
-        $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
+        if (($limit = Aufbewahrung::rechnungen($this->config)) === null) return;
         // Nur nie kassierte Einträge löschen; Zahlungen behalten ihre Zuordnung.
         // Per Post (Letterxpress) versandte Rechnungen bleiben für die Vorgänge und die Buchhaltung stehen.
         $this->db->query("DELETE FROM invoice_inbox WHERE (received_at < ? OR superseded_at < ?) AND lxp_status='' AND brief_wartet IS NULL AND id NOT IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL)", [$limit, $limit]);
         $this->db->query("UPDATE invoice_inbox SET pdf=NULL WHERE pdf IS NOT NULL AND received_at < ? AND lxp_status<>''", [$limit]);
         // Bezahlte, aber nie abgeschlossene Vorgänge: Original-PDF nach Ablauf der Frist ebenfalls löschen.
-        // Ausnahme: Die Buchhaltung braucht die PDF noch (DATEV bzw. Lexware Office mit PDF, höchstens 100 Tage).
+        // Ausnahme: Die Buchhaltung braucht die PDF noch (DATEV bzw. Lexware Office mit PDF, höchstens bis zur Löschfrist „buchhaltung_pdf“).
         $buch = $this->buchhaltung();
         foreach ($this->db->query("SELECT id FROM invoice_inbox WHERE pdf IS NOT NULL AND received_at < ? AND id IN (SELECT inbox_id FROM payments WHERE inbox_id IS NOT NULL AND payment_status='successful')", [$limit])->fetchAll() as $r) {
             if (!$buch->pdfGebraucht($r['id'], time()) && !$this->briefe->wartet($r['id'])) $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$r['id']]);
@@ -3195,14 +3194,15 @@ final class App {
     /** Original-PDF löschen, sobald Ablage und Druck erledigt sind (bzw. nicht vorgesehen). */
     private function releaseInboxPdf(string $inboxId): void {
         $row = $this->db->one('SELECT export_status, received_at FROM invoice_inbox WHERE id=?', [$inboxId]);
-        // Zum Nachdruck bleibt die PDF bis zum Ende der Frist des Eingangs; danach räumt purgeInbox() auf.
-        if ($row && (int)$row['received_at'] >= time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400) return;
+        // Zum Nachdruck bleibt die PDF bis zur Löschfrist der Rechnungen; danach räumt purgeInbox() auf.
+        $limit = Aufbewahrung::rechnungen($this->config);
+        if ($limit === null || ($row && (int)$row['received_at'] >= $limit)) return;
         // Bis zum Abschluss (Akteneintrag) bleibt die PDF für Nachdrucke erhalten.
         $paid = $this->db->one("SELECT p.auto_print,p.print_status FROM payments p JOIN visits v ON v.id=p.visit_id WHERE p.inbox_id=? AND p.payment_status='successful' AND v.completed_at IS NOT NULL LIMIT 1", [$inboxId]);
         if (!$row || !$paid) return;
         $exportDone = !$this->export->enabled() || $row['export_status'] === 'done';
         $printDone = !$paid['auto_print'] || in_array($paid['print_status'], ['done', 'simulated'], true);
-        // Für DATEV bzw. Lexware Office mit PDF bleibt die Rechnung bis zur Übertragung (höchstens 100 Tage).
+        // Für DATEV bzw. Lexware Office mit PDF bleibt die Rechnung bis zur Übertragung (höchstens bis zu ihrer Löschfrist).
         if ($exportDone && $printDone && !$this->buchhaltung()->pdfGebraucht($inboxId, time())) {
             $this->db->query('UPDATE invoice_inbox SET pdf=NULL WHERE id=?', [$inboxId]);
             RechnungPdf::weg($this->db, $inboxId);

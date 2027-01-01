@@ -63,6 +63,11 @@ ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device F
 GOOGLE_SPOOL = Path(E('PRAXISHERZ_GOOGLE_SPOOL', '/var/spool/praxisherz/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
 # Hinweise an einzelne Arbeitsplätze (arbeitsplatz): das Modul legt <Arbeitsplatz>.json ab, die Basis (ph-core) liest sie für den Agent.
 ARBEITSPLATZ_SPOOL = Path(E('PRAXISHERZ_ARBEITSPLATZ_SPOOL', '/var/spool/praxisherz/arbeitsplatz'))
+# Zentrale Löschfristen (Einrichtung → Übersichten): bewusst eine eigene Datei. Eine ältere Basis, die konfiguration.json neu schreibt, darf sie nicht verlieren,
+# sonst gälten nach dem nächsten Update plötzlich wieder die kürzeren Vorgaben.
+FRISTEN = ETC / 'fristen.json'
+# Legt sicherung.py nach dem Zurückspielen an; solange sie da ist, löscht niemand etwas nach Frist. Die Basis entfernt sie, wenn ein Admin bestätigt.
+FRISTEN_RUHEN = DATEN / 'core' / 'fristen-ruhen'
 GOOGLE_STAND = ETC / 'google'                        # Stand der Beiträge je Modul (root:ph-<id>, 0640; ohne Inhalte)
 ABLAGE_PUB = Path(E('PRAXISHERZ_ABLAGE_SCHLUESSEL', '/var/lib/praxisherz/ablage/.ssh/id_ed25519') + '.pub')
 OPENSSL = E('PRAXISHERZ_OPENSSL', '/usr/bin/openssl')
@@ -813,6 +818,46 @@ def set_zeiten(config: dict, d: dict) -> None:
     config['zeiten'] = d
 
 
+FRISTEN_MAX = 300
+FRISTEN_SCHLUESSEL = re.compile(r'[a-z0-9-]{1,30}\.[a-z0-9_-]{1,40}')
+FRISTEN_WERT_MAX = 36500
+
+
+def fristen_pruefen(d) -> dict:
+    """Paket aus Fristen::paket (PHP): {"format": 1, "stand", "werte": {"<modul>.<name>": {"wert", "ab", "vorher"}}}. Nur Zahlen; im Zweifel ablehnen."""
+    def zahl(x, hoechstens: int) -> bool:
+        return type(x) is int and 0 <= x <= hoechstens
+
+    if not isinstance(d, dict) or set(d) != {'format', 'stand', 'werte'} or type(d['format']) is not int or d['format'] != 1:
+        raise Fehler('Löschfristen: Aufbau ungültig.')
+    if not isinstance(d['stand'], str) or not re.fullmatch(r'[0-9a-f]{16,64}', d['stand']):
+        raise Fehler('Löschfristen: Stand ungültig.')
+    if not isinstance(d['werte'], dict) or len(d['werte']) > FRISTEN_MAX:
+        raise Fehler('Löschfristen: Aufbau ungültig.')
+    for k, e in d['werte'].items():
+        if not isinstance(k, str) or not FRISTEN_SCHLUESSEL.fullmatch(k) or not isinstance(e, dict) or set(e) != {'wert', 'ab', 'vorher'}:
+            raise Fehler('Löschfristen: Aufbau ungültig.')
+        if not zahl(e['wert'], FRISTEN_WERT_MAX) or not zahl(e['ab'], 9_999_999_999) or not (e['vorher'] is None or zahl(e['vorher'], FRISTEN_WERT_MAX)):
+            raise Fehler('Löschfristen: Wert ungültig.')
+    return d
+
+
+def set_fristen(d: dict) -> None:
+    _write(FRISTEN, fristen_pruefen(d), 0o600)
+
+
+def fristen_fuer_module() -> dict:
+    """Was jedes Modul bekommt. Ruht, solange nach dem Zurückspielen niemand bestätigt hat oder die eigene Datei nicht stimmt: Dann wird nichts gelöscht."""
+    ruht = os.path.lexists(FRISTEN_RUHEN)
+    try:
+        d = fristen_pruefen(json.loads(FRISTEN.read_text(encoding='utf-8')))
+    except FileNotFoundError:
+        d = {'stand': '', 'werte': {}}                     # noch nie etwas eingestellt: Jedes Modul bleibt bei seinen bisherigen Fristen
+    except (OSError, ValueError, Fehler):
+        d, ruht = {'stand': '', 'werte': {}}, True
+    return {'format': 1, 'stand': d['stand'], 'werte': d['werte'], 'ruht': ruht}
+
+
 # Felder des Pakets aus Texte::paket (PHP) – gleich halten (Test test_texte.py).
 TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'rueck', 'nennen', 'uebernommen'}
 # Was Nachrichten nennen dürfen (Texte::NENNEN).
@@ -1014,6 +1059,7 @@ def distribute(config: dict) -> list[str]:
     wanted = set()
     senden = []                                         # Module mit Nachrichten-Ausgang (Verbindung „nachrichten“)
     fragen = []                                         # Module mit KI-Ausgang (Verbindung „ki“)
+    fristen = fristen_fuer_module()
     for m in registry():
         mid = m['module']['id']
         group = f'ph-{mid}'
@@ -1024,9 +1070,7 @@ def distribute(config: dict) -> list[str]:
         if not key.exists():
             _write(key, secrets.token_hex(32) + '\n', 0o640, group)
         ids = [c['id'] for c in m.get('connections', [])]
-        if not ids:
-            continue
-        out = {}
+        out: dict = {'fristen': fristen}                  # für jedes Modul, auch ohne Verbindungen: Ohne diese Angabe löscht es nichts
         zugang = zugang_von(config, mid)
         if 't2med' in ids or 't2med_geraet' in ids:
             out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'gdt', 'aufruf', 'ohne')}
@@ -1704,6 +1748,8 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
            # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
            'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
+    out['fristen'] = {k: w for k, w in fristen_fuer_module().items() if k in ('stand', 'ruht')}
+    out['fristen_fehler'] = old.get('fristen_fehler') if isinstance(old.get('fristen_fehler'), dict) else None
     out.update(extra or {})
     _write(STATE / 'status.json', out, 0o644)
     return out
@@ -1782,8 +1828,8 @@ def _handle(raw: bytes | None) -> None:
     except (Fehler, ablage.Fehler, t2med_geraet.Fehler, ValueError, TypeError, KeyError) as e:
         msg = str(e) if isinstance(e, (Fehler, ablage.Fehler, t2med_geraet.Fehler)) else 'Anfrage ungültig.'
         extra = {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}}
-        if isinstance(req, dict) and req.get('action') == 'zeiten':
-            extra['zeiten_fehler'] = {'meldung': msg[:300], 'zeit': int(time.time())}
+        if isinstance(req, dict) and req.get('action') in ('zeiten', 'fristen'):
+            extra[req['action'] + '_fehler'] = {'meldung': msg[:300], 'zeit': int(time.time())}
         view(config, extra)
 
 
@@ -2111,6 +2157,10 @@ def dispatch(config: dict, req: dict) -> str:
             save(config)
         view(config, {'hinweise': distribute(config), 'zeiten_fehler': None})
         return meldung
+    if action == 'fristen':
+        set_fristen(d)
+        view(config, {'hinweise': distribute(config), 'fristen_fehler': None})
+        return 'Löschfristen an die Module verteilt.'
     if action == 'google':
         if req.get('loeschen') is True:
             config['google'] = None

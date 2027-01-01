@@ -1,0 +1,8 @@
+{
+  "quartale": {"was": "Quartale aus Dateien und aus der T2med-Sicherung (Summen je Ziffer, ohne Patienten) und Zahlen zum Quartal", "einheit": "jahre", "vorgabe": 0, "min": 3, "unbegrenzt": true,
+    "hinweis": "mindestens 3 Jahre, sonst fehlt der Vergleich mit dem Vorjahr; dazu gehören Bescheide, Zahlen der Prüfungsstelle und „Nachmelden“"},
+  "bogenangaben": {"was": "Angaben der Patienten zu Vorarzt und Vorsorge, ohne neue Angabe", "einheit": "jahre", "vorgabe": 10, "min": 10, "unbegrenzt": true,
+    "hinweis": "mindestens 10 Jahre, weil die Vorsorge danach rechnet (die Darmspiegelung zählt zehn Jahre)"},
+  "hinweise": {"was": "Hinweise je Patient und die Angaben dazu aus der T2med-Sicherung (nur der letzte Stand); beim Ausschalten sofort", "einheit": "tage", "vorgabe": 30, "nach": "{frist} ohne neue Lieferung",
+    "fest": "ohne neue Lieferung sind die Hinweise veraltet und wären falsch"}
+}

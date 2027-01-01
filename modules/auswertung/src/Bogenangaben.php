@@ -16,8 +16,6 @@ final class Bogenangaben {
     public const WECHSEL = ['ebm-chroniker-wechsel', 'ebm-chroniker-h-fehlt'];
     private const NAME = 'bogen.angaben';
     private const ZWECK = 'auswertung-bogen';
-    /** Nach so vielen Jahren ohne neue Angabe gelöscht */
-    private const JAHRE = 10;
     /** JJJJ-MM, JJJJ, -JJJJ (in diesem Jahr oder früher) oder nie */
     private const WANN = '/^((19|20)\d\d(-(0[1-9]|1[0-2]))?|-(19|20)\d\d|nie)$/D';
     /** Feld → [Name, erlaubte Werte; '' = Zeitpunkt, ab welchem Alter danach gefragt wird] */
@@ -153,15 +151,20 @@ final class Bogenangaben {
         return $aus;
     }
 
-    /** Einmal am Tag: Verstorbene, nach zehn Jahren ohne neue Angabe, und wer seit 30 Tagen nicht mehr im Verzeichnis steht (gelöscht); wer nie darin stand, bleibt */
+    /** Tag der letzten Angabe, danach richtet sich die Löschfrist */
+    private static function zuletzt(array $x): string { return max(['', ...array_column($x['boegen'], 'tag'), ...array_column($x['hand'], 'tag')]); }
+    /** Für den Platzbedarf der Löschfrist. @return \Generator<array{0:int, 1:int}> */
+    public static function posten(\PraxisherzModul $k): \Generator { foreach (self::roh($k) as $x) if (($t = self::zuletzt($x)) !== '') yield [(int)strtotime($t), (int)(strlen((string)json_encode($x)) * 4 / 3)]; }
+
+    /** Einmal am Tag: Verstorbene, nach der Löschfrist „bogenangaben“ ohne neue Angabe, und wer seit 30 Tagen nicht mehr im Verzeichnis steht (gelöscht); wer nie darin stand, bleibt */
     public static function pflege(\PraxisherzModul $k): void {
         if (!self::da()) return;
         Speicher::schreiben(static function () use ($k): void {
-            $alt = $l = self::roh($k); $tot = Personen::verstorben(); $heute = Quartal::heute(); $ab = ((int)substr($heute, 0, 4) - self::JAHRE) . substr($heute, 4);
+            $alt = $l = self::roh($k); $tot = Personen::verstorben(); $heute = Quartal::heute(); $ab = $k->fristen()->tag('bogenangaben', null, Quartal::jetzt());
             $p = Personen::da() ? Personen::namen(array_map(strval(...), array_keys($l))) : null; $monat = (new \DateTimeImmutable($heute))->modify('-30 days')->format('Y-m-d');
             foreach ($l as $nr => $x) {
                 if ($p) { if (isset($p[$nr])) { unset($l[$nr]['fehlt']); if ($x['geb'] === '') $l[$nr]['geb'] = $p[$nr]['geburt']; } elseif ($x['geb'] !== '') $l[$nr]['fehlt'] ??= $heute; }
-                if (isset($tot[$nr]) || max(['', ...array_column($x['boegen'], 'tag'), ...array_column($x['hand'], 'tag')]) < $ab || ($l[$nr]['fehlt'] ?? $heute) < $monat) unset($l[$nr]);
+                if (isset($tot[$nr]) || ($ab !== null && self::zuletzt($x) < $ab) || ($l[$nr]['fehlt'] ?? $heute) < $monat) unset($l[$nr]);
             }
             if ($l !== $alt) self::ablegen($k, $l);
         });

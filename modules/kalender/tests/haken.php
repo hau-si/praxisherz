@@ -48,7 +48,6 @@ namespace PraxisherzKalender {
             public static function an(): bool { return false; }
             public static function zeile(\PraxisherzModul $k, array $patient): string { return '<i>zaehler' . $patient['nummer'] . '</i>'; }
             public static function loeschen(): void { Gerufen::$l[] = ['zaehler']; }
-            public static function fristen(): array { return [['was' => 'Zähler', 'nach' => '12 Monaten', 'link' => '']]; }
         }
         final class Erinnerung {
             public static function __callStatic(string $n, array $a): mixed { return null; }

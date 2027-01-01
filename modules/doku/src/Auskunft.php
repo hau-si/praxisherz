@@ -6,7 +6,6 @@ namespace PraxisherzDoku;
 final class Auskunft {
     /** @return array{fristen:list<array>,ki:list<array>,mails:list<array>} */
     public static function sammeln(): array {
-        $t = static fn(int $n): string => $n === 1 ? '1 Tag' : $n . ' Tagen';
         $ki = [];
         $k = doku_modul();
         foreach (array_keys(Ki::AUFGABEN) as $art) {
@@ -19,11 +18,14 @@ final class Auskunft {
         }
         $z = Ki::zustand($k, 'text');
         $ki[] = ['aufgabe' => 'Aufgaben für den Empfang aus dem Gespräch vorschlagen', 'link' => '/doku/einstellungen#danach', 'an' => Aufgaben::kiAn() && $z['an'], 'grund' => Aufgaben::kiAn() ? $z['grund'] : 'Ausgeschaltet (Einstellungen → Danach zu tun).'] + end($ki);
+        $f = $k->fristen();
+        $gespraeche = static fn(string $zeit, string $wo): \Closure => static fn() => Speicher::pdo()->query("SELECT MIN($zeit), SUM(200 + LENGTH(gespraech) + LENGTH(entwurf) + LENGTH(patient) + LENGTH(diktate) + LENGTH(vorschlaege) + LENGTH(gdt_text)), COUNT(*)
+            FROM sitzungen WHERE $wo GROUP BY $zeit / 86400", \PDO::FETCH_NUM);
         return ['fristen' => [
             ['was' => 'Tonaufnahmen (sofort nach der Umwandlung in Text, spätestens nach)', 'nach' => Aufnahmen::TON_STUNDEN . ' Stunden', 'link' => ''],
-            ['was' => 'Übertragene Gespräche und Entwürfe', 'nach' => $t(Sitzungen::TAGE_UEBERTRAGEN), 'link' => ''],
-            ['was' => 'Nicht übertragene Gespräche und Entwürfe (nach der letzten Änderung)', 'nach' => $t(Sitzungen::TAGE_OFFEN), 'link' => ''],
-            ['was' => 'Erledigte Aufgaben am Empfang (offene bleiben, bis jemand sie abhakt)', 'nach' => $t(Aufgaben::TAGE_ERLEDIGT), 'link' => ''],
-            ['was' => 'Aufrufe aus T2med ohne Aufnahme', 'nach' => $t(Sitzungen::TAGE_LEER), 'link' => '']], 'ki' => $ki, 'mails' => []];
+            $f->auskunft('uebertragen', null, $gespraeche('uebertragen', "stand = 'uebertragen'")),
+            $f->auskunft('offen', null, $gespraeche('geaendert', "stand = 'offen' AND (gespraech != '' OR entwurf != '')")),
+            $f->auskunft('aufgaben', null, static fn() => Speicher::pdo()->query("SELECT MIN(erledigt), SUM(200 + LENGTH(patient) + LENGTH(text)), COUNT(*) FROM aufgaben WHERE stand = 'erledigt' GROUP BY erledigt / 86400", \PDO::FETCH_NUM)),
+            $f->auskunft('leer')], 'ki' => $ki, 'mails' => []];
     }
 }

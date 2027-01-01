@@ -136,6 +136,139 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
 ```
 
+## Löschfristen (Einrichtung → Übersichten, ab `core_api = "28"`)
+
+Fristen stellt ein Basis-Admin nur in der Basis ein. Module beschreiben sie, fragen sie ab und löschen danach. **Oberste Regel: Ohne Zutun der Praxis ändert sich keine Frist, und im
+Zweifel wird nichts gelöscht.** Ein Modul hat dafür kein eigenes Formular und keine eigene Zahl im Code.
+
+### Beschreibung: `modules/<id>/fristen.json`
+
+```json
+{"termine": {"was": "Termine mit Patient, Anlass und Handynummer", "einheit": "tage", "vorgabe": 14, "min": 1, "unbegrenzt": true},
+ "sperren": {"was": "Online-Sperren (nach ihrem Ende)", "einheit": "monate", "vorgabe": 12, "min": 3, "unbegrenzt": true,
+             "nicht_kuerzer_als": ["kalender.zaehler"], "hinweis": "nicht kürzer als der Zähler, der sie begründet"},
+ "eingang": {"was": "Reste abgebrochener Importe", "einheit": "tage", "vorgabe": 1, "fest": "Zwischenablage, wird danach nicht mehr gebraucht"}}
+```
+
+| Feld | Bedeutung (Vorgabe) |
+|---|---|
+| Schlüssel | Name der Frist, `[a-z0-9_-]`, höchstens 40 Zeichen; die Kennung heißt überall `<modul>.<name>`. Nie umbenennen: Der gespeicherte Wert hinge in der Luft |
+| `was` | Pflicht, höchstens 120 Zeichen. Gab es die Zeile schon, **wörtlich gleich lassen** (daran hängt „geprüft“ im Verarbeitungsverzeichnis) |
+| `einheit` | Pflicht: `tage`, `monate`, `jahre`, `quartale` (das laufende zählt mit) |
+| `vorgabe` | Pflicht, ganze Zahl in dieser Einheit: genau das, was vorher galt; 0 = ab Werk unbegrenzt. Wächter: `VORGABEN` in `tests/core/test_fristen.py` |
+| `min` | kleinster Wert (1); `max` größter Wert, 0 = keine Obergrenze (0) |
+| `unbegrenzt` | „unbegrenzt“ wählbar (false). Ist es das nicht, sind `max` und der Grund in `hinweis` Pflicht, außer bei `fest` und `wie` |
+| `hinweis` | ein Halbsatz zur Grenze („mindestens 30 Tage, weil Rückläufer so lange kommen“), höchstens 300 Zeichen |
+| `fest` | Grund, warum die Frist nicht einstellbar ist; dann gilt immer `vorgabe`, auch wenn die Angaben der Basis fehlen |
+| `wie` | Kennung einer anderen Frist, deren Wert hier gilt (auch in einem anderen Modul, gleiche Einheit). Ohne Wert der Basis gilt `$bisher` bzw. die eigene `vorgabe` |
+| `nicht_kuerzer_als`, `nicht_laenger_als` | Listen von Kennungen; geprüft wird nur beim Speichern in der Basis, nie beim Lesen |
+| `nach` | Text der Auskunft (`{frist}`): `{frist}` = „14 Tagen“, `{dauer}` = „14 Tage“, zum Beispiel `"{frist}, wenn erledigt"` |
+| `sicherung` | false, wenn diese Daten nicht in der Datensicherung sind (true); für den Platzbedarf |
+
+### Was die Basis verteilt
+
+`/etc/praxisherz/verbindungen/module/<id>.json` enthält bei **jedem** Modul, auch ohne `[[connections]]`, die Werte aller Module:
+
+```json
+{"fristen": {"format": 1, "stand": "<32 Hex>", "ruht": false, "werte": {"kalender.termine": {"wert": 30, "ab": 0, "vorher": null}}}}
+```
+
+`wert` 0 = unbegrenzt. `ab` = Unix-Zeit, ab der `wert` gilt; bis dahin gilt `vorher` (0 = unbegrenzt, `null` = bis dahin hatte die Basis keinen Wert, es gilt weiter der bisherige des Moduls bzw. die Vorgabe).
+So wirkt Kürzen erst nach 24 Stunden. `ruht` = nach dem Zurückspielen einer Sicherung, bis ein Admin bestätigt. Nie selbst auslesen, sondern nur so:
+
+### PHP: `$k->fristen()` (`PraxisherzFristen`)
+
+```php
+$grenze = $k->fristen()->grenze('termine', $bisher);      // Unix-Zeit: löschen, was davor liegt
+if ($grenze !== null) $pdo->prepare('DELETE FROM termine WHERE zeit < CAST(? AS INTEGER)')->execute([$grenze]);
+$tag = $k->fristen()->tag('termine', $bisher);            // dasselbe als JJJJ-MM-TT für Spalten mit Tagen
+```
+
+| Aufruf | Ergebnis |
+|---|---|
+| `grenze($name, ?int $bisher = null, ?int $jetzt = null): ?int` | **null = nichts löschen.** Wirft nie |
+| `tag($name, $bisher, $jetzt): ?string` | dasselbe als Datum; gelöscht wird, was **vor** diesem Tag liegt |
+| `endet($name, int $seit, $bisher, $jetzt): ?int` | „Wird am … gelöscht“; null = nie, unbekannt oder ruht. Ein schon beschlossenes Kürzen zählt mit |
+| `wert($name, $bisher, $jetzt): ?int` | geltender Wert in seiner Einheit, null = unbegrenzt. **Nur zum Anzeigen, nie zum Löschen** |
+| `text($name, $bisher, bool $nach = false): string` | „14 Tage“, mit `$nach` „14 Tagen“, oder „unbegrenzt“ |
+| `kommt($name, $jetzt): ?array` | beschlossener Wert, der noch nicht gilt: `['wert' => ?int, 'ab' => int]` |
+| `sicher($name): bool`, `ruht(): bool` | darf gerade gelöscht werden; ruhen die Fristen |
+| `regel($name): array`, `namen(): array`, `stufen($name, $bisher): array` | Beschreibung, alle Namen, Werte für die Auswahl (0 = unbegrenzt) |
+| `auskunft($name, $bisher, ?callable $zahlen, ?string $was, ?string $nach): array` | fertige Zeile für `src/Auskunft.php` |
+
+- `$bisher` = Wert, den das Modul früher selbst gespeichert hat, umgerechnet in die Einheit der `fristen.json`. `null` = **nie gespeichert** (nicht die Vorgabe einsetzen), 0 = unbegrenzt. Hieß 0 im Modul
+  etwas anderes („sofort“, „aus“), muss das Modul diesen Fall vorher selbst behandeln. Der alte Wert bleibt gespeichert und lesbar, nur sein Formular entfällt. Er wird auch unter `min` nicht angehoben.
+- Reihenfolge: Wert der Basis (mindestens `min`), sonst `$bisher`, sonst `vorgabe`. Fehlt die Datei, ist sie unlesbar, der Eintrag ungültig, die Frist nicht beschrieben oder ruht alles: `null`, dazu
+  höchstens einmal am Tag eine Warnung im Protokoll. Feste Fristen (`fest`) hängen nicht daran.
+- **Jeder Löschweg prüft `null` ausdrücklich.** Nie `(int)`, `?? 0`, `max(1, …)` oder `min(…)` um das Ergebnis, sonst wird aus „nie“ ein „sofort“.
+- Tage zählen je 24 Stunden, `tag()` nach dem Kalender. Monate und Jahre gehen nach dem Kalender, mindestens aber 30,5 bzw. 366 Tage je Einheit, damit nichts früher verschwindet als bisher.
+- Jeder Aufruf von `$k->fristen()` liest neu: vor einer Schleife einmal fragen, in einem Dauerdienst bei jedem Aufräumen.
+
+### Python: `lib/fristen.py`
+
+Kopie von `modules/beispiel/lib/fristen.py` (Test hält sie gleich), dieselben Regeln:
+
+```python
+import fristen
+f = fristen.fuer('telefon')                       # bei jedem Aufräumen neu, liest die fristen.json neben lib/
+grenze = f.grenze('ton')                          # float oder None = nichts löschen; dazu tag(), wert(), text(), sicher()
+if grenze is not None:
+    ...
+```
+
+### Platzbedarf: Feld `zahlen`
+
+Die Basis zeigt je Frist „heute belegt“ und „voraussichtlich“. Das Modul zählt, aber nur, wenn der Haken `setup-overview` mit `PRAXISHERZ_ZAHLEN=1` läuft (einmal am Tag, bei geöffneter Seite höchstens
+einmal je Stunde); sonst ist das Feld `null`, und die Basis behält die letzten Zahlen. `auskunft()` entscheidet das selbst: Die Abfrage wird erst dann aufgerufen.
+
+```php
+$k->fristen()->auskunft('termine', $bisher, fn() => $pdo->query('SELECT MIN(zeit), SUM(LENGTH(daten)) + 200 * COUNT(*), COUNT(*) FROM termine GROUP BY zeit / 86400', PDO::FETCH_NUM));
+```
+
+Die Abfrage liefert je Eintrag `[Zeit, Bytes]` oder zusammengefasst `[früheste Zeit, Bytes, Anzahl]`:
+- Zeit = Unix-Zeit, ab der die Frist läuft, dieselbe Spalte wie beim Löschen. Nur, was der Frist wirklich unterliegt (Offenes nicht), und nichts in zwei Fristen zugleich, sonst stimmt die Summe nicht.
+- Bytes = Größe der Dateien; bei Zeilen in der Datenbank `LENGTH` der großen Spalten und grob 200 Byte je Zeile. Nicht feststellbar: `null`, nie 0. Dateigrößen mit `filesize`, nichts einlesen.
+- Alle Zählungen eines Aufrufs zusammen haben 5 Sekunden, der ganze Haken 20. Zusammenfassen (je Tag) ist deshalb besser als einzelne Zeilen.
+
+Daraus rechnet `PraxisherzFristen::zahlen()`:
+
+```json
+{"anzahl": 412, "bytes": 335544320, "je_tag": 11184810, "alter": 29, "weg": {"7": 320, "14": 211, "30": 0}}
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `anzahl` | Einträge, die der Frist unterliegen |
+| `bytes` | heute belegt; `null` = unbekannt |
+| `je_tag` | Zuwachs in Byte je Tag, Mittel der letzten 30 Tage (bei kürzerer Frist über deren Dauer); `null` = **noch nicht schätzbar** (zu kurzer Bestand oder Größe unbekannt) |
+| `alter` | ältester Eintrag in Tagen; `null` = kein Eintrag |
+| `weg` | je Wert der Auswahl (`stufen()`, in der Einheit der Frist): so viele Einträge fielen mit diesem Wert sofort weg |
+
+- Ganzes Feld `null` = unbekannt (Fehler, zu langsam, noch nicht gezählt), nie 0. Stimmt ein Wert nicht, verwirft die Basis das ganze Feld.
+- Die Seite rechnet: voraussichtlich = `je_tag` × Frist in Tagen (Monat 30,5, Jahr 366, Quartal 91,5); unbegrenzt = heute belegt und `je_tag` × 365 mehr im Jahr. Mit `sicherung` true kommt der Zuwachs in den
+  Datensicherungen auf demselben Server dazu.
+
+### Basis
+
+- Werte stehen in der Einstellung `fristen.werte` (`core/php/Fristen.php`). `Fristen::regeln()` liefert dieselbe Klasse `PraxisherzFristen` für die Fristen der Basis (`Fristen::BASIS`, Kennungen `basis.…`).
+- `Connections::saveFristen(Fristen::paket())` schickt `{"format": 1, "stand", "werte"}` an den root-Dienst. Er prüft jeden Eintrag (`fristen_pruefen`, höchstens 300, ganze Zahlen 0 bis 36500), legt alles in
+  `/etc/praxisherz/verbindungen/fristen.json` ab (eigene Datei, damit eine ältere Basis nichts davon verliert) und verteilt an alle Module. `Connections::status()['fristen']` = `['stand', 'ruht']`, `['fristen_fehler']` = letzter Fehlschlag.
+- Nach dem Zurückspielen von allem oder der Basis liegt `/var/lib/praxisherz/core/fristen-ruhen`. Solange sie da ist, ruht alles. Bestätigt ein Admin, löscht die Basis die Datei und ruft danach `saveFristen` auf.
+- Die Anfrage an `praxisherz-ueberblick` mit `{"zahlen": true}` statt `{}` bittet um neue Zahlen (höchstens einmal je Stunde).
+
+### Tests ohne root
+
+`tests/fristen_attrappe.php` bzw. `.py` legen eine Verbindungsdatei an (`PRAXISHERZ_FRISTEN_DATEI`, gilt auch für Unterprozesse). **Ohne Attrappe fehlt die Datei, und es wird nichts gelöscht.**
+
+```php
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();                                // nichts eingestellt: bisherige Werte und Vorgaben
+fristen_attrappe(['kalender.termine' => 0]);       // unbegrenzt
+fristen_attrappe(null);                            // Datei fehlt: 0 Zeilen gelöscht
+```
+
+Je Löschweg sechs Fälle: kein Wert, kürzer, länger, unbegrenzt, Datei fehlt oder kaputt (beides 0 Zeilen), alter Modulwert gilt weiter.
+
 ## T2med ohne Aufruf aus der Akte (Device Flow, vorbereitet ab Basis 0.22.0-beta.204)
 
 Neben dem Deep Link kennt T2med eine Anmeldung nach OAuth 2.0 Device Flow (Integrationsleitfaden FHIR-API, Abschnitte 1a und 5.1a;

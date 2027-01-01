@@ -820,7 +820,8 @@ final class Ansicht {
 
     private static function bestelltSeite(): string {
         $liste = Bestellung::bestelltListe();
-        if (!$liste) return '<section class="card"><p class="muted leerstand">Noch nichts bestellt. Bestelltes steht hier ' . Bestellung::AUFBEWAHREN . ' Tage lang.</p></section>';
+        $frist = tk_modul()->fristen()->wert('bestellungen');
+        if (!$liste) return '<section class="card"><p class="muted leerstand">Noch nichts bestellt. Bestelltes steht hier' . ($frist === null ? '' : ' ' . $frist . ' Tage lang') . '.</p></section>';
         $o = '<section class="card"><div class="tk-breit"><table class="tk-karten"><tr><th>Bestellt</th><th>Lieferant</th><th>Menge</th><th>Artikel</th><th>Gemeldet von</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $b) {
             $o .= '<tr><td>' . date('d.m.Y', (int)$b['bestellt']) . '<br><small class="muted">' . tk_h($b['bestellt_name']) . '</small></td><td>' . tk_h($b['lieferant_name']) . '</td><td class="tk-menge-zahl">'
@@ -828,7 +829,7 @@ final class Ansicht {
                 . (self::$r['bestellen'] ? self::form('bestellung-zurueck', ['id' => (int)$b['id']], 'inline', self::u('/bestellung', ['ansicht' => 'bestellt'])) . '<button class="ib" type="submit" title="Wieder auf die Bestellliste" aria-label="Wieder auf die Bestellliste">' . self::ico('zurueck') . '</button></form>' : '')
                 . '</td></tr>';
         }
-        return $o . '</table></div><p class="muted tk-klein">Bestelltes bleibt ' . Bestellung::AUFBEWAHREN . ' Tage sichtbar.</p></section>';
+        return $o . '</table></div><p class="muted tk-klein">' . ($frist === null ? 'Bestelltes wird nicht von selbst gelöscht.' : 'Bestelltes bleibt ' . $frist . ' Tage sichtbar.') . (count($liste) >= Bestellung::LISTE_MAX ? ' Hier stehen die letzten ' . Bestellung::LISTE_MAX . ' Zeilen.' : '') . '</p></section>';
     }
 
     private static function lieferantFormular(?array $l): string {

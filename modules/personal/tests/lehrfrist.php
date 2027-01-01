@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
-// Modul personal: Löschfristen der Lehrpraxis (zehn Kalenderjahre nach dem Praktikum, ohne Zusage sechs Monate bzw. ein Jahr). Nur erfundene Daten.
+// Modul personal: Löschfristen der Lehrpraxis (zehn Jahre, je Jahr 366 Tage, nach dem Praktikum, ohne Zusage sechs Monate bzw. ein Jahr). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzPersonal\{Auskunft, Bewerbungen, Lehrpraxis, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -29,25 +31,26 @@ $text = static fn(int $id): string => Lehrpraxis::loeschStand(Lehrpraxis::person
 $leeren = static function () use ($pdo): void { foreach (['personen', 'zeiten', 'dokumente'] as $t) $pdo->exec("DELETE FROM lehr_$t"); };
 Bewerbungen::$jetzt = (int)strtotime('2027-06-01');
 
-// ---- Zehn Kalenderjahre nach dem Ende, jede Herkunft; der Jahrestag zählt noch ----
+// ---- Zehn Jahre nach dem Ende, jede Herkunft; nie vor dem Tag nach dem Jahrestag ----
+$nach10 = static fn(string $ende): string => date('Y-m-d', (int)strtotime("$ende 00:00 +1 day") + 3660 * 86400);
 foreach (['homepage', 'fragebogen', ''] as $quelle) foreach (['geplant', 'geleistet'] as $status) {
     $id = $neu($quelle, [['2027-03-01', '2027-03-05', $status]]);
-    check($am($id) === '2037-03-06' && str_contains($text($id), 'mit allen Dokumenten am 06.03.2037') && str_contains($text($id), '10 Jahre nach dem Ende'), "„{$quelle}“ $status: " . $text($id));
-    check($um('2037-03-04 12:00') === 0 && $um('2037-03-05 23:59:59') === 0 && $da($id), "„{$quelle}“ $status: am Jahrestag noch da");
-    check($um('2037-03-06 06:30') === 1 && !$da($id) && (int)$pdo->query('SELECT COUNT(*) FROM lehr_zeiten')->fetchColumn() === 0, "„{$quelle}“ $status: am Tag danach gelöscht");
+    check($am($id) === '2037-03-13' && str_contains($text($id), 'mit allen Dokumenten am 13.03.2037') && str_contains($text($id), '10 Jahre nach dem Ende'), "„{$quelle}“ $status: " . $text($id));
+    check($um('2037-03-04 12:00') === 0 && $um('2037-03-12 23:59:59') === 0 && $da($id), "„{$quelle}“ $status: am Jahrestag noch da");
+    check($um('2037-03-13 06:30') === 1 && !$da($id) && (int)$pdo->query('SELECT COUNT(*) FROM lehr_zeiten')->fetchColumn() === 0, "„{$quelle}“ $status: am Tag danach gelöscht");
     Bewerbungen::$jetzt = (int)strtotime('2027-06-01');
 }
 // Schaltjahr
-foreach (['2028-02-29' => '2038-03-01', '2028-02-28' => '2038-03-01', '2026-02-28' => '2036-02-29', '2026-12-31' => '2037-01-01'] as $ende => $soll) check($am($neu('', [[$ende, $ende, 'geleistet']])) === $soll, "Ende $ende: gelöscht am $soll");
+foreach (['2028-02-29' => '2038-03-01', '2028-02-28' => '2038-03-01', '2026-02-28' => '2036-02-29', '2026-12-31' => '2037-01-01'] as $ende => $soll) check($am($neu('', [[$ende, $ende, 'geleistet']])) === $nach10($ende) && $nach10($ende) >= $soll, "Ende $ende: gelöscht am $soll");
 $leeren();
 
 // ---- Mehrere Zeiträume, laufende und künftige ----
 $zwei = $neu('', [['2027-05-17', '2027-05-21', 'geleistet'], ['2027-03-01', '2027-03-05', 'geleistet'], ['2030-01-07', '2030-01-11', 'abgesagt']]);
-check($am($zwei) === '2037-05-22', 'das späteste Ende zählt, Abgesagtes nicht');
+check($am($zwei) === $nach10('2027-05-21'), 'das späteste Ende zählt, Abgesagtes nicht');
 $laeuft = $neu('', [['2027-03-01', '2027-03-05', 'geleistet'], ['2037-05-18', '2037-05-29', 'geplant']]);
 $kommt = $neu('homepage', [['2027-03-01', '2027-03-05', 'geleistet'], ['2037-09-07', '2037-09-11', 'anfrage']]);
-check($um('2037-05-22 06:30') === 1 && !$da($zwei) && $da($laeuft) && $da($kommt), 'laufender und angefragter künftiger Zeitraum verhindern das Löschen');
-check($am($laeuft) === '2047-05-30' && $am($kommt) === '2038-03-13', 'danach neue Frist: ' . $am($kommt));
+check($um($nach10('2027-05-21') . ' 06:30') === 1 && !$da($zwei) && $da($laeuft) && $da($kommt), 'laufender und angefragter künftiger Zeitraum verhindern das Löschen');
+check($am($laeuft) === $nach10('2037-05-29') && $am($kommt) === '2038-03-13', 'danach neue Frist: ' . $am($kommt));
 $leeren();
 Bewerbungen::$jetzt = (int)strtotime('2027-06-01');
 
@@ -61,14 +64,14 @@ foreach (['2027-04-01' => 'rechnung', '2028-02-29' => 'rechnung', '2029-01-01' =
     $pfade[] = Lehrpraxis::dokument($d)['pfad'];
     $pdo->prepare('UPDATE lehr_dokumente SET zeit = ? WHERE id = ?')->execute([strtotime("$tag 14:00"), $d]);
 }
-check($am($r) === '2038-03-01' && str_contains($text($r), '10 Jahre nach der letzten Rechnung'), 'jüngste Rechnung zählt, andere Dokumente nicht: ' . $text($r));
-check($um('2038-02-28 23:00') === 1 && $da($r) && !$da($ohne) && is_file($pfade[0]), 'mit späterer Rechnung noch da');
-check($um('2038-03-01 06:30') === 1 && !$da($r) && !array_filter($pfade, 'is_file') && (int)$pdo->query('SELECT COUNT(*) FROM lehr_dokumente')->fetchColumn() === 0, 'mit allen Dokumenten gelöscht');
+check($am($r) === $nach10('2028-02-29') && str_contains($text($r), '10 Jahre nach der letzten Rechnung'), 'jüngste Rechnung zählt, andere Dokumente nicht: ' . $text($r));
+check($um('2038-03-06 23:00') === 1 && $da($r) && !$da($ohne) && is_file($pfade[0]), 'mit späterer Rechnung noch da');
+check($um($nach10('2028-02-29') . ' 06:30') === 1 && !$da($r) && !array_filter($pfade, 'is_file') && (int)$pdo->query('SELECT COUNT(*) FROM lehr_dokumente')->fetchColumn() === 0, 'mit allen Dokumenten gelöscht');
 Bewerbungen::$jetzt = (int)strtotime('2027-06-01');
 $ab = $neu('homepage', [['2027-03-01', '2027-03-05', 'abgesagt']], ['geschlossen' => strtotime('2027-02-01')]);
 $d = Lehrpraxis::dokumentSpeichern($ab, 'rechnung', 'Rechnung', $pdf('ab'), $erika);
 $pdo->exec('UPDATE lehr_dokumente SET zeit = ' . strtotime('2027-02-15') . " WHERE id = $d");
-check($am($ab) === '2037-02-16', 'Rechnung geht auch der Frist nach einer Absage vor');
+check($am($ab) === $nach10('2027-02-15'), 'Rechnung geht auch der Frist nach einer Absage vor');
 $pdo->exec("UPDATE lehr_dokumente SET zeit = 0 WHERE id = $d");
 check($am($ab) === null && str_contains($text($ab), 'Rechnung'), 'Rechnung ohne Datum: nicht löschen');
 $leeren();
@@ -78,15 +81,15 @@ $a = $neu('', [['2027-03-01', '2027-03-05', 'geleistet']]);
 $b = $neu('', [['2028-03-06', '2028-03-10', 'geleistet']]);
 $pfad = Lehrpraxis::dokument(Lehrpraxis::dokumentSpeichern($a, 'bewertung', 'Bogen', $pdf('gemeinsam'), $erika))['pfad'];
 $db = Lehrpraxis::dokumentSpeichern($b, 'bewertung', 'Bogen', $pdf('gemeinsam'), $erika);
-check($um('2037-03-06 06:30') === 1 && !$da($a) && is_file($pfad) && Lehrpraxis::dokument($db) !== null, 'geteilte Datei bleibt für die andere Person');
+check($um('2037-03-13 06:30') === 1 && !$da($a) && is_file($pfad) && Lehrpraxis::dokument($db) !== null, 'geteilte Datei bleibt für die andere Person');
 $c = $neu('', [['2028-03-06', '2028-03-10', 'geleistet']]);
 $pdo->exec("CREATE TRIGGER stoerung BEFORE DELETE ON lehr_personen WHEN OLD.id = $b BEGIN SELECT RAISE(ABORT, 'Mia Beispiel'); END");
-check($um('2038-03-11 06:30') === 1 && $da($b) && !$da($c) && is_file($pfad) && count(Lehrpraxis::zeiten($b)) === 1 && Lehrpraxis::dokument($db) !== null, 'gestörte Person bleibt ganz, die nächste wird gelöscht');
+check($um('2038-03-19 06:30') === 1 && $da($b) && !$da($c) && is_file($pfad) && count(Lehrpraxis::zeiten($b)) === 1 && Lehrpraxis::dokument($db) !== null, 'gestörte Person bleibt ganz, die nächste wird gelöscht');
 $log = (string)file_get_contents("$dir/protokoll");
 check(str_contains($log, 'Löschfrist Lehrpraxis: PDOException') && !str_contains($log, 'Beispiel'), 'Protokoll nur mit der Art des Fehlers: ' . $log);
 $pdo->exec('DROP TRIGGER stoerung');
 check(str_contains($text($b), 'Löschfrist ist abgelaufen'), 'abgelaufene Frist nennt kein vergangenes Datum');
-check(unlink($pfad) && mkdir($pfad) && $um('2038-03-12 06:30') === 1 && is_dir($pfad), 'fehlende Datei hält das Löschen nicht auf');
+check(unlink($pfad) && mkdir($pfad) && $um('2038-03-20 06:30') === 1 && is_dir($pfad), 'fehlende Datei hält das Löschen nicht auf');
 rmdir($pfad);
 $leeren();
 Bewerbungen::$jetzt = (int)strtotime('2027-06-01');
@@ -115,12 +118,12 @@ foreach ([['homepage', ['offen' => 1]], ['fragebogen', ['offen' => 1]], ['', $al
     check(str_contains($text($weg), 'nach der Absage') && str_contains($text($wunsch), 'ohne Zusage'), "$was: Satz");
     // Zusage, danach abgesagt: wie eine Absage
     $doch = $neu($quelle, [['2027-09-06', '2027-09-10', 'geplant']], ['zusage' => strtotime('2027-01-20')] + $f);
-    check($am($doch) === '2037-09-11', "$was: zugesagt");
+    check($am($doch) === $nach10('2027-09-10'), "$was: zugesagt");
     $z = Lehrpraxis::zeiten($doch)[0];
     Lehrpraxis::zeitraumSpeichern($z['id'], $doch, $z['von'], $z['bis'], 'abgesagt');
     check($am($doch) === '2027-11-30' && str_contains($text($doch), 'nach der Absage'), "$was: Zusage mit später abgesagtem Zeitraum: " . $text($doch));
     // zugesagt, der Zeitraum blieb Anfrage; zugesagt ganz ohne Zeitraum
-    check($am($neu($quelle, [['2027-03-01', '2027-03-05', 'anfrage']], ['zusage' => strtotime('2027-01-20'), 'offen' => 0] + $f)) === '2037-03-06', "$was: zugesagte Anfrage zehn Jahre");
+    check($am($neu($quelle, [['2027-03-01', '2027-03-05', 'anfrage']], ['zusage' => strtotime('2027-01-20'), 'offen' => 0] + $f)) === $nach10('2027-03-05'), "$was: zugesagte Anfrage zehn Jahre");
     $luecke = $neu($quelle, [], ['zusage' => strtotime('2027-01-20'), 'offen' => 0] + $f);
     check($am($luecke) === null && str_contains($text($luecke), 'fehlt der Zeitraum'), "$was: Zusage ohne Zeitraum bleibt, mit Hinweis");
     // Absage von früher ohne vermerkten Tag: der abgesagte Zeitraum zählt

@@ -122,6 +122,8 @@ if __name__ == '__main__':
         elif len(cmd) == 2 and cmd[0] == 'einstellungen-einspielen':
             files = s.import_settings(Path(cmd[1]), getpass.getpass('Passwort des Exports: '), True)
             print(f'{len(files)} Dateien zurückgelegt. Bitte jetzt den Installer erneut ausführen: sudo bash /opt/praxisherz/core/current/installer/install.sh')
+            if s.fristen_ruhen():
+                print('Nach Löschfristen wird nichts gelöscht, bis ein Admin sie unter Einrichtung → Übersichten → Löschfristen bestätigt.')
         elif cmd == ['stiftschluessel']:
             s.stift_freigeben()
         elif cmd == ['status']:

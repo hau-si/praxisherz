@@ -119,7 +119,7 @@ final class BewerbungAnsicht {
             $kl = $b['stand'] === 'abgesagt' ? '' : ($n < $i || $b['stand'] === 'eingestellt' ? 'ok' : ($n === $i ? 'jetzt' : ''));
             $o .= '<li class="' . $kl . '">' . self::h(Bewerbungen::SCHRITTE[$k]) . ($n === $i && in_array($k, ['gespraech', 'probe'], true) && $b['termin'] !== '' ? ' ' . self::h(Bewerbungen::terminText($b['termin'])) : '') . '</li>';
         }
-        $o .= '</ol>' . ($b['stand'] === 'abgesagt' ? '<p class="notice">Abgesagt am ' . date('d.m.Y', $b['abgesagt']) . '. Die Bewerbung wird ' . intdiv(Bewerbungen::LOESCHEN_TAGE, 30) . ' Monate nach der Absage gelöscht.</p>' : '');
+        $o .= '</ol>' . ($b['stand'] === 'abgesagt' ? '<p class="notice">Abgesagt am ' . date('d.m.Y', $b['abgesagt']) . '. Nach ' . Bewerbungen::fristText() . ' wird die Bewerbung gelöscht.</p>' : '');
         $o .= '<div class="pe-bw">';
         // Kontakt und Unterlagen
         $aendern = self::u(['b' => $b['id'], 'schritt' => $schritt, 'kontakt' => 1]) . '#bw-kontakt';

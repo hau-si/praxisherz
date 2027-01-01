@@ -280,7 +280,6 @@ try {
                 case 'bescheid-abzug-auto': Kuerzung::setzen($f('teil'), '', $wer); $weiter($heim . '#abzug', 'Der Abzug wird wieder automatisch geschätzt.');
                 case 'bescheid-erfahrung-aus': $n = (Erfahrung::gespeichert()[$f('teil')]['p'] ?? null) !== null; Erfahrung::ausschalten($f('teil'), $wer); $weiter($heim . '#erfahrung', $n ? 'Ausgeschaltet.' : 'Wird nicht verwendet.');
                 case 'vergleich': Angaben::vergleichSpeichern($f('wert'), $f('vq')); $weiter($heim, 'Gespeichert.');
-                case 'aufbewahrung': Einst::setzen('aufheben', $eins('aufheben', Einst::AUFHEBEN)); Einlesen::aufraeumen(); $weiter($heim, 'Gespeichert.');
             }
         } catch (InvalidArgumentException $e) { $weiter($heim, '', $e->getMessage()); }
     }

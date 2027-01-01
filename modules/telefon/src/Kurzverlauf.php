@@ -4,16 +4,16 @@ declare(strict_types=1);
 namespace PraxisherzTelefon;
 
 /**
- * Kurzer Verlauf, der bleibt (Übersicht des Patienten, Wahl des Nutzers 22.12.2026): Erledigte Anliegen löscht das Modul nach 7 Tagen, die Anrufer des
+ * Kurzer Verlauf, der bleibt (Übersicht des Patienten, Wahl des Nutzers 22.12.2026): Erledigte Anliegen löscht das Modul nach ihrer Frist, die Anrufer des
  * Tages am nächsten Praxistag. Hier bleibt je sicher zugeordnetem Patienten nur eine Zeile: Zeit, Art, Ergebnis und wer es erledigt hat – ohne Ton, Text,
  * Kommentar und Rufnummer. Der Patient steht nicht mit Namen oder Nummer da, sondern unter einem Prüfwert (HMAC, Schlüssel verschlüsselt abgelegt), die
- * Zeile selbst ist verschlüsselt. Aufbewahrung: aus | 3 | 6 | 12 | 24 Monate; „aus“ löscht alles. Wird ein Patient im Verzeichnis gelöscht, räumt die
+ * Zeile selbst ist verschlüsselt. Hier lässt er sich nur ausschalten, das löscht alles; die Frist „kurzverlauf“ steht in der Basis. Wird ein Patient im Verzeichnis gelöscht, räumt die
  * tägliche Pflege seine Zeilen weg. Datei: <daten>/kurzverlauf.sqlite.
  */
 final class Kurzverlauf {
-    public const MONATE = [0 => 'aus', 3 => '3 Monate', 6 => '6 Monate', 12 => '12 Monate', 24 => '24 Monate'];
-    public const VORGABE = 12;
-    /** Ab diesem Alter schreibt der Dienst die Zeile eines erledigten Anliegens – vor dem Löschen nach 7 Tagen (ERLEDIGT_TAGE in lib/anlage.py). */
+    /** Früher hier gewählte Monate; 0 war und ist „aus“, nie „unbegrenzt“. */
+    private const FRUEHER = [3, 6, 12, 24];
+    /** Ab diesem Alter schreibt der Dienst die Zeile eines erledigten Anliegens – vor dem Löschen, das frühestens nach 7 Tagen kommt (fristen.json, „erledigt“). */
     private const AB = 5 * 86400;
     private const ZWECK = 'kurzverlauf';
     private static ?\PDO $db = null;
@@ -22,16 +22,26 @@ final class Kurzverlauf {
     private static function datei(): string { return Anlage::$data . '/kurzverlauf.sqlite'; }
 
     // ---- Einstellung ------------------------------------------------------------------------------------------------
-    public static function monate(): int {
+    private static function einstellung(): array {
         $d = json_decode((string)@file_get_contents(Anlage::$data . '/kurzverlauf.json'), true);
-        return is_array($d) && isset(self::MONATE[$d['monate'] ?? -1]) ? (int)$d['monate'] : self::VORGABE;
+        return is_array($d) ? $d : [];
     }
 
-    public static function speichern(int $monate): void {
-        if (!isset(self::MONATE[$monate])) throw new \InvalidArgumentException('Bitte eine der angebotenen Zeiten wählen.');
-        Anlage::gesperrt('kurzverlauf', static function () use ($monate): void {
-            Anlage::atomar(Anlage::$data . '/kurzverlauf.json', (string)json_encode(['monate' => $monate]), 0600);
-            if ($monate === 0) self::alleLoeschen(); else self::kuerzen(time());
+    public static function an(): bool { return (self::einstellung()['monate'] ?? null) !== 0; }
+
+    /** Früher im Modul gewählte Monate, gilt weiter, bis die Basis einen Wert hat; null = nie gewählt. Auch nach Aus- und wieder Einschalten. */
+    public static function bisher(): ?int {
+        $d = self::einstellung();
+        $m = ($d['monate'] ?? null) === 0 ? ($d['vorher'] ?? null) : ($d['monate'] ?? null);
+        return in_array($m, self::FRUEHER, true) ? $m : null;
+    }
+
+    public static function schalten(bool $an): void {
+        Anlage::gesperrt('kurzverlauf', static function () use ($an): void {
+            if ($an === self::an()) return;
+            $m = self::bisher();
+            Anlage::atomar(Anlage::$data . '/kurzverlauf.json', (string)json_encode($an ? ($m === null ? (object)[] : ['monate' => $m]) : ['monate' => 0] + ($m === null ? [] : ['vorher' => $m])), 0600);
+            if (!$an) self::alleLoeschen();
         });
     }
 
@@ -112,13 +122,13 @@ final class Kurzverlauf {
      * $daten: art und je nach Art titel, stand, wer. $von = Kennzeichen der Zuordnung (lauf).
      */
     public static function merken(\PraxisherzModul $k, string $quelle, array $wer, int $zeit, array $daten, string $von = ''): void {
-        if (self::monate() === 0) return;
+        if (!self::an()) return;
         $p = $wer ? \PraxisherzKarte::patient($wer) : null;
         if ($p !== null && self::bereit() && !self::imVerzeichnis($p)) $p = null;       // gelöscht: Die Pflege hätte die Zeile sonst jede Nacht wieder
         [$n, $g] = $p !== null ? self::pruefwerte($k, $p) : ['', ''];
         $person = $p !== null ? self::person($k, $p) : '|';
         Anlage::gesperrt('kurzverlauf', static function () use ($k, $quelle, $n, $g, $zeit, $daten, $person, $von): void {
-            if (self::monate() === 0) return;           // inzwischen ausgeschaltet
+            if (!self::an()) return;           // inzwischen ausgeschaltet
             $patient = $n !== '' ? $n : $g;
             self::db(true)?->prepare('INSERT OR REPLACE INTO kurz (quelle, patient, zeit, daten, person, von) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([self::hmac($k, $quelle), $patient, $zeit, $patient === '' ? '' : $k->verschluesseln((string)json_encode($daten, JSON_UNESCAPED_UNICODE), self::ZWECK), $person, $von]);
@@ -152,12 +162,12 @@ final class Kurzverlauf {
 
     /** Gemerkte Zeilen eines Patienten, neueste zuerst; $ohne = Quellen, die die Übersicht schon mit Link nennt. @return list<array{zeit:int, daten:array}> */
     public static function liste(\PraxisherzModul $k, array $patient, array $ohne = [], int $max = 60, ?int $jetzt = null): array {
-        if (self::monate() === 0 || !is_file(self::datei())) return [];
+        if (!self::an() || !is_file(self::datei())) return [];
         $w = array_values(array_filter(self::pruefwerte($k, $patient)));
         if (!$w) return [];
         $ohne = array_flip(array_map(static fn($q) => self::hmac($k, $q), $ohne));
         $st = self::db(false)->prepare('SELECT quelle, zeit, daten, person FROM kurz WHERE patient IN (' . implode(',', array_fill(0, count($w), '?')) . ') AND zeit >= CAST(? AS INTEGER) ORDER BY zeit DESC');
-        $st->execute([...$w, self::ab($jetzt ?? time())]);
+        $st->execute([...$w, self::grenze($jetzt ?? time()) ?? 0]);
         $ich = self::person($k, $patient);
         $out = [];
         foreach ($st as $z) {
@@ -170,10 +180,21 @@ final class Kurzverlauf {
     }
 
     // ---- Dienst und Pflege ------------------------------------------------------------------------------------------
-    private static function ab(int $jetzt): int { return (int)strtotime('-' . max(1, self::monate()) . ' months', $jetzt); }
+    /** Zeitpunkt, vor dem gelöscht wird; null = nichts löschen (unbegrenzt, oder die Fristen der Basis fehlen oder ruhen). */
+    private static function grenze(int $jetzt): ?int {
+        if (!self::einstellung() && trim((string)@file_get_contents(Anlage::$data . '/kurzverlauf.json')) !== '{}' && is_file(Anlage::$data . '/kurzverlauf.json')) return null;       // die frühere Wahl ist unlesbar: nichts löschen
+        return tf_modul()->fristen()->grenze('kurzverlauf', self::bisher(), $jetzt);
+    }
+
+    /** Was der Frist unterliegt, je Tag [früheste Zeit, Bytes, Anzahl]. */
+    public static function posten(): iterable {
+        return self::db(false)?->query("SELECT MIN(zeit), SUM(150 + LENGTH(daten) + LENGTH(person) + LENGTH(von)), COUNT(*) FROM kurz WHERE patient <> '' GROUP BY zeit / 86400", \PDO::FETCH_NUM) ?? [];
+    }
 
     private static function kuerzen(int $jetzt): void {
-        self::db(false)?->prepare("DELETE FROM kurz WHERE zeit < CAST(? AS INTEGER) OR (patient = '' AND zeit < CAST(? AS INTEGER))")->execute([self::ab($jetzt), $jetzt - 30 * 86400]);
+        $db = self::db(false);
+        $db?->prepare("DELETE FROM kurz WHERE patient = '' AND zeit < CAST(? AS INTEGER)")->execute([$jetzt - 30 * 86400]);      // nur der Vermerk „niemand gefunden“, ohne Angaben
+        if (($g = self::grenze($jetzt)) !== null) $db?->prepare('DELETE FROM kurz WHERE zeit < CAST(? AS INTEGER)')->execute([$g]);
     }
 
     /** Jede Minute (Dienst praxisherz-telefon-anrufliste): erledigte Anliegen vor dem Löschen festhalten, einmal am Tag aufräumen. Wirft nie. */
@@ -181,21 +202,24 @@ final class Kurzverlauf {
         $jetzt ??= time();
         try {
             $index = PatientIndex::pflegen($k);
-            if (self::monate() === 0) { if (is_file(self::datei())) Anlage::gesperrt('kurzverlauf', static fn() => self::alleLoeschen()); return; }
+            if (!self::an()) { if (is_file(self::datei())) Anlage::gesperrt('kurzverlauf', static fn() => self::alleLoeschen()); return; }
             $da = [];
             if (($db = self::db(false)) !== null) {
-                $da = $db->query('SELECT quelle, patient, zeit, von FROM kurz WHERE zeit > ' . ($jetzt - 60 * 86400))->fetchAll(\PDO::FETCH_UNIQUE);
+                $da = $db->query('SELECT quelle, patient, zeit, von FROM kurz')->fetchAll(\PDO::FETCH_UNIQUE);      // alle: Erledigtes kann beliebig lange liegen
                 // Wieder geöffnet oder gelöscht: Die Zeile gilt nicht mehr
                 self::vergessen($k, $da ? array_values(array_filter(array_map(static fn($id) => 'v:' . $id, [...array_keys(Vorgaenge::dateien('offen')), ...array_keys(Vorgaenge::dateien('papierkorb'))]), static fn($q) => isset($da[self::hmac($k, $q)]))) : []);
             }
             // Ohne lesbares Verzeichnis lässt sich niemand zuordnen: in der nächsten Minute wieder
+            $grenze = self::grenze($jetzt);
             if (self::bereit()) foreach (array_keys(Vorgaenge::dateien('erledigt')) as $id) {
                 $id = (string)$id;
-                if (Vorgaenge::seitErledigt($id) > $jetzt - self::AB) continue;
-                // Schon geschrieben und noch derselbe Patient? Nach einer berichtigten Wahl neu, bei „niemand gefunden“ nach einer Stunde noch einmal
+                $seit = Vorgaenge::seitErledigt($id);
+                if ($seit > $jetzt - self::AB || ($grenze !== null && $seit < $grenze)) continue;       // älter als der Verlauf selbst: Die Zeile fiele gleich wieder weg
+                // Schon geschrieben und noch derselbe Patient? Nach einer berichtigten Wahl neu, bei „niemand gefunden“ nach einer Stunde noch einmal, je älter, desto seltener
+                $pause = min(20 * 86400, max(3600, intdiv($jetzt - $seit - self::AB, 10)));
                 $von = ($index[$id][1] ?? '') ?: ($index[$id][2] ?? '');
                 $z = $da[self::hmac($k, 'v:' . $id)] ?? null;
-                if ($z !== null && $z['von'] === $von && ($z['patient'] !== '' || (int)$z['zeit'] > $jetzt - 3600)) continue;
+                if ($z !== null && $z['von'] === $von && ($z['patient'] !== '' || (int)$z['zeit'] > $jetzt - $pause)) continue;
                 $v = Vorgaenge::eins($k, $id);
                 if ($v === null) continue;
                 $sms = array_filter((array)(Vorgaenge::smsListe()[$id] ?? []), static fn($s): bool => is_array($s) && is_string($s['job'] ?? null));

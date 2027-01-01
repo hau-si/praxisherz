@@ -10,7 +10,7 @@ $db = $app->db;
 $db->migrate();
 $db->query("INSERT INTO browsers(hash,csrf,expires_at) VALUES('b','c',1)");
 $jetzt = strtotime('2026-12-20 12:00');
-$alt = $jetzt - App::BESUCH_TAGE * 86400 - 60;
+$alt = $jetzt - 90 * 86400 - 60;
 $besuch = static function (string $id, int $ende, array $mehr = []) use ($db): void {
     $w = $mehr + ['id' => $id, 'context_id' => "k-$id", 'patient_id' => 'p', 'patient_name' => 'Max Mustermann', 'oauth_cipher' => '', 'created_at' => $ende - 3600, 'expires_at' => $ende];
     $db->query('INSERT INTO visits(' . implode(',', array_keys($w)) . ') VALUES(' . implode(',', array_fill(0, count($w), '?')) . ')', array_values($w));

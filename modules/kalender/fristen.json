@@ -1,0 +1,12 @@
+{
+  "termine": {"was": "Termine mit Patient, Anlass, AU, Handynummer und Vermerk „in der Akte“", "einheit": "tage", "vorgabe": 14, "min": 1, "unbegrenzt": true, "hinweis": "ab dem Tag des Termins; steht ein Termin nach einem Ausfall noch auf der Telefonliste, bleibt er mindestens 14 Tage"},
+  "online_kennungen": {"was": "Kennungen der Online-Buchungen (ohne Patienten, gegen doppelte Übernahme)", "einheit": "tage", "vorgabe": 45, "fest": "länger, als die Homepage eine Buchung aufhebt; sonst käme sie noch einmal"},
+  "zaehler": {"was": "Verpasste und kurzfristig geänderte Termine (Zähler je Patient)", "einheit": "monate", "vorgabe": 12, "min": 3, "unbegrenzt": true, "hinweis": "mindestens 3 Monate, sonst zeigt die Zahl am Termin nichts Brauchbares"},
+  "warteliste": {"was": "Warteliste: Einträge, die erledigt oder zurückgezogen sind", "einheit": "tage", "vorgabe": 7, "min": 1, "unbegrenzt": true},
+  "sperren": {"was": "Online-Sperren mit Begründung und Gespräch (nach ihrem Ende)", "einheit": "monate", "vorgabe": 12, "min": 3, "unbegrenzt": true, "nicht_kuerzer_als": ["kalender.zaehler"], "hinweis": "nicht kürzer als der Zähler der verpassten Termine, der eine Sperre begründet"},
+  "anruf_ja": {"was": "Antwort, ob der Computer anrufen darf (nur Prüfwert der Patientennummer)", "einheit": "jahre", "vorgabe": 3, "fest": "danach wird der Patient wieder gefragt"},
+  "wochenzahlen": {"was": "Zahlen je Woche (ohne Patienten)", "einheit": "monate", "vorgabe": 24, "min": 4, "unbegrenzt": true, "hinweis": "mindestens 4 Monate, weil die Auswertung 13 Wochen zeigt"},
+  "terminlinks": {"was": "Benutzte und abgelaufene Terminlinks", "einheit": "tage", "vorgabe": 45, "min": 45, "unbegrenzt": true, "hinweis": "mindestens 45 Tage, weil die Homepage so lange noch eine Buchung dazu melden kann"},
+  "einladungen": {"was": "Einladungen zum Termin (Recall)", "einheit": "tage", "vorgabe": 90, "nach": "dem Quartal, ausgefüllte ohne Termin nach {frist}", "fest": "gehören zu einem Quartal und werden danach nicht mehr gebraucht"},
+  "ausfaelle": {"was": "Ausfälle („Arzt fällt aus“)", "einheit": "tage", "vorgabe": 14, "nach": "dem letzten Termin dazu, spätestens {frist} nach dem Ende", "fest": "der Eintrag sagt, wann jemand fehlte"}
+}

@@ -176,7 +176,7 @@ final class FaxAnsicht {
                 . '<label class="dk-haken"><input type="checkbox" name="merken" value="1"> Neue Empfänger ins Verzeichnis aufnehmen</label>'
                 . '<button class="button primary mit-icon"' . (Faxen::bereit() ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Fax senden</button>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
-                . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
+                . '<span class="dk-klein">' . Faxen::entwurfSatz() . '</span></div></section>';
         } else {
             $o .= '<!--stand--><section class="card dk-karte"><h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($f['name']) . '</dd><dt>Faxnummer</dt><dd>' . dk_h(Faxen::anzeige((string)$f['nummer'])) . '</dd></dl></section>';
         }
@@ -225,7 +225,7 @@ final class FaxAnsicht {
                 . '<div class="dk-reihe"><button class="button primary mit-icon"' . ($gross || !Kim::bereit() ? ' disabled' : '') . ' data-frage="Per KIM senden?">' . Ansicht::ico('senden') . 'Per KIM senden</button>'
                 . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Nur speichern</button></div>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
-                . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
+                . '<span class="dk-klein">' . Faxen::entwurfSatz() . '</span></div></section>';
             return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">' . Ansicht::fehlt('Zum Senden per KIM fehlen noch zwei Angaben (SMTP-Port und Mailserver für den Versand).',
                 Post::basisLink('kim', (string)(current(array_filter(Post::alle(), fn($f) => $f['art'] === 'kim'))['id'] ?? '')), 'Jetzt eintragen') . '</p>');
         }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Dokumente, Faxen, Mailarchiv, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -112,6 +114,27 @@ Post::umgangSpeichern($id, $umgang);
 $antworten(['abruf' => ['ok' => true, 'alle' => [], 'nachrichten' => [], 'geloescht' => [], 'ordner' => 'INBOX'], 'abruf-spam' => ['ok' => false, 'fehler' => 'Im Postfach wurde kein Spamordner gefunden.']]);
 Post::abruf(Post::eins($id), $k);
 check(!empty(Post::eins($id)['stand']['ok']) && str_contains(Post::eins($id)['spam_meldung'], 'kein Spamordner'), 'Fehler beim Spamordner stört den Eingang nicht');
+// Abbruch mitten im Spamordner: Fertiges ist da, die schuldige Nachricht kommt ans Ende und wird nach drei Versuchen gemeldet
+file_put_contents("$dir/abbruch.py", <<<'PY'
+import json, sys, os
+a = json.loads(sys.stdin.read())
+d = os.path.dirname(os.path.abspath(__file__))
+if not a.get('spam_suchen'):
+    print(json.dumps({'ok': True, 'alle': [], 'nachrichten': [], 'geloescht': [], 'ordner': 'INBOX'}))
+    sys.exit()
+with open(os.path.join(d, 'zuletzt.jsonl'), 'a') as f:
+    f.write(json.dumps([a['zuletzt'], '79.9' in a['kennt']]) + '\n')
+if '79.8' not in a['kennt']:
+    print(json.dumps({'nachricht': json.load(open(os.path.join(d, 'fertig.json')))}))
+if '79.9' not in a['kennt']:
+    print(json.dumps({'beginnt': '79.9'}))
+print(json.dumps({'ok': False, 'fehler': 'Die Verbindung brach beim Abruf ab.'}))
+PY);
+file_put_contents("$dir/fertig.json", json_encode(['kennung' => '79.8'] + $msg('<s8@example.org>', 'Noch ein Gewinn', 'Erfundener Text.')));
+Post::$programm = [$python, '-I', '-B', "$dir/abbruch.py"];
+check(Post::abruf(Post::eins($id), $k) === 1 && $such('<s8@example.org>') !== [], 'vor dem Abbruch Fertiges kommt an');
+foreach ([2, 3, 4] as $_) check(Post::abruf(Post::eins($id), $k) === 0, 'nichts doppelt');
+check(array_map(fn($z) => json_decode($z, true), file("$dir/zuletzt.jsonl")) === [[[], false], [['79.9'], false], [['79.9'], false], [[], true]] && (Post::ansehen()[$id]['defekt'] ?? 0) === 1, 'nach drei Versuchen gemeldet und übersprungen: ' . file_get_contents("$dir/zuletzt.jsonl"));
 check(!str_contains(Speicher::wert('post_verschieben', '') . (string)@file_get_contents("$dir/auftraege.jsonl"), 'geheim-nur-im-test'), 'Passwort nie im Klartext gespeichert');
 
 echo "dokumente: Spamordner ok\n";

@@ -36,6 +36,12 @@ imaplib._MAXLINE = 10 * 1024 * 1024
 class Fehler(Exception):
     pass
 
+class Belegt(Fehler):
+    """Das Postfach ist gerade von einem anderen Programm geöffnet (POP3 kennt nur einen Zugriff zugleich); die Zugangsdaten sind in Ordnung."""
+
+
+BELEGT = re.compile(r'\[(?:IN-?USE|LOGIN-DELAY)\b|(?:maildrop|mailbox|postfach)\b.{0,30}\b(?:locked|in use|belegt|gesperrt)\b|already (?:locked|in use)', re.I)
+
 
 class Zertifikat(Exception):
     """Das Zertifikat des Servers ist nicht öffentlich beglaubigt; args[0] = Abdruck (SHA-256, hex)."""
@@ -245,6 +251,8 @@ def verbinden(a: dict):
         else:
             v.login(a['nutzer'], a['passwort'])
     except (poplib.error_proto, imaplib.IMAP4.error) as e:
+        if BELEGT.search(str(e)):
+            raise Belegt('Das Postfach ist gerade belegt, weil ein anderes Programm es abruft. Das gibt sich meist nach einer Minute.') from e
         raise Fehler('Die Anmeldung wurde abgelehnt (Benutzername, Passwort' + (', Mandant, Client und Arbeitsplatz' if a.get('kim') else '') + ' prüfen).') from e
     except OSError as e:
         raise Fehler('Die Verbindung brach bei der Anmeldung ab.') from e

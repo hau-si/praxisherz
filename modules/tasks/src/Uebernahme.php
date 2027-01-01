@@ -9,7 +9,6 @@ namespace PraxisherzTasks;
  */
 final class Uebernahme {
     /** So viele Tage bleibt eine Übernahme gespeichert. */
-    public const AUFBEWAHREN = 14;
     /** @var list<array> Personenliste der Basis (index.php) */
     public static array $personen = [];
 
@@ -39,13 +38,18 @@ final class Uebernahme {
         return $out;
     }
 
+    public static function aufraeumen(?int $jetzt = null): void {
+        $vor = tk_modul()->fristen()->tag('uebernahme', null, $jetzt);
+        if ($vor !== null) Speicher::pdo()->prepare('DELETE FROM uebernahme WHERE datum < ?')->execute([$vor]);
+    }
+
     /** Für heute übernehmen; nur, was gerade wirklich offen gemeldet ist. @param list<mixed> $ids @return int wie viele */
     public static function uebernehmen(array $ids, array $wer, array $personen, ?string $tag = null): int {
         $tag ??= date('Y-m-d');
         $erlaubt = [];
         foreach (self::offen($personen, $tag) as $p) foreach ($p['aufgaben'] as $a) $erlaubt[] = (int)$a['id'];
         $p = Speicher::pdo();
-        $p->prepare('DELETE FROM uebernahme WHERE datum < ?')->execute([date('Y-m-d', (int)strtotime($tag . ' -' . self::AUFBEWAHREN . ' days'))]);
+        self::aufraeumen((int)strtotime($tag . ' 12:00:00'));
         $st = $p->prepare('INSERT INTO uebernahme (datum, aufgabe, login, name, zeit) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (datum, aufgabe) DO UPDATE SET login = excluded.login, name = excluded.name, zeit = excluded.zeit');   // fehlt die übernehmende Person selbst, geht die Aufgabe weiter
         $n = 0;

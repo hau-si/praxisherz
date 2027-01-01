@@ -113,7 +113,7 @@ Der Fragebogen speichert das Bild der Unterschrift. Dazu kommt, wie schnell und 
 Öffnen Sie [[Einstellungen]] und dort „Strichverlauf der Unterschrift“. Setzen oder entfernen Sie den Haken und klicken Sie auf [[Speichern]]. Aufgezeichnet wird erst, wenn die Datensicherung eingerichtet ist und die neue Fassung des Briefkastens läuft. Es gilt für alle Bögen mit Unterschrift und für „Daten prüfen“ am Tablet.
 
 #### Wo der Verlauf liegt
-Er steckt verschlüsselt im PDF und geht mit ihm in die T2med-Akte. Dort bleibt er als Nachweis. Praxisherz löscht seine eigene Kopie erst, wenn das PDF abgelegt und die eingestellte Zeit unter „Aufbewahrung“ vorbei ist. Prüfen Sie am Anfang einmal ein PDF aus der Akte.
+Er steckt verschlüsselt im PDF und geht mit ihm in die T2med-Akte. Dort bleibt er als Nachweis. Praxisherz löscht seine eigene Kopie erst, wenn das PDF abgelegt und die eingestellte Frist vorbei ist ([Löschfristen](/hilfe/loeschfristen)). Prüfen Sie am Anfang einmal ein PDF aus der Akte.
 
 #### Verlauf öffnen
 Klicken Sie an derselben Stelle auf „Verlauf aus einem PDF öffnen“. Wählen Sie das PDF aus der Akte und tippen Sie den Schlüssel vom Schlüsselblatt der Sicherung ein. PDF und Schlüssel bleiben in Ihrem Browser.

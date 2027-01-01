@@ -8,10 +8,9 @@ use InvalidArgumentException;
  * Auffällige Bewerbungen von der Homepage (Stellen und Lehrpraxis): Internetadressen, Werbung, überwiegend fremde Schrift, unmögliche
  * Namen, wortgleiche Doppelte.
  * WordPress sieht nur Geheimtext, deshalb wird hier nach dem Entschlüsseln geprüft. Solche Bewerbungen zählen nicht als neu und werden nicht
- * bestätigt; „Ist echt“ übernimmt sie wie jede andere, sonst werden sie nach TAGE gelöscht.
+ * bestätigt; „Ist echt“ übernimmt sie wie jede andere, sonst werden sie nach der Löschfrist gelöscht.
  */
 final class Verdacht {
-    public const TAGE = 30;
     public const GLEICH_LANG = 200;
     public const GLEICH_TAGE = 7;
     public const GRUENDE = ['link' => 'Internetadresse', 'werbung' => 'Werbung', 'schrift' => 'fremde Schrift', 'name' => 'ungewöhnlicher Name', 'doppelt' => 'wortgleich mit einer früheren'];
@@ -139,7 +138,7 @@ final class Verdacht {
 
     private static function form(array $z): array {
         return ['id' => (int)$z['id'], 'kennung' => (string)$z['kennung'], 'platz' => (string)$z['platz'], 'daten' => (array)json_decode((string)$z['daten'], true), 'dateien' => (array)json_decode((string)$z['dateien'], true),
-            'gruende' => array_values(array_filter(explode(',', (string)$z['gruende']))), 'zeit' => (int)$z['zeit'], 'weg' => (int)$z['zeit'] + self::TAGE * 86400];
+            'gruende' => array_values(array_filter(explode(',', (string)$z['gruende']))), 'zeit' => (int)$z['zeit'], 'weg' => pe_modul()->fristen()->endet('verdacht', (int)$z['zeit'], null, Bewerbungen::jetzt())];
     }
 
     /** „Ist echt“: normaler Weg samt Eingangsbestätigung. */
@@ -166,8 +165,10 @@ final class Verdacht {
     }
 
     public static function aufraeumen(): void {
+        $grenze = pe_modul()->fristen()->grenze('verdacht', null, Bewerbungen::jetzt());
+        if ($grenze === null) return;
         $st = self::pdo()->prepare('SELECT id FROM verdacht WHERE zeit < ?');
-        $st->execute([Bewerbungen::jetzt() - self::TAGE * 86400]);
+        $st->execute([$grenze]);
         foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $id) self::loeschen((int)$id);
     }
 }

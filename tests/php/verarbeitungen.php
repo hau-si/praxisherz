@@ -13,7 +13,7 @@ $melden = static fn(string $nach, bool $extern = false): array => [['id' => 'tel
 function test_vorschlaege_und_pruefen(): void {
     global $melden;
     $db = (new Env())->db;
-    $v = new Verarbeitungen($db, $melden('90 Tage'), [['was' => 'Erledigte Hausbesuche', 'nach' => '30 Tage', 'link' => '']], ['mail' => null], ['hausbesuche' => true]);
+    $v = new Verarbeitungen($db, $melden('90 Tage'), [['kennung' => 'basis.hausbesuche', 'was' => 'Erledigte Hausbesuche', 'nach' => '30 Tage', 'link' => ''], ['kennung' => 'basis.ziffern', 'was' => 'Gemerkte Ziffern der Hausbesuche', 'nach' => '9 Quartale', 'link' => '']], ['mail' => null], ['hausbesuche' => true]);
     check(array_column($v->alle(), 'id') === ['basis-behandlung', 'basis-konten', 'basis-verzeichnis', 'basis-hausbesuche', 'telefon'], 'nur, was es hier gibt: ' . json_encode(array_column($v->alle(), 'id')));
     $t = $v->eintrag('telefon');
     check($t['stand'] === 'vorschlag' && $t['auto_fristen'] === ['Anliegen: 90 Tage', 'Sperrliste: wird nicht von selbst gelöscht'] && $t['auto_empfaenger'] === [] && $v->eintrag('basis-hausbesuche')['auto_fristen'] === ['Erledigte Hausbesuche: 30 Tage'], json_encode($t, JSON_UNESCAPED_UNICODE));

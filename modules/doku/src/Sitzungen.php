@@ -7,10 +7,6 @@ namespace PraxisherzDoku;
  * zählen ihre Fassungen (g_nr, e_nr): Gespeichert wird nur, was auf dem angezeigten Stand beruht, sonst Konflikt (zwei Fenster).
  */
 final class Sitzungen {
-    /** Löschfristen in Tagen, gerechnet ab der letzten Änderung bzw. der Übertragung (auch in Auskunft und Einstellungen genannt). */
-    public const TAGE_UEBERTRAGEN = 7;
-    public const TAGE_OFFEN = 30;
-    public const TAGE_LEER = 1;
     /** So viele Tage vorher weist die Startseite darauf hin, dass offene Entwürfe gelöscht werden. */
     public const TAGE_HINWEIS = 3;
     public const GESPRAECH_MAX = 200000;
@@ -229,9 +225,12 @@ final class Sitzungen {
         });
     }
 
-    /** Offene Gespräche, neueste zuerst (ohne Text). @return list<array> */
-    public static function liste(\PraxisherzModul $k, string $stand = 'offen', int $max = 200): array {
-        $s = Speicher::pdo()->prepare('SELECT id, stand, probe, patient, entwurf != \'\' AS hat_entwurf, gespraech != \'\' AS hat_gespraech, hand, e_stand, marke, fehler, gdt, gdt_stand, erstellt, erstellt_von, geaendert, uebertragen, uebertragen_von FROM sitzungen WHERE stand = ? ORDER BY erstellt DESC LIMIT ' . $max);
+    /** So viele Gespräche zeigt die Spalte auf einmal; ältere über „Ältere“. */
+    public const LISTE = 200;
+
+    /** Offene Gespräche, neueste zuerst (ohne Text), $ab = so viele überspringen. @return list<array> */
+    public static function liste(\PraxisherzModul $k, string $stand = 'offen', int $ab = 0): array {
+        $s = Speicher::pdo()->prepare('SELECT id, stand, probe, patient, entwurf != \'\' AS hat_entwurf, gespraech != \'\' AS hat_gespraech, hand, e_stand, marke, fehler, gdt, gdt_stand, erstellt, erstellt_von, geaendert, uebertragen, uebertragen_von FROM sitzungen WHERE stand = ? ORDER BY erstellt DESC LIMIT ' . self::LISTE . ' OFFSET ' . max(0, $ab));
         $s->execute([$stand]);
         return array_map(static function (array $z) use ($k): array {
             try { $z['patient'] = self::lesbar($k, $z['patient'], 'patient', true); } catch (\Throwable) { $z['patient'] = []; }
@@ -239,20 +238,24 @@ final class Sitzungen {
         }, $s->fetchAll());
     }
 
-    public static function loeschtAm(array $s): int {
-        if ($s['stand'] === 'uebertragen') return (int)$s['uebertragen'] + self::TAGE_UEBERTRAGEN * 86400;
-        return (int)$s['geaendert'] + self::TAGE_OFFEN * 86400;
+    /** Wann das Gespräch nach Frist gelöscht wird; null = nie, oder die Fristen sind gerade nicht bekannt bzw. ruhen. */
+    public static function loeschtAm(array $s, \PraxisherzFristen $f): ?int {
+        return $s['stand'] === 'uebertragen' ? $f->endet('uebertragen', (int)$s['uebertragen']) : $f->endet('offen', (int)$s['geaendert']);
     }
 
-    /** Wie viele Gespräche unter „Offen“ stehen (dieselben wie in liste()). */
-    public static function offenZahl(): int { return (int)Speicher::pdo()->query("SELECT COUNT(*) FROM sitzungen WHERE stand = 'offen'")->fetchColumn(); }
+    /** Wie viele Gespräche unter „Offen“ bzw. „Übertragen“ stehen. */
+    public static function anzahl(string $stand): int {
+        $s = Speicher::pdo()->prepare('SELECT COUNT(*) FROM sitzungen WHERE stand = ?');
+        $s->execute([$stand]);
+        return (int)$s->fetchColumn();
+    }
 
     /** Zahlen für Seitenleiste und Startseite (nur Zahlen, ohne Namen). @return array{offen:int,bald:int,gdt:int} */
     public static function zahlen(?int $jetzt = null): array {
         $jetzt ??= time();
         $s = Speicher::pdo()->prepare("SELECT COUNT(*) FILTER (WHERE stand = 'offen' AND (gespraech != '' OR entwurf != '')) AS offen,
             COUNT(*) FILTER (WHERE stand = 'offen' AND (gespraech != '' OR entwurf != '') AND geaendert < CAST(? AS INTEGER)) AS bald, COUNT(*) FILTER (WHERE gdt_stand = 'fehler') AS gdt FROM sitzungen");
-        $s->execute([$jetzt - (self::TAGE_OFFEN - self::TAGE_HINWEIS) * 86400]);
+        $s->execute([doku_modul()->fristen()->grenze('offen', null, $jetzt + self::TAGE_HINWEIS * 86400) ?? 0]);       // ohne Frist läuft nichts ab
         return array_map('intval', $s->fetch());
     }
 
@@ -268,14 +271,19 @@ final class Sitzungen {
     /** Einmal am Tag: Löschfristen anwenden, liegengebliebenen Ton entfernen. @return int Zahl der gelöschten Gespräche */
     public static function aufraeumen(\PraxisherzModul $k, ?int $jetzt = null): int {
         $jetzt ??= time();
-        $q = Speicher::pdo()->prepare("SELECT id FROM sitzungen WHERE (stand = 'uebertragen' AND uebertragen < CAST(? AS INTEGER)) OR (stand = 'offen' AND geaendert < CAST(? AS INTEGER))
-            OR (stand = 'offen' AND gespraech = '' AND entwurf = '' AND geaendert < CAST(? AS INTEGER) AND NOT EXISTS (SELECT 1 FROM aufnahmen a WHERE a.sitzung = sitzungen.id AND a.stand IN ('laeuft', 'wartet')))");
-        $q->execute([$jetzt - self::TAGE_UEBERTRAGEN * 86400, $jetzt - self::TAGE_OFFEN * 86400, $jetzt - self::TAGE_LEER * 86400]);
-        $ids = $q->fetchAll(\PDO::FETCH_COLUMN);
+        $f = $k->fristen();
+        $ids = [];
+        foreach (['uebertragen' => "stand = 'uebertragen' AND uebertragen < CAST(? AS INTEGER)", 'offen' => "stand = 'offen' AND geaendert < CAST(? AS INTEGER)",
+            'leer' => "stand = 'offen' AND gespraech = '' AND entwurf = '' AND geaendert < CAST(? AS INTEGER) AND NOT EXISTS (SELECT 1 FROM aufnahmen a WHERE a.sitzung = sitzungen.id AND a.stand IN ('laeuft', 'wartet'))"] as $name => $wo) {
+            if (($grenze = $f->grenze($name, null, $jetzt)) === null) continue;       // unbegrenzt oder unklar: nichts löschen
+            $q = Speicher::pdo()->prepare('SELECT id FROM sitzungen WHERE ' . $wo);
+            $q->execute([$grenze]);
+            $ids = array_merge($ids, $q->fetchAll(\PDO::FETCH_COLUMN));
+        }
         $n = 0;
-        foreach ($ids as $id) try { self::loeschen($k, (string)$id); $n++; } catch (\InvalidArgumentException) { /* wird gerade übertragen: morgen wieder */ }
+        foreach (array_unique($ids) as $id) try { self::loeschen($k, (string)$id); $n++; } catch (\InvalidArgumentException) { /* wird gerade übertragen: morgen wieder */ }
         foreach (['starts', 'kontexte'] as $t) Speicher::pdo()->prepare("DELETE FROM $t WHERE bis < ?")->execute([$jetzt]);
-        Aufgaben::aufraeumen($jetzt);
+        Aufgaben::aufraeumen($jetzt, $f);
         if (!(int)Speicher::pdo()->query('SELECT EXISTS (SELECT 1 FROM sitzungen) OR EXISTS (SELECT 1 FROM aufgaben)')->fetchColumn()) @unlink(self::markePflege());
         return $n;
     }

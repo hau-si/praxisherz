@@ -1,5 +1,11 @@
 # Auswertung – Release-Notizen
 
+## 0.1.1-beta.4
+
+- **Löschfristen:** Wie lange Quartale bleiben, steht jetzt unter Einrichtung → Übersichten → Löschfristen. Die Frist der Patientenangaben zur Vorsorge ist dort neu einstellbar. Bisher Eingestelltes gilt weiter.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.3
 
 - „Bisher abgerechnet“ zeigt das laufende Quartal auch in schmalen Fenstern ganz.

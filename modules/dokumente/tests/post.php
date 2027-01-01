@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Dokumente, Faxen, Messdaten, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -141,6 +143,99 @@ check(PraxisherzDokumente\Virenscan::annehmen("$dir/brief.pdf") === 'sauber', 'P
 check(PraxisherzDokumente\Virenscan::gestoertSeit() === 0 && !str_contains($vh(), 'Virenschutz'), 'gelingt die Prüfung wieder, ist der Hinweis weg');
 PraxisherzDokumente\Virenscan::$programm = null;
 
+// ---- Gelöscht wird nur, was vollständig übernommen ist ---------------------------------------------------------------
+$merk = static fn(string $uid): string => implode('/', Speicher::pdo()->query("SELECT stand, versuche FROM post_gesehen WHERE kennung = '$uid'")->fetch(PDO::FETCH_NUM) ?: []);
+$anzahl = static fn(): int => (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
+$altern = static fn(string $uid, int $s) => Speicher::pdo()->exec("UPDATE post_gesehen SET zeit = zeit - $s WHERE kennung = '$uid'");
+$vDok = static function (string $betreff): array {
+    $x = Speicher::pdo()->query("SELECT dokument FROM verlauf WHERE text LIKE 'Betreff der Nachricht: „" . $betreff . "“%' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    return Dokumente::eins((int)$x) + ['alles' => implode('|', array_column(Dokumente::verlauf((int)$x), 'text'))];
+};
+$vorRand = $anzahl();
+$sagen('rand');
+$stellen();
+check(Post::lauf($k) === [4, 0] && $anzahl() === $vorRand + 4, 'Randfälle: vier Dokumente');
+check(array_map($merk, ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7']) === ['fehler/1', 'warten/1', 'gesehen/1', 'gesehen/1', 'teil/1', 'dienst/1', ''], 'Merkliste: ' . json_encode(array_map($merk, ['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'])));
+check(array_diff(['r1', 'r2', 'r3', 'r4', 'r5', 'r6'], $sagen('zahl')) === [] && !in_array('r7', $sagen('zahl'), true), 'nur die vollständig übernommene Nachricht ist gelöscht: ' . implode(' ', $sagen('zahl')));
+$r3 = $vDok('Signatur');
+$r4 = $vDok('eEB');
+check(str_contains($r3['vorgabe'], 'nicht bestätigt') && !str_contains($r3['vorgabe'], 'Mustermann'), 'ungültige Signatur: Warnung am Dokument, Patient nicht aus der Datei');
+check(str_contains($r4['alles'], 'bleibt im Postfach (nicht übernommen: „eeb.xml“)') && str_contains(json_decode($r4['vorgabe'], true)['text'], 'anbei der Bericht'), 'nicht übernommener Anhang und Text der Nachricht stehen am Dokument: ' . $r4['alles']);
+PraxisherzDokumente\Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'admin' => true, 'fax' => false];
+PraxisherzDokumente\Wissen::anwenden((int)$r4['id']);
+check(!str_contains(implode('|', array_column(Dokumente::verlauf((int)$r4['id']), 'text')), 'eArztbrief'), 'Text allein ist kein eArztbrief');
+$fold = PostAnsicht::fold('');
+check(str_contains($fold, '1 Nachricht nicht vollständig übernommen') && str_contains($fold, '1 Fehlermeldung zu einer') && !str_contains($fold, 'entschlüsseln</span>') && Post::unvollstaendig() === [$id => 2], 'beides steht in den Einstellungen');
+
+// Nicht entschlüsselt: nach WARTEN_MAX Versuchen melden statt still aufgeben, danach stündlich weiter versuchen
+Speicher::pdo()->exec('UPDATE post_gesehen SET zeit = zeit - 700, versuche = ' . (Post::WARTEN_MAX - 1) . " WHERE kennung = 'r2'");
+$stellen();
+Post::lauf($k);
+check($merk('r2') === 'warten/' . Post::WARTEN_MAX && str_contains(PostAnsicht::fold(''), '1 Nachricht konnte das KIM-Clientmodul nicht entschlüsseln') && str_contains($vh(), 'entschl'), 'nicht entschlüsselt: gemeldet: ' . $merk('r2'));
+$altern('r2', 700); $stellen(); Post::lauf($k);
+check($merk('r2') === 'warten/' . Post::WARTEN_MAX, 'danach nicht mehr alle zehn Minuten');
+$sagen('pdf r2 r2');
+$altern('r2', 3600); $stellen();
+check(Post::lauf($k) === [1, 0] && $merk('r2') === '' && !in_array('r2', $sagen('zahl'), true) && Post::unvollstaendig() === [$id => 2], 'kommt sie doch noch lesbar, wird sie übernommen und der Hinweis ist weg');
+
+// Dieselbe PDF liegt im Papierkorb: zurückholen statt still löschen
+$r7 = $vDok('Gut');
+Dokumente::setzen((int)$r7['id'], ['status' => 'offen']);
+Dokumente::inPapierkorb((int)$r7['id'], 'Anna Muster');
+$sagen('pdf p1 r7');
+$stellen();
+check(Post::lauf($k) === [0, 0] && Dokumente::eins((int)$r7['id'])['status'] !== 'papierkorb' && str_contains($vDok('Gut')['alles'], 'Noch einmal eingegangen (KIM), aus dem Papierkorb zurückgeholt') && !in_array('p1', $sagen('zahl'), true), 'aus dem Papierkorb zurückgeholt: ' . $vDok('Gut')['alles']);
+
+// Postfach belegt: eigener Text, kein Fehler, keine lange Pause
+$sagen('stoerung belegt=[IN-USE]');
+$stellen();
+check(Post::lauf($k) === [0, 0], 'belegt ist kein Fehler');
+$st = Post::eins($id)['stand'];
+check(!$st['ok'] && ($st['belegt'] ?? false) && str_contains($st['meldung'], 'gerade belegt') && !str_contains($st['meldung'], 'Anmeldung') && str_contains(PostAnsicht::fold(''), 'gerade belegt</span>'), 'eigener Text: ' . json_encode($st));
+$sagen('stoerung');
+$sagen('pdf b1 b1');
+$alle = json_decode(Speicher::wert('post'), true); foreach ($alle as &$q) $q['stand']['zeit'] = time() - Post::PAUSE - 1; unset($q); Speicher::setzen('post', json_encode($alle));
+check(Post::lauf($k) === [1, 0] && !isset(Post::eins($id)['stand']['belegt']) && Post::eins($id)['stand']['ok'], 'nach einer Minute geht es weiter, nicht erst nach fünf');
+
+// Senden und Abruf schließen sich aus (gemeinsame Sperre je KIM-Konto)
+$sp = fopen("$dir/daten/.kim-" . substr(hash('sha256', $kim['adresse']), 0, 12) . '.lock', 'c');
+check($sp !== false && flock($sp, LOCK_EX | LOCK_NB), 'nach dem Abruf ist die Sperre frei');
+$stellen();
+check(Post::lauf($k) === [0, 0] && str_contains(Post::eins($id)['stand']['meldung'], 'wird gesendet'), 'während gesendet wird, kein Abruf');
+$vorSenden = microtime(true);
+try { Post::kimSenden(Post::eins($id), ['an' => 'heim@beispiel.kim.telematik'], $k); check(false, 'gesendet trotz Sperre'); }
+catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'nichts gesendet') && microtime(true) - $vorSenden >= Post::SPERRE_SENDEN, 'Senden wartet und lässt den Entwurf stehen'); }
+flock($sp, LOCK_UN); fclose($sp);
+
+// Abmelden scheitert: nichts gilt als gelöscht, der nächste Abruf holt es nach, nichts kommt doppelt
+$sagen('pdf q1 q1');
+$sagen('stoerung quit_fehler=1');
+$stellen();
+check(Post::lauf($k) === [1, 0] && str_starts_with($merk('q1'), 'ok/') && in_array('q1', $sagen('zahl'), true), 'nicht gelöscht, aber gemerkt: ' . $merk('q1'));
+$sagen('stoerung');
+$stellen();
+$vorQ = $anzahl();
+check(Post::lauf($k) === [0, 0] && $anzahl() === $vorQ && $merk('q1') === '' && !in_array('q1', $sagen('zahl'), true), 'beim nächsten Abruf gelöscht');
+
+// Die Verbindung bricht an einer Nachricht ab: Fertiges bleibt gemerkt, sie kommt ans Ende und wird nach drei Versuchen gemeldet
+foreach (['v1', 'v2', 'v3'] as $x) $sagen("pdf $x $x");
+$sagen('stoerung abbruch=v2');
+$stellen();
+check(Post::lauf($k) === [1, 1] && $merk('v2') === 'versuch/1' && str_starts_with($merk('v1'), 'ok/') && $merk('v3') === '', 'bis zum Abbruch übernommen: ' . $merk('v1') . ' ' . $merk('v2'));
+$stellen();
+check(Post::lauf($k) === [1, 1] && $merk('v2') === 'versuch/2' && str_starts_with($merk('v3'), 'ok/'), 'die übrigen kommen vor der gescheiterten dran');
+$stellen(); Post::lauf($k);
+check($merk('v2') === 'versuch/3' && str_contains(PostAnsicht::fold(''), '1 Nachricht ließ sich nicht abrufen'), 'nach drei Versuchen gemeldet');
+$stellen();
+check(Post::lauf($k) === [0, 0] && $merk('v2') === 'versuch/3' && in_array('v2', $sagen('zahl'), true) && !in_array('v1', $sagen('zahl'), true) && !in_array('v3', $sagen('zahl'), true), 'danach läuft der Abruf ohne sie');
+$sagen('stoerung');
+$altern('v2', 3600); $stellen();
+check(Post::lauf($k) === [1, 0] && $merk('v2') === '', 'eine Stunde später klappt es: übernommen, Hinweis weg');
+Post::unvollstaendigErledigt($id);
+check(Post::unvollstaendig() === [] && $merk('r1') === 'gesehen/1' && in_array('r1', $sagen('zahl'), true), '„Erledigt“ gilt für alle Gründe; gelöscht wird nichts');
+// Die übrigen Prüfungen zählen ab dem Stand von vorher
+Speicher::pdo()->exec('DELETE FROM dokumente WHERE id IN (SELECT id FROM dokumente ORDER BY id DESC LIMIT ' . ($anzahl() - $vorRand) . ')');
+
 // ---- Fehler: Stand, Hinweis, kein Passwort in der Meldung ---------------------------------------------------------
 dk_postfaecher($verb, [['passwort' => 'falsch'] + $kim]);
 Post::umgangSpeichern($id, []);
@@ -200,7 +295,7 @@ check($d['format'] === 1 && $d['von'] === 'bericht@example.org' && $d['betreff']
 foreach ($d['dateien'] as $x) check((fileperms(Messdaten::$austausch . '/' . $x['datei']) & 0777) === 0660, 'Anhang für die Gruppe lesbar');
 check(str_contains((string)file_get_contents(Messdaten::$austausch . '/' . $d['dateien'][0]['datei']), '11.12.2026 10:10;5,2'), 'CSV unverändert');
 $gemerkt = Speicher::pdo()->query("SELECT kennung, stand FROM post_gesehen WHERE kennung LIKE 'w%' ORDER BY kennung")->fetchAll(PDO::FETCH_KEY_PAIR);
-check($gemerkt === ['w1' => 'ok', 'w2' => 'ok', 'w3' => 'leer'], 'Merkliste: ' . json_encode($gemerkt));
+check($gemerkt === ['w1' => 'ok', 'w2' => 'gesehen', 'w3' => 'leer'], 'Merkliste (die CSV eines Fremden wurde nicht übernommen, seine Nachricht bleibt): ' . json_encode($gemerkt));
 $s = json_decode((string)file_get_contents(Messdaten::$austausch . '/stand.json'), true);
 check($s['format'] === 1 && $s['postfach'] === true && $s['zeit'] >= time() - 30, 'QM erfährt, dass abgerufen wird');
 check(str_contains(PostAnsicht::fold(''), 'CSV und PDF von bericht@example.org gehen an QM'), 'steht in den Einstellungen');
@@ -228,6 +323,8 @@ Post::lauf($k);
 check(count(glob(Messdaten::$austausch . '/mail-*.json')) === 3 && count(glob(Faxen::$austausch . '/anfragen/*.json.enc') ?: []) === 2 && count(Dokumente::liste('offen')) === $offenVor, 'Messdaten an QM, die beiden anderen als Anliegen, nichts im Posteingang: '
     . json_encode([count(glob(Messdaten::$austausch . '/mail-*.json')), array_map('basename', glob(Faxen::$austausch . '/anfragen/*') ?: []), count(Dokumente::liste('offen')) - $offenVor]));
 check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM post_gesehen WHERE kennung IN ('w1', 'w2', 'w3')")->fetchColumn() === 3, 'jede Nachricht genau einmal gemerkt');
+check((string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'w2'")->fetchColumn() === 'gesehen' && (string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'w3'")->fetchColumn() === 'ok',
+    'Anliegen mit nicht angenommenem Anhang: wird nie vom Server gelöscht');
 dk_postfaecher($verb, []);
 Post::abgleichen();
 check(json_decode((string)file_get_contents(Messdaten::$austausch . '/stand.json'), true)['postfach'] === false, 'ohne Postfach sagt es das auch');

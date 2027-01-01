@@ -9,7 +9,7 @@ namespace PraxisherzKalender;
 final class Aktionen {
     /** Aktion → nötiges Recht */
     public const RECHTE = ['vergeben' => 'kalender', 'verlegen' => 'kalender', 'absagen' => 'kalender', 'zurueckholen' => 'kalender', 'stand' => 'kalender', 'stand-zurueck' => 'kalender', 'angaben' => 'kalender', 'sms' => 'kalender', 'zettel' => 'kalender', 'zettel-alle' => 'kalender', 'rueckgaengig' => 'kalender', 'tag-sperren' => 'kalender', 'tag-freigeben' => 'kalender', 'zeit-sperren' => 'kalender', 'zeit-freigeben' => 'kalender',
-        'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen', 'aufbewahrung' => 'einstellen',
+        'art-speichern' => 'einstellen', 'zeiten-speichern' => 'einstellen', 'anlass-speichern' => 'einstellen', 'anlass-loeschen' => 'einstellen',
         'verzug' => 'kalender', 'verzug-sms' => 'kalender', 'online-anhalten' => 'kalender', 'online-weiter' => 'kalender', 'klaeren-erledigt' => 'kalender', 'klaeren-frei' => 'kalender', 'online-speichern' => 'einstellen', 'online-geprueft' => 'einstellen', 'sicherung-geprueft' => 'einstellen', 'schalter' => 'einstellen', 'online-zuruecknehmen' => 'einstellen', 'woerter-ergaenzen' => 'einstellen', 'woerter-entfernen' => 'einstellen'];
 
     /**
@@ -122,7 +122,6 @@ final class Aktionen {
                 Online::schritt($k);
                 return ['Anlass gespeichert.', '/einstellungen#anlaesse'];
             case 'anlass-loeschen': return [Terminarten::anliegenLoeschen($id) ? 'Anlass gelöscht.' : 'Der Anlass steht noch an einem Termin und ist deshalb nur ausgeschaltet.', '/einstellungen#anlaesse'];
-            case 'aufbewahrung': Pflege::tageSpeichern($in['tage'] ?? null); return ['Löschfrist gespeichert.', '/einstellungen#aufbewahrung'];
             case 'online-anhalten': Online::anhalten($k, $wer); return ['Online-Buchung angehalten.', $heim];
             case 'online-weiter': case 'online-geprueft': Online::weiter($k, $aktion === 'online-geprueft'); return ['Online-Buchung läuft wieder.', $heim];
             case 'sicherung-geprueft': Sicherungshalt::bestaetigen($k); return ['Der Versand von selbst läuft wieder. Fällige Erinnerungen werden nicht nachgeholt.', $text('zurueck') === 'einstellungen' ? '/einstellungen' : '/'];

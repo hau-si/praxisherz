@@ -91,7 +91,7 @@ final class Anrufer {
 
     /** Anrufe, die gleich aus der Tagesliste fallen, als Kurzzeile behalten – nur, wenn die Nummer genau einem Patienten gehört. Stört die Liste nie. */
     private static function behalten(\PraxisherzModul $k, array $weg): void {
-        if (Kurzverlauf::monate() === 0) return;
+        if (!Kurzverlauf::an()) return;
         try {
             foreach ($weg as $e) {
                 if ($e['nummer'] === '' || $e['art'] === 'erreicht' || isset($e['vorgang'])) continue;      // auf Band gesprochen: Dazu gibt es ein Anliegen
@@ -121,7 +121,7 @@ final class Anrufer {
         return (int)strtotime($tag . ' +1 day 00:00:00');
     }
 
-    /** Rückrufliste am Tagesende leeren: in den Papierkorb (7 Tage), außer an einem Eintrag hängt noch eine Rückfrage oder Wiedervorlage. */
+    /** Rückrufliste am Tagesende leeren: in den Papierkorb, außer an einem Eintrag hängt noch eine Rückfrage oder Wiedervorlage. */
     private static function aufraeumen(int $jetzt, ?array $paket): void {
         foreach (Vorgaenge::aufgelegtIds() as $id) {
             $s = Vorgaenge::stand($id);

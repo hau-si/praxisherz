@@ -479,10 +479,6 @@ try {
                     $darf($r['zeiten']);
                     try { Zeiten::einstellungenSpeichern($_POST); } catch (InvalidArgumentException $e) { pe_weiter($base . '/einstellungen#zeit', '', $e->getMessage()); }
                     pe_weiter($base . '/einstellungen#zeit', 'zeit-einst');
-                case 'zeit-aufbewahren':
-                    $darf($r['zeiten']);
-                    Zeiten::aufbewahrenSpeichern($_POST);
-                    pe_weiter($base . '/einstellungen#aufbewahrung', 'art');
                 case 'monat-bestaetigen':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
                     if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');

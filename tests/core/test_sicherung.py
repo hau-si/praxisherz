@@ -295,6 +295,14 @@ class Sichern(Umgebung):
             with self.subTest(bad), self.assertRaises(self.s.Fehler):
                 self.s.set_schedule(bad)
 
+    def test_ziel_lokal(self):
+        # Platzbedarf unter „Übersichten“: liegt die Sicherung auf demselben Datenträger? Unbekannt ist nie „nein“.
+        for ziel, soll in ((None, None), ({'art': 'lokal', 'pfad': str(self.t)}, True), ({'art': 'lokal', 'pfad': str(self.t / 'gibtesnicht')}, None),
+                           ({'art': 'rest', 'url': 'https://nas.example.org:8000/x'}, False)):
+            with self.subTest(ziel), mock.patch.object(self.s, 'settings', return_value={'ziel': ziel}):
+                self.assertIs(self.s._ziel_lokal(), soll)
+        self.assertIn('ziel_lokal', self.s.set_status())
+
     def test_benachrichtigung(self):
         (self.t / 'etc/praxisherz/verbindungen').mkdir(parents=True, exist_ok=True)
         (self.t / 'etc/praxisherz/verbindungen/konfiguration.json').write_text(json.dumps({'mail': {
@@ -733,6 +741,7 @@ class ModulDaten(Umgebung):
         self.assertRegex((self.d / 'wiederhergestellt').read_text(), r'^\d+\n$')
         self.s.restore_part('latest', 'core', ['true'], ['true'])
         self.assertTrue((self.t / 'data/core/wiederhergestellt').is_file())
+        self.assertTrue((self.t / 'data/core/fristen-ruhen').is_file(), 'mit der Basis kommen alte Löschfristen zurück')
         self.assertEqual(self.s.HALT_TEILE, ('core', 'kalender'))
 
     def test_sicherung_frueherer_fassungen_bleibt_einspielbar(self):
@@ -972,6 +981,7 @@ class Totalausfall(Umgebung):
         self.assertTrue(parts)
         self.assertEqual(self.db_value(), 'erste Fassung')
         self.assertTrue((self.t / 'data/core/wiederhergestellt').is_file(), 'Recall steht, bis ein Admin bestätigt')
+        self.assertTrue((self.t / 'data/core/fristen-ruhen').is_file(), 'Löschfristen ruhen, bis ein Admin bestätigt')
         self.assertEqual((self.t / 'etc/praxisherz/ca/ca.key').read_text(), 'erfundener-ca-schluessel')
         self.assertEqual((self.t / 'data/ablage/.ssh/id_ed25519').read_text(), 'erfundener-ssh-schluessel')
         self.assertTrue(bestand.is_file(), 'aufgehobene Regelpakete gibt es sonst nirgends mehr')

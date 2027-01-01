@@ -1,5 +1,12 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.3-beta.2
+
+- **Löschfristen** für Arbeitszeiten, Bewerbungen, Lehrpraxis, Anträge und Verbandbuch stehen jetzt unter Einrichtung → Übersichten → Löschfristen, mit Platzbedarf. Bisher Eingestelltes gilt weiter.
+- Gesetzliche Mindestzeiten lassen sich dort nicht unterschreiten; sie sind nicht rechtlich geprüft.
+- Braucht die Basis ab 0.22.4-beta.9; bitte Basis und Module zusammen aktualisieren.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.1
 
 - Monatsabschluss: „Alle abschließen“ sagt daneben, wie viele ihre Zeiten noch nicht bestätigt haben.

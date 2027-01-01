@@ -2,17 +2,16 @@
 declare(strict_types=1);
 namespace PraxisherzKalender;
 
-/** Aufräumen (Dienst praxisherz-kalender-pflege, stündlich): Vergangene Termine verschwinden nach der eingestellten Frist mit allem, was dazugehört. */
+/** Aufräumen (Dienst praxisherz-kalender-pflege, stündlich): Vergangene Termine verschwinden nach der Frist der Basis (fristen.json, Einrichtung → Übersichten) mit allem, was dazugehört. */
 final class Pflege {
+    /** So lange bleibt ein Ausfall nach seinem Ende (fristen.json „ausfaelle“, fest) und mit ihm jeder Termin, der noch offen auf der Telefonliste steht */
     public const TAGE = 14;
-    public const TAGE_MAX = 90;
 
-    /** Tage nach dem Termin, nach denen er samt Patient, Anlass und Verlauf gelöscht wird. */
-    public static function tage(): int { return max(1, min(self::TAGE_MAX, (int)Speicher::wert('loeschen_tage', (string)self::TAGE))); }
-    public static function tageSpeichern(mixed $tage): void {
-        if (!is_scalar($tage) || !ctype_digit(trim((string)$tage)) || (int)$tage < 1 || (int)$tage > self::TAGE_MAX) throw new \InvalidArgumentException('Löschfrist: bitte 1 bis ' . self::TAGE_MAX . ' Tage.');
-        Speicher::setzen('loeschen_tage', (string)(int)$tage);
-    }
+    /** Löschfrist der Termine, wie sie früher hier eingestellt wurde (1 bis 90 Tage); gilt, bis die Praxis unter Einrichtung → Übersichten eine wählt. null = nie eingestellt */
+    public static function bisher(): ?int { $w = Speicher::wert('loeschen_tage'); return preg_match('/^\d{1,6}$/D', $w) ? max(1, min(90, (int)$w)) : null; }
+
+    /** Erster Tag, der noch bleibt; was davor liegt, wird samt Patient, Anlass und Verlauf gelöscht. null = nichts löschen */
+    public static function grenztag(): ?string { return kal_modul()->fristen()->tag('termine', self::bisher(), Zeit::jetzt()); }
 
     /** @return int Zahl der gelöschten Termine */
     public static function loeschen(): int {
@@ -31,7 +30,8 @@ final class Pflege {
             Speicher::tun('DELETE FROM rueck WHERE zeit < ?', [Zeit::jetzt() - 3600]);
             // Steht ein Termin noch offen auf der Telefonliste, bleibt er auch bei kürzerer Frist so lange
             $alt = "SELECT id FROM termine WHERE tag < ? AND NOT (tag >= ? AND id IN (SELECT x.termin FROM ausfall_termine x JOIN telefonliste l ON l.id = x.zeile WHERE l.stand = 'offen'))";
-            $grenze = [Zeit::plus(Zeit::heute(), -self::tage()), Zeit::plus(Zeit::heute(), -self::TAGE)];
+            // Ohne Löschfrist ('' liegt vor jedem Tag) trifft die Abfrage keinen Termin
+            $grenze = [self::grenztag() ?? '', Zeit::plus(Zeit::heute(), -self::TAGE)];
             Regeln::merken($alt, $grenze);
             Auswertung::merken($alt, $grenze);
             Regeln::loeschen();
@@ -39,6 +39,8 @@ final class Pflege {
             Anliegen::loeschen($alt, $grenze);
             Menue::loeschen($alt, $grenze);
             Laborauftrag::loeschen($alt, $grenze);
+            // Was auf der Warteliste erledigt ist, hat eine eigene Frist und bleibt ohne den Termin
+            Speicher::tun("UPDATE warteliste SET angebot = NULL WHERE stand IN ('fertig', 'weg') AND angebot IN ($alt)", $grenze);
             foreach (['termin_anliegen' => 'termin', 'zellen' => 'termin', 'kontingent' => 'termin', 'nachrichten' => 'termin', 'verlauf' => 'termin', 'verzug_info' => 'termin', 'erinnerungen' => 'termin', 'anrufe' => 'termin', 'warteliste' => 'angebot', 'terminboegen' => 'termin', 'bogen_faellig' => 'termin', 'klaeren_lassen' => 'termin', 'laborwuensche' => 'termin', 'akte' => 'termin'] as $tabelle => $feld) Speicher::tun("DELETE FROM $tabelle WHERE $feld IN ($alt)", $grenze);
             $n = Speicher::tun("DELETE FROM termine WHERE id IN ($alt)", $grenze);
             Online::loeschen();

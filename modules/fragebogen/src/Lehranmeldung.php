@@ -142,6 +142,8 @@ final class Lehranmeldung {
     /** Bögen ohne vermerkte Übergabe (vor dieser Fassung ausgefüllt), wenn es das Modul Personal gibt. */
     public const OHNE_VERMERK_TAGE = 365;
 
+    public static function personalDa(): bool { return @is_dir(self::$austausch); }
+
     /** @return array<string,int> Kennung der Einladung → Zeit der Übergabe an Personal */
     private static function uebergeben(): array {
         $d = json_decode(Speicher::wert('lehr_uebergeben'), true);

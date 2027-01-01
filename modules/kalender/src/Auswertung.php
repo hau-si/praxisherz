@@ -8,7 +8,6 @@ namespace PraxisherzKalender;
  */
 final class Auswertung {
     public const WAS = ['termine' => 'Termine', 'homepage' => 'Homepage', 'telefon' => 'Telefonmenü', 'team' => 'Team', 'nicht_erschienen' => 'nicht erschienen', 'abgesagt' => 'abgesagt'];
-    public const MONATE = 24;
     /** Montag der Woche eines Termins */
     private const MONTAG = "date(tag, '-' || ((CAST(strftime('%w', tag) AS INTEGER) + 6) % 7) || ' days')";
 
@@ -26,7 +25,7 @@ final class Auswertung {
         $werte = [];
         for ($i = substr_count($sql, 'UNION ALL') + 1; $i > 0; $i--) array_push($werte, ...$grenze);
         foreach (Speicher::zeilen($sql, $werte) as $z) Speicher::tun('INSERT INTO wochen(montag, terminart, was, zahl) VALUES(?, ?, ?, CAST(? AS INTEGER)) ON CONFLICT DO UPDATE SET zahl = zahl + excluded.zahl', [$z['montag'], $z['terminart'], $z['was'], $z['zahl']]);
-        Speicher::tun('DELETE FROM wochen WHERE montag < ?', [date('Y-m-d', (int)strtotime(Zeit::heute() . ' -' . self::MONATE . ' months'))]);
+        if (($tag = kal_modul()->fristen()->tag('wochenzahlen', null, Zeit::jetzt())) !== null) Speicher::tun('DELETE FROM wochen WHERE montag < ?', [$tag]);
     }
 
     /** Volle Wochen und die laufende bis gestern, neueste zuerst. @return array<string, array<string, int>> Montag → was → Zahl */

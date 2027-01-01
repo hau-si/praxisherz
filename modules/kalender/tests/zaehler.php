@@ -20,7 +20,7 @@ check((int)Terminarten::eine($B)['warn_minuten'] === 1440 && (int)Terminarten::e
 
 // ---- Vorgabe aus: Kein Aufruf tut etwas ----
 $t = $neu('2027-01-12', '09:00'); Zeit::$jetzt += 600; Termine::stand($k, $t, 'nicht_erschienen', 'x'); Termine::stand($k, $t, 'gebucht', 'x');
-check(!Zaehler::an() && $zahl() === 0 && $satz() === '' && Zaehler::fristen() === [] && ErinnerungAnsicht::verpasst($k)[1] === 'Aus' && ErinnerungAnsicht::absagen((array)Termine::eins($k, $t)) === '', 'aus');
+check(!Zaehler::an() && $zahl() === 0 && $satz() === '' && ErinnerungAnsicht::verpasst($k)[1] === 'Aus' && ErinnerungAnsicht::absagen((array)Termine::eins($k, $t)) === '', 'aus');
 check(str_contains(ErinnerungAnsicht::verpasst($k)[0], 'Bitte vorher rechtlich prüfen lassen, ob und wie Sie Patienten darüber informieren müssen. Praxisherz sperrt niemanden und sagt dem Patienten nichts davon.'), 'der Hinweis steht schon vorher da');
 check(Aenderlink::fuerHomepage()['vermerk'] === false, 'die Homepage sagt nichts davon');
 
@@ -89,11 +89,11 @@ check($tun(['aktion' => 'zaehler-entschuldigt', 'eintrag' => $e[0]['id']])[0] ==
 $r = Rueckgaengig::offen($k, 'carla'); check($r['text'] === 'Eintrag entschuldigt.' && !str_contains(json_encode(Speicher::zeilen('SELECT * FROM rueck')), 'Mustermann'), 'Rückgängig ohne Namen');
 check($tun(['aktion' => 'rueckgaengig', 'id' => $r['id']])[0] === 'Zurückgenommen. Der Eintrag steht wieder da.' && $satz() === 'In 12 Monaten: 1 × nicht erschienen', 'steht wieder da');
 
-// ---- Zwölf Monate, auch wenn der Termin längst gelöscht ist; Ausschalten löscht alles ----
+// ---- Zwölf Monate (ein Jahr zählt 366 Tage), auch wenn der Termin längst gelöscht ist; Ausschalten löscht alles ----
 Zeit::$jetzt = uhr('2027-03-01', '09:00'); Pflege::loeschen();
-check(Speicher::zahl('SELECT COUNT(*) FROM termine') === 0 && $satz() === 'In 12 Monaten: 1 × nicht erschienen' && Zaehler::fristen()[0]['nach'] === '12 Monaten', 'der Termin ist gelöscht, die Zahl bleibt');
+check(Speicher::zahl('SELECT COUNT(*) FROM termine') === 0 && $satz() === 'In 12 Monaten: 1 × nicht erschienen', 'der Termin ist gelöscht, die Zahl bleibt');
 Zeit::$jetzt = uhr('2028-01-12', '09:00'); Pflege::loeschen(); check($zahl() === 1, 'genau zwölf Monate: noch da');
-Zeit::$jetzt = uhr('2028-01-13', '09:00'); Pflege::loeschen(); check($zahl() === 0 && Speicher::zahl('SELECT COUNT(*) FROM personen') === 0, 'danach samt Person weg');
+Zeit::$jetzt = uhr('2028-01-14', '09:00'); Pflege::loeschen(); check($zahl() === 0 && Speicher::zahl('SELECT COUNT(*) FROM personen') === 0, 'danach samt Person weg');
 Zeit::$jetzt = $jetzt; $t = $neu('2027-01-12', '09:00'); Zeit::$jetzt += 1200; Termine::stand($k, $t, 'nicht_erschienen', 'x');
 check(str_contains(ErinnerungAnsicht::verpasst($k)[0], 'gezählt: 1 nicht erschienen, 0 kurzfristig abgesagt oder verschoben.') && str_contains(ErinnerungAnsicht::verpasst($k)[0], 'data-loeschen="Zähler löschen und ausschalten?"'), ErinnerungAnsicht::verpasst($k)[0]);
 check($tun(['aktion' => 'zaehler-speichern', 'an' => '0'])[0] === 'Der Zähler ist gelöscht und aus.' && $zahl() === 0 && !Zaehler::an(), 'ausgeschaltet: alles weg');

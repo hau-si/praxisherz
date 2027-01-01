@@ -84,7 +84,7 @@ final class KuehlAnsicht {
     private static function tagKurve(array $k, string $tag, array $ereignisse): string {
         $von = Kuehl::tagBeginn($tag); $bis = Kuehl::tagBeginn(Kuehl::naechsterTag($tag));
         [$z, $w] = Kuehl::werte($k['id'], $von, $bis);
-        if (!$z) return $von < Kuehl::werteAb() ? '<p class="muted">Die einzelnen Werte dieses Tages sind nach ' . Kuehl::jahre() . ' Jahren gelöscht, die Tageswerte bleiben.</p>' : '';
+        if (!$z) return $von < Kuehl::werteAb() ? '<p class="muted">Die einzelnen Werte dieses Tages sind nach Ablauf der Löschfrist gelöscht, die Tageswerte bleiben.</p>' : '';
         $b = Kuehl::bereich($k['id'], $tag);
         [$u, $o] = self::skala($w, $b);
         $B = 370; $H = 196; $l = 30; $r = 32; $ob = 10; $un = 26;
@@ -420,9 +420,10 @@ final class KuehlAnsicht {
         $o .= '</ul></details>';
 
         // Aufbewahrung
-        $o .= '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><p>Einzelne Messwerte und die PDF-Belege werden nach dieser Zeit gelöscht. Tageswerte, Abweichungen und Antworten bleiben, der Monatsnachweis also auch.</p>';
-        $o .= $admin ? self::form('kuehl-jahre', [], '', $hier . '#aufbewahrung') . '<label class="feld-kurz">Einzelne Messwerte aufbewahren (Jahre)<input type="number" name="jahre" min="1" max="20" required value="' . Kuehl::jahre() . '"></label><button class="primary">Speichern</button></form>'
-            : '<p class="muted">Zurzeit ' . Kuehl::jahre() . ' Jahre. Ändern können das Admins.</p>';
+        $f = qm_modul()->fristen();
+        $wert = $f->wert('kuehl_werte', Kuehl::fristBisher());
+        $o .= '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><p>Einzelne Messwerte und die PDF-Belege werden ' . ($wert === null ? 'nicht von selbst gelöscht.' : 'nach ' . $f->text('kuehl_werte', Kuehl::fristBisher(), true) . ' gelöscht.')
+            . ' Tageswerte, Abweichungen und Antworten bleiben, der Monatsnachweis also auch.</p><p class="muted">Die Löschfrist stellt ein Admin unter Einrichtung → Übersichten ein.</p>';
         return $o . '</details></div></div>';
     }
 

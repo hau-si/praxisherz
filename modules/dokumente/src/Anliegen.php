@@ -11,7 +11,6 @@ namespace PraxisherzDokumente;
  * zugeordneten Patienten). Format in docs/MODUL-SCHNITTSTELLE.md „E-Mail-Anliegen“. Nie Inhalte ins Protokoll.
  */
 final class Anliegen {
-    public const HALTEN_TAGE = 30;             // so lange warten Anhänge auf die Übernahme
     public const TEXT_MAX = 6000;
     private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D';   // „mails“ = als Spam bewertet (das Telefon legt sie in den Bereich Spam)
 
@@ -242,12 +241,17 @@ final class Anliegen {
         return $n;
     }
 
-    /** Anhänge, die niemand übernommen hat, nach HALTEN_TAGE löschen. */
+    /** Wartende Anhänge für den Platzbedarf in den Übersichten: [Zeit, Bytes] je Anliegen. */
+    public static function posten(): iterable {
+        foreach (glob(self::ordner() . '/*', GLOB_ONLYDIR) ?: [] as $d) if (preg_match(self::KENNUNG, basename($d))) yield [(int)@filemtime($d), array_sum(array_map(static fn(string $f): int => (int)@filesize($f), glob($d . '/*') ?: []))];
+    }
+
+    /** Anhänge, die niemand übernommen hat, nach der Löschfrist der Basis löschen (null = nie). */
     public static function aufraeumen(?int $jetzt = null): int {
-        $jetzt ??= time();
+        if (($grenze = dk_modul()->fristen()->grenze('mailanhaenge', null, $jetzt)) === null) return 0;
         $n = 0;
         foreach (glob(self::ordner() . '/*', GLOB_ONLYDIR) ?: [] as $d) {
-            if (!preg_match(self::KENNUNG, basename($d)) || $jetzt - (int)filemtime($d) < self::HALTEN_TAGE * 86400) continue;
+            if (!preg_match(self::KENNUNG, basename($d)) || ($zeit = @filemtime($d)) === false || $zeit >= $grenze) continue;
             self::verwerfen(basename($d));
             $n++;
         }

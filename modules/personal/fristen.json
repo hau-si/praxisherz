@@ -1,0 +1,15 @@
+{
+  "zeiten": {"was": "Zeiterfassung (Arbeitszeiten, Protokoll)", "einheit": "jahre", "vorgabe": 0, "min": 2, "unbegrenzt": true,
+    "hinweis": "mindestens 2 Jahre, weil Arbeitszeiten so lange nachweisbar sein müssen; gelöscht werden immer ganze Kalenderjahre"},
+  "bewerbungen": {"was": "Abgesagte Bewerbungen mit Unterlagen", "einheit": "tage", "vorgabe": 183, "min": 90, "max": 183,
+    "hinweis": "höchstens 183 Tage, weil der Einwilligungstext der Bewerbung sechs Monate zusagt; mindestens 90 Tage, falls es nach einer Absage Rückfragen gibt"},
+  "lehrpraxis": {"was": "Lehrpraxis: nach einer Zusage, mit allen Dokumenten", "einheit": "jahre", "vorgabe": 10, "min": 10, "unbegrenzt": true,
+    "nach": "{frist} (ab Ende des Praktikums)", "hinweis": "mindestens 10 Jahre, weil Rechnungen und Nachweise dabei liegen"},
+  "lehre_ohne_zusage": {"was": "Lehrpraxis: Bewerbungen über Homepage oder Fragebogen ohne Zusage", "einheit": "tage", "vorgabe": 183, "max": 183, "wie": "personal.bewerbungen",
+    "nach": "{frist} (ab Absage oder Wunschzeitraum), sonst 1 Jahr"},
+  "verdacht": {"was": "Auffällige Bewerbungen von der Homepage („Verdacht“)", "einheit": "tage", "vorgabe": 30, "min": 7, "max": 183,
+    "hinweis": "höchstens 183 Tage, weil der Einwilligungstext der Bewerbung sechs Monate zusagt"},
+  "antraege": {"was": "Anträge zu Arbeitskleidung, Fahrtkosten und Arzttermin", "einheit": "jahre", "vorgabe": 1, "unbegrenzt": true, "nach": "{frist} (ab der Entscheidung)"},
+  "verbandbuch": {"was": "Verbandbuch", "einheit": "jahre", "vorgabe": 5, "min": 5, "unbegrenzt": true,
+    "hinweis": "mindestens 5 Jahre, weil die Unfallversicherung den Nachweis so lange verlangt"}
+}

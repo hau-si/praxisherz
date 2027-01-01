@@ -1,5 +1,9 @@
 # Beispielmodul – Release-Notizen
 
+## 0.2.2-beta.1
+
+- Vorlage für Löschfristen: `fristen.json` und `lib/fristen.py`.
+
 ## 0.2.1
 
 - Endversion, gleicher Stand wie 0.2.1-beta.5.

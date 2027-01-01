@@ -6,6 +6,8 @@ date_default_timezone_set('Europe/Berlin');      // wie auf dem Server
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
+require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
 use PraxisherzDokumente\{Akte, Antwort, Dokumente, Faxen, Fhir, Ki, Speicher, Textbausteine, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -435,7 +437,7 @@ Faxen::$austausch = "$dir/austausch";
 $ent = Faxen::entwurf($inh, 'upload', 'Liegt herum', 'Anna Muster');
 check(Faxen::zahlen()['vergessen'] === 0, 'frischer Entwurf zählt nicht');
 Speicher::pdo()->prepare('UPDATE faxe SET erstellt = ?, geaendert = ? WHERE id = ?')->execute([time() - 7300, time() - 7300, $ent]);
-check(Faxen::zahlen()['vergessen'] === 1 && str_contains(json_encode(Faxen::hinweise('/dokumente'), JSON_UNESCAPED_UNICODE), '1 Entwurf wartet') && Faxen::ENTWURF_TAGE === 30, 'nach zwei Stunden als Hinweis');
+check(Faxen::zahlen()['vergessen'] === 1 && str_contains(json_encode(Faxen::hinweise('/dokumente'), JSON_UNESCAPED_UNICODE), '1 Entwurf wartet'), 'nach zwei Stunden als Hinweis');
 
 // --- Textbausteine ---
 $merk = $GLOBALS['dk_test_modul'] ?? null;

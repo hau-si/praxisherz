@@ -28,6 +28,8 @@ Nehmen Sie den Haken weg, wo etwas bleiben soll. Klicken Sie auf [[Ausgewähltes
 
 Nie gelöscht werden Patientendaten, Dokumente, Aufnahmen, Rechnungen, Sicherungen, Papierkörbe und Einstellungen. Was Praxisherz nicht kennt, nennt es nur.
 
+Wie lange Praxisherz Faxe, Termine und andere Daten behält, stellen Sie unter [Löschfristen](/hilfe/loeschfristen) ein. Dort steht auch, wie viel Platz sie brauchen.
+
 ## Die virtuelle Maschine wächst weiter {#vm}
 Eine virtuelle Maschine (VM) ist ein Server als Datei, zum Beispiel auf einem Synology-NAS. Diese Datei wird beim Löschen oft nicht kleiner. Praxisherz benutzt den frei gewordenen Platz aber wieder, deshalb wächst sie viel langsamer. Ob Ihre VM freien Platz zurückgeben kann, steht unter „Speicherplatz“. Wird der Platz auf dem NAS knapp, fragen Sie Ihre IT-Betreuung; die Schritte stehen in der technischen Anleitung zur Installation unter „Die VM wächst“.
 

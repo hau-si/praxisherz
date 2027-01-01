@@ -1,0 +1,5 @@
+{
+  "anfragen": {"was": "Online-Anfragen auf der Homepage, falls der Server sie nicht abholt", "einheit": "tage", "vorgabe": 7, "fest": "liegt verschlüsselt beim Hoster, dort nur so kurz wie nötig"},
+  "bewerbungen": {"was": "Bewerbungen auf der Homepage, falls der Server sie nicht abholt", "einheit": "tage", "vorgabe": 14, "fest": "liegt verschlüsselt beim Hoster, dort nur so kurz wie nötig"},
+  "verworfen": {"was": "Liste verworfener Anfragen (nur Zeit und Grund)", "einheit": "tage", "vorgabe": 30, "fest": "nur zur Fehlersuche, wird danach nicht mehr gebraucht"}
+}

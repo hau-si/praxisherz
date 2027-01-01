@@ -1009,7 +1009,6 @@ final class Web {
                     case 'ausdruck-zuordnen': case 'ausdruck-loesen': case 'ausdruck-art': case 'ausdruck-loeschen': return $this->ausdruckAktion($r, $aktion, $wer);
                     case 'ausdruck-einst':
                         if (!$adm) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
-                        $h->ausdruckEinstellen($r->field('monate', 4));
                         Unterwegs::ausdruckeSchalten($this->db, $r->field('handy', 1) === '1');
                         $this->audit->write((string)$this->session['login'], 'ausdruck-einstellung', '');
                         $this->flash('Gespeichert.');
@@ -1158,7 +1157,7 @@ final class Web {
         $seite->kasten = $ausdrucke->kasten(Besuchsdruck::verworfen($this->db));
         if ($ansicht === 'ausdrucke' && !$this->darfAkte()) throw new Problem('Für Ausdrucke aus T2med fehlt das Recht „Akte“ (Einrichtung → Benutzer und Gruppen).', 403);
         if ($ansicht === 'ziffern' && !$zf['an']) return Response::redirect($p . '?ansicht=einstellungen#ziffern-einst');          // aus der Suche, noch ausgeschaltet
-        if ($ansicht === 'einstellungen') $body = $seite->einstellungen(($eingabe['aktion'] ?? '') === 'doku-einst' ? [] : $eingabe) . $ds->einstellung(($eingabe['aktion'] ?? '') === 'doku-einst' ? $eingabe : []) . $us->einstellungen(Unterwegs::einheit($this->db)) . ($adm ? BesuchsdruckSeite::einstellung($h->einstellungen(), Unterwegs::mitAusdrucken($this->db), (string)$this->session['csrf'], $eingabe) : '') . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
+        if ($ansicht === 'einstellungen') $body = $seite->einstellungen(($eingabe['aktion'] ?? '') === 'doku-einst' ? [] : $eingabe) . $ds->einstellung(($eingabe['aktion'] ?? '') === 'doku-einst' ? $eingabe : []) . $us->einstellungen(Unterwegs::einheit($this->db)) . ($adm ? BesuchsdruckSeite::einstellung(Unterwegs::mitAusdrucken($this->db), (string)$this->session['csrf']) : '') . ZiffernSeite::einstellung($zf, (int)$this->session['user_admin'] === 1, (string)$this->session['csrf'], $seite->besucher[0]);
         elseif ($ansicht === 'ziffern' && $seite->ziffern) $body = $seite->ziffern->tour();
         elseif ($ansicht === 'ausdrucke') $body = $ausdrucke->seite($get ? $r->get('d', 32) : $r->field('ausdruck', 32));
         elseif ($ansicht === 'handy') $body = $us->handy($kopplung, $this->serverUrl(), $this->qr);
@@ -2684,6 +2683,7 @@ final class Web {
         $this->texteAbgleich();
         $uid = (int)$this->session['user_id'];
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
+        (new Fristen($this->db))->nachholen($this->connections);
         $admin = (int)$this->session['user_admin'] === 1;
         $module = $meldet = false;
         foreach ($this->users->access($uid) as $id => $_) {
@@ -4239,7 +4239,7 @@ final class Web {
     private function protocol(): Response {
         $lines = array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', $this->audit->recent(200));
         $karten = array_map(fn($l) => '<li><code>' . V::h($l) . '</code></li>', $this->audit->karten());
-        $kartenTeil = $karten || $this->karten()->an() ? '<h2 id="karten">Mitarbeiterkarten, letzte ' . AuditLog::KARTEN_TAGE . ' Tage</h2>'
+        $kartenTeil = $karten || $this->karten()->an() ? '<h2 id="karten">Mitarbeiterkarten' . (($t = $this->audit->kartenFrist()) !== '' ? ', letzte ' . $t : '') . '</h2>'
             . ($karten ? '<ol class="log">' . implode('', $karten) . '</ol>' : '<p class="muted leerstand">Noch keine Einträge.</p>') : '';
         return Response::html(V::page('Protokoll', '<p>Anmeldungen und Änderungen, neueste zuerst. Ohne Passwörter, Codes und Patientendaten.</p><ol class="log">' . implode('', $lines) . '</ol>' . $kartenTeil,
             $this->nav(), $this->config->practice));
@@ -7300,21 +7300,65 @@ final class Web {
         $ansicht = mb_substr($r->query['ansicht'] ?? '', 0, 10);
         if (!isset(UebersichtSeite::ANSICHTEN[$ansicht])) $ansicht = 'fristen';
         $o = $this->ov();
+        if (!$get && str_starts_with($r->field('aktion', 20), 'fristen')) return $this->fristenAktion($r, $o);
         if (!$get) {
-            $o->refresh();
+            $o->refresh($ansicht === 'fristen');
             $this->flash('Die Module werden neu gefragt.');
             return Response::redirect('/verwaltung/uebersichten?ansicht=' . $ansicht);
         }
         $module = $this->auskunft();
         $fragt = $o->pruefung();
         if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
-            try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
+            try { $o->refresh($ansicht === 'fristen'); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
         }
-        $s = $o->uebersicht((string)$this->session['csrf'], $this->mailReady());
+        $s = $o->uebersicht((string)$this->session['csrf'], $this->mailReady(), $ansicht === 'fristen');
         [$gut, $alle] = $o->verarbeitungen()->zahl();
         $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht, $alle - $gut)]));
-        // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
-        return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
+        // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt. Löschfristen lädt core.js nach, solange niemand etwas angefasst hat.
+        return $fragt && $ansicht !== 'fristen' && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
+    }
+
+    /** Löschfristen ändern (nur Basis-Admin, siehe Route). */
+    private function fristenAktion(Request $r, Overview $o): Response {
+        $f = new Fristen($this->db, $this->config->dataDir);
+        $weiter = Response::redirect('/verwaltung/uebersichten');
+        $wer = (string)$this->session['login'];
+        $s = $o->uebersicht((string)$this->session['csrf'], $this->mailReady(), true);
+        $seite = fn(string $body): string => V::page('Übersichten', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge('fristen')]);
+        $warten = $f->ruht() ? '' : ' Bei den Modulen kommt es an, sobald der Verbindungsdienst antwortet.';
+        $fremd = $f->fremd($this->connections);      // vor dem Speichern fragen, danach unterscheidet sich der Stand immer
+        switch ($r->field('aktion', 20)) {
+            case 'fristen-gelten':
+                $da = $f->gelten($this->connections, $s->einstellbare());
+                $this->audit->write($wer, 'loeschfristen-gelten');
+                $this->flash('Die Löschfristen gelten wieder.' . ($da ? '' : ' Bei den Modulen kommt es an, sobald der Verbindungsdienst antwortet.'));
+                return $weiter;
+            case 'fristen-zurueck':
+                $k = $r->field('kennung', 80);
+                if ($weg = $f->zuruecknehmen($s->einstellbare(), $k)) {
+                    if ($fremd) $f->festhalten($s->einstellbare());
+                    foreach ($weg as $k) $this->audit->write($wer, 'loeschfrist-zurueckgenommen', $k);
+                    $this->flash((count($weg) === 1 ? 'Zurückgenommen. Es bleibt bei der bisherigen Frist.' : 'Zurückgenommen, auch bei den Fristen, die davon abhängen. Es bleibt bei den bisherigen.') . ($f->verteilen($this->connections) ? '' : $warten));
+                } else $this->flash('Hier gibt es nichts mehr zurückzunehmen.');
+                return $weiter;
+        }
+        $felder = static fn(mixed $x): array => array_filter(is_array($x) ? $x : [], 'is_string');
+        [$neu, $marken] = [$felder($r->post['frist'] ?? null), $felder($r->post['vorher'] ?? null)];
+        try {
+            $erg = $f->speichern($s->einstellbare(), $neu, $marken, $r->field('bestaetigt', 1) === '1');
+        } catch (Problem $e) {
+            [$s->fehler, $s->veraltet, $s->wahl, $s->marken] = [$e->getMessage(), $e->http === 409, $neu, $marken];
+            return Response::html($seite($s->body('fristen', false)), $e->http);
+        }
+        if ($erg['fragen']) return Response::html($seite($s->rueckfrage($erg, $neu, $marken)));
+        if (!$erg['laenger'] && !$erg['kuerzer']) { $this->flash('Es war nichts geändert.'); return $weiter; }
+        if ($fremd) $f->festhalten($s->einstellbare());
+        $werte = $f->werte() ?? [];
+        foreach ([...$erg['laenger'], ...$erg['kuerzer']] as $k) $this->audit->write($wer, 'loeschfrist', $k . ' ' . (($werte[$k]['wert'] ?? 0) ?: 'unbegrenzt'));
+        $wann = Fristen::wann($erg['ab']);
+        $this->flash('Gespeichert. ' . ($erg['kuerzer'] && $erg['laenger'] ? 'Längere Fristen gelten gleich, kürzere ab ' . $wann . '.' : ($erg['kuerzer'] ? 'Es gilt ab ' . $wann . '.' : 'Es gilt gleich.')) . ($f->verteilen($this->connections) ? '' : $warten));
+        try { $o->refresh(); } catch (Problem) { /* die Angaben der Module kommen beim nächsten Mal nach */ }
+        return $weiter;
     }
 
     /** Einrichtung → Übersichten → Verarbeitungen (Art. 30 DSGVO); für die QMB auch ohne Basis-Admin (Recht „verarbeitungen“). */

@@ -60,8 +60,8 @@ Vergeben unter Einrichtung → Benutzer und Gruppen. Admins des Moduls dürfen a
 - **Einverständnis:** Ohne Einverständnis aller Anwesenden darf nicht aufgenommen werden (§ 201 StGB). Doku merkt sich je Gespräch, wer es wann bestätigt hat. Ob die Praxis zusätzlich eine schriftliche Einwilligung und eine Datenschutz-Folgenabschätzung braucht, klärt sie mit ihrer oder ihrem Datenschutzbeauftragten.
 - **Was an die KI geht:** die Tonaufnahme und der Text des Gesprächs. Felder mit Name, Geburtsdatum oder Nummer gibt Doku nicht mit, im Gespräch selbst können solche Angaben aber vorkommen.
 - **Ton:** liegt im Arbeitsspeicher des Servers und während der Umwandlung kurz in der KI-Warteschlange auf der Platte. Er wird gelöscht, sobald der Text da ist, spätestens nach 12 Stunden, und kommt nie in eine Datensicherung. Startet der Server vorher neu, ist er verloren; das steht dann am Gespräch.
-- **Aufgaben am Empfang:** Patient und Text sind verschlüsselt. Offene bleiben, bis jemand sie abhakt, auch wenn das Gespräch gelöscht ist; erledigte werden nach 7 Tagen gelöscht. Hinweise und „Mein Tag“ bekommen nur die Zahl.
-- **Texte:** Patient, Gespräch und Entwurf sind in der Datenbank verschlüsselt. Übertragenes wird nach 7 Tagen gelöscht, nicht Übertragenes 30 Tage nach der letzten Änderung, mit einem Hinweis auf der Startseite drei Tage vorher. Datensicherungen behalten die Texte so lange, wie sie aufbewahrt werden.
+- **Aufgaben am Empfang:** Patient und Text sind verschlüsselt. Offene bleiben, bis jemand sie abhakt, auch wenn das Gespräch gelöscht ist; erledigte werden nach 7 Tagen gelöscht (Vorgabe, einstellbar unter Einrichtung → Übersichten). Hinweise und „Mein Tag“ bekommen nur die Zahl.
+- **Texte:** Patient, Gespräch und Entwurf sind in der Datenbank verschlüsselt. Übertragenes wird nach 7 Tagen gelöscht, nicht Übertragenes 30 Tage nach der letzten Änderung, mit einem Hinweis auf der Startseite drei Tage vorher. Beides ist die Vorgabe; einstellbar ist es unter Einrichtung → Übersichten, auch „unbegrenzt“. Ist nicht klar, welche Frist gilt, wird nichts gelöscht. Datensicherungen behalten die Texte so lange, wie sie aufbewahrt werden.
 
 ## Stand
 

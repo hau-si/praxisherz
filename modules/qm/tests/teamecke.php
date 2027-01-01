@@ -3,6 +3,8 @@ declare(strict_types=1);
 // Modul qm: Team-Ecke – Danke-Karten, Fragen, Schätzfrage, Ziehung, Ziel, Steckbrief, Spaßamt, Hinweise und Löschfrist. Alle Daten erfunden.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
+fristen_attrappe();
 use PraxisherzQm\{Brett, Speicher, Teamecke};
 date_default_timezone_set('Europe/Berlin');
 
@@ -124,6 +126,6 @@ $alles = 'SELECT (SELECT COUNT(*) FROM team_danke) + (SELECT COUNT(*) FROM team_
 $vorher = $zahl($alles); $vorrat = $zahl('SELECT COUNT(*) FROM team_vorrat');
 Teamecke::aufraeumen((int)strtotime($monat . '-01 +1 month'));
 check($zahl($alles) === $vorher, 'vor der Frist bleibt alles');
-Teamecke::aufraeumen((int)strtotime('+' . Teamecke::JAHRE . ' year +40 days'));
+Teamecke::aufraeumen((int)strtotime('+1 year +40 days'));
 check($zahl($alles) === 0 && $zahl('SELECT COUNT(*) FROM team_vorrat') === $vorrat, 'nach der Frist ist alles weg, der Vorrat bleibt');
 echo "Team-Ecke: ok\n";

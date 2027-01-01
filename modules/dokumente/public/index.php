@@ -399,7 +399,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck', 'rueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person; zurücknehmen darf nur, wer geklickt hat (Rueck)
             'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-bon', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'aufbewahrung', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg', 'frist', 'frist-ohne', 'frist-beantwortet', 'mitteilen', 'mitteilen-zurueck', 'mitteilen-bogen', 'mitteilen-geklaert' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
@@ -416,7 +416,7 @@ try {
         // „Rückgängig“ nach dem Verschicken: So lange bleibt die Nachricht liegen (in der Basis einstellbar, 0 = aus oder ältere Basis)
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         // Nach dem Speichern steht man wieder am selben Teil der Einstellungen – auch nach einem Fehler
-        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'vidierknoepfe' => 'vidierknoepfe', 'aufbewahrung' => 'aufbewahrung', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
+        $teil = ['aufbereitung' => 'aufbereitung', 'ki' => 'ki', 'benennung' => 'benennung', 't2med' => 't2med', 'ablauf' => 'ablauf', 'vidierknoepfe' => 'vidierknoepfe', 'fax-einst' => 'fax', 'fax-drucker' => 'faxdrucker',
             'mail-einst' => 'emails', 'mail-rechnung' => 'rechnungen', 'mail-regel' => 'mail-regeln', 'mail-regel-weg' => 'mail-regeln'][$aktion] ?? '';
         $istMail = static function (int $id): bool { $d = Dokumente::eins($id); return $d !== null && (int)$d['mail_ordner'] > 0; };
         // Nach „Gesehen“, „Erledigt“ und Papierkorb: Seite mit der Nummer des Klicks, dort stehen Satz und „Rückgängig“ (Rueck). In der Adresse nie Namen.
@@ -820,17 +820,6 @@ try {
                 case 'vidierknoepfe':
                     Vidierknoepfe::speichern($_POST);
                     dk_weiter($base . '/einstellungen#' . $teil, 'knoepfe');
-                case 'aufbewahrung':
-                    // Erst alle Fristen prüfen, dann speichern: nie die Hälfte
-                    $fristen = [];
-                    foreach (['aufbewahren' => ['aufbewahren', 'Erledigte Dokumente'], 'fax_tage' => ['fax_tage', 'Faxe'], 'werbung_tage' => ['mail_werbung_tage', 'Werbung und Spam']] as $feld => [$wert, $name]) {
-                        $tage = trim($text($feld));
-                        if ($feld === 'aufbewahren' && isset($_POST[$feld]) && $tage === '') { $fristen[$wert] = null; continue; }      // leer = Vorgabe von Praxisherz
-                        if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException($name . ': Tage bitte als Zahl von 0 bis 9999 (0 = nie löschen).');
-                        $fristen[$wert] = (string)(int)$tage;
-                    }
-                    foreach ($fristen as $wert => $tage) $tage === null ? Speicher::vergessen($wert) : Speicher::setzen($wert, $tage);
-                    dk_weiter($base . '/einstellungen#' . $teil, 'gespeichert');
                 default:
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }

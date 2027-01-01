@@ -19,8 +19,6 @@ final class Warteliste {
     public const VERSUCHE = 3;
     /** Höchstens so viele Angebote je Lauf */
     private const JE_LAUF = 5;
-    /** Beendete Einträge bleiben so viele Tage lesbar. */
-    public const BLEIBT = 7;
 
     public static function modus(): string { return isset(self::MODI[$m = Speicher::wert('warte_modus')]) ? $m : ''; }
     public static function an(): bool { return self::modus() !== ''; }
@@ -302,8 +300,11 @@ final class Warteliste {
         return $n;
     }
 
-    /** Stündliche Pflege: Beendetes nach einer Woche löschen, damit auch die Person verschwinden kann. */
-    public static function loeschen(): void { Speicher::tun("DELETE FROM warteliste WHERE stand IN ('fertig', 'weg') AND beendet < CAST(? AS INTEGER)", [Zeit::jetzt() - self::BLEIBT * 86400]); }
+    /** Stündliche Pflege: Beendetes nach der Löschfrist löschen, damit auch die Person verschwinden kann. */
+    public static function loeschen(): void {
+        if (($grenze = kal_modul()->fristen()->grenze('warteliste', null, Zeit::jetzt())) === null) return;
+        Speicher::tun("DELETE FROM warteliste WHERE stand IN ('fertig', 'weg') AND beendet < CAST(? AS INTEGER)", [$grenze]);
+    }
 
     /** Für die Anzeige an einem anderen PC (TagAnsicht::stand) */
     public static function pruefwert(): string { $z = self::zahlen(); return $z['wartet'] . '.' . $z['angeboten'] . '|'; }

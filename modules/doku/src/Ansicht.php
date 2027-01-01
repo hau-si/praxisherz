@@ -8,6 +8,11 @@ final class Ansicht {
     /** @var array<string,bool> */
     public static array $r = [];
     public static string $csrf = '';
+    /** Liste links: so viele Aufnahmen überspringen („Ältere“). */
+    public static int $ab = 0;
+    private static ?\PraxisherzFristen $fristen = null;
+    /** Löschfristen, je Aufruf der Seite einmal gelesen. */
+    private static function fristen(): \PraxisherzFristen { return self::$fristen ??= doku_modul()->fristen(); }
 
     public static function u(string $pfad, array $q = []): string { return doku_basis() . $pfad . ($q ? '?' . http_build_query($q) : ''); }
     public static function ico(string $name): string { return \PraxisherzModul::symbol($name); }
@@ -64,7 +69,7 @@ final class Ansicht {
         if ($fertig) return $o . self::fertig($k, $s) . self::danachKarte($k, $s) . '</div></div></div>';
         $h = \PraxisherzGdt::haken($k);
         // Schmal steht die Liste unter der Arbeit: oben ein Sprung dorthin; die Zahl führt doku.js mit
-        $offen = Sitzungen::offenZahl();
+        $offen = Sitzungen::anzahl('offen');
         $o .= $b === 'fertig' || ($neu && $b !== '') ? '' : '<a class="gd-zurliste" id="gd-zurliste" href="#gd-spalte"' . ($offen === 0 ? ' hidden' : '') . '>' . self::ico('liste') . '<span>Offene Aufnahmen (<b>' . $offen . '</b>)</span></a>';
         return $o . ($h['gdt'] || $h['fhir'] ? '' : '<p class="gd-grund">Für Doku ist noch kein Weg nach T2med eingeschaltet (Einrichtung → T2med → Zugang je Modul).</p>')
             . self::aufnahmeKarte($k, $s) . '<div class="gd-gitter">' . self::gespraechKarte($s) . self::entwurfKarte($k, $s) . '</div>' . self::danachKarte($k, $s) . '</div></div></div>';
@@ -82,13 +87,17 @@ final class Ansicht {
 
     /** Linke Spalte: Aufnahmen und Entwürfe, „+“ für eine neue Aufnahme. */
     private static function spalte(\PraxisherzModul $k, array $s, string $b): string {
-        $listen = ['offen' => Sitzungen::liste($k), 'fertig' => Sitzungen::liste($k, 'uebertragen')];
+        $zahl = ['offen' => Sitzungen::anzahl('offen'), 'fertig' => Sitzungen::anzahl('uebertragen')];
+        $ab = self::$ab < $zahl[$b] ? self::$ab : 0;
+        $liste = Sitzungen::liste($k, $b === 'offen' ? 'offen' : 'uebertragen', $ab);
         $o = '<aside class="vg-spalte" id="gd-spalte" data-b="' . $b . '"><div class="vg-kopf"><h2>Aufnahmen</h2><span class="vg-kopf-knoepfe"><a class="ib haupt" id="gd-plus" href="' . doku_h(self::u('/')) . '" title="Neue Aufnahme" aria-label="Neue Aufnahme">' . self::ico('plus') . '</a>'
             . '<a class="ib" href="' . doku_h(self::u('/', $s['id'] !== '' ? ['s' => $s['id'], 'b' => $b] : ['b' => $b])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></span></div><nav class="vg-reiter" aria-label="Stand">';
-        foreach (['offen' => 'Offen', 'fertig' => 'Übertragen'] as $w => $t) $o .= '<a class="vg-tab' . ($w === $b ? ' on' : '') . '" href="' . doku_h(self::u('/', ['b' => $w])) . '"' . ($w === $b ? ' aria-current="page"' : '') . '>' . $t . '<span class="n">' . count($listen[$w]) . '</span></a>';
+        foreach (['offen' => 'Offen', 'fertig' => 'Übertragen'] as $w => $t) $o .= '<a class="vg-tab' . ($w === $b ? ' on' : '') . '" href="' . doku_h(self::u('/', ['b' => $w])) . '"' . ($w === $b ? ' aria-current="page"' : '') . '>' . $t . '<span class="n">' . $zahl[$w] . '</span></a>';
         $o .= '</nav><input type="search" id="gd-suche" placeholder="Name oder Nummer suchen" aria-label="Aufnahmen durchsuchen" maxlength="60" autocomplete="off"><div class="vg-liste" id="gd-liste">';
-        foreach ($listen[$b] as $z) $o .= self::zeile($z, $z['id'] === $s['id']);
-        return $o . '</div><p class="vg-leer" id="gd-leer"' . ($listen[$b] ? ' hidden' : '') . '>' . ($b === 'offen' ? 'Keine offene Aufnahme.' : 'Nichts übertragen in den letzten ' . Sitzungen::TAGE_UEBERTRAGEN . ' Tagen.') . '</p></aside>';
+        foreach ($liste as $z) $o .= self::zeile($z, $z['id'] === $s['id']);
+        $blatt = static fn(int $n, string $t): string => '<a class="button secondary small" href="' . doku_h(self::u('/', ['b' => $b] + ($n > 0 ? ['ab' => $n] : []))) . '">' . $t . '</a>';
+        if ($zahl[$b] > Sitzungen::LISTE) $o .= '<p class="gd-klein">' . ($ab + 1) . ' bis ' . ($ab + count($liste)) . ' von ' . $zahl[$b] . ($ab > 0 ? ' ' . $blatt(max(0, $ab - Sitzungen::LISTE), 'Neuere') : '') . ($ab + count($liste) < $zahl[$b] ? ' ' . $blatt($ab + Sitzungen::LISTE, 'Ältere') : '') . '</p>';
+        return $o . '</div><p class="vg-leer" id="gd-leer"' . ($liste ? ' hidden' : '') . '>' . ($b === 'offen' ? 'Keine offene Aufnahme.' : (self::fristen()->wert('uebertragen') === null ? 'Noch nichts übertragen.' : 'Nichts übertragen in den letzten ' . self::fristen()->text('uebertragen', null, true) . '.')) . '</p></aside>';
     }
 
     /** Eine Zeile der Spalte; $s aus Sitzungen::liste oder ::eins. Löschen gibt es nur an der gewählten. */
@@ -107,11 +116,11 @@ final class Ansicht {
             default => ['noch leer', 'gruen'],
         };
         $ohne = (int)$s['probe'] === 1;
-        $weg = Sitzungen::loeschtAm($s);
+        $weg = $s['stand'] === 'offen' ? Sitzungen::loeschtAm($s, self::fristen()) : null;
         $name = self::patientName($s);
         $o = '<div class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" data-id="' . $s['id'] . '" data-suche="' . doku_h(mb_strtolower($name . ' ' . ($s['patient']['nummer'] ?? '') . ' ' . self::geb((string)($s['patient']['geburtsdatum'] ?? '')))) . '"><a class="vg-zeile-kopf" href="' . doku_h(self::u('/', ['s' => $s['id']])) . '"'
             . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . doku_h($name) . '</strong><small>' . doku_h(\PraxisherzModul::wann((int)$s['erstellt']) . ' · ' . $stand) . '</small>' . ($s['erstellt_von'] !== '' ? '<small>' . doku_h($s['erstellt_von']) . '</small>' : '')
-            . ($s['stand'] === 'offen' && $weg - time() < Sitzungen::TAGE_HINWEIS * 86400 ? '<small><strong>wird am ' . doku_uhr($weg, 'd.m.') . ' gelöscht</strong></small>' : '') . '</span>' . ($ohne ? '<span class="tag warn">zuordnen</span>' : ($farbe === 'rot' ? '<span class="tag err">Fehler</span>' : '')) . '</a>';
+            . ($weg !== null && $weg - time() < Sitzungen::TAGE_HINWEIS * 86400 ? '<small><strong>wird am ' . doku_uhr($weg, 'd.m.') . ' gelöscht</strong></small>' : '') . '</span>' . ($ohne ? '<span class="tag warn">zuordnen</span>' : ($farbe === 'rot' ? '<span class="tag err">Fehler</span>' : '')) . '</a>';
         if ($aktiv) $o .= '<div class="vg-fuss"><span class="vg-aktionen">' . self::knopf('loeschen', ['s' => $s['id'], 'b' => $s['stand'] === 'uebertragen' ? 'fertig' : 'offen'], self::ico('loeschen'), 'ib rot', ' title="Gespräch und Entwurf löschen" aria-label="Gespräch und Entwurf löschen" data-loeschen="Gespräch löschen?"') . '</span></div>';
         return $o . '</div>';
     }
@@ -212,7 +221,8 @@ final class Ansicht {
             . '<p id="gd-gdt" class="gd-gdt ' . $art . '"' . ($text === '' ? ' hidden' : '') . ' role="status">' . doku_h($text) . '</p>';
         if ($s['gdt_stand'] === 'fehler' && !empty(self::$r['uebertragen'])) $o .= self::knopf('wiederoeffnen', ['s' => $s['id']], 'Noch einmal übertragen', 'button primary');
         foreach (Entwurf::FELDER as $f => $name) if ($s['entwurf'][$f] !== '') $o .= '<h3>' . $name . '</h3><p class="gd-lesen">' . nl2br(doku_h($s['entwurf'][$f])) . '</p>';
-        return $o . '<p class="gd-klein">Gespräch und Entwurf werden hier am ' . doku_uhr(Sitzungen::loeschtAm($s), 'd.m.Y') . ' gelöscht.</p></section>';
+        $weg = Sitzungen::loeschtAm($s, self::fristen());
+        return $o . ($weg === null ? '' : '<p class="gd-klein">Gespräch und Entwurf werden hier am ' . doku_uhr($weg, 'd.m.Y') . ' gelöscht.</p>') . '</section>';
     }
 
     // ---- Danach zu tun: Punkte für den Empfang -----------------------------------------------------------------------------------
@@ -273,7 +283,7 @@ final class Ansicht {
         foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt'] as $w => $t) $o .= '<a class="vg-tab' . ($w === $stand ? ' on' : '') . '" href="' . doku_h(self::u('/aufgaben', $w === 'offen' ? [] : ['b' => $w])) . '"' . ($w === $stand ? ' aria-current="page"' : '') . '>' . $t . '<span class="n">' . Aufgaben::zahl($w) . '</span></a>';
         $o .= '</nav>';
         $alle = Aufgaben::alle($k, $stand);
-        if (!$alle) $o .= \PraxisherzModul::leer('checkliste', $stand === 'offen' ? 'Nichts zu tun. Hier steht, was aus dem Sprechzimmer an den Empfang gegeben wird.' : 'In den letzten ' . Aufgaben::TAGE_ERLEDIGT . ' Tagen wurde nichts abgehakt.');
+        if (!$alle) $o .= \PraxisherzModul::leer('checkliste', $stand === 'offen' ? 'Nichts zu tun. Hier steht, was aus dem Sprechzimmer an den Empfang gegeben wird.' : (self::fristen()->wert('aufgaben') === null ? 'Noch nichts abgehakt.' : 'Nichts abgehakt. Erledigtes steht hier ' . self::fristen()->text('aufgaben') . ' lang.'));
         foreach ($alle as $l) {
             $p = $l[0]['patient'] + ['nummer' => '', 'nachname' => '', 'vorname' => '', 'geburtsdatum' => ''];
             $name = self::patientName(['probe' => 0, 'patient' => $p]);
@@ -380,10 +390,11 @@ final class Ansicht {
     }
 
     private static function einstAufbewahrung(): string {
-        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Diese Fristen sind fest:</p><ul>'
+        $f = self::fristen();
+        return '<details class="fold" id="aufbewahrung" data-symbol="archiv"><summary><h2>Aufbewahrung</h2></summary><div class="fold-body"><p>Die Fristen stellt ein Admin unter Einrichtung → Übersichten ein. Im Moment gilt:</p><ul>'
             . '<li>Ton: gelöscht, sobald der Text da ist, spätestens nach ' . Aufnahmen::TON_STUNDEN . ' Stunden. Er liegt im Arbeitsspeicher und während der Umwandlung kurz in der KI-Warteschlange auf der Platte, nie in der Datenbank oder einer Sicherung.</li>'
-            . '<li>Übertragene Gespräche und Entwürfe: ' . Sitzungen::TAGE_UEBERTRAGEN . ' Tage.</li><li>Nicht übertragene: ' . Sitzungen::TAGE_OFFEN . ' Tage nach der letzten Änderung. ' . Sitzungen::TAGE_HINWEIS . ' Tage vorher kommt ein Hinweis auf der Startseite.</li>'
-            . '<li>Aufgaben am Empfang: erledigte ' . Aufgaben::TAGE_ERLEDIGT . ' Tage, offene bleiben, bis jemand sie abhakt.</li>'
+            . '<li>Übertragene Gespräche und Entwürfe: ' . $f->text('uebertragen') . '.</li><li>Nicht übertragene: ' . ($f->wert('offen') === null ? 'unbegrenzt' : $f->text('offen') . ' nach der letzten Änderung. ' . Sitzungen::TAGE_HINWEIS . ' Tage vorher kommt ein Hinweis auf der Startseite') . '.</li>'
+            . '<li>Aufgaben am Empfang: erledigte ' . $f->text('aufgaben') . ', offene bleiben, bis jemand sie abhakt.</li>'
             . '</ul><p class="gd-klein">Was aufzubewahren ist, steht nach dem Übertragen in T2med. Datensicherungen des Servers enthalten Texte so lange, wie die Sicherungen aufbewahrt werden.</p></div></details>';
     }
 }

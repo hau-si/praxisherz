@@ -85,7 +85,7 @@ Wer Dokumente vorlegen darf, öffnet den Vorschlag und klickt auf [[Aushängen]]
 #### Gelesen
 Klicken Sie unter der Mitteilung auf [[Gelesen]]. An der Mitteilung steht, wer schon gelesen hat.
 
-> Gut zu wissen: Was dauerhaft gilt, gehört ins Handbuch. Ein Jahr nach dem Abhängen wird die Mitteilung gelöscht.
+> Gut zu wissen: Was dauerhaft gilt, gehört ins Handbuch. Nach dem Abhängen wird die Mitteilung gelöscht, ab Werk nach einem Jahr ([Löschfristen](/hilfe/loeschfristen)).
 
 ## Kühlschrank: Temperaturen nachweisen {#kuehlschrank}
 Die Werte kommen aus der Datei Ihres Messgeräts, per E-Mail oder von Hand. Sie tragen nur ein, was bei einer Abweichung getan wurde. Dafür brauchen Sie das Recht für den Kühlschrank.
@@ -156,7 +156,7 @@ Die offene Frage steht ebenfalls in der Spalte „Team“. Antworten Sie gleich 
 #### Spaßamt übergeben
 Wer Dokumente vorlegen darf, klickt auf „Spaßamt übergeben“ und wählt Person und Datum. Das Spaßamt stellt die Fragen, setzt das Team-Ziel und lost einmal im Monat den Helden des Alltags aus den Danke-Karten.
 
-> Gut zu wissen: Beiträge werden nach einem Jahr gelöscht. Ein Admin schaltet die Team-Ecke unter „Einstellungen“ aus (Zahnrad oben rechts).
+> Gut zu wissen: Beiträge werden ab Werk nach einem Jahr gelöscht ([Löschfristen](/hilfe/loeschfristen)). Ein Admin schaltet die Team-Ecke unter „Einstellungen“ aus (Zahnrad oben rechts).
 
 ## Thema über mehrere Besprechungen {#diskussion}
 
