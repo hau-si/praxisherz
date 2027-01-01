@@ -19,9 +19,9 @@ final class ZuschlagAnsicht extends Ansicht {
         if ($q === null) return self::kopfzeile('/zuschlaege') . self::leer();
         $ansicht = in_array($ansicht, ['voraussetzungen', 'zahlen', 'fragen'], true) && ($ansicht === 'voraussetzungen' || self::$r['admin']) ? $ansicht : (Zahl::$geld ? '' : 'voraussetzungen');      // „Dazu kommt“ sind nur Beträge
         self::$q = $q; $z = Zuschlaege::zu($q); $dazu = $ansicht === '' ? [] : ['ansicht' => $ansicht];
-        $o = self::kopfzeile('/zuschlaege') . '<nav class="unter-reiter" aria-label="Zuschläge">';
-        foreach ((Zahl::$geld ? ['' => 'Dazu kommt'] : []) + ['voraussetzungen' => 'Vorhaltepauschale'] + (self::$r['admin'] ? ['zahlen' => 'Zahlen zum Quartal', 'fragen' => 'Offene Fragen'] : []) as $n => $t) $o .= '<a href="' . self::a('/zuschlaege?' . http_build_query(['q' => $q] + ($n === '' ? [] : ['ansicht' => $n]))) . '"' . ($n === $ansicht ? ' aria-current="page"' : '') . '>' . $t . ($n === 'fragen' && ($offen = count(Angaben::offen(Angaben::vertraege()))) > 0 ? ' (' . $offen . ')' : '') . '</a>';
-        $o .= '</nav><div class="aw-zeit">' . self::chips($bestand, $q, '/zuschlaege', $dazu) . '<p class="muted aw-stand">' . ($h = self::herkunft($z->bereiche))[0] . '</p></div>' . self::verborgen('/zuschlaege') . $h[1] . self::lage($z) . BescheidAnsicht::hinweis($q) . ErfahrungAnsicht::hinweis($q);
+        $h = self::herkunft($z->bereiche); $teile = [];
+        foreach ((Zahl::$geld ? ['' => 'Dazu kommt'] : []) + ['voraussetzungen' => 'Vorhaltepauschale'] + (self::$r['admin'] ? ['zahlen' => 'Zahlen zum Quartal', 'fragen' => 'Offene Fragen'] : []) as $n => $t) $teile[] = ['/zuschlaege?' . http_build_query(['q' => $q] + ($n === '' ? [] : ['ansicht' => $n])), $t . ($n === 'fragen' && ($offen = count(Angaben::offen(Angaben::vertraege()))) > 0 ? ' (' . $offen . ')' : ''), $n === $ansicht];
+        $o = self::kopfzeile('/zuschlaege') . '<div class="aw-zeit">' . self::chips($bestand, $q, '/zuschlaege', $dazu) . '<p class="muted aw-stand">' . $h[0] . '</p></div>' . self::hauptreiter('Zuschläge', $q) . self::teilzeile($teile, 'Zuschläge') . self::verborgen('/zuschlaege') . $h[1] . self::lage($z) . BescheidAnsicht::hinweis($q) . ErfahrungAnsicht::hinweis($q);
         if ($z->kv === null && $z->hzv === null && !in_array($ansicht, ['zahlen', 'fragen'], true)) return $o;
         return $o . match ($ansicht) { 'voraussetzungen' => self::voraussetzungen($k, $z), 'zahlen' => self::zahlen($z), 'fragen' => FragenAnsicht::karte($k, $z), default => self::dazu($z) };
     }

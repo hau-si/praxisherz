@@ -7,17 +7,17 @@ namespace PraxisherzAuswertung;
  * warnkasten() ist auch für andere Seiten da.
  */
 final class VergleichAnsicht extends Ansicht {
-    /** Reiter der Seite „Ziffern“ */
-    public const REITER = ['' => 'Anzahl', 'vergleich' => 'Vergleich', 'grenzen' => 'Grenzen', 'gruppen' => 'Nach Leistungen'];
+    /** Zweite Zeile unter „Ziffern“ */
+    public const REITER = ['' => 'Anzahl', 'gruppen' => 'Nach Leistungen', 'vergleich' => 'Vergleich mit der Fachgruppe'];
     private const MARKE = ['rot' => ['err', 'über der Schwelle'], 'gelb' => ['warn', 'kurz davor'], '' => ['', '']];
     /** Ab hier heißt es „viel öfter“ bzw. „viel seltener“ (Hundertstel Prozent) */
     private const OFT = 10000, SELTEN = -5000;
 
     public static function reiter(string $an, string $q, array $person = []): string {
-        $o = '<nav class="unter-reiter" aria-label="Ansicht">';
-        foreach (self::REITER as $a => $name) $o .= '<a href="' . self::a('/ziffern?' . http_build_query(['q' => $q] + ($a === 'grenzen' ? [] : $person) + ($a !== '' ? ['ansicht' => $a] : []))) . '"' . ($a === $an ? ' aria-current="page"' : '') . '>' . $name . '</a>';
-        return $o . '</nav>';
+        return self::hauptreiter('Ziffern', $q) . self::teilzeile(array_map(static fn(string $a, string $name): array => ['/ziffern?' . http_build_query(['q' => $q] + $person + ($a !== '' ? ['ansicht' => $a] : [])), $name, $a === $an], array_keys(self::REITER), self::REITER), 'Ziffern');
     }
+    /** Zweite Zeile unter „Grenzen“. @param 'alle'|'einzeln' $an */
+    public static function grenzteile(string $an, string $q): string { return self::teilzeile([['/uebersicht?ansicht=grenzen&q=' . $q, 'Auf einen Blick', $an === 'alle'], ['/ziffern?ansicht=grenzen&q=' . $q, 'Im Einzelnen', $an === 'einzeln']], 'Grenzen'); }
     /** Quartale mit EBM-Zahlen oder Statistik der Prüfungsstelle, das neueste zuerst. @return array<string,array<string,array<string,mixed>>> */
     public static function bestand(): array {
         $aus = array_filter(Einlesen::bestand(), static fn(array $b): bool => isset($b['ebm']));

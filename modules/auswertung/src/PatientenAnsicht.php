@@ -4,15 +4,22 @@ namespace PraxisherzAuswertung;
 
 /** Patienten: links die Liste, rechts der Patient mit seinen Fragen. Nur mit dem Recht „patienten“. Namen stehen nur in der Seite, nie in der Adresse; dort steht höchstens die Kennung aus Patienten. */
 class PatientenAnsicht extends Ansicht {
-    protected const UNTER = ['/patienten' => 'Prüfen', '/patienten/uebersicht' => 'Je Regel', '/patienten/suche' => 'Ziffern suchen', '/patienten/listen' => 'Listen', '/patienten/nachmelden' => 'Nachmelden', '/patienten/regeln' => 'Regeln'];
+    /** Drei Reiter: einen nach dem anderen prüfen, alle mit einer Frage auf einmal, Abgelehntes nachmelden */
+    private const UNTER = ['/patienten' => 'Prüfen', '/patienten/listen' => 'Listen', '/patienten/nachmelden' => 'Nachmelden'];
+    /** Steht unter „Listen“ hinter den Listen selbst; „Regeln“ nur, wenn man dort ist (Weg: Je Regel, Einstellungen) */
+    private const DAZU = ['/patienten/suche' => 'Ziffern suchen', '/patienten/uebersicht' => 'Je Regel', '/patienten/regeln' => 'Regeln'];
     private const BEREICHE = ['tag' => 'Letzter Tag', 'quartal' => 'Quartal', 'fertig' => 'Erledigt'];
     private const ZEIGEN = 150;
     protected const FEST = 'Nur eintragen, was gemacht und dokumentiert ist.';
 
-    protected static function unter(string $route): string {
-        $o = '<nav class="unter-reiter" aria-label="Patienten">';
-        foreach (self::UNTER as $p => $t) $o .= '<a href="' . self::a($p) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . $t . (($n = ['/patienten/nachmelden' => Nachmelden::offen(...)][$p] ?? null) !== null && ($n = $n()) > 0 ? '<span class="n">' . Zahl::tausend($n) . '</span>' : '') . '</a>';
-        return $o . '</nav>';
+    /** Reiter und bei „Listen“ die zweite Zeile. @param string $liste gezeigte Liste @param string $q ihr Quartal */
+    protected static function unter(string $route, string $liste = '', string $q = ''): string {
+        $hier = isset(self::DAZU[$route]) ? '/patienten/listen' : $route; $o = '<nav class="unter-reiter" aria-label="Patienten">';
+        foreach (self::UNTER as $p => $t) $o .= '<a href="' . self::a($p) . '"' . ($p === $hier ? ' aria-current="page"' : '') . '>' . $t . (($n = ['/patienten/nachmelden' => Nachmelden::offen(...)][$p] ?? null) !== null && ($n = $n()) > 0 ? '<span class="n">' . Zahl::tausend($n) . '</span>' : '') . '</a>';
+        if ($hier !== '/patienten/listen') return $o . '</nav>';
+        $mit = $q === '' ? [] : ['q' => $q]; $l = []; foreach (Ansicht::$patienten ? Ziffernsuche::alleListen() : [] as $id => [$t]) $l[] = ['/patienten/listen?' . http_build_query($mit + ['l' => $id]), $t, $id === $liste];
+        foreach (self::DAZU as $p => $t) if ($p === $route || $p !== '/patienten/regeln') $l[] = [$p . ($mit && $p !== '/patienten/regeln' ? '?' . http_build_query($mit) : ''), $t, $p === $route];
+        return $o . '</nav>' . self::teilzeile($l, 'Liste');
     }
     /** Gewünschtes Quartal, sonst das laufende. Bis zur Abgabefrist das vorige, solange niemand „Abrechnung abgeschickt“ geklickt hat; danach nur noch, wenn das laufende leer ist. */
     protected static function quartalWahl(\PraxisherzModul $k, mixed $wunsch): string {
@@ -184,7 +191,7 @@ class PatientenAnsicht extends Ansicht {
             foreach ($t['fertig'] as $h) $o .= '<li><span>' . self::h($h['frage']) . '<small>' . ['geprueft' => 'Geprüft', 'quartal' => 'Ausgeblendet bis zum Quartalsende', 'immer' => 'Für immer ausgeblendet', 'jahr' => ($h['nein']['text'] ?? '') . ', für zwölf Monate ausgeblendet'][$h['erledigt']['art']] . ', ' . self::h($h['erledigt']['wer']) . ', ' . \PraxisherzModul::wann($h['erledigt']['zeit'], true, Quartal::jetzt()) . '</small></span>' . self::form('hinweis-wieder', $dazu + ['p' => $n, 'regel' => $h['kennung']], '<button class="ib" title="Wieder öffnen" aria-label="Wieder öffnen">' . self::ico('zurueck') . '</button>', 'inline') . '</li>';
             $o .= '</ul></details>';
         }
-        return $o . '</section>' . self::lautPatient($k, $d, $n, $dazu, $alter, (string)($p['geschlecht'] ?? '')) . self::bisher($d, $q, $t);
+        return $o . '</section>' . HzvAnsicht::karte($d, $alter) . self::bisher($d, $q, $t) . self::lautPatient($k, $d, $n, $dazu, $alter, (string)($p['geschlecht'] ?? ''));
     }
     /** Knopf „Vertretungspatient“ bzw. Hinweis mit „Zurücknehmen“; nur, wenn der Patient sicher im Verzeichnis steht. @param ?array<string,string> $p Eintrag im Verzeichnis */
     private static function vertretung(?array $p, string $n, array $dazu, array $d, string $q): string {
@@ -255,7 +262,7 @@ class PatientenAnsicht extends Ansicht {
             else { $feld .= '<label>' . $gross($name) . '<select name="' . $f . '"><option value="">nicht bekannt</option>'; foreach ($werte as $id => $t) $feld .= '<option value="' . $id . '"' . ((string)$id === $w ? ' selected' : '') . '>' . $t . '</option>'; $feld .= '</select>' . $dazuText . '</label>'; }
         }
         return '<section class="card aw-laut" id="laut-patient"><div class="kartenkopf"><h2>Laut Patient</h2>' . \PraxisherzModul::hilfe("Vorarzt und Vorsorge in anderen Praxen: aus dem Aufnahmebogen oder hier eingetragen.\n\nDie Hinweise und der Recall rechnen damit. Was diese Praxis im selben oder einem späteren Jahr abgerechnet hat, geht immer vor.\n\nWas Sie hier eintragen, bleibt, auch wenn ein neuer Bogen kommt.") . '</div>'
-            . ($sagt !== '' ? '<ul>' . $sagt . '</ul>' : '<p class="muted">Noch nichts bekannt.</p>')
+            . ($sagt !== '' ? '<ul>' . $sagt . '</ul>' : '')
             . '<details class="how"><summary>' . ($sagt !== '' ? 'Ändern' : 'Eintragen') . '</summary>' . self::form('laut-patient', $dazu + ['p' => $n], '<div class="form-zwei">' . $feld . '</div><p><button class="secondary">Speichern</button></p>') . '</details></section>';
     }
 

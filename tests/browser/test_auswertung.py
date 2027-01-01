@@ -120,7 +120,7 @@ class Auswertung(unittest.TestCase):
         s.wait_for_selector('.rueck button')
         s.goto(self.url + '/')
         self.assertIn('verglichen mit 3. Quartal 2025', s.inner_text('main'))
-        s.click('nav.unter-reiter a:has-text("Veränderungen")')
+        s.click('nav.vg-reiter a:has-text("Veränderungen")')
         # Einzelheiten, Geprüft und wieder aufheben
         s.click('.aw-karte:has-text("Weniger: Hausärztliches Gespräch")')
         s.wait_for_selector('h2:has-text("Hausärztliches Gespräch (03230)")')
@@ -167,7 +167,7 @@ class Auswertung(unittest.TestCase):
         s.click('[data-aw-uebernehmen]')
         s.click('.rueck button')
         s.wait_for_selector('text=Rückgängig gemacht.')
-        s.click('nav.unter-reiter a:has-text("Veränderungen")')
+        s.click('nav.vg-reiter a:has-text("Veränderungen")')
         s.click('.aw-karte:has-text("Weniger: Hausärztliches Gespräch")')
         # Zuschläge: Zwischenstand rechnet, „Bitte eintragen“ springt zum Feld
         s.goto(self.url + '/zuschlaege?q=2026-3')
@@ -423,7 +423,7 @@ class Patienten(Auswertung):
         s.fill('.aw-laut input[name=checkup]', '')
         s.select_option('.aw-laut select[name=darm]', '')
         s.click('.aw-laut form button')
-        s.wait_for_selector('.aw-laut:has-text("Noch nichts bekannt")')
+        s.wait_for_selector('.aw-laut li', state='detached')
         self.assertEqual(self.fehler, [])
 
     def test_suche(self):
