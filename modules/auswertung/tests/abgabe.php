@@ -28,7 +28,7 @@ check((Ziffernsuche::alleListen()['kontakte'][0] ?? '') === 'AOK: zwei Kontakte'
 $s = glatt(Ziffernsuche::listen($k, ['l' => 'kontakte'])); check(str_contains($s, 'Kontakt fehlt noch (1)') && str_contains($s, 'Noch gar nicht da (1)') && str_contains($s, 'Ziffer fehlt (1)') && str_contains($s, '1 fertig') && str_contains($s, number_format((float)paket('hzv/BY/AOK_BY_HZV/hausarzt/2026-4')['ziffern']['0003']['betrag'], 2, ',', '.') . ' €') && str_contains($s, '71001') && !str_contains($s, '71005') && str_contains($s, 'l=kontakte'), 'Seite');
 check(str_contains(ChronikerListe::csv($k, ['l' => 'kontakte', 'g' => 'eintragen'])[0], '71003') && ChronikerListe::csv($k, ['l' => 'kontakte', 'g' => 'eintragen'])[1] === 'chroniker-kontakte-eintragen-2026-4.csv', 'Tabelle');
 check(str_contains(Ziffernsuche::listen($k, ['l' => 'chroniker']), 'Noch ein Kontakt nötig'), 'die allgemeine Liste bleibt');
-praxis('HE', 'Hessen'); Merken::verwerfen(); check(!isset(Ziffernsuche::alleListen()['kontakte']), 'ohne solchen Vertrag keine Liste'); praxis(); Merken::verwerfen();
+praxis('MV', 'Mecklenburg-Vorpommern'); Merken::verwerfen(); check(!isset(Ziffernsuche::alleListen()['kontakte']), 'ohne solchen Vertrag keine Liste'); praxis(); Merken::verwerfen();
 
 // ---- Frist: der 10., am Wochenende der Montag danach (KVB: 12.01.2026, 10.04.2026, 10.07.2026, 12.10.2026, 11.01.2027)
 foreach (['2026-1' => '2026-04-10', '2026-2' => '2026-07-10', '2026-3' => '2026-10-12', '2026-4' => '2027-01-11'] as $q => $soll) check(Abgabe::bis($q) === $soll, "Frist $q: " . Abgabe::bis($q));

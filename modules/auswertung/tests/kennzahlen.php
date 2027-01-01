@@ -64,7 +64,7 @@ check(Marken::vergleich($r, '2026-4', 'faelle') === null && Marken::vergleich(Ke
 scheitert(static fn() => Marken::speichern('', '2026-2', ''), 'leer'); scheitert(static fn() => Marken::speichern('', '1999-1', 'x'), 'Quartal'); scheitert(static fn() => Marken::speichern('gibtsnicht', '2026-2', 'x'), 'weg'); for ($i = 1; $i < Marken::MAX; $i++) Marken::speichern('', '2026-1', "M$i"); scheitert(static fn() => Marken::speichern('', '2026-1', 'zu viel'), 'höchstens'); foreach (array_slice(Marken::alle(), 0, Marken::MAX - 1) as $x) Marken::loeschen($x['id']); check(array_column(Marken::alle(), 'text') === ['Vorsorge durch MFA'], 'gelöscht');
 
 // ---- Fachgruppe
-$by = fachgruppe_by(); $f = Kennzahlen::fachgruppe(); check($f['wert'] === (int)round($by['je_fall'] * Zahl::EURO) && $f['name'] === $by['name'] && $f['faelle'] === $by['faelle_je_arzt'] && !$f['eigen'], json_encode($f)); praxis('HE', 'Hessen'); check(Kennzahlen::fachgruppe()['wert'] === 72_780_000_000, 'andere KV: Bund'); praxis();
+$by = fachgruppe_by(); $f = Kennzahlen::fachgruppe(); check($f['wert'] === (int)round($by['je_fall'] * Zahl::EURO) && $f['name'] === $by['name'] && $f['faelle'] === $by['faelle_je_arzt'] && !$f['eigen'], json_encode($f)); praxis('MV', 'Mecklenburg-Vorpommern'); check(Kennzahlen::fachgruppe()['wert'] === 72_780_000_000, 'andere KV: Bund'); praxis();
 Angaben::vergleichSpeichern('81,40', '2025-4'); check(($f = Kennzahlen::fachgruppe())['eigen'] && $f['wert'] === 81_400_000_000 && $f['name'] === 'Fachgruppe, 4/2025', 'eigener Wert geht vor'); scheitert(static fn() => Angaben::vergleichSpeichern('viel', '2025-4'), 'Zahl'); Angaben::vergleichSpeichern('', '2025-4'); check(!Kennzahlen::fachgruppe()['eigen'], 'leer: veröffentlichter Wert');
 
 // ---- Diagramm

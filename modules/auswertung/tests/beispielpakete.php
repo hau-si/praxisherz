@@ -58,7 +58,7 @@ $alle('Bayern ohne Pakete', true); check(Pakete::fehlt('BY', 'hausarzt') === ['k
 $x = anfrage('/ziffern', null, 'ansehen,betraege')['html']; check(str_contains($x, 'aw-zusatz') && !str_contains($x, LINK) && str_contains($x, 'ein Admin'), 'ohne Adminrecht kein Link, sondern der Weg'); check(str_contains($x, '03230'), 'EBM bleibt');
 $n = array_column(Patienten::paket('2026-4')['regeln'], 'kennung'); check(count($n) > 50 && !preg_grep('/^hzv-/', $n), 'Bundesregeln laufen allein');
 praxis('BW', 'Baden-Württemberg'); $alle('Baden-Württemberg ohne Pakete', true); check(Pakete::fehlt('BW', 'hausarzt') === ['hzv'] && Pakete::reihe('kv', 'hausarzt', 'BW') !== [], 'Baden-Württemberg: nur die HZV fehlt');
-praxis('HE', 'Hessen'); $alle('Hessen', false); check(Pakete::fehlt('HE', 'hausarzt') === [], 'für Hessen gibt es keine Zusatzinhalte');
+praxis('MV', 'Mecklenburg-Vorpommern'); $alle('Mecklenburg-Vorpommern', false); check(Pakete::fehlt('MV', 'hausarzt') === [], 'für Mecklenburg-Vorpommern gibt es keine Zusatzinhalte');
 
 // ---- Bestand: dieselbe Prüfung, keine Unterschrift nötig
 praxis(); $satz($da); $f = null; Pakete::alle($f); check($f === [], 'erfundener Satz gilt: ' . json_encode($f, JSON_UNESCAPED_UNICODE));
