@@ -9,7 +9,9 @@
     koerper: {vorgabe: {frage: 'Wie groß und wie schwer sind Sie?'}, werte: null,
       hinweis: 'Eine Karte mit Größe (cm) und Gewicht (kg). Den BMI mit Einstufung rechnet der Praxisserver, unter 18 Jahren ohne Einstufung.'},
     zeichnung: {vorgabe: {frage: 'Wo tut es weh?', kurz: 'Schmerzbild', bild: 'kopf', farben: ['pochend', 'drückend', 'stechend']}, werte: null,
-      hinweis: 'Der Patient zeichnet mit Finger, Stift oder Maus auf das Bild. Die Zeichnung steht im ausgefüllten Fragebogen und im PDF, in der Akte nur „siehe Dokument“ mit den benutzten Farben.'}
+      hinweis: 'Der Patient zeichnet mit Finger, Stift oder Maus auf das Bild. Die Zeichnung steht im ausgefüllten Fragebogen und im PDF, in der Akte nur „siehe Dokument“ mit den benutzten Farben.'},
+    dokumente: {vorgabe: {frage: 'Unterlagen für Ihren Termin', namen: ['Impfpass', 'Entlassungsbericht', 'Medikamentenplan', 'Befund']}, werte: null,
+      hinweis: 'Der Patient fotografiert mit dem Handy oder wählt Fotos und PDF aus, auch mehrere. Aus den Fotos eines Dokuments wird eine PDF. Nach dem Absenden stehen die Dokumente am Fragebogen: Sie sehen sie an und legen jedes als eigene PDF in die Akte. Nur mit Einladung, nicht über den festen Link.'}
   };
 
   /** Leere Angaben mit der Vorgabe der Art füllen (neuer Baustein, Wechsel der Art). */
