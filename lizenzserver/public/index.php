@@ -196,7 +196,8 @@ try {
                 json(200, $quelleDatei->stand($server));
             }
             if ($lizenzen->versuch($kurz . 'p:' . $wer, 10, 3600) === 0) json(429, ['fehler' => 'Zu viele Anfragen. Bitte in einer Stunde erneut versuchen.']);
-            $paket = $quelleDatei->paket();
+            $land = is_string($_GET['land'] ?? null) && preg_match('/^[A-Z]{2}$/D', $_GET['land']) === 1 ? $_GET['land'] : '';      // wird nicht gespeichert
+            $paket = $kurz === 'z' ? $zuordnung->paket() : $regel->paket($land);
             if ($paket === null) json(410, ['fehler' => $kurz === 'z' ? 'Es liegt keine Zuordnungsdatei bereit.' : 'Es liegen keine Zusatzinhalte bereit.']);
             $protokoll->schreiben('praxis', ($kurz === 'z' ? 'Zuordnungsdatei Nr. ' : 'Regelpakete und Zusatzinhalte, Stand ') . $paket['nummer'] . ' an ' . Zugang::text($wer) . ' ausgeliefert.');
             json(200, $paket['antwort']);

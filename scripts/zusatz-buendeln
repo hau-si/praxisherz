@@ -5,7 +5,8 @@
 
 Der Ordner liegt nicht im Repository und enthält pakete/<pfad>.json (Regelpakete der Auswertung, z. B. pakete/hzv/…) fragebogen/scores|muster/<name>.json
 und basis/ziffern/<gültig ab>.json (Regeln der KV und der Hausarztverträge für die Hausbesuche).
-Nur notizen/ und Namen mit einem Punkt vorn bleiben draußen, jede andere Datei kommt unverändert hinein. Passt eine nicht, entsteht keine Sammeldatei."""
+Nur notizen/, README.md und Namen mit einem Punkt vorn bleiben draußen, jede andere Datei kommt unverändert hinein. Passt eine nicht, entsteht keine Sammeldatei.
+Wird es mehr als 8 MB, entstehen mehrere: <Ziel>-1.json, <Ziel>-2.json … Bitte alle nacheinander hochladen."""
 import json
 import os
 import sys
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core' / 'lib'))
 from praxisherz import regelpakete  # noqa: E402
 
 FORMAT = 'praxisherz-zusatz-sammlung-1'
-MAX = 8 * 1024 * 1024
+MAX = int(os.environ.get('PRAXISHERZ_SAMMLUNG_MAX', 8 * 1024 * 1024))      # kleiner nur im Test
 
 
 def eintrag(ordner: Path, f: Path) -> dict:
@@ -37,16 +38,25 @@ def main() -> None:
         raise SystemExit(__doc__)
     ordner, ziel = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
     alle = [f for f in sorted(ordner.rglob('*')) if f.is_file() and f.relative_to(ordner).parts[0] != 'notizen']
-    dateien = [eintrag(ordner, f) for f in alle if not any(t.startswith('.') for t in f.relative_to(ordner).parts)]
-    if not 0 < len(dateien) <= regelpakete.MAX_ANZAHL:
-        raise SystemExit(f'Im Ordner müssen 1 bis {regelpakete.MAX_ANZAHL} Dateien liegen, es sind {len(dateien)}.')
-    text = json.dumps({'format': FORMAT, 'dateien': dateien}, ensure_ascii=False, separators=(',', ':')).encode()
-    if len(text) > MAX:
-        raise SystemExit('Die Sammeldatei wäre größer als 8 MB. Bitte auf zwei Ordner verteilen.')
-    neu = ziel.with_name(ziel.name + '.neu')
-    neu.write_bytes(text)
-    os.replace(neu, ziel)
-    print(f'{ziel}: {len(dateien)} Dateien, {len(text) / 1024 / 1024:.1f} MB')
+    dateien = [eintrag(ordner, f) for f in alle if f != ordner / 'README.md' and not any(t.startswith('.') for t in f.relative_to(ordner).parts)]
+    if not dateien:
+        raise SystemExit('Im Ordner liegt keine passende Datei.')
+    teile, rest = [[]], MAX - len(json.dumps({'format': FORMAT, 'dateien': []}))
+    platz = rest
+    for d in dateien:
+        n = len(json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode()) + 1
+        if n > platz and teile[-1]:
+            teile.append([])
+            platz = rest
+        teile[-1].append(d)
+        platz -= n
+    for i, teil in enumerate(teile, 1):
+        t = ziel if len(teile) == 1 else ziel.with_name(f'{ziel.stem}-{i}{ziel.suffix}')
+        text = json.dumps({'format': FORMAT, 'dateien': teil}, ensure_ascii=False, separators=(',', ':')).encode()
+        neu = t.with_name(t.name + '.neu')
+        neu.write_bytes(text)
+        os.replace(neu, t)
+        print(f'{t}: {len(teil)} Dateien, {len(text) / 1024 / 1024:.1f} MB')
 
 
 if __name__ == '__main__':

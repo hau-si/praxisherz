@@ -195,7 +195,7 @@ final class FreiAnsicht {
         $liste = $this->regel->liste();
         $pw = '<label>Ihr Passwort <input type="password" name="passwort" autocomplete="current-password" required></label>';
         $out = '<section class="karte"><h2>Regelpakete und Zusatzinhalte</h2><p>Regelpakete für die Auswertung sowie Scores und Musterbögen für den Fragebogen, für freigeschaltete Praxen und Praxen mit gültiger Lizenz. Sie laden sie in Praxisherz unter „Einrichtung → Verbindungen → Freischaltung und Forum“. '
-            . 'Was mit den Modulen kommt, muss hier nicht liegen.</p><p>Alles auf einmal: eine Sammeldatei (bis 8 MB), gebaut mit <code>scripts/zusatz-buendeln</code>. Was darin unverändert ist, bleibt, wie es ist.</p>'
+            . 'Was mit den Modulen kommt, muss hier nicht liegen.</p><p>Alles auf einmal: eine Sammeldatei (bis 8 MB), gebaut mit <code>scripts/zusatz-buendeln</code>. Gibt es mehrere Teile, bitte nacheinander hochladen. Jede Praxis bekommt nur die Pakete ihres Bundeslands. Was darin unverändert ist, bleibt, wie es ist.</p>'
             . $this->form('regel-hochladen', '<label>Eine Sammeldatei oder Regelpakete (.json, je höchstens 512 KB, höchstens 20 auf einmal) <input type="file" name="dateien[]" accept=".json,application/json" multiple required></label>' . $pw . '<button>Hochladen</button>', 'raster')
             . '<p><small>Sie gelten sofort. Bei mehreren Dateien werden alle übernommen oder keine. Ein geändertes Regelpaket braucht eine höhere Fassung. Geprüft wird hier nur der Kopf. Bitte vorher <code>php modules/auswertung/lib/regelstand.php</code> laufen lassen. '
             . 'Besteht eine Datei die Prüfung in der Praxis nicht, gilt dort weiter, was vorher galt.</small></p></section>';

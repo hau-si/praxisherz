@@ -36,7 +36,7 @@ require_once __DIR__ . '/ports.php';
 $smtp = freierPort();
 do $port = freierPort(); while ($port === $smtp);
 starten([PHP_BINARY, __DIR__ . '/smtp-nachbau.php', (string)$smtp, $d . '/post.json'], $smtp);
-starten([PHP_BINARY, '-d', 'sendmail_path=sh ' . $d . '/sendmail.sh', '-S', '127.0.0.1:' . $port, dirname(__DIR__) . '/public/index.php'], $port,
+starten([PHP_BINARY, '-d', 'sendmail_path=sh ' . $d . '/sendmail.sh', '-d', 'upload_max_filesize=9M', '-d', 'post_max_size=12M', '-S', '127.0.0.1:' . $port, dirname(__DIR__) . '/public/index.php'], $port,
     ['LIZENZSERVER_TEST' => '1', 'LIZENZSERVER_DATEN' => $d . '/daten', 'LIZENZSERVER_SMTP' => 'smtp://127.0.0.1:' . $smtp]);
 
 function anfrage(string $pfad, array $kopf = [], array|string|null $post = null): array {

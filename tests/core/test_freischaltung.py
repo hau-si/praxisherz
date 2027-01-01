@@ -4,6 +4,7 @@ import base64
 import hashlib
 import http.server
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -114,7 +115,7 @@ class Freischaltung(test_lizenz.Lizenz):
         # Beide Dateien sind da, unverändert und mit der Unterschrift des Herausgebers
         self.assertEqual(self.stand('zuordnung')['geladen']['nummer'], 1)
         self.assertEqual(self.stand('regelpakete')['geladen'] | {'zeit': 0}, {'nummer': 1, 'zeit': 0, 'modul': '0.1.0-beta.17',
-                                                                                 'anzahl': 1, 'zusatz': 0, 'wartet': 0, 'abgelehnt': 0})
+                                                                                 'land': '', 'anzahl': 1, 'zusatz': 0, 'wartet': 0, 'abgelehnt': 0})
         f = self.regeln / 'kv/XX/hausarzt/2027-1.json'
         self.assertEqual((f.read_bytes(), f.stat().st_mode & 0o777, f.parent.stat().st_mode & 0o777), (self.paket().read_bytes(), 0o644, 0o755))
         # Spätere Fassungen ohne neuen Code: gemeldet, geladen auf Klick
@@ -401,6 +402,29 @@ class Freischaltung(test_lizenz.Lizenz):
         p.write_text(json.dumps(alt))
         self.assertTrue(regelpakete.abgleichen()['neu'])
 
+    def test_sammlung_in_mehreren_dateien(self):
+        """Mehr, als der Lizenzserver auf einmal nimmt: mehrere Sammeldateien, zusammen vollständig"""
+        alle = {f'fragebogen/scores/bsp-{i}': {'format': 'praxisherz-score', 'version': 1, 'scores': [{'titel': 'ä' * 200}]} for i in range(9)}
+        with mock.patch.dict(os.environ, PRAXISHERZ_SAMMLUNG_MAX='2000'):
+            code, text = self.buendeln(alle)
+        teile = sorted(self.t.glob('sammlung*.json'))
+        self.assertEqual((code, [p.name for p in teile][0], len(teile) > 1, max(p.stat().st_size for p in teile) <= 2000), (0, 'sammlung-1.json', True, True), text)
+        self.assertEqual(sorted(d['ort'] for p in teile for d in json.loads(p.read_text())['dateien']), sorted(alle))
+
+    def test_nur_das_eigene_bundesland(self):
+        self.schluessel()
+        for land in ('XA', 'XB'):
+            self.hersteller('regeln', self.paket(1, land=land))
+        orte = lambda: sorted(p.parts[-3] for p in self.regeln.rglob('2027-1.json'))  # noqa: E731
+        s = self.auftrag('laden', 'regelpakete', land='XA')
+        self.assertEqual((s['fehler'], s['geladen']['land'], s['neu'], orte()), ('', 'XA', False, ['XA']))
+        self.assertFalse(regelpakete.abgleichen()['neu'], 'der tägliche Lauf kennt das Land nicht')
+        self.assertFalse(regelpakete.abgleichen(land='XA')['neu'])
+        self.assertTrue(self.auftrag('stand', 'regelpakete', land='XB')['neu'], 'anderes Bundesland: noch einmal laden')
+        self.assertEqual((self.auftrag('laden', 'regelpakete', land='XB')['geladen']['land'], orte()), ('XB', ['XA', 'XB']), 'entfernt wird nichts')
+        for x in ('x', '../..', 'XA&x=1', 5, None):
+            self.assertEqual(self.auftrag('laden', 'regelpakete', land=x)['geladen']['land'], '')
+
     def test_zusatz_nur_was_passt(self):
         self.schluessel()
         roh = json.dumps({'format': 'praxisherz-score', 'version': 1, 'scores': [{'titel': 'Beispiel'}]}).encode()
@@ -419,7 +443,7 @@ class Freischaltung(test_lizenz.Lizenz):
             self.assertEqual((s['fehler'], s['geladen']['zusatz'], s['geladen']['abgelehnt'], o.exists()), ('', 0, 1, False), str(x)[:120])
         self.assertEqual(self.laden_mit(self.buendel([], zusatz='x'))['fehler'], 'antwort')
         self.assertEqual(self.laden_mit(self.buendel([self.eintrag(self.paket())], zusatz=[{}, eintrag()]))['geladen'] | {'zeit': 0, 'modul': ''},
-                         {'nummer': 1, 'zeit': 0, 'modul': '', 'anzahl': 1, 'zusatz': 1, 'wartet': 0, 'abgelehnt': 1})
+                         {'nummer': 1, 'zeit': 0, 'modul': '', 'land': '', 'anzahl': 1, 'zusatz': 1, 'wartet': 0, 'abgelehnt': 1})
 
     def test_zusatz_formen_wie_im_lizenzserver(self):
         code = 'require $argv[1]; echo json_encode(Praxisherz\\Lizenzserver\\Regelpakete::ZUSATZ);'

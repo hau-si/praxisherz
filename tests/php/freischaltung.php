@@ -101,6 +101,11 @@ $hoch(['name' => 'Falsch', 'fassung' => $werk + 3, 'regeln' => [['kennung' => 'k
 check($x[1] === $werk + 2 && $x[2] === true && array_keys($x[3]) === ["geladen: $ort"], 'fehlerhaft: Es gilt die vorige: ' . json_encode($x));
 foreach ([4, 5] as $i) { $hoch(['name' => 'Wieder falsch', 'fassung' => $werk + $i, 'regeln' => [['kennung' => 'kaputt']]]); $tun('regeln-laden'); $dienst(); } check($auswertung()[1] === $werk + 2 && str_contains($karte(), 'Passt eine nicht, gilt weiter, was vorher galt'), 'drei fehlerhafte hintereinander: Es gilt weiter die letzte gute');
 $tun('regeln-stand'); $dienst(); check(str_contains($karte(), 'Aktuell, nachgesehen'), 'nachgesehen');
+// ---- Das Bundesland aus Praxis → Öffnungszeiten geht mit; ein anderes heißt noch einmal laden
+$geladen = static fn(): array => json_decode((string)file_get_contents("$t/lizenz/regelpakete-stand.json"), true)['geladen']; $z = new Praxisherz\Core\Zeiten($env->db);
+$z->feiertageSpeichern('HE', [], [], false, false); check(str_contains($h = $karte(), 'Ihr Bundesland ist jetzt Hessen') && str_contains($h, 'Zusatzinhalte laden</button>'), 'Land eingetragen: ' . $h);
+$tun('regeln-laden'); $dienst(); check($geladen()['land'] === 'HE' && !str_contains($karte(), 'Ihr Bundesland ist jetzt') && str_contains($karte(), 'Aktuell, nachgesehen'), 'für Hessen geladen');
+$dienst('pruefen'); check(str_contains($karte(), 'Aktuell, nachgesehen'), 'der tägliche Lauf bietet nichts Falsches an');
 
 // ---- Zusatzinhalte für den Fragebogen kommen mit demselben Knopf, auch ohne die Auswertung
 $score = json_encode(['format' => 'praxisherz-score', 'version' => 1, 'hinweis' => '', 'scores' => [['titel' => 'Beispiel']]]); $regeln->hochladen(['s.json' => json_encode(['format' => Regelpakete::SAMMLUNG, 'dateien' => [['ort' => 'fragebogen/scores/bsp', 'inhalt' => $score]]])]);
