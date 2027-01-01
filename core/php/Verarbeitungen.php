@@ -29,7 +29,7 @@ final class Verarbeitungen {
         'basis-sicherung' => ['Datensicherung', 'Daten nach einem Ausfall wiederherstellen', self::PATIENTEN . ', ' . self::TEAM, 'Kopie aller Daten in Praxisherz'],
         'telefon' => ['Telefonanlage und Anliegen am Telefon', 'Anrufe annehmen, aufgesprochene Anliegen bearbeiten, zurückrufen, SMS verschicken', self::PATIENTEN . ', weitere Anruferinnen und Anrufer', 'Rufnummer, Name, Zeitpunkt, Tonaufnahme und Text des Anliegens, SMS'],
         'dokumente' => ['Posteingang: Fax, Scan, E-Mail', 'Eingegangene Dokumente prüfen, zuordnen, in die Akte legen; Faxe und E-Mails versenden', self::PATIENTEN . ', Absender', 'Name, Kontaktdaten, Inhalt der Dokumente einschließlich Gesundheitsdaten'],
-        'fragebogen' => ['Digitale Fragebögen', 'Anamnese, Einwilligungen und Bewertungen vor dem Termin einholen', self::PATIENTEN, 'Name, Geburtsdatum, Kontaktdaten, Antworten einschließlich Gesundheitsdaten'],
+        'fragebogen' => ['Digitale Fragebögen', 'Anamnese, Einwilligungen und Bewertungen vor dem Termin einholen', self::PATIENTEN, 'Name, Geburtsdatum, Kontaktdaten, Antworten einschließlich Gesundheitsdaten, vom Patienten hochgeladene Dokumente'],
         'signatur' => ['Unterschriften am Pad', 'Einwilligungen, Verträge und Aufklärungen unterschreiben lassen', self::PATIENTEN . ', ' . self::TEAM, 'Name, Unterschrift, Inhalt des Formulars'],
         'kalender' => ['Terminkalender und Online-Buchung', 'Termine vergeben, ändern und daran erinnern', self::PATIENTEN, 'Name, Geburtsdatum, Kontaktdaten, Terminart und Zeitpunkt'],
         'terminzettel' => ['Terminzettel', 'Vereinbarte Termine ausdrucken', self::PATIENTEN, 'Name, Datum, Uhrzeit und Art des Termins'],

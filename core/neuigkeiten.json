@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.6",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Patienten schicken Unterlagen mit",
+        "text": "Impfpass, Entlassungsbericht oder Medikamentenplan fotografiert der Patient vor dem Termin. Sie prüfen die PDF und legen sie als eigenes Dokument in die Akte. Zuerst den Briefkasten auf dem Webspace aktualisieren.",
+        "link": "/hilfe/fragebogen#dokumente",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.5",
     "punkte": [
       {

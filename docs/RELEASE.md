@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.6
+
+- Anleitung und Suche kennen die Dokumente vom Patienten im Fragebogen; das Verarbeitungsverzeichnis nennt sie bei den Kategorien.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.5
 
 - **Zusatzinhalte je Bundesland:** Praxisherz lädt nur noch die HZV-Verträge des eigenen Bundeslands. Dafür schickt es dessen Kürzel an den Lizenzserver, sonst nichts Neues. Ändert sich das Bundesland, steht auf der Karte „Freischaltung und Forum“, dass neu geladen werden muss.
