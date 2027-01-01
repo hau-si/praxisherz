@@ -112,8 +112,9 @@ $t2('', '', ''); Verzeichnis::vertretungSetzen($ben, false, 'Carla'); Verzeichni
 // Ein Verzeichnis der Fassung 15 wird umgestellt, die Marken bleiben
 Verzeichnis::vertretungSetzen($ben, true, 'Carla'); $d = new PDO('sqlite:' . Verzeichnis::datei()); $d->exec('ALTER TABLE patienten DROP COLUMN vertretung_hzv'); $d->exec('ALTER TABLE patienten DROP COLUMN vertretung_hzv_ab'); $d->exec('PRAGMA user_version = 15'); unset($d); Verzeichnis::zuruecksetzen();
 Verzeichnis::vertretungHzvSetzen($ben, 'nein', 'Carla'); check($hzv() === 'nein' && Verzeichnis::vertretung($e($ben)) && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === 16, 'umgestellt');
-// Jeder Vertrag jedes Landes hat einen Namen und darf angegeben werden; eine Kennung gibt es nur einmal
-$alle = array_merge(...array_map(array_keys(...), array_values(Verzeichnis::HZV_VERTRAEGE))); check(count($alle) === count(array_unique($alle)), 'Kennung doppelt');
+// Jeder Vertrag jedes Landes hat einen Namen und darf angegeben werden; gilt ein Vertrag in mehreren Ländern, heißt er überall gleich (hzvName unten)
+check(!array_diff(array_keys(Verzeichnis::HZV_VERTRAEGE), array_keys(Praxisherz\Core\Feiertage::LAENDER)), 'Land unbekannt');
+foreach (Verzeichnis::HZV_VERTRAEGE as $l => $x) check(count($x) === count(array_unique($x)), "$l: zwei Verträge mit demselben Namen");
 foreach (Verzeichnis::HZV_VERTRAEGE as $l => $x) foreach ($x as $v => $n) check(Verzeichnis::hzvName($v . '_S3') === $n && Verzeichnis::hzvGueltig($v), "$l: $v");
 check(Verzeichnis::hzvName('GIBT_ES_NICHT') === 'GIBT_ES_NICHT' && !Verzeichnis::hzvGueltig('GIBT_ES_NICHT'), 'unbekannter Vertrag');
 // Die Verträge selbst liegen nicht im Repository: Der erfundene Satz darf nur bekannte Kennungen haben, der echte (PRAXISHERZ_ZUSATZ) genau diese
