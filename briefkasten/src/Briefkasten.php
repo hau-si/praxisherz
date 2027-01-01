@@ -18,6 +18,8 @@ final class Fehler extends \RuntimeException {}
  *    Tag (nicht der Uhrzeit) gespeichert; ausgeliefert in zufälliger Reihenfolge.
  *  - Feste Links der Praxis (/n/<name>): ein Bogen für alle, mit eigenem öffentlichem Schlüssel je Link. Wer ihn ausfüllt, steht nur im Geheimtext;
  *    begrenzt wird je Anschluss und Tag, und nach der Quittung ist der Eingang hier gelöscht.
+ *  - Dokumente zu einer Einladung (/f/<id>/datei): kommen schon verschlüsselt in Teilen an und liegen als Dateien neben der Datenbank. Schlüssel, Art und Bezeichnung
+ *    stehen nur in der verschlüsselten Antwort. Gelöscht wird nach dem Abholen, ohne Absenden nach einem Tag.
  * Protokolliert wird nichts außer Fehlern ohne Inhalt.
  */
 final class Briefkasten {
@@ -59,9 +61,16 @@ final class Briefkasten {
     public const GERAETE_KURZ = 5;                            // so viele kurze Kennungen neben einem durchgehend laufenden Gerät fallen auf
     public const GERAETE_ZUGLEICH = 120;                      // Sekunden, die sich zwei Geräte überschneiden müssen
     public const ABBESTELLT_MAX = 5000;                       // noch nicht abgeholte Abbestellungen von Erinnerungen
+    public const DATEI_TEIL = 786432 + 28;                    // verschlüsselter Teil: 768 KiB, dazu IV und Prüfsumme (unter der Vorgabe 1 MB vieler Webserver)
+    public const DATEI_TEILE = 24;                            // Teile je Datei
+    public const DATEIEN_JE = 80;                             // Dateien je Einladung …
+    public const DATEIEN_BYTES = 48 * 1024 * 1024;            // … und ihr Umfang
+    public const DATEIEN_GESAMT = 1024 * 1024 * 1024;         // alle Einladungen zusammen
+    public const DATEIEN_OHNE = 86400;                        // hochgeladen, aber nie abgesendet
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     private \PDO $pdo;
+    private string $dateien;
 
     /**
      * Datenbank mit einem Namen, den niemand errät (aus dem geheimen Salz): Stünde der Ordner „daten“ einmal im Web, wäre sie trotzdem nicht abrufbar. Die Datei
@@ -78,12 +87,15 @@ final class Briefkasten {
     /** @param array{geheim:string, ticket:string, salz:string} $config */
     public function __construct(string $datei, private array $config) {
         $neu = !is_file($datei);
+        $this->dateien = (string)preg_replace('/\.sqlite$/D', '', $datei) . '-dateien';      // so wenig zu erraten wie die Datenbank
         $this->pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         if ($neu) @chmod($datei, 0600);
         $this->pdo->exec('PRAGMA busy_timeout=5000');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS einladungen (id TEXT PRIMARY KEY, inhalt TEXT NOT NULL, schluessel TEXT NOT NULL, ablauf INTEGER NOT NULL,
             sms TEXT NOT NULL DEFAULT \'\', versuche INTEGER NOT NULL DEFAULT 0, eingegangen INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS antworten (id TEXT PRIMARY KEY, paket TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS dateien (einladung TEXT NOT NULL, datei TEXT NOT NULL, teil INTEGER NOT NULL, teile INTEGER NOT NULL, groesse INTEGER NOT NULL, zeit INTEGER NOT NULL,
+            gesendet INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (einladung, datei, teil))');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS zaehler (name TEXT NOT NULL, zeit INTEGER NOT NULL)');
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS zaehler_name ON zaehler (name, zeit)');
         $this->pdo->exec('CREATE INDEX IF NOT EXISTS zaehler_zeit ON zaehler (zeit)');
@@ -236,7 +248,9 @@ final class Briefkasten {
                 if (!is_string($id) || !preg_match(self::ID, $id)) continue;
                 $this->pdo->prepare('DELETE FROM antworten WHERE id = ?')->execute([$id]);
                 $this->pdo->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
+                $this->dateienWeg($id);
             }
+            foreach (array_slice(is_array($d['dateien_quittung'] ?? null) ? $d['dateien_quittung'] : [], 0, 500) as $id) if (is_string($id) && preg_match(self::ID, $id)) $this->dateienWeg($id);
             foreach (array_slice(is_array($d['abbestellt_quittung'] ?? null) ? $d['abbestellt_quittung'] : [], 0, 500) as $q) {
                 // Mit dem Stand quittiert: „War ein Versehen“, das inzwischen dazukam, bleibt für die nächste Runde liegen.
                 if (is_array($q) && is_string($q[0] ?? null) && is_string($q[1] ?? null)) $this->pdo->prepare('DELETE FROM abbestellt WHERE id = ? AND stand = ?')->execute([$q[0], $q[1]]);
@@ -316,6 +330,7 @@ final class Briefkasten {
             'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
             'versicherung' => true, // fragt dort nach der Versicherung, danach nur bei „Privat“ nach Rechnungsweg und Verrechnungsstelle
             'koppeln' => true,      // Koppel-Code nur einmal gültig (/t/<id>/koppeln); fehlt das Feld, gibt der Praxisserver Codes nach der früheren Art aus
+            'dokumente' => true,    // nimmt Dokumente zu einer Einladung an (/f/<id>/datei) und gibt sie über /v1/datei heraus
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
     }
 
@@ -697,6 +712,76 @@ final class Briefkasten {
         $this->pdo->prepare('DELETE FROM einladungen WHERE eingegangen = 0 AND ablauf < ?')->execute([$jetzt]);
         $this->pdo->prepare('DELETE FROM antworten WHERE zeit < ?')->execute([$jetzt - self::AUFBEWAHREN]);
         $this->pdo->exec('DELETE FROM einladungen WHERE eingegangen > 0 AND id NOT IN (SELECT id FROM antworten)');
+        // Dokumente: abgesendete so lange wie eine Antwort, nie abgesendete einen Tag und nie länger als ihre Einladung
+        $s = $this->pdo->prepare('SELECT DISTINCT einladung FROM dateien WHERE (gesendet = 1 AND zeit < CAST(? AS INTEGER)) OR (gesendet = 0 AND (zeit < CAST(? AS INTEGER) OR einladung NOT IN (SELECT id FROM einladungen)))');
+        $s->execute([$jetzt - self::AUFBEWAHREN, $jetzt - self::DATEIEN_OHNE]);
+        foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) $this->dateienWeg((string)$id);
+    }
+
+    // ---- Dokumente zu einer Einladung -------------------------------------------------------------------------------------------
+
+    private function dateiPfad(string $einladung, string $datei, int $teil): string { return $this->dateien . '/' . hash('sha256', $einladung . '|' . $datei . '|' . $teil); }
+
+    /** Alle Teile zu einer Einladung löschen, auch angefangene. */
+    private function dateienWeg(string $einladung): void {
+        $s = $this->pdo->prepare('SELECT datei, teil FROM dateien WHERE einladung = ?');
+        $s->execute([$einladung]);
+        $teile = $s->fetchAll();
+        foreach ($teile as $t) @unlink($this->dateiPfad($einladung, (string)$t['datei'], (int)$t['teil']));
+        if ($teile) $this->pdo->prepare('DELETE FROM dateien WHERE einladung = ?')->execute([$einladung]);
+    }
+
+    /**
+     * Einen verschlüsselten Teil annehmen, nur vor dem Absenden und mit dem Ticket der geöffneten Seite. Kommt derselbe Teil noch einmal (Antwort verloren), ist er schon da.
+     * @return array{0:int, 1:array}
+     */
+    public function dateiAnnehmen(string $id, string $ticket, string $datei, string $teil, string $roh, int $jetzt): array {
+        if (!preg_match('/^(\d{9,11})\.([A-Za-z0-9_-]{22})\.([0-9a-f]{64})$/D', $ticket, $m) || $m[2] !== $id
+            || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2], (string)$this->config['ticket']), $m[3])) return [400, ['fehler' => 'Die Sitzung ist ungültig. Bitte den Link neu öffnen.']];
+        $e = $this->einladung($id, $jetzt);
+        if ($e === null) return [404, ['fehler' => 'Dieser Link ist abgelaufen. Bitte wenden Sie sich an Ihre Praxis.']];
+        if ((int)$e['eingegangen'] > 0) return [410, ['fehler' => 'Dieser Fragebogen wurde bereits an die Praxis geschickt.']];
+        if ($jetzt - (int)$m[1] > self::TICKET_DAUER) return [400, ['fehler' => 'Die Sitzung ist abgelaufen. Bitte den Link neu öffnen; Ihre Angaben bleiben auf dieser Seite erhalten.']];
+        if (!preg_match(self::ID, $datei) || !preg_match('#^(\d{1,2})/(\d{1,2})$#D', $teil, $t) || (int)$t[2] < 1 || (int)$t[2] > self::DATEI_TEILE || (int)$t[1] >= (int)$t[2]
+            || strlen($roh) < 29 || strlen($roh) > self::DATEI_TEIL) return [400, ['fehler' => 'Ungültige Anfrage.']];
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $s = $this->pdo->prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT datei) AS d, COALESCE(SUM(groesse), 0) AS z, COALESCE(SUM(datei = ?), 0) AS hier, COALESCE(SUM(datei = ? AND teil = CAST(? AS INTEGER)), 0) AS da,
+                COALESCE(SUM(datei = ? AND teile <> CAST(? AS INTEGER)), 0) AS anders FROM dateien WHERE einladung = ?');
+            $s->execute([$datei, $datei, (int)$t[1], $datei, (int)$t[2], $id]);
+            $da = $s->fetch();
+            $pfad = $this->dateiPfad($id, $datei, (int)$t[1]);
+            $fehler = null;
+            if ((int)$da['anders'] > 0) $fehler = [400, ['fehler' => 'Ungültige Anfrage.']];
+            elseif ((int)$da['da'] > 0 && is_file($pfad)) $fehler = [200, ['ok' => true]];
+            elseif ((int)$da['hier'] === 0 && (int)$da['d'] >= self::DATEIEN_JE || (int)$da['z'] + strlen($roh) > self::DATEIEN_BYTES) $fehler = [413, ['fehler' => 'Das sind zu viele oder zu große Dokumente.', 'grund' => 'viel']];
+            elseif ((int)$this->pdo->query('SELECT COALESCE(SUM(groesse), 0) FROM dateien')->fetchColumn() + strlen($roh) > self::DATEIEN_GESAMT) $fehler = [503, ['fehler' => 'Dokumente lassen sich gerade nicht übertragen. Bitte später erneut.', 'grund' => 'voll']];
+            if ($fehler === null) $this->pdo->prepare('INSERT OR REPLACE INTO dateien (einladung, datei, teil, teile, groesse, zeit) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, $datei, (int)$t[1], (int)$t[2], strlen($roh), $jetzt]);
+            $this->pdo->exec('COMMIT');
+        } catch (\Throwable $x) {
+            $this->pdo->exec('ROLLBACK');
+            throw $x;
+        }
+        if ($fehler !== null) return $fehler;
+        if (!is_dir($this->dateien)) @mkdir($this->dateien, 0700);
+        $tmp = $pfad . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $roh) === strlen($roh) && @chmod($tmp, 0600) && @rename($tmp, $pfad)) return [200, ['ok' => true]];
+        @unlink($tmp);
+        $this->pdo->prepare('DELETE FROM dateien WHERE einladung = ? AND datei = ? AND teil = CAST(? AS INTEGER)')->execute([$id, $datei, (int)$t[1]]);
+        return [503, ['fehler' => 'Dokumente lassen sich gerade nicht übertragen. Bitte später erneut.', 'grund' => 'voll']];
+    }
+
+    /** Einen Teil für den Praxisserver (Anfrage ist schon geprüft). Nur Abgesendetes; null = gibt es hier nicht (mehr). */
+    public function dateiHolen(mixed $d): ?string {
+        $id = is_array($d) ? self::text($d, 'einladung') : '';
+        $datei = is_array($d) ? self::text($d, 'datei') : '';
+        $teil = is_array($d) && is_int($d['teil'] ?? null) ? $d['teil'] : -1;
+        if (!preg_match(self::ID, $id) || !preg_match(self::ID, $datei)) return null;
+        $s = $this->pdo->prepare('SELECT groesse FROM dateien WHERE einladung = ? AND datei = ? AND teil = CAST(? AS INTEGER) AND gesendet = 1');
+        $s->execute([$id, $datei, $teil]);
+        $groesse = $s->fetchColumn();
+        $roh = $groesse === false ? false : @file_get_contents($this->dateiPfad($id, $datei, $teil));
+        return is_string($roh) && strlen($roh) === (int)$groesse ? $roh : null;
     }
 
     // ---- Erinnerungen abbestellen ---------------------------------------------------------------------------------------------
@@ -808,6 +893,7 @@ final class Briefkasten {
             ->execute([$id, (string)json_encode($paket), $jetzt]);
         $this->pdo->prepare('UPDATE einladungen SET eingegangen = ?, inhalt = \'{}\', sms = \'\' WHERE id = ?')->execute([$jetzt, $id]);
         $this->pdo->prepare('UPDATE tablets SET auftrag = \'\', einladung = \'\', bis = 0 WHERE einladung = ?')->execute([$id]);
+        $this->pdo->prepare('UPDATE dateien SET gesendet = 1, zeit = ? WHERE einladung = ?')->execute([$jetzt, $id]);
         $this->pdo->commit();
         return [200, ['ok' => true]];
     }
