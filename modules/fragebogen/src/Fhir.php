@@ -15,6 +15,19 @@ class Fhir extends \PraxisherzFhir {
         return self::anhangRessource($kontext, $pdf, $titel . ' (online ausgefüllt)', self::dateiname($titel, '.pdf'), $zeit);
     }
 
+    /** Dokument, das der Patient mit dem Fragebogen hochgeladen hat, als eigene PDF in die Akte (Anlagen). */
+    public function anlageAblegen(string $kontext, string $token, string $pdf, string $name, int $zeit): void {
+        self::kontextPruefen($kontext);
+        if (!str_starts_with($pdf, '%PDF-') || strlen($pdf) > Dokumentbau::PDF_MAX) throw new \InvalidArgumentException('Das PDF ist ungültig oder zu groß.');
+        $a = $this->anfrage($this->basisUrl() . '/DocumentReference', $token, 'POST', self::anlageRessource($kontext, $pdf, $name, $zeit), [], '');
+        self::antwortPruefen($a['status'], $a['body']);
+    }
+
+    public static function anlageRessource(string $kontext, string $pdf, string $name, int $zeit): array {
+        $name = self::titel($name, Anlagen::SONST);
+        return self::anhangRessource($kontext, $pdf, $name . ' (vom Patienten hochgeladen)', self::dateiname($name, '.pdf'), $zeit);
+    }
+
     /** Ein Akteneintrag: Freitext mit Kürzel oder die Art Anamnese bzw. Befund von T2med. */
     private static function beobachtung(string $kontext, string $art, string $kuerzel, string $text, int $zeit): array {
         return in_array($art, ['anamnese', 'befund'], true) ? \PraxisherzRueckweg::eintrag($kontext, $art, $text, $zeit) : \PraxisherzRueckweg::freitext($kontext, $kuerzel, $text, $zeit)['entry'][0];

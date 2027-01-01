@@ -497,6 +497,7 @@ final class Einladungen {
         Datenschutz::verworfen($e);
         if ($e['status'] === 'ausgefuellt') { Vertrag::zuruecknehmen($e); Vorsorge::zuruecknehmen($e); }      // vor der Ablage verworfen: gilt auch an der Kasse und in der Auswertung nicht mehr
         Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
+        Anlagen::aufraeumen();
     }
 
     /** Antworten (mit Übersetzungen) wieder verschlüsselt speichern. */
@@ -665,8 +666,11 @@ final class Einladungen {
         if ($nur = Bekannt::ausPaket($e['bogen'], $antworten, $d['bestaetigt'] ?? null)) $inhalt = Bekannt::pruefen($e, $inhalt + ['bestaetigt' => $nur]);
         $inhalt['stift'] = Stiftdaten::pruefen($e['bogen'], $antworten, $d['stift'] ?? null);
         $siegeln = static fn(array $i): array => Stiftdaten::versiegeln($i, $e['bogen'], (string)$e['titel'], (string)$e['name'], (string)$e['geburtsdatum'], $zeit);
-        if (FesteLinks::selbst($e)) { $inhalt = $siegeln($inhalt); FesteLinks::warten($k, $e, $inhalt, $gebOk !== 0, $zeit); return; }      // Name und Geburtsdatum kann hier jeder eingetippt haben: Das Team ordnet zu, vorher geht nichts weiter
         $teile = json_decode((string)($e['teile'] ?? ''), true);
+        if (FesteLinks::selbst($e) || !is_array($teile) || !$teile) [$inhalt, $dokumente] = self::dokumente($k, $e, (string)$e['id'], $e['bogen'], $inhalt, $zeit);
+        else $dokumente = 1;      // je Teil in aufteilen()
+        if ($dokumente === 0) Anlagen::erledigt($e, $zeit);
+        if (FesteLinks::selbst($e)) { $inhalt = $siegeln($inhalt); FesteLinks::warten($k, $e, $inhalt, $gebOk !== 0, $zeit); return; }      // Name und Geburtsdatum kann hier jeder eingetippt haben: Das Team ordnet zu, vorher geht nichts weiter
         if (is_array($teile) && $teile) {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
             return;
@@ -679,6 +683,13 @@ final class Einladungen {
         if ($gebOk === 1) Vorsorge::melden(['geb_ok' => 1, 'ausgefuellt' => $zeit] + $e, $inhalt);
         if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
         if ($gebOk === -1) self::nameAusBogen($e['id'], $e, $inhalt);
+    }
+
+    /** Hochgeladene Dokumente dieses Bogens vormerken; in der Antwort bleiben nur Bezeichnung und Umfang. @return array{0:array, 1:int} Inhalt und Anzahl */
+    private static function dokumente(\PraxisherzModul $k, array $e, string $id, array $bogen, array $inhalt, int $zeit): array {
+        [$inhalt, $liste] = Anlagen::loesen($bogen, $inhalt);
+        Anlagen::anlegen($k, $id, (string)$e['id'], $liste, $zeit);
+        return [$inhalt, count($liste)];
     }
 
     /** Einladung ohne Geburtsdatum (nur E-Mail-Adresse): den im Bogen angegebenen Namen in die Liste übernehmen. */
@@ -696,18 +707,20 @@ final class Einladungen {
         $pdo->beginTransaction();
         try {
             $neu = [];
+            $dokumente = 0;
             foreach (Sammelbogen::aufteilen($teile, $inhalt) as $n => $t) {
+                $id = $n === 0 ? $e['id'] : rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+                [$t['inhalt'], $mehr] = self::dokumente($k, $e, $id, $t['bogen'], $t['inhalt'], $zeit);
+                $dokumente += $mehr;
                 $t['inhalt'] = Stiftdaten::versiegeln($t['inhalt'], $t['bogen'], $t['titel'], (string)$e['name'], (string)$e['geburtsdatum'], $zeit);
                 $json = (string)json_encode($t['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $antworten = $k->verschluesseln((string)json_encode($t['inhalt'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten');
                 $punkte = Boegen::punkte($t['bogen'], $t['inhalt']['antworten']);
                 $warn = Warnzeichen::stand($t['bogen'], $t['inhalt']);
                 if ($n === 0) {
-                    $id = $e['id'];
                     $pdo->prepare('UPDATE einladungen SET bogen_id = ?, titel = ?, bogen = ?, teile = \'\', gruppe = ?, status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?,
                         geheim = \'\', anhang = \'\', sms_hash = \'\', tablet = \'\', geaendert = ?, warn = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $warn, $id]);
                 } else {
-                    $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
                     $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
                         ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz, warn, fest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
@@ -715,6 +728,7 @@ final class Einladungen {
                 }
                 $neu[] = [$id, $t['inhalt']];
             }
+            if ($dokumente === 0) Anlagen::erledigt($e, $zeit);
             $pdo->commit();
         } catch (\Throwable $x) {
             $pdo->rollBack();
@@ -783,6 +797,8 @@ final class Einladungen {
                 if (!$weg) break;
             }
         }
+        // Ohne Verbindung käme niemand mehr an sie heran; antwortet der Briefkasten nicht, geht das Trennen trotzdem
+        if ($s['ok'] && ($n = Anlagen::wartend()) > 0) throw new \InvalidArgumentException('Im Briefkasten ' . ($n === 1 ? 'liegt noch ein Dokument' : 'liegen noch ' . $n . ' Dokumente') . ' von Patienten. Praxisherz holt sie gerade. Bitte in einigen Minuten noch einmal trennen.');
         Postfach::trennen();
         return $leer;
     }
@@ -828,9 +844,10 @@ final class Einladungen {
             $post = Tablets::wartend(time());
             $feste = FesteLinks::fuerBriefkasten($praxis, $marke);
             $tablets = Tablets::fuerBriefkasten($k, $praxis);
+            $dokQuittung = Anlagen::quittung();
             [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => $tablets,
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
-                'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung, 'abbestellt_quittung' => $abQuittung]);
+                'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung, 'abbestellt_quittung' => $abQuittung, 'dateien_quittung' => $dokQuittung]);
             if (!$ok) {
                 Umschlag::abgelehnt($hoch, $meldung);
                 Postfach::festhalten(false, $meldung, $neu);
@@ -838,6 +855,7 @@ final class Einladungen {
             }
             $quittung = [];
             Speicher::setzen('quittung', '[]');
+            Anlagen::quittiert($dokQuittung);
             $abQuittung = Recall::uebernehmen($k, $antwort);
             Umschlag::merken($antwort['umschlag'] ?? null);
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
@@ -881,6 +899,7 @@ final class Einladungen {
                     $neu++;
                 } catch (\InvalidArgumentException) {
                     $verworfen++;          // unlesbar, verändert oder unbekannt: im Briefkasten löschen
+                    if ($e) Anlagen::erledigt($e, time());
                 } catch (\Throwable) {
                     continue;              // z. B. Modulschlüssel gerade nicht lesbar: liegen lassen
                 }
@@ -923,7 +942,7 @@ final class Einladungen {
         // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
         $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
         $pdo->prepare('UPDATE einladungen SET geheim = \'\', anhang = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
-        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND daten = \'\' AND ' . Anlagen::FERTIG . ' AND ' . Warnzeichen::loeschbar($jetzt) . ' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelaufen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         // weg_offen = 1: Der Briefkasten hat das Löschen noch nicht bestätigt; so lange bleibt die Einladung stehen, sonst fehlte ihm der Auftrag dazu.
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'zurueckgezogen\' AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - self::zurueckTage() * 86400]);
@@ -933,17 +952,23 @@ final class Einladungen {
         Datenschutz::aufraeumen($jetzt);
         Start::aufraeumen($pdo, $jetzt);
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
+        Anlagen::aufraeumen();
     }
 
     /** Für Seitenleiste und Startseite der Basis: ausgefüllte, noch nicht abgelegte Bögen; gestörter Abgleich. Ohne Namen. */
     public static function hinweise(string $base): array {
         $o = [];
+        $pdo = Speicher::pdo();
         // Zuerst und rot („Jetzt wichtig“); nur die Zahl, kein Name. Diese Bögen zählen unten nicht noch einmal.
         $n = Warnzeichen::anzahl();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ' mit Warnzeichen', 'text' => 'Bitte gleich einer Ärztin oder einem Arzt zeigen', 'marke' => 'Warnzeichen', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/?warn=1', 'ton' => true, 'vorrang' => true];
         $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0 AND vertretung = \'\' AND warn <> ' . Warnzeichen::OFFEN)->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
+        // Nur an abgelegten Bögen: An den anderen steht es beim Ansehen dabei
+        $s = $pdo->query("SELECT a.einladung, COUNT(*) AS n FROM anlagen a JOIN einladungen e ON e.id = a.einladung WHERE a.stand IN ('neu', 'fehlt') AND e.status = 'abgelegt' GROUP BY a.einladung ORDER BY MIN(a.erstellt)")->fetchAll();
+        $n = array_sum(array_map('intval', array_column($s, 'n')));
+        if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' Dokument prüfen' : ' Dokumente prüfen'), 'text' => 'Vom Patienten hochgeladen, noch nicht in T2med', 'marke' => 'prüfen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/?reiter=abgelegt&id=' . $s[0]['einladung'], 'ton' => true];
         $n = FesteLinks::anzahl(true);
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ' ohne Patient', 'text' => 'Über einen festen Link ausgefüllt – bitte zuordnen', 'marke' => 'zuordnen', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/?reiter=ohne', 'ton' => true];
         if (FesteLinks::anzahl() >= FesteLinks::OFFEN_MAX) $o[] = ['titel' => 'Fragebogen: „Ohne Patient“ ist voll', 'text' => 'Weitere Bögen über feste Links bleiben im Briefkasten und verfallen dort nach 30 Tagen. Bitte zuordnen oder löschen.',

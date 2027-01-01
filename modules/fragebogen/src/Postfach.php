@@ -149,6 +149,33 @@ final class Postfach {
         }];
     }
 
+    /**
+     * Einen verschlüsselten Teil eines Dokuments holen (Anlagen::abholen). @return array{0:string, 1:string} '' und Inhalt | 'fehlt' = liegt dort nicht mehr | 'spaeter' | 'nicht erreichbar'
+     */
+    public static function datei(\PraxisherzModul $k, string $einladung, string $datei, int $teil): array {
+        if (!self::eingerichtet()) return ['nicht erreichbar', ''];
+        $geheim = $k->entschluesseln(Speicher::wert('bk_schluessel'), 'briefkasten');
+        $zeit = time();
+        $koerper = (string)json_encode(['zeit' => $zeit, 'nonce' => bin2hex(random_bytes(8)), 'einladung' => $einladung, 'datei' => $datei, 'teil' => $teil]);
+        $roh = '';
+        $c = curl_init(self::adresse() . '/v1/datei');
+        curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 25, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_USERAGENT => 'Praxisherz-Fragebogen',
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . hash_hmac('sha256', $zeit . "\n" . $koerper, $geheim)],
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $x) use (&$roh): int {
+                if (strlen($roh) + strlen($x) > Anlagen::TEIL + 28) return 0;
+                $roh .= $x;
+                return strlen($x);
+            }]);
+        $ganz = curl_exec($c) !== false;
+        $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        $c = null;
+        if ($code === 200 && $ganz && strlen($roh) > 28) return ['', $roh];
+        // Nur mit diesem Grund ist es wirklich weg; ein 404 ohne ihn kommt von einem falsch eingerichteten oder älteren Briefkasten
+        if ($code === 404 && (json_decode($roh, true)['grund'] ?? '') === 'fehlt') return ['fehlt', ''];
+        return [$code === 0 ? 'nicht erreichbar' : 'spaeter', ''];
+    }
+
     /** Letzter Abgleich: ['zeit','ok','meldung'] oder null. */
     public static function stand(): ?array {
         $s = json_decode(Speicher::wert('bk_stand'), true);

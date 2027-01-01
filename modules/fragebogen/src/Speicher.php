@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 26;
+    public const VERSION = 27;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -276,6 +276,14 @@ final class Speicher {
         if ($v < 26) {
             // Schon übernommene Pakete von festen Links und Bewertungen (nur Prüfwert): dasselbe Paket zählt kein zweites Mal
             $pdo->exec('CREATE TABLE IF NOT EXISTS pakete (pruef TEXT PRIMARY KEY, zeit INTEGER NOT NULL) WITHOUT ROWID');
+        }
+        if ($v < 27) {
+            // Dokumente, die Patienten mit dem Fragebogen hochladen (Anlagen): „daten“ verschlüsselt (Bezeichnung, bis zum Abholen auch Schlüssel und Dateiliste), die PDF daneben im Ordner anlagen
+            $pdo->exec("CREATE TABLE IF NOT EXISTS anlagen (id TEXT PRIMARY KEY, einladung TEXT NOT NULL, quelle TEXT NOT NULL, stand TEXT NOT NULL, pdf INTEGER NOT NULL DEFAULT 0, seiten INTEGER NOT NULL DEFAULT 0,
+                groesse INTEGER NOT NULL DEFAULT 0, daten TEXT NOT NULL DEFAULT '', grund TEXT NOT NULL DEFAULT '', marke TEXT NOT NULL DEFAULT '', wer TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0,
+                erstellt INTEGER NOT NULL, versuche INTEGER NOT NULL DEFAULT 0, quittiert INTEGER NOT NULL DEFAULT 0)");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS anlagen_einladung ON anlagen (einladung)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS anlagen_quelle ON anlagen (quelle)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

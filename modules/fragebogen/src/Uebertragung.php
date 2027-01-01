@@ -114,7 +114,7 @@ final class Uebertragung {
      * Angaben für die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med ($p, wenn da und passend), sonst nur der Patient des Bogens.
      * Kam der Bogen aus einem Aufruf (T2med-ID bekannt) und gibt es keinen gültigen mehr, gilt er als abgelaufen (Anzeige „weil …“).
      */
-    private static function kette(\PraxisherzModul $k, array $e, ?array $p, ?int $jetzt = null): array {
+    public static function kette(\PraxisherzModul $k, array $e, ?array $p, ?int $jetzt = null): array {
         $patient = self::patientFuerT2med($e);
         if ($p !== null) {
             if ($patient['pid'] === '') $patient['pid'] = (string)$p['pid'];

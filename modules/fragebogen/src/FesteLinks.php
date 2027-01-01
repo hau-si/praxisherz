@@ -64,6 +64,7 @@ final class FesteLinks {
             if (!self::moeglich()) throw new \InvalidArgumentException(Fachbaustein::ZU_ALT . ': Feste Links kann er noch nicht (Einstellungen → Briefkasten).');
             if (!$b['aktiv']) throw new \InvalidArgumentException('Bitte den Fragebogen zuerst einschalten.');
             if (Lehranmeldung::hat($b['daten'])) throw new \InvalidArgumentException('Die Anmeldung zur Lehrpraxis fragt nach Namen und Anschrift selbst und wird weiter per E-Mail verschickt.');
+            if (!array_filter($b['daten']['bausteine'], static fn(array $x): bool => !in_array($x['typ'], ['dokumente', 'info'], true))) throw new \InvalidArgumentException('Dokumente hochladen geht nur mit einer Einladung, nicht über einen festen Link. Dieser Fragebogen hätte dort keine Frage.');
             if (Laborwahl::hat($b['daten'])) throw new \InvalidArgumentException('Welche Zusatzwerte passen, hängt vom Alter ab. Diesen Fragebogen gibt es deshalb nur als Einladung für einen Patienten.');
             if (($sperre = Fachbaustein::sperre($b['daten'])) !== '') throw new \InvalidArgumentException($sperre);
             if (!$l && count(self::liste()) >= self::MAX) throw new \InvalidArgumentException('Mehr als ' . self::MAX . ' feste Links gehen nicht. Bitte einen ausschalten.');
@@ -83,6 +84,8 @@ final class FesteLinks {
      */
     private static function bogen(array $b): array {
         $daten = $b['daten'];
+        // Dokumente nimmt der Briefkasten nur zu einer Einladung an: Den festen Link kann jeder öffnen und Dateien schicken
+        $daten['bausteine'] = array_values(array_filter($daten['bausteine'], static fn(array $x): bool => $x['typ'] !== 'dokumente'));
         $daten['versicherung'] = Boegen::versicherung($b) ?? '';
         $weg = Wege::pruefen($daten, []);
         $bogen = Boegen::fuerPatient($daten, '', null, $weg);
