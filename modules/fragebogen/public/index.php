@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Daten, Einladungen, Entwurf, FesteLinks, Geri, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung, Wege, Zeichenbild};
+use PraxisherzFragebogen\{Anlagen, Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Daten, Einladungen, Entwurf, FesteLinks, Geri, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung, Wege, Zeichenbild};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -164,6 +164,19 @@ try {
         header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
         header('Content-Type: text/html; charset=utf-8');
         echo Ansicht::druck($k, $e, $praxis, $base);
+        exit;
+    }
+    if (preg_match('#^/anlage/([A-Za-z0-9_-]{22})$#D', $rel, $m)) {      // Dokument, das der Patient mit dem Fragebogen hochgeladen hat
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        if (!$r['lesen']) $k->verweigern();
+        header('Cache-Control: no-store');
+        $a = Anlagen::eins($k, $m[1]);
+        $pdf = $a ? Anlagen::pdf($k, $a) : null;
+        if ($pdf === null) { http_response_code(404); echo 'Dieses Dokument gibt es hier nicht (mehr).'; exit; }
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="dokument.pdf"');
+        echo $pdf;
         exit;
     }
     if (preg_match('#^/fester-link/(\d{1,9})\.pdf$#D', $rel, $m)) {
@@ -505,7 +518,7 @@ try {
         $warten = method_exists($k, 'rueckWarten') ? $k->rueckWarten() : 0;
         try {
             // Ohne Patient (fester Link) geht nur zuordnen, „nein“ und löschen – nichts davon kommt vorher in eine Akte
-            if (in_array($aktion, ['freigeben', 'ablegen', 'archivieren', 'zurueckholen', 'versand-melden', 'kontakt-wahl', 'uebersetzen'], true) && FesteLinks::eins($id)) throw new InvalidArgumentException('Bitte den Fragebogen zuerst einem Patienten zuordnen.');
+            if (in_array($aktion, ['freigeben', 'ablegen', 'archivieren', 'zurueckholen', 'versand-melden', 'kontakt-wahl', 'uebersetzen', 'anlage-ablegen', 'anlage-nachgesehen'], true) && FesteLinks::eins($id)) throw new InvalidArgumentException('Bitte den Fragebogen zuerst einem Patienten zuordnen.');
             switch ($aktion) {
                 case 'fest-zuordnen':
                 case 'fest-nein':
@@ -729,10 +742,33 @@ try {
                     $extra = $erg['extra']; $nicht = $erg['nicht'];
                     if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
                     if ($erg['kontakt']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-frage');
+                    if (isset(Anlagen::offenJe()[$id])) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'abgelegt-dokumente');      // erst dessen Dokumente, dann der nächste
                     // Gleich der nächste ausgefüllte Bogen (Entscheidung des Nutzers 21.12.2026), Bestätigung darüber – außer am abgelegten steht noch etwas zu tun
                     $naechster = $erg['lesen'] ? '' : Einladungen::naechster($p);
                     if ($erg['weg'] !== 'fhir') fb_weiter($base . ($naechster !== '' ? '/?reiter=ausgefuellt&id=' . $naechster : '/?reiter=abgelegt&id=' . $id), 'abgelegt-weg' . ($naechster !== '' ? '-weiter' : ''));
                     fb_weiter($base . '/?reiter=ausgefuellt' . ($naechster !== '' ? '&id=' . $naechster : ''), ($extra ? 'abgelegt-mehr' : 'abgelegt') . ($naechster !== '' ? '-weiter' : ''));
+                case 'anlage-ablegen':
+                case 'anlage-nachgesehen':
+                case 'anlage-name':
+                case 'anlage-verwerfen':
+                    // Dokumente vom Patienten: jedes für sich prüfen und als eigene PDF ablegen
+                    $darf($r['lesen']);
+                    $aid = is_string($_POST['anlage'] ?? null) ? $_POST['anlage'] : '';
+                    $a = Anlagen::eins($k, $aid);
+                    if (!$a || $a['einladung'] !== $id) throw new InvalidArgumentException('Dieses Dokument gibt es hier nicht (mehr).');
+                    $e = Einladungen::eins($id) ?? throw new InvalidArgumentException('Fragebogen nicht gefunden.');
+                    $zurueck = $base . '/?reiter=' . Einladungen::reiter((string)$e['status'], (int)$e['archiviert'], (string)$e['vertretung']) . '&id=' . $id . '#dokumente';
+                    if ($aktion === 'anlage-name') { Anlagen::umbenennen($k, $aid, (string)($_POST['name'] ?? '')); fb_weiter($zurueck, 'anlage-name'); }
+                    if ($aktion === 'anlage-verwerfen') { Anlagen::verwerfen($k, $aid, $wer); fb_weiter($zurueck, 'anlage-verworfen'); }
+                    if ($aktion === 'anlage-nachgesehen') {
+                        $ja = match ($_POST['wahl'] ?? '') { 'ja' => true, 'nein' => false, default => throw new InvalidArgumentException('Bitte „Ja“ oder „Nein“ wählen.') };
+                        Anlagen::nachgesehen($k, $aid, $ja, (string)($_POST['stand'] ?? ''), $wer);
+                        fb_weiter($zurueck, $ja ? 'anlage-ja' : 'anlage-nein');
+                    }
+                    if (($_POST['name'] ?? '') !== $a['name']) throw new InvalidArgumentException('Die Bezeichnung wurde inzwischen geändert. Bitte noch einmal ansehen und dann ablegen.');
+                    try { $satz = Anlagen::ablegen($k, fb_fhir(), $aid, Start::patient((string)($_POST['kontext'] ?? '')), $wer); }
+                    catch (RuntimeException $x) { throw new InvalidArgumentException($x->getMessage()); }
+                    fb_weiter($zurueck, $satz === '' ? 'anlage-abgelegt' : 'anlage-abgelegt-weg');
                 case 'ablage-nachgesehen':
                     // „Steht der Eintrag in T2med?“ nach einem Abbruch oder ohne Antwort von T2med; danach geht gleich hinaus, was noch fehlt
                     $darf($r['lesen']);
