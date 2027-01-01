@@ -30,7 +30,7 @@ $neu('F', ['nummer' => '4712']);                                       // andere
 $neu('G', ['nummer' => '', 'name' => 'Eva Mustermann']);               // gleiches Geburtsdatum
 $neu('H', ['vertretung' => Daten::MARKE]);                             // „Daten prüfen“ und Vertretungsanfragen sind keine Fragebögen
 $d = Uebersicht::daten($recht, '/fragebogen', $p);
-check(array_column($d['offen'], 'titel') === ['Fragebogen Rauchen', 'Aufnahmebogen'] && array_column($d['offen'], 'stand') === ['noch offen', 'bitte prüfen'] && $d['offen'][0]['text'] === 'per SMS geschickt, ' . date('d.m.', $tag(3))
+check(array_column($d['offen'], 'titel') === ['Fragebogen Rauchen', 'Aufnahmebogen'] && array_column($d['offen'], 'stand') === ['noch offen', 'bitte prüfen'] && $d['offen'][0]['text'] === 'per SMS geschickt, ' . date(date('Y', $tag(3)) === date('Y') ? 'd.m.' : 'd.m.Y', $tag(3))
     && $d['offen'][0]['link'] === '/fragebogen/?reiter=verschickt&id=A' && $d['offen'][1]['stufe'] === 'warn', 'offen: ' . json_encode($d['offen'], JSON_UNESCAPED_UNICODE));
 check(array_column($d['verlauf'], 'stand') === ['nicht ausgefüllt', 'in der Akte', 'ausgefüllt'] && $d['verlauf'][1]['text'] === 'abgelegt von Carla Muster' && str_contains($d['verlauf'][2]['link'], 'reiter=archiv'), 'verlauf: ' . json_encode($d['verlauf'], JSON_UNESCAPED_UNICODE));
 check(!preg_match('/Geheim|(?<!\d)4711(?!\d)|Mustermann|(?<!\d)1970(?!\d)/', (string)json_encode($d)), 'keine Antworten, keine Patientendaten');
