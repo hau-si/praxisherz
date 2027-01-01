@@ -18,6 +18,10 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten und Bewertungen nach 30 Tagen, auch wenn der Praxisserver sich nicht mehr meldet. Nach 14 Tagen ohne Abgleich nehmen feste Links und die Bewertung nichts Neues mehr an. Protokolliert werden nur Fehler, ohne Inhalt.
 
+**Dokumente:** Lädt der Patient Fotos oder PDF hoch, verschlüsselt sie sein Browser mit einem Schlüssel, der nur in der verschlüsselten Antwort steht (AES-256-GCM, Teile von höchstens 768 KB). Der Briefkasten kennt nur eine zufällige Kennung, Zahl und ungefähre Größe der Teile,
+nicht Art oder Bezeichnung. Sie liegen in `daten/…-dateien`, angenommen nur vor dem Absenden und mit dem Ticket der geöffneten Seite (höchstens 80 Dateien und 48 MB je Einladung, 1 GB insgesamt). Heraus kommen sie nur an den Praxisserver (`POST /v1/datei`, HMAC).
+Gelöscht wird nach dem Abholen, ohne Absenden nach einem Tag, sonst nach 30 Tagen. Der Webspace muss Anfragen bis 1 MB annehmen (üblich).
+
 **Hinweis bei Warnzeichen:** Trägt eine Frage `stopp` (Modul Fragebogen, Editor: Antworten mit „Patient und Praxis warnen“), erscheint beim Antippen einer solchen Antwort sofort ein roter Kasten mit dem Rat, jetzt die 112 bzw. noch heute die
 Praxis (sonst 116117) anzurufen, am Handy mit Knopf zum Wählen, am Tablet der Praxis mit der Bitte, sich an der Anmeldung zu melden. Das rechnet nur der Browser; gemeldet wird dabei nichts.
 Antworten, die nur die Praxis warnen sollen, erfährt der Briefkasten nicht.
