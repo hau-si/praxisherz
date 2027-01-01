@@ -926,4 +926,29 @@ $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $vsE, 'einladen,lesen'
 check(str_contains($o, 'Für die Abrechnung prüfen') && !str_contains($o, 'data-fb-patientwahl'), 'ohne Auswertung nur der Kasten: ' . substr($o, 0, 0));
 check(str_contains(ort(aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'patient-waehlen', 'id' => $vsE, 'nummer' => '99999']))), 'fehler=') && !str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'patient-waehlen', 'id' => $vsE, 'nummer' => '99999']))), 'ok='), 'Patient nur aus dem Verzeichnis und nur mit Recht');
 
+// Dokumente vom Patienten: nur mit „lesen“, jedes für sich, am gezeigten Bogen
+$dE = str_repeat('D', 22); $dA = array_map(static fn(string $z): string => str_repeat($z, 22), ['a', 'b', 'c']);
+db($dir)->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, nummer, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert) VALUES (?, 0, 'Reise', ?, 'Frieda Neuling', '1960-05-04', '99', '', '', 'ausgefuellt', 0, ?, 'anna', ?, ?, 1, 0)")
+    ->execute([$dE, json_encode(['titel' => 'Reise', 'bausteine' => [['id' => 'u', 'typ' => 'dokumente', 'frage' => 'Unterlagen', 'namen' => ['Impfpass']]]]), time(), time(),
+        $fk->verschluesseln((string)json_encode(['antworten' => ['u' => ['dok' => [['name' => 'Impfpass', 'seiten' => 2, 'pdf' => false]]]]]), 'antworten')]);
+@mkdir("$dir/daten/anlagen", 0700);
+foreach ([['neu', 'Impf<b>pass', ''], ['neu', 'Befund', ''], ['fehlt', 'Arztbrief', 'kennwort']] as $i => [$st, $nm, $gr]) db($dir)->prepare("INSERT INTO anlagen (id, einladung, quelle, stand, pdf, seiten, groesse, grund, daten, erstellt) VALUES (?, ?, ?, ?, 0, 2, 9, ?, ?, ?)")
+    ->execute([$dA[$i], $dE, $dE, $st, $gr, $fk->verschluesseln((string)json_encode(['name' => $nm]), 'antworten'), time()]);
+foreach ([0, 1] as $i) file_put_contents("$dir/daten/anlagen/{$dA[$i]}.pdf.enc", $fk->verschluesseln("%PDF-Probe $i", 'antworten'));
+$dP = static fn(array $d, string $rechte = 'lesen'): string => urldecode(ort(aufruf($dir, '/fragebogen/', $rechte, 'mitarbeiter', $post($d + ['id' => $dE]))));
+$dSt = static fn(int $i): string => (string)db($dir)->query("SELECT stand FROM anlagen WHERE id = '{$dA[$i]}'")->fetchColumn();
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $dE, 'lesen');
+check(substr_count($o, 'data-fb-dok>') === 3 && str_contains($o, 'Impf&lt;b&gt;pass') && !str_contains($o, 'Impf<b>pass') && str_contains($o, 'mit einem Kennwort geschützt') && str_contains($o, 'nicht auf Viren geprüft') && !str_contains($o, ' style="'), 'Abschnitt Dokumente');
+check(substr_count($o, 'class="primary') === 1, 'ein grüner Hauptknopf: der Fragebogen selbst, ' . substr_count($o, 'class="primary'));
+$o = aufruf($dir, '/fragebogen/anlage/' . $dA[0], 'lesen');
+check(str_contains($o, '#CODE=200') && str_contains($o, '%PDF-Probe 0'), 'ansehen');
+check(str_contains(aufruf($dir, '/fragebogen/anlage/' . $dA[0], 'einladen'), '#CODE=403') && str_contains(aufruf($dir, '/fragebogen/anlage/' . $dA[2], 'lesen'), '#CODE=404') && str_contains(aufruf($dir, '/fragebogen/anlage/' . str_repeat('x', 22), 'lesen'), '#CODE=404'), 'Recht, ohne Datei, unbekannt');
+check(str_contains(aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', ['aktion' => 'anlage-verwerfen', 'id' => $dE, 'anlage' => $dA[1]]), '#CODE=403') && !str_contains($dP(['aktion' => 'anlage-verwerfen', 'anlage' => $dA[1]], 'einladen'), 'ok=') && $dSt(1) === 'neu', 'nur mit CSRF und Recht');
+check(str_contains($dP(['aktion' => 'anlage-verwerfen', 'anlage' => $dA[1], 'id' => $vsE]), 'gibt es hier nicht') && $dSt(1) === 'neu', 'nur am eigenen Bogen');
+check(str_contains($dP(['aktion' => 'anlage-name', 'anlage' => $dA[0], 'name' => 'Impfpass']), 'ok=anlage-name') && str_contains($dP(['aktion' => 'anlage-ablegen', 'anlage' => $dA[0], 'name' => 'Impf<b>pass']), 'inzwischen geändert'), 'umbenannt; abgelegt wird nur, was zu sehen war');
+check(str_contains($dP(['aktion' => 'anlage-ablegen', 'anlage' => $dA[0], 'name' => 'Impfpass']), 'fehler=') && $dSt(0) === 'neu', 'ohne Verbindung zu T2med bleibt es stehen');
+check(str_ends_with($dP(['aktion' => 'anlage-verwerfen', 'anlage' => $dA[1]]), 'ok=anlage-verworfen#dokumente') && $dSt(1) === 'verworfen' && !is_file("$dir/daten/anlagen/{$dA[1]}.pdf.enc") && str_contains($dP(['aktion' => 'anlage-verwerfen', 'anlage' => $dA[1]]), 'schon abgelegt oder verworfen'), 'verworfen, zweiter Klick ohne Folgen');
+check(str_contains($dP(['aktion' => 'anlage-verwerfen', 'anlage' => $dA[2]]), 'ok=') && $dSt(2) === 'verworfen', '„Erledigt“');
+db($dir)->exec("DELETE FROM einladungen WHERE id = '$dE'");
+
 echo "Fragebogen-Seiten: alle Tests bestanden\n";

@@ -3278,7 +3278,7 @@ $haken = proc_open([PHP_BINARY, $repo . '/modules/fragebogen/lib/haken.php', 'ab
 $aus = (string)stream_get_contents($hr[1]);
 $hStand = json_decode((string)(new PDO('sqlite:' . Speicher::$data . '/fragebogen.db'))->query("SELECT wert FROM einstellungen WHERE name = 'bk_stand'")->fetchColumn(), true);      // eigene Verbindung: sieht, was der andere Prozess schrieb
 check(proc_close($haken) === 1 && str_contains($aus, 'Abgleich: Fehler') && ($hStand['ok'] ?? null) === false && str_contains($hStand['meldung'], 'unerwartet abgebrochen'), 'Abbruch steht im Stand: ' . $aus . json_encode($hStand));
-check(str_contains((string)file_get_contents($repo . '/modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service'), "MemoryMax=640M\nExecStart=/usr/bin/php -d memory_limit=256M "), 'Dienst mit Speichergrenze');
+check(str_contains((string)file_get_contents($repo . '/modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service'), "MemoryMax=900M\nExecStart=/usr/bin/php -d memory_limit=256M "), 'Dienst mit Speichergrenze');
 Postfach::trennen();
 
 // ---- Liste mit mehr als einer Seite ----
