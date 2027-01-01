@@ -3,11 +3,11 @@ titel: Fragebögen schicken und auswerten
 kurz: Fragebogen aufs Handy oder Tablet schicken, Antworten prüfen, in die Akte legen und Fragen ändern.
 gruppe: Im Praxisalltag
 reihe: 90
-suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt unterschrift strichverlauf biometrisch
+suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt unterschrift strichverlauf biometrisch dokumente hochladen foto impfpass entlassungsbericht medikamentenplan unterlagen anhang
 programm: /fragebogen/
 symbol: checkliste
 seiten: /fragebogen/vorlagen#vorlage /fragebogen/einstellungen#stiftdaten
-stand: 30.12.2026
+stand: 01.01.2027
 ---
 Patienten füllen die Bögen am eigenen Handy oder am Tablet im Wartezimmer aus. Die Antworten kommen verschlüsselt in die Praxis. Sie öffnen das links mit [[Fragebogen]].
 
@@ -47,6 +47,25 @@ Klicken Sie auf [[In T2med ablegen]]. Oft ist das schon von selbst geschehen, da
 > Klappt nicht: Lässt sich der Bogen nicht ablegen, öffnen Sie den Patienten in T2med und klicken dort auf „Fragebogen“. Danach genügt hier ein Klick.
 
 > Achtung: Die Antworten liest niemand sofort. Für Notfälle ist der Fragebogen nicht gedacht.
+
+## Unterlagen vor dem Termin schicken lassen {#dokumente}
+
+Der Patient fotografiert zu Hause seinen Impfpass, den Entlassungsbericht oder den Medikamentenplan und schickt ihn mit dem Fragebogen mit. So haben Sie ihn vor dem Termin.
+
+#### Frage einbauen
+Klicken Sie oben auf [[Vorlagen]], beim Bogen auf den Stift und dann auf [[+ Frage]]. Wählen Sie als Art „Dokumente hochladen“. Schreiben Sie in jede Zeile ein Dokument, zum Beispiel „Impfpass“. Mit dem Haken „Pflichtfrage“ muss der Patient etwas mitschicken, sonst ist es freiwillig.
+
+#### Ansehen
+Ist der Bogen ausgefüllt, stehen die Dokumente über den Antworten. Nach ein bis zwei Minuten sind sie geholt. Klicken Sie auf [[Ansehen]]: Ist alles lesbar und vom richtigen Patienten?
+
+#### Dokumente ablegen
+Klicken Sie auf [[Geprüft, in T2med ablegen]]. Jedes Dokument wird eine eigene PDF in der Akte, getrennt vom Fragebogen. Passt der Name nicht, ändern Sie ihn vorher unter „Bezeichnung ändern“. Was Sie nicht brauchen, entfernt [[Verwerfen]].
+
+> Tipp: Aus mehreren Fotos eines Dokuments wird eine PDF mit mehreren Seiten. Reihenfolge und Drehung stellt der Patient selbst ein.
+
+> Achtung: Die Dateien kommen vom Gerät des Patienten und werden nicht auf Viren geprüft. Praxisherz entfernt aus PDF nur Programmteile und eingebettete Dateien.
+
+> Klappt nicht: Meldet Praxisherz, dass der Briefkasten zu alt ist, läuft auf dem Webspace noch eine ältere Fassung. Das erledigt ein Admin. Über einen festen Link gibt es diese Frage nicht, nur mit einer Einladung.
 
 ## Fragen ändern oder einen Bogen einschalten {#vorlage}
 

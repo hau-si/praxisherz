@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.7
+
+- Anleitung und Suche kennen die Dokumente vom Patienten im Fragebogen; das Verarbeitungsverzeichnis nennt sie bei den Kategorien.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.6
 
 - **Forum öffnen:** Unter Hilfe und auf der Karte „Freischaltung und Forum“ meldet ein Knopf jede angemeldete Person im Praxisherz Forum an. Beim ersten Mal meldet sie sich dort einmal mit E-Mail und Code an, danach geht es auf Wunsch ohne Code. Braucht Lizenzserver 0.1.2-beta.2.

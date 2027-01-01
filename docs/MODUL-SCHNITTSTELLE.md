@@ -719,6 +719,16 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   gemerkt hat (nur aus einer damit unterschriebenen Übertragung). Die Antworten auf `anfragen` und `bewerbungen` enthalten `schluessel` = SHA-256 (Hex) des dort gespeicherten öffentlichen
   Schlüssels (Base64-Text; '' = keiner) und `signatur` = `bekannt|fehlt`; `Homepage::schluesselPruefen` vergleicht und überträgt bei Abweichung neu.
 
+### Dokumente zum Fragebogen (ab Briefkasten 0.1.2-beta.2)
+
+- **Baustein** `dokumente` mit `namen` (1 bis 8 Bezeichnungen). **Antwort** `{k, dok: [{n, seiten: [{d, a, g, t, r}]}]}`: `k` = Schlüssel (Base64, 32 Byte), `n` = Nummer der Bezeichnung (−1 = anderes Dokument), `d` = Kennung der Datei (22 Zeichen),
+  `a` = `jpg` | `heic` | `pdf`, `g` = Größe, `t` = Zahl der Teile, `r` = Vierteldrehungen im Uhrzeigersinn. Ein PDF steht immer allein. Am Bogen gespeichert werden nur Bezeichnung und Umfang (`Anlagen::loesen`).
+- **Dateien:** mit Nullen auf volle 64 KB aufgefüllt, in Teile zu 768 KiB geschnitten. Teil = IV (12) ‖ Geheimtext ‖ Prüfsumme (16), AES-256-GCM, Zusatzdaten `praxisherz-dokument-v1|<Einladung>|<Datei>|<Teil>|<Teile>`.
+  Hochladen: `POST /f/<id>/datei` roh (`application/octet-stream`) mit `X-Ticket`, `X-Datei`, `X-Teil: 0/3`; derselbe Teil noch einmal ist kein Fehler.
+- **Abholen:** `POST /v1/datei` `{einladung, datei, teil}`, unterschrieben wie der Abgleich; erst nach dem Absenden; 404 mit `grund: fehlt`, wenn es den Teil nicht (mehr) gibt. Sind alle Dokumente einer Einladung da (oder gescheitert),
+  nennt der nächste Abgleich sie in `dateien_quittung`, dann löscht der Briefkasten. Er meldet `dokumente: true`. Die Grenzen stehen in `DOK` (`formular.js`), `Anlagen` und `Briefkasten::DATEI_…` und müssen zusammenpassen (Test).
+- **Umwandeln** nur im Dienst (`Dokumentbau`), **ablegen** nur auf Klick über `PraxisherzRueckweg`, je Dokument mit eigener Marke.
+
 ### Verschlüsselter Fragebogen auf dem Webspace (Umschlag) und die Sperre mit dem Geburtsdatum
 
 Titel, Fragen und der öffentliche Schlüssel für die Antwort gehen nur als Paket in den Briefkasten (`src/Umschlag.php`; `umschlagKopf`, `gebSchluessel`, `umschlagOeffnen` in `formular.js`).
