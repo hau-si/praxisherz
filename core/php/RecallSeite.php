@@ -81,18 +81,23 @@ final class RecallSeite {
             . '<button class="secondary" type="submit" name="aktion" value="vorschlag-weg" title="Für diesen Anlass nicht mehr zeigen, zum Beispiel weil die Untersuchung schon war">Nicht mehr vorschlagen</button><a class="button secondary" href="' . self::PFAD . '">Abbrechen</a></div></form></section>';
     }
 
+    /** Name eines Anlasses für die schmale Karte: lange Zusammensetzungen dürfen vor ihrem Grundwort umbrechen (weicher Trennstrich). */
+    private static function trennbar(string $name): string {
+        return (string)preg_replace('/(?<=\p{L}{4})(?=(?:untersuchung|screening|impfung|vorsorge|kontrolle)\b)/u', '&shy;', V::h($name));
+    }
+
     private function karte(array $a, array $z): string {
         $id = (int)$a['id'];
         $summe = max(1, $z['faellig'] + $z['anrufen'] + $z['warte'] + $z['geschickt'] + $z['erledigt'] + $z['ohne']);
         $wert = static fn(string $gruppe, int $n, string $text, string $klasse = ''): string => '<a class="rc-zahl' . $klasse . '" href="' . self::adresse(['anlass' => $id, 'gruppe' => $gruppe]) . '"><b>' . self::zahl($n) . '</b><span>' . $text . '</span></a>';
         $knopf = $z['faellig'] > 0 ? $this->form('schicken', ['anlass' => $id], '<button class="primary mit-icon" type="submit" data-wartet>' . V::icon('senden') . self::zahl($z['faellig']) . ' schicken</button>')
             : '<span class="tag ' . ($z['warte'] > 0 ? 'opt">' . self::zahl($z['warte']) . ' in der Warteliste' : 'ok">nichts fällig') . '</span>';
-        return '<section class="card rc-karte"><h2>' . V::icon($a['symbol']) . V::h($a['name']) . '</h2><p class="muted">' . V::h(Recall::wann($a)) . ($z['spaeter'] > 0 ? ' · ' . self::zahl($z['spaeter']) . ' später' : '') . ((int)$a['auto'] ? ' · <span class="tag opt">von selbst</span>' : '') . '</p>'
+        return '<section class="card rc-karte"><div class="kartenkopf"><h2>' . V::icon($a['symbol']) . '<span>' . self::trennbar($a['name']) . '</span></h2>'
+            . '<a class="ib klein" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Anlass bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div><p class="muted">' . V::h(Recall::wann($a)) . ($z['spaeter'] > 0 ? ' · ' . self::zahl($z['spaeter']) . ' später' : '') . ((int)$a['auto'] ? ' · <span class="tag opt">von selbst</span>' : '') . '</p>'
             . '<div class="rc-zahlen">' . $wert('faellig', $z['faellig'], 'fällig', ' haupt') . $wert('geschickt', $z['geschickt'], 'geschickt') . $wert('erledigt', $z['erledigt'], 'erledigt') . $wert('ohne', $z['ohne'], 'ohne Ja') . '</div>'
             . '<svg class="rc-balken" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="r0" width="100" height="4"/><rect class="r2" width="' . round(100 * ($z['erledigt'] + $z['geschickt']) / $summe, 1) . '" height="4"/><rect class="r1" width="' . round(100 * $z['erledigt'] / $summe, 1) . '" height="4"/></svg>'
             . '<div class="rc-knoepfe">' . $knopf . '<a class="button secondary mit-icon" href="' . self::adresse(['anlass' => $id]) . '">' . V::icon('liste') . 'Liste</a>'
-            . '<a class="ib" href="' . self::adresse(['ansicht' => 'einlesen', 'anlass' => $id]) . '" title="Liste aus T2med einlesen" aria-label="Liste aus T2med für ' . V::h($a['name']) . ' einlesen">' . V::icon('import') . '</a>'
-            . '<a class="ib" href="' . self::adresse(['bearbeiten' => $id]) . '" title="Anlass bearbeiten" aria-label="' . V::h($a['name']) . ' bearbeiten">' . V::icon('bearbeiten') . '</a></div></section>';
+            . '<a class="ib" href="' . self::adresse(['ansicht' => 'einlesen', 'anlass' => $id]) . '" title="Liste aus T2med einlesen" aria-label="Liste aus T2med für ' . V::h($a['name']) . ' einlesen">' . V::icon('import') . '</a></div></section>';
     }
 
     /** Weg zum Briefkasten, ohne den nichts hinausgeht ('' = daran liegt es nicht). */

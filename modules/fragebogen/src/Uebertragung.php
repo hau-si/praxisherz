@@ -127,7 +127,7 @@ final class Uebertragung {
             'abgelaufen' => self::BITTE, 'kein_weg' => self::BITTE] + ($jetzt !== null ? ['jetzt' => $jetzt] : []);
     }
 
-    public const BITTE = 'Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.';
+    public const BITTE = 'Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In die Akte“ anklicken.';
 
     /** Welche Wege gehen gerade für diesen Bogen (fhir, geraet, gdt)? Leer = erst in T2med öffnen. Ohne Anfrage an T2med. @return list<string> */
     public static function wege(\PraxisherzModul $k, array $e, ?array $p, ?int $jetzt = null): array {
@@ -153,7 +153,7 @@ final class Uebertragung {
         if ($platz === null) $marke->vonVorn();
         $marke->anmelden([self::KONTAKT]);
         $a = self::kette($k, $e, $p, $jetzt) + ['marke' => $marke, 'platz' => $platz === null ? static fn(): string => \PraxisherzGdt::platzHier($k)
-            : static fn(): string => $platz !== '' ? $platz : throw new \RuntimeException('Per GDT geht es nicht von selbst: Der PC zu diesem Bogen ist nicht bekannt. Bitte hier „In T2med ablegen“ klicken.')];
+            : static fn(): string => $platz !== '' ? $platz : throw new \RuntimeException('Per GDT geht es nicht von selbst: Der PC zu diesem Bogen ist nicht bekannt. Bitte hier „In die Akte“ klicken.')];
         $pdf = Pdf::fragebogen($e, $inhalt, $praxis);
         $steht = false; $benutzt = ['', ''];      // Kontext und Token des Weges, über den das PDF ging (für die Kontaktdaten)
         $extra = $nicht = [];

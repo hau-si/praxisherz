@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.2"
+version = "0.1.3-beta.1"
 core_api = "25"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 

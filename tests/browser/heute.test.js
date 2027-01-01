@@ -14,6 +14,7 @@ const antworten = {
     uebernehmen: [{ login: 'anna', text: '3 Aufgaben', zahl: 3, link: '/tasks/#uebernehmen-anna' }, { login: 'fremd', text: '9 Aufgaben', zahl: 9, link: '/tasks/' }], arbeitsplatz: { platz: 'Falsch', text: '' } },
   telefon: { hinweise: [{ titel: '2 neue Anliegen', text: 'seit gestern 16:40', marke: 'neu', stufe: 'warn', zahl: 2, link: '/telefon/' }], uebernehmen: [{ login: 'anna', text: '2 Anliegen', zahl: 2, link: 'https://example.org/' }], laeuft: 'Telefon' },
   dokumente: { hinweise: [{ titel: '1 dringendes Fax', text: 'seit 07:12', marke: '', stufe: 'err', zahl: 1, link: '/dokumente/' }, { titel: '3 Dokumente', text: 'im Posteingang', marke: '', stufe: 'warn', zahl: 3, link: '/dokumente/' }] },
+  qm: { hinweise: [] },
   personal: { hinweise: [{ titel: 'Alles bestätigt', text: '', marke: 'erledigt', stufe: 'ok', zahl: 0, link: '/personal/' }] },
 };
 
@@ -41,6 +42,7 @@ const antworten = {
       return { ok: true, text: d.art === 'neu' ? 'Nachricht verschickt.' : 'Auftrag erledigt.', auftraege: feld() };
     };
     let weg = [];
+    let eckeTat = null;
     // Echter kleiner Server (nicht page.route): nur so folgt der Browser Weiterleitungen wie im Betrieb.
     server = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
@@ -68,6 +70,12 @@ const antworten = {
         let roh = '';
         req.on('data', (d) => { roh += d; });
         req.on('end', () => { const a = auftrag(JSON.parse(roh), req.headers['x-praxisherz-auftrag']); ab(a.error ? 422 : 200, { 'Content-Type': 'application/json' }, JSON.stringify(a)); });
+        return undefined;
+      }
+      if (u.pathname === '/qm/teamecke/start') {
+        let roh = '';
+        req.on('data', (d) => { roh += d; });
+        req.on('end', () => { const a = eckeTat(JSON.parse(roh), req.headers['x-praxisherz-team']); ab(a.error ? 422 : 200, { 'Content-Type': 'application/json' }, JSON.stringify(a)); });
         return undefined;
       }
       if (u.pathname === '/anmelden') return ab(200, { 'Content-Type': 'text/html' }, '<p>Seite</p>');
@@ -110,7 +118,7 @@ const antworten = {
     const stumm = await page.locator('#heute-stumm').innerText();
     assert.ok(stumm.includes('Telefon') && stumm.includes('Dokumente') && stumm.includes('antworten gerade nicht'), stumm);
     // Nichts offen
-    haengt = []; daten = { tasks: { hinweise: [] }, telefon: { hinweise: [] }, dokumente: { hinweise: [] }, personal: { hinweise: [] } };
+    haengt = []; daten = { qm: { hinweise: [] }, tasks: { hinweise: [] }, telefon: { hinweise: [] }, dokumente: { hinweise: [] }, personal: { hinweise: [] } };
     await page.goto(start);
     await page.locator('#heute:not([aria-busy])').waitFor();
     assert.strictEqual(await page.locator('[data-leer=tun]').innerText(), 'Alles erledigt.');
@@ -138,7 +146,7 @@ const antworten = {
     // Viele Zeilen: „Zu tun“ zeigt sechs, der Rest auf Klick; „Jetzt wichtig“ bleibt vollständig
     sperre = {};
     const viele = (n, stufe, wort) => Array.from({ length: n }, (_, i) => ({ titel: `${wort} ${i + 1}`, text: 'Beispiel', marke: '', stufe, zahl: 1, link: '/tasks/' }));
-    daten = { tasks: { hinweise: viele(6, 'err', 'Eilig') }, telefon: { hinweise: viele(3, 'err', 'Eilig').concat(viele(3, 'warn', 'Offen')) }, dokumente: { hinweise: viele(6, 'warn', 'Offen') }, personal: { hinweise: viele(4, 'warn', 'Offen') } };
+    daten = { qm: { hinweise: [] }, tasks: { hinweise: viele(6, 'err', 'Eilig') }, telefon: { hinweise: viele(3, 'err', 'Eilig').concat(viele(3, 'warn', 'Offen')) }, dokumente: { hinweise: viele(6, 'warn', 'Offen') }, personal: { hinweise: viele(4, 'warn', 'Offen') } };
     for (const breite of [1400, 390]) {
       await page.setViewportSize({ width: breite, height: 844 });
       await page.goto(start);
@@ -204,6 +212,47 @@ const antworten = {
       assert.ok((await box.locator('li').first().innerText()).includes('noch nicht gelesen von: Anna Beispiel (fehlt heute), Ben Probe'));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nichts ragt hinaus');
       if (bilder) await page.screenshot({ path: path.join(bilder, `auftrag-von-${breite}.png`), fullPage: true });
+    }
+    // Team-Ecke (Modul QM): mitmachen in der Spalte „Team“; Getipptes übersteht eine neue Antwort des Moduls
+    let ecke = { ziel: '/qm/teamecke/start', marke: 'e'.repeat(64), link: '/qm/teamecke', an: [{ wert: 'ben', name: 'Ben Probe' }, { wert: 'g:alle', name: 'das ganze Team' }],
+      fragen: [{ id: 3, art: 'woche', titel: 'Frage der Woche', frage: 'Was war diese Woche richtig schön?', meine: '', zahl: 0, link: '/qm/teamecke#woche' }], karten: [{ id: 7, von: 'Carla Muster', text: 'für die Hilfe am vollen <b>Empfang</b>' }] };
+    const ecke0 = JSON.stringify(ecke);
+    eckeTat = (d, marke) => {
+      gesendet.push(d);
+      if (marke !== 'e'.repeat(64)) return { error: 'Sitzung abgelaufen.' };
+      if (d.art === 'antwort') ecke = { ...ecke, fragen: [{ ...ecke.fragen[0], meine: d.text, zahl: 1 }] };
+      if (d.art === 'freut') ecke = { ...ecke, karten: [] };
+      daten.qm.teamecke = ecke;
+      return { ok: true, text: 'Gespeichert: ' + d.art, teamecke: ecke };
+    };
+    for (const breite of [1400, 1024, 820, 390]) {
+      ecke = JSON.parse(ecke0);
+      daten = { ...antworten, qm: { hinweise: [{ titel: 'Eine Danke-Karte für Sie', text: 'Team-Ecke', marke: 'neu', stufe: 'ok', zahl: 1, link: '/qm/teamecke#danke', teamecke: true }], teamecke: ecke } };
+      await page.setViewportSize({ width: breite, height: 900 });
+      await page.goto(start);
+      const box = page.locator('#heute-ecke');
+      await box.getByText('Frage der Woche').waitFor();
+      assert.ok(await page.locator('#heute-team').evaluate((e) => !e.hidden));
+      assert.strictEqual(await page.locator('#heute').getByText('Eine Danke-Karte für Sie').count(), 0, 'nicht doppelt');
+      assert.ok(await box.getByText('<b>Empfang</b>').isVisible(), 'Text bleibt Text');
+      if (bilder) await page.screenshot({ path: path.join(bilder, `ecke-${breite}.png`), fullPage: true });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nichts ragt hinaus');
+      await box.getByLabel('Ihre Antwort').fill('Der Kuchen');
+      await box.getByRole('button', { name: 'Freut mich' }).click();
+      await page.getByText('Gespeichert: freut').waitFor();
+      assert.strictEqual(await box.getByLabel('Ihre Antwort').inputValue(), 'Der Kuchen', 'Getipptes bleibt stehen');
+      await box.getByLabel('Ihre Antwort').press('Enter');
+      await box.getByText('Ihre Antwort: Der Kuchen').waitFor();
+      assert.strictEqual(await box.getByRole('link', { name: '1 Antwort lesen' }).getAttribute('href'), '/qm/teamecke#woche');
+      await box.getByRole('button', { name: 'Danke sagen' }).click();
+      await box.getByLabel('Für wen?').selectOption('ben');
+      await box.getByLabel('Wofür?').fill('für die Vertretung');
+      if (bilder) await page.screenshot({ path: path.join(bilder, `ecke-danke-${breite}.png`), fullPage: true });
+      await box.getByRole('button', { name: 'Karte schicken' }).click();
+      await page.getByText('Gespeichert: danke').waitFor();
+      assert.strictEqual(await box.locator('.ecke-danke').isVisible(), false);
+      assert.deepStrictEqual(gesendet.slice(-3), [{ art: 'freut', id: 7 }, { art: 'antwort', id: 3, text: 'Der Kuchen' }, { art: 'danke', an: 'ben', text: 'für die Vertretung' }]);
+      assert.ok(!(await page.evaluate(() => JSON.stringify(sessionStorage))).includes('Empfang</b>'), 'Inhalte nicht in der Sitzungsablage');
     }
     // Ausstempeln vergessen (Modul Personal): Leiste mit einem Tipp, je Lücke einmal am Tag
     const luecke = { schluessel: 'geht:12:2026-12-20:abc', text: 'Gestern nicht ausgestempelt (gekommen 07:28), Dienstende war 17:00.', ja: '17:00 stimmt', link: '/personal/#luecken' };

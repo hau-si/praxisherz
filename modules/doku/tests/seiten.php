@@ -110,6 +110,7 @@ aufruf($dir, '/doku/einstellungen', 'einstellungen', $post(['text' => ''] + $wl)
 check(str_contains(aufruf($dir, '/doku/einstellungen', 'einstellungen'), '>Apixaban: a pixaban</textarea>'), 'veraltetes Formular ändert nichts');
 $o = aufruf($dir, $ziel, ALLE);
 check(str_contains($o, 'Beispiel') && str_contains($o, '01.01.1970') && str_contains($o, 'id="gd-start"') && str_contains($o, 'id="gd-senden"') && preg_match('/id="gd-ja"[^>]*checked/', $o) === 0 && !str_contains($o, 'style="'), 'Gespräch mit Patient, Einverständnis nicht vorangekreuzt');
+check(str_contains($o, 'In die Akte</button>') && preg_match('/id="gd-zurliste" href="#gd-spalte">.*?Offene Aufnahmen \(<b>1<\/b>\)/s', $o) === 1 && !str_contains($o, 'class="zaehler leise"'), 'Sprung zu den offenen Aufnahmen, ohne Aufgaben keine Zahl am Knopf');
 check(!str_contains(aufruf($dir, $ziel, 'aufnehmen'), 'id="gd-senden"'), 'ohne Recht kein Knopf zum Übertragen');
 check(str_contains(aufruf($dir, '/doku/?s=' . str_repeat('0', 32), ALLE), 'gibt es nicht mehr'), 'unbekanntes Gespräch');
 
@@ -209,6 +210,7 @@ $o = aufruf($dir, '/doku/?s=' . $n, ALLE);
 check(str_contains($o, 'An den Empfang gegeben') && !str_contains($o, 'value="Blutabnahme"') && str_contains($o, 'value="danach-zurueck"'), 'steht an der Karte, nicht mehr in der Auswahl');
 check(code(aufruf($dir, '/doku/', 'aufgaben')) === 303 && ort(aufruf($dir, '/doku/?s=' . $n, 'einstellungen')) === '' && code($ruf('/nachsehen', ['s' => $n], 'aufgaben')) === 403 && code(aufruf($dir, '/doku/aufgaben', 'einstellungen')) === 403, 'Empfang sieht nie das Gespräch');
 $o = aufruf($dir, '/doku/aufgaben', 'aufgaben');
+check(preg_match('/Aufgaben<span class="zaehler leise">[1-9]/', $o) === 1, 'Zahl am Knopf „Aufgaben“');
 check(code($o) === 200 && str_contains($o, 'Muster, Max') && str_contains($o, 'Überweisung &lt;b&gt;Orthopädie&lt;/b&gt;') && !str_contains($o, '?s=') && !str_contains($o, 'style="'), 'Liste für den Empfang');
 $h = js(aufruf($dir, '/doku/hinweise', 'aufgaben'))['hinweise'];
 check(count($h) === 1 && $h[0]['zahl'] === 2 && !str_contains((string)json_encode($h), 'Muster') && !str_contains((string)json_encode(js(aufruf($dir, '/doku/hinweise', ALLE))), 'Sprechzimmer'), 'Hinweis nur für den Empfang, nur die Zahl');

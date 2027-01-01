@@ -142,7 +142,7 @@ class GeriImBrowser(unittest.TestCase):
         # T2med ist hier nicht eingerichtet: gespeichert, und die Seite sagt klar, dass es noch nicht in der Akte steht
         pg.locator('.ge-haupt button').click()
         pg.get_by_text('gespeichert, aber noch nicht in der Akte').wait_for()
-        self.assertTrue(pg.get_by_text('In T2med ablegen (1)').is_visible())
+        self.assertTrue(pg.get_by_text('In die Akte (1)').is_visible())
         self.assertEqual(self.fehler, [])
 
     def test_patientenwechsel_im_tab(self):
@@ -223,13 +223,13 @@ class GeriImBrowser(unittest.TestCase):
         neu.goto(f'http://127.0.0.1:{self.ports["module"]}/fragebogen/scores')
         liegt = neu.locator('#sc-liegen .vg-zeile').filter(has_text='Beispiel, Paul')
         liegt.locator('.vg-zeile-kopf').click()
-        neu.get_by_text('In T2med ablegen (1)').wait_for()
+        neu.get_by_text('In die Akte (1)').wait_for()
         self.assertLessEqual(neu.evaluate('document.documentElement.scrollWidth'), 390)
         # wieder aus der Akte geöffnet: Die Seite sagt es gleich, abgelegt wird genau einmal
         pg = self.aus_der_akte('5106', 'Paul', 'Beispiel', frueher=False, breite=390, hoehe=844)
         self.assertIn('ist noch nicht in der Akte', pg.locator('.ge-liegt').inner_text())
         pg.locator('.ge-liegt button').click()
-        pg.get_by_text('In T2med ablegen (1)').click()
+        pg.get_by_text('In die Akte (1)').click()
         self.assertEqual(len(self.eintraege(3)), 1)
         self.assertEqual(self.eintraege()[0]['patient']['nummer'], '5106')
         pg.locator('#sc-liegen').get_by_text('Beispiel, Paul').wait_for(state='detached')

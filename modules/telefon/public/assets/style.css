@@ -51,7 +51,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tf-dl dt { font-weight: 600; }
 .tf-dl dd { margin: 0; }
 .tf-dl .tf-dl { margin-top: 0; }
-.tf-gruppen { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.tf-gruppen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .tf-gruppe h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 2px; }
 .tf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tf-chips form, .tf-chips form > button { margin: 0; }
@@ -205,6 +205,7 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 a.tf-knoten:hover { background: #f1f5f4; }
 .tf-knoten.an { background: var(--soft); box-shadow: 0 0 0 2px var(--teal); }
 .tf-knoten.fest { background: #fbfcfb; }
+@media (max-width: 900px) and (min-width: 761px) { .tf-zweige .tf-knoten { flex-direction: column; gap: 4px; } .tf-zweige .tf-knoten > span { max-width: 100%; } .tf-zweige .tf-knoten strong { hyphens: auto; overflow-wrap: anywhere; } }
 .tf-pfeil { display: flex; justify-content: center; padding: 2px 0; color: #8a9b96; }
 .tf-zweige { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
 .tf-zweig { display: flex; flex-direction: column; min-width: 0; }
@@ -319,6 +320,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-ws-wort { display: inline-flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; }
 .tf-ws-wort .tag { white-space: nowrap; }
 .tf-folgen { margin-top: 12px; }
+.tf-folgen .tf-inline { flex-wrap: wrap; }
 /* Rufgruppen → Klingeln nacheinander: verschiebbare Reihe */
 .tf-klingeln-art { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; }
 .tf-klreihe { list-style: none; margin: 8px 0; padding: 0; display: grid; max-width: 640px; }
@@ -427,7 +429,13 @@ a.tf-knoten:hover { background: #f1f5f4; }
 
 .tf-ki-vor { margin: 6px 0 4px; font-size: 13px; }
 .tf-hand { margin: 4px 0 12px; font-size: 13px; }
-.tf-hand > summary { cursor: pointer; color: #5c6e69; }
+.tf-hand > summary { font-weight: 600; }
+.tf-hand > summary svg { width: 16px; height: 16px; }
+/* Kurze Textzeilen zum Aufklappen: grün, Pfeil dicht am Text */
+.tf-hand > summary, .tf-schritte > summary, .tf-aeltere > summary { display: flex; align-items: center; gap: 8px; width: fit-content; list-style: none; cursor: pointer; color: #12695d; }
+:is(.tf-hand, .tf-schritte, .tf-aeltere) > summary::-webkit-details-marker { display: none; }
+:is(.tf-hand, .tf-schritte, .tf-aeltere) > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+:is(.tf-hand, .tf-schritte, .tf-aeltere)[open] > summary::after { transform: rotate(45deg); }
 .tf-hand-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin: 8px 0 0; }
 .tf-hand-form label { flex: 1 1 180px; margin: 0; }
 .tf-hand-form button { margin: 0; }
@@ -449,6 +457,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .vg-chips.tf-blasen .vg-chip.on { border-color: #e5f3ed; background: #e5f3ed; color: #315f53; font-weight: 600; }
 .tf-blasen .vg-chip svg { width: 11px; height: 11px; flex: none; }
 .tf-blasen .vg-chip:not(.on) svg { visibility: hidden; }
+.tf-blasen-weg { margin: 6px 0 0; font-size: 13px; color: #5c6e69; }
+.tf-blasen-weg[hidden] { display: none; }
 .tf-mail-text { margin: 0 0 16px; }
 .tf-mail-text h3, .tf-mail-anh h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
 .tf-mail-text h3 svg, .tf-mail-anh h3 svg { width: 16px; height: 16px; flex: none; }
@@ -532,10 +542,11 @@ details.tf-auf:not([open]) > .tf-auf-pop { display: none; }
 
 details.tf-ae > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; flex-wrap: wrap; }
 details.tf-ae > summary::-webkit-details-marker { display: none; }
-details.tf-ae > summary::before { content: '▸'; color: #5c6e69; }
-details.tf-ae[open] > summary::before { content: '▾'; }
+/* Pfeil rechts wie bei details.fold (core.css) */
+details.tf-ae > summary::before { content: ""; order: 99; flex: none; width: 8px; height: 8px; margin: 0 4px 0 auto; border: solid #5c6e69; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+details.tf-ae[open] > summary::before { transform: rotate(45deg); }
 details.tf-ae > summary h3 { margin: 0; font-size: 15px; }
-details.tf-ae > summary .tf-ae-weg { flex-basis: 100%; }
+details.tf-ae > summary .tf-ae-weg { flex-basis: 100%; order: 100; }
 details.tf-ae > summary svg { width: 16px; height: 16px; }
 details.tf-ae[open] > summary { margin-bottom: 8px; }
 .tf-fehlt { margin: 0; font-size: 14px; }
@@ -594,7 +605,7 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 .tf-sms-seite.tf-sms-eins { grid-template-columns: minmax(0, 760px); }
 @media (min-width: 761px) { .tf-einst { grid-template-columns: 270px minmax(0, 1fr); } }
 
-/* Schmal: entweder die Liste oder das Anliegen, mit „Zurück zur Liste“ */
+/* Schmal: entweder die Liste oder das Anliegen, mit „Zur Liste“ */
 @media (max-width: 1000px) {
   .tf-arbeit.tf-zwei { grid-template-columns: minmax(0, 1fr); }
   .tf:has(> .tf-arbeit.tf-zwei:not(.offen)) > .pk-platz { display: none; }      /* nur die Liste: noch niemand gewählt */
@@ -644,7 +655,6 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 .tf-aktionen .tf-mehr .tf-wv-pop { position: static; width: 100%; max-width: none; margin: 6px 0; padding: 4px 10px 12px; border: 0; border-bottom: 1px solid #e3ebe8; border-radius: 0; box-shadow: none; }
 .tf-mehr button.danger { background: none; border: 0; color: #b42318; }
 .tf-schritte { border-top: 1px solid #e3ebe8; margin-top: 4px; padding-top: 8px; font-size: 13px; color: #5c6e69; }
-.tf-schritte summary, .tf-aeltere summary { cursor: pointer; }
 .tf-schritte ul { margin: 6px 0 0; padding-left: 18px; }
 .tf-schreiben { margin: 0 0 12px; }
 .tf-schreiben .tf-weg { max-width: 760px; }
@@ -745,6 +755,8 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-hand-anruf svg { width: 16px; height: 16px; }
 .tf-hand-gewaehlt[hidden] { display: none; }
 .tf-hand-gewaehlt { color: #315f53; }
+.tf-hand-treffer { margin: 2px 0 10px; }
+.tf-hand-treffer .vg-chip { min-height: 36px; padding: 6px 14px; font-size: 14px; text-align: left; }
 .tf-hand-knoepfe { display: flex; gap: 8px; margin-top: 6px; }
 .tf-hand-knoepfe > * { margin: 0; }
 @container (max-width: 520px) {
@@ -962,3 +974,5 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-zustandstab td:has(.tf-verbinden) .tag { margin-right: 12px; }
 .tf-offen > .tf-verbinden { margin: 0 0 14px; }
 @media (max-width: 760px) { .tf-zustandstab .tf-verbinden { display: block; margin: 8px 0 0; } .tf-zustandstab td:has(.tf-verbinden) .tag { margin-right: 0; } .tf-zustandstab td:last-child:has(.tf-verbinden) { text-align: right; } }
+/* Handy: Angaben zu Telefonen und Leitungen ganz zeigen */
+@media (max-width: 760px) { .tf-eintrag small { display: block; -webkit-line-clamp: none; overflow: visible; overflow-wrap: anywhere; } }

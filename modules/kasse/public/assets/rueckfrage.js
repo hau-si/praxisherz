@@ -16,7 +16,7 @@ window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   if (liste.children.length) feld.append(liste);
   let grund = null;
   if (opt.grund) {
-    grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (optional)'; grund.setAttribute('aria-label', 'Grund (optional)'); feld.append(grund);
+    grund = document.createElement('input'); grund.maxLength = 200; grund.placeholder = 'Grund (freiwillig)'; grund.setAttribute('aria-label', 'Grund (freiwillig)'); feld.append(grund);
   }
   let datum = null;
   if (opt.datum) {

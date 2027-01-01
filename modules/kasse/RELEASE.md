@@ -1,5 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.6-beta.2
+
+- Vorgänge: Mehrere Rechnungen auf einmal abhaken oder Haken entfernen meldet jetzt, was geändert wurde, und lässt sich rückgängig machen.
+- Vorgänge: Findet die Suche am gewählten Tag nichts, steht das da, mit einem Knopf für den größeren Zeitraum.
+- Startseite: „Verschicken“ heißt überall gleich; ohne Auswahl steht dort „Rechnungen ankreuzen“ statt eines grauen Knopfs.
+- IGeL: Neue Leistung über das grüne „+“ oben, ab zehn Leistungen mit Suche.
+- Einrichtung: übersichtlicher, ein Schild steht nur noch bei Schritten an einem anderen Platz.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.6-beta.1
 
 - **Zusatzwerte zur Blutabnahme:** Die Vorschau zeigt „Nein, danke“ wie im Fragebogen ganz oben und schon gewählt.

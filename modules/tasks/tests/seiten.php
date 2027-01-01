@@ -69,7 +69,7 @@ check(str_contains($o, '#ORT=/tasks/listen?ok=aufgabe'), 'Aufgabe angelegt: ' . 
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kasse zählen', 'ziel' => 'platz:1', 'intervall' => 'tag', 'wochentage' => $tage]));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Impfstoffbestand zählen', 'ziel' => 'funktion:1', 'intervall' => 'woche']));
 $o = aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin');
-check(str_contains($o, 'name="f_monat_quartal"') && str_contains($o, 'data-nur="monat quartal halbjahr jahr"') && str_contains($o, 'name="vorlauf"'), 'Formular: Fälligkeit im Zeitraum und Vorlauf');
+check(str_contains($o, 'name="f_monat_quartal"') && str_contains($o, 'Anleitung aus dem QM (freiwillig)<input type="text" name="qm_dok" value=""') && str_contains($o, 'Link aus dem QM hier einfügen') && str_contains($o, 'data-nur="monat quartal halbjahr jahr"') && str_contains($o, 'name="vorlauf"'), 'Formular: Fälligkeit im Zeitraum und Vorlauf');
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Hygieneplan prüfen', 'ziel' => 'alle', 'intervall' => 'quartal', 'f_monat_quartal' => '2', 'f_tag' => '15', 'vorlauf' => '7']));
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'fällig 15. im 2. Monat des Quartals, sichtbar 1 Woche vorher'), 'Fälligkeit in der Liste');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => '', 'ziel' => 'alle', 'intervall' => 'woche']));
@@ -397,8 +397,8 @@ check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nic
 check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');
 // Anlegen und Etikett drucken, „2×“ wird je Person gemerkt
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
-check(str_contains($o, 'Anlegen und Etikett drucken') && str_contains($o, '<input type="checkbox" name="doppelt" value="1"> Etikett 2× drucken'), 'Neuer Artikel: Knopf „Anlegen und Etikett drucken“ und Häkchen 2×');
-check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'Anlegen und Etikett drucken'), 'ohne Etikettendrucker nur „Artikel hinzufügen“');
+check(str_contains($o, 'Anlegen und Etikett drucken') && str_contains($o, 'Artikel anlegen') && !str_contains($o, 'Neuer Artikel') && str_contains($o, '<input type="checkbox" name="doppelt" value="1"> Etikett 2× drucken'), 'Neuer Artikel: Knopf „Anlegen und Etikett drucken“ und Häkchen 2×');
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'Anlegen und Etikett drucken'), 'ohne Etikettendrucker nur „Artikel anlegen“');
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Spatel Holz', 'lieferant' => '1', 'mengen' => '1', 'drucken' => '1', 'doppelt' => '1']), $drucker);
 check(str_contains(urldecode($o), 'Artikel angelegt, das Etikett wurde aber nicht gedruckt') && (int)db($dir)->query("SELECT COUNT(*) FROM artikel WHERE name = 'Spatel Holz' AND aktiv = 1")->fetchColumn() === 1, 'Anlegen und drucken: Artikel bleibt, Druckfehler wird gemeldet');
 check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked> Etikett 2×')

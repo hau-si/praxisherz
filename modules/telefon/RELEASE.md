@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.3-beta.1
+
+- Die Liste der Anliegen nennt Patienten wie die Patientenkarte: „Nachname, Vorname“. Die Suche findet beide Reihenfolgen.
+- Sind Anliegen über die Filterblasen ausgeblendet, steht darunter, wie viele es sind. „Alle zeigen“ holt sie zurück.
+- Beim Aufschreiben eines Anliegens sind Patientenvorschläge helle Blasen; grün ist nur noch „Speichern“.
+- Bei Rückfragen an den Arzt ist je Person nur noch ein Knopf grün, Aufklappzeilen haben überall denselben Pfeil.
+- Rufgruppen und Sprachmenü passen am Tablet hochkant ganz auf den Bildschirm.
+- Am Handy stehen die Angaben zu Telefonen und Leitungen vollständig da.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2
 
 - Endversion, gleicher Stand wie 0.1.2-beta.2.

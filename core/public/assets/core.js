@@ -642,7 +642,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
       var stufe = ['ok', 'warn', 'err'].indexOf(h.stufe) >= 0 ? h.stufe : '';
       var zahl = typeof h.zahl === 'number' && isFinite(h.zahl) ? Math.max(0, Math.min(999, Math.floor(h.zahl))) : 0;
-      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true, auftraege: h.auftraege === true, vorrang: h.vorrang === true });
+      zeilen.push({ titel: text(h.titel, 80), text: text(h.text, 160), marke: text(h.marke, 30), stufe: stufe, link: link, zahl: zahl, ton: h.ton === true, auftraege: h.auftraege === true, teamecke: h.teamecke === true, vorrang: h.vorrang === true });
     });
     return zeilen;
   }
@@ -943,6 +943,90 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       liste.appendChild(li);
     });
   }
+  /*
+   * Team-Ecke in der Spalte „Team“ (Feld „teamecke“ der Hinweis-Antwort, Modul QM; docs/MODUL-SCHNITTSTELLE.md): Frage beantworten, sich über eine
+   * Danke-Karte freuen, Danke sagen. Inhalte nie in die Sitzungsablage; der Hinweis mit „teamecke: true“ ist nur für den Zähler am Menü.
+   */
+  function eckePruefen(pfad, d) {
+    var a = d && d.teamecke;
+    if (!a || typeof a !== 'object') return null;
+    var ziel = text(a.ziel, 80), marke = text(a.marke, 64);
+    if (ziel.indexOf(pfad + '/') !== 0 || /[\s"'<>\\?#]/.test(ziel) || !/^[0-9a-f]{64}$/.test(marke)) return null;
+    var ln = function (v) { var l = text(v, 120); return l.indexOf(pfad + '/') === 0 && !/[\s"'<>\\]/.test(l) ? l : pfad + '/'; };
+    var gut = function (l, n, feld) { return (Array.isArray(l) ? l : []).slice(0, n).filter(function (z) { return z && typeof z === 'object' && text(z[feld], 200); }); };
+    return { pfad: pfad, ziel: ziel, marke: marke, link: ln(a.link),
+      fragen: gut(a.fragen, 2, 'frage').filter(function (z) { return typeof z.id === 'number'; }).map(function (z) { return { id: z.id, woche: z.art === 'woche', schaetz: z.art === 'schaetz', titel: text(z.titel, 60), frage: text(z.frage, 300), meine: text(z.meine, 200), zahl: typeof z.zahl === 'number' ? z.zahl : 0, link: ln(z.link) }; }),
+      karten: gut(a.karten, 3, 'text').filter(function (z) { return typeof z.id === 'number'; }).map(function (z) { return { id: z.id, von: text(z.von, 100), text: text(z.text, 200) }; }),
+      an: gut(a.an, 200, 'name').filter(function (z) { return typeof z.wert === 'string'; }).map(function (z) { return { wert: text(z.wert, 80), name: text(z.name, 100) }; }) };
+  }
+  function eckeSenden(a, daten) {
+    return fetch(a.ziel, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Team': a.marke }, body: JSON.stringify(daten) })
+      .then(function (r) { return r.json().catch(function () { return null; }).then(function (d) {
+        if (!r.ok || !d || d.ok !== true) return { fehler: text(d && d.error, 200) || 'Das hat nicht geklappt. Bitte noch einmal versuchen.' };
+        return { fehler: '', text: text(d.text, 80), neu: eckePruefen(a.pfad, d) };
+      }); })
+      .catch(function () { return { fehler: 'Der Server antwortet gerade nicht. Bitte noch einmal versuchen.' }; });
+  }
+  function eckeZeichnen(a) {
+    var sp = document.getElementById('heute-team'), box = document.getElementById('heute-ecke');
+    if (!a) { if (box) box.remove(); return; }
+    if (!box) { box = el('div'); box.id = 'heute-ecke'; sp.appendChild(box); }
+    box.phEcke = a;                                               // die Marke kommt immer frisch, gezeichnet wird nur bei Änderung: Getipptes bleibt stehen
+    var bild = JSON.stringify([a.fragen, a.karten, a.an, a.link]);
+    if (box.phBild === bild) return;
+    box.phBild = bild;
+    var getippt = {}, da = document.activeElement, fokus = box.contains(da) ? da.getAttribute('data-ecke') : '', auf = !!box.querySelector('form.ecke-danke:not([hidden])');
+    box.querySelectorAll('[data-ecke]').forEach(function (f) { if (f.value) getippt[f.getAttribute('data-ecke')] = f.value; });
+    box.textContent = '';
+    var los = function (daten, knopf, danach) {
+      knopf.disabled = true;
+      eckeSenden(box.phEcke, daten).then(function (r) {
+        knopf.disabled = false;
+        if (r.fehler) { window.Praxisherz.meldung(r.fehler, false); return; }
+        danach();
+        var s = stand[a.pfad];
+        if (s && r.neu) {
+          s.ecke = r.neu;
+          s.zeilen.forEach(function (z) { if (z.teamecke) z.zahl = r.neu.karten.length; });
+          zeichnen();
+        }
+        window.Praxisherz.meldung(r.text, true);
+      });
+    };
+    var feld = function (k, name, max) { var i = el('input'); i.setAttribute('data-ecke', k); i.setAttribute('aria-label', name); i.placeholder = name; i.maxLength = max; i.required = true; i.autocomplete = 'off'; return i; };
+    a.fragen.forEach(function (f) {
+      var t = el('div', 'ecke-teil');
+      t.appendChild(el('strong', '', f.titel)); t.appendChild(el('p', '', f.frage));
+      if (!f.meine) {
+        var form = el('form', 'ecke-zeile'), i = feld('frage-' + f.id, f.woche ? 'Ihre Antwort' : 'Ihr Tipp', f.woche ? 200 : 80), b = el('button', 'secondary', f.woche ? 'Antworten' : 'Tippen');
+        if (f.schaetz) i.inputMode = 'decimal';
+        form.setAttribute('data-nicht-merken', '');
+        form.append(i, b); t.appendChild(form);
+        form.addEventListener('submit', function (e) { e.preventDefault(); los({ art: 'antwort', id: f.id, text: i.value }, b, function () { i.value = ''; }); });
+      } else t.appendChild(el('p', 'muted', 'Ihre Antwort: ' + f.meine));
+      if (f.zahl > 0) { var l = el('a', '', f.zahl === 1 ? '1 Antwort lesen' : f.zahl + ' Antworten lesen'); l.href = f.link; t.appendChild(l); }
+      box.appendChild(t);
+    });
+    a.karten.forEach(function (c) {
+      var t = el('div', 'ecke-teil'), b = el('button', 'secondary small mit-icon');
+      t.appendChild(el('strong', '', 'Danke-Karte von ' + c.von)); t.appendChild(el('p', '', c.text));
+      b.type = 'button'; b.appendChild(window.Praxisherz.symbol('herz')); b.appendChild(document.createTextNode('Freut mich'));
+      b.addEventListener('click', function () { los({ art: 'freut', id: c.id }, b, function () {}); });
+      t.appendChild(b); box.appendChild(t);
+    });
+    var fuss = el('div', 'ecke-teil'), reihe2 = el('div', 'ecke-zeile'), dk = el('button', 'secondary mit-icon'), mehr = el('a', 'button secondary', 'Team-Ecke');
+    dk.type = 'button'; dk.appendChild(window.Praxisherz.symbol('herz')); dk.appendChild(document.createTextNode('Danke sagen')); dk.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    mehr.href = a.link;
+    reihe2.append(dk, mehr);
+    var df = el('form', 'ecke-danke'), an = auswahl('an', [{ wert: '', name: 'Für wen?' }].concat(a.an)), wofuer = feld('danke-text', 'Wofür?', 200), ab = el('button', 'secondary', 'Karte schicken');
+    an.required = true; an.setAttribute('aria-label', 'Für wen?'); an.setAttribute('data-ecke', 'danke-an');
+    df.setAttribute('data-nicht-merken', ''); df.hidden = !auf;
+    df.append(an, wofuer, el('p', 'muted', 'Alle mit Zugang zum QM lesen mit. Bitte keine Patientennamen.'), ab);
+    dk.addEventListener('click', function () { df.hidden = !df.hidden; dk.setAttribute('aria-expanded', df.hidden ? 'false' : 'true'); if (!df.hidden) an.focus(); });
+    df.addEventListener('submit', function (e) { e.preventDefault(); los({ art: 'danke', an: an.value, text: wofuer.value }, ab, function () { df.reset(); df.hidden = true; dk.setAttribute('aria-expanded', 'false'); dk.focus(); }); });
+    fuss.append(reihe2, df); box.appendChild(fuss);
+    box.querySelectorAll('[data-ecke]').forEach(function (f) { var k = f.getAttribute('data-ecke'); if (getippt[k]) f.value = getippt[k]; if (fokus === k) f.focus(); });
+  }
   /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   function teamPruefen(pfad, d) {
     var out = [];
@@ -1141,6 +1225,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var auftraege = null;
     eintraege.forEach(function (e) { var s = stand[e.getAttribute('data-hinweise')]; if (s && s.ok && s.auftraege) auftraege = s.auftraege; });
     auftragBox(auftraege);
+    var ecke = null;
+    eintraege.forEach(function (e) { var s = stand[e.getAttribute('data-hinweise')]; if (s && s.ok && s.ecke) ecke = s.ecke; });
+    eckeZeichnen(ecke);
     var fokus = document.activeElement && heute.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
     heute.querySelectorAll('li.neu').forEach(function (li) { li.remove(); });
     ausfall.forEach(function (e) {
@@ -1157,7 +1244,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     auftragZeilen(false);
     alle.forEach(function (e) {
       var z = e.z;
-      if (z.auftraege && auftraege) return;
+      if (z.auftraege && auftraege || z.teamecke && ecke) return;
       if (z.stufe === 'ok' && !z.zahl) return;   // Erledigtes gehört nicht in die Übersicht
       // Nennt der Titel schon die Zahl („5 Aufgaben zu erledigen“), entfällt die Marke („5 offen“) – außer sie sagt mehr („2 dringend“, „1 wartet länger als einen Tag“).
       var mehr = !/^\d/.test(z.titel) || /^\d+ (?!offen$)/.test(z.marke);
@@ -1175,7 +1262,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       leute.insertBefore(a.length === 1 ? heuteZeile('fehlt', '', name, a[0].text + ' übernehmen', a[0].link, null, 'Übernehmen') : heuteZeile('fehlt', '', name, '', '', a), li);
     });
     if (platz && !leute.querySelector('[data-platz]')) leute.appendChild(heuteZeile('platz', '', 'Sie: ' + platz.p.platz, platz.p.text, platz.pfad + '/'));
-    document.getElementById('heute-team').hidden = !leute.children.length;
+    document.getElementById('heute-team').hidden = !leute.children.length && !ecke;
     var leerW = wichtig.querySelector('.hz-leer'), leerT = tun.querySelector('.hz-leer');
     leerW.hidden = wichtig.querySelectorAll('li.hz').length > 0;
     leerT.hidden = tun.querySelectorAll('li.hz').length > 0;
@@ -1255,7 +1342,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d), auftraege: auftraegePruefen(pfad, d) }; merken(pfad, zeilen); stummSeit(pfad, false); }
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d), auftraege: auftraegePruefen(pfad, d), ecke: eckePruefen(pfad, d) }; merken(pfad, zeilen); stummSeit(pfad, false); }
           else stummMerken(pfad);
         })
         .catch(function () { stummMerken(pfad); })
@@ -1283,22 +1370,48 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // Umlaute in beiden Schreibweisen gleich („töne“, „toene“), Bindestriche als Leerzeichen.
   function norm(t) { return String(t).toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü|ue/g, 'u').replace(/ß/g, 'ss').replace(/[-–\/]/g, ' '); }
   // Ein Suchwort passt auch ohne seine Endung („töne“ findet „Ton“, „karten“ findet „Karte“, „druckers“ findet „Drucker“).
+  var ENDEN = ['en', 'er', 'es', 'e', 'n', 's'];
   function formen(w) {
     var out = [w];
-    ['en', 'er', 'es', 'e', 'n', 's'].forEach(function (end) { if (w.length - end.length >= 3 && w.slice(-end.length) === end && out.indexOf(w.slice(0, -end.length)) < 0) out.push(w.slice(0, -end.length)); });
+    ENDEN.forEach(function (end) { if (w.length - end.length >= 3 && w.slice(-end.length) === end && out.indexOf(w.slice(0, -end.length)) < 0) out.push(w.slice(0, -end.length)); });
     return out;
   }
-  function enthaelt(text, w) { return formen(w).some(function (f) { return text.indexOf(f) >= 0; }); }
-  // Rang: 0 = alle Wörter im Titel, 1 = mit Ort und Stichwörtern, -1 = kein Treffer.
-  function rang(e, worte) {
-    var titelText = norm(e[0]), alles = titelText + ' ' + norm((e[2] || '') + ' ' + (e[3] || ''));
-    if (!worte.every(function (w) { return enthaelt(alles, w); })) return -1;
-    return worte.every(function (w) { return enthaelt(titelText, w); }) ? 0 : 1;
+  // enden: womit das Wort im Text weitergehen darf ([''] = mit allem).
+  function enthaelt(text, w, vor, enden) { return formen(w).some(function (f) { return enden.some(function (end) { return text.indexOf(vor + f + end) >= 0; }); }); }
+  // Nur Wörter mit je einem Leerzeichen davor und dahinter: So lassen sich ganze Wörter und Wortanfänge finden.
+  function woerter(t) { return ' ' + norm(t).replace(/[^a-z0-9]+/g, ' ') + ' '; }
+  // Texte eines Eintrags, einmal je Seite vorbereitet: [Titel, Titel als Wörter, alles, alles als Wörter]. Bei einer Anwendung zählen ihre Stichwörter wie der Titel.
+  function texte(e) {
+    if (!e.texte) {
+      var t = e[0] + (e[2] === 'Anwendung' ? ' ' + e[3] : ''), a = t + ' ' + (e[2] || '') + ' ' + (e[3] || '');
+      e.texte = [norm(t), woerter(t), norm(a), woerter(a)];
+    }
+    return e.texte;
   }
+  // Rang: 0 = ganze Wörter im Titel, 1 = Wortanfang im Titel, 2 = Wortanfang in Ort und Stichwörtern, 3 = mitten in einem Wort des Titels („rechnung“ in
+  // „Abrechnung“), 4 = sonst, -1 = kein Treffer. Anleitungen gelten höchstens als 2: Sie stehen nie vor der Seite, um die es geht.
+  var ALLES = [''], GANZ = [' '].concat(ENDEN.map(function (e) { return e + ' '; }));
+  function rang(e, worte) {
+    var t = texte(e), alle = function (text, vor, enden) { return worte.every(function (w) { return enthaelt(text, w, vor, enden); }); };
+    if (!alle(t[2], '', ALLES)) return -1;
+    var r = alle(t[1], ' ', GANZ) ? 0 : alle(t[1], ' ', ALLES) ? 1 : alle(t[3], ' ', ALLES) ? 2 : alle(t[0], '', ALLES) ? 3 : 4;
+    return e[2] === 'Hilfe' ? Math.max(2, r) : r;
+  }
+  // Bei gleichem Rang: erst Seiten des Alltags, dann Einstellungen, zuletzt Anleitungen.
   function treffer(liste, worte, hoechstens) {
-    var gut = [], rest = [];
-    (liste || []).forEach(function (e) { var r = rang(e, worte); if (r === 0) gut.push(e); else if (r === 1) rest.push(e); });
-    return gut.concat(rest).slice(0, hoechstens);
+    var stufen = [];
+    (liste || []).forEach(function (e) {
+      var r = rang(e, worte), i = 3 * r + (e[2] === 'Hilfe' ? 2 : /einstellungen|einrichtung/i.test(e[0] + e[1]) ? 1 : 0);
+      if (r >= 0) (stufen[i] = stufen[i] || []).push(e);
+    });
+    return [].concat.apply([], stufen.filter(Boolean)).slice(0, hoechstens);
+  }
+  // Was die Liste zeigt: Seiten sowie Funktionen und Einstellungen. Voran steht, was im Titel trifft; die Anleitung fällt auch bei vielen Treffern nicht heraus.
+  function finden(worte) {
+    var seiten = treffer(index.seiten, worte, 6), alle = treffer(index.einstellungen, worte, 999), einst = alle.slice(0, 10), hilfe = alle.filter(function (e) { return e[2] === 'Hilfe'; })[0];
+    if (hilfe && einst.indexOf(hilfe) < 0) einst[9] = hilfe;
+    var gruppen = [['Seiten', seiten], ['Funktionen und Einstellungen', einst]].filter(function (g) { return g[1].length; });
+    return gruppen.length > 1 && rang(seiten[0], worte) > Math.max(1, rang(einst[0], worte)) ? gruppen.reverse() : gruppen;
   }
   function zeile(titel, ort, href) {
     var a = document.createElement('a');
@@ -1347,13 +1460,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     liste.textContent = ''; aktiv = -1; gewaehlt = false;
     patientenHolen(q);
     if (!worte.length) { liste.hidden = true; return; }
-    var seiten = treffer(index.seiten, worte, 6);
-    var einst = treffer(index.einstellungen, worte, 10);
+    var gruppen = finden(worte);
     // „passt“ heißt: jedes Wort steht am Anfang eines Worts im Titel. Mitten im Wort zählt nicht („Laub“ ist nicht „Urlaub“), sonst stünden Namen hinten.
-    sicher = seiten.concat(einst).some(function (e) { var t = ' ' + norm(e[0]).replace(/[^a-z0-9]+/g, ' '); return worte.every(function (w) { return formen(w).some(function (f) { return t.indexOf(' ' + f) >= 0; }); }); });
+    sicher = gruppen.some(function (g) { return g[1].some(function (e) { var t = woerter(e[0]); return worte.every(function (w) { return enthaelt(t, w, ' ', ALLES); }); }); });
     if (!sicher) patienten();
-    if (seiten.length) { liste.appendChild(titel('Seiten')); seiten.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
-    if (einst.length) { liste.appendChild(titel('Einstellungen')); einst.forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); }
+    gruppen.forEach(function (g) { liste.appendChild(titel(g[0])); g[1].forEach(function (e) { liste.appendChild(zeile(e[0], e[2], e[1])); }); });
     if (sicher) patienten();
     if (q.length >= 2 && (index.vorgaenge || []).length) {
       liste.appendChild(titel('Vorgänge'));
@@ -2786,7 +2897,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var wahl = form.querySelector('[data-logo-datei]'), meldung = form.querySelector('[data-logo-meldung]'), knopf = form.querySelector('button');
   wahl.addEventListener('change', function () {
     var d = wahl.files && wahl.files[0];
-    knopf.disabled = true; form.elements.daten.value = ''; meldung.textContent = '';
+    knopf.disabled = true; form.elements.daten.value = ''; meldung.textContent = d ? '' : 'Zuerst eine Bilddatei wählen.';
     if (!d) return;
     var typ = d.type === 'image/png' ? 'png' : d.type === 'image/jpeg' ? 'jpeg' : '';
     if (!typ) { meldung.textContent = 'Bitte eine PNG- oder JPEG-Datei wählen.'; return; }
@@ -2980,7 +3091,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (laeuft || !datei) return;
       laeuft = true; knopf.disabled = true; zeigen('Wird geprüft …');
       datei.slice(0, 4096).text().catch(function () { throw new Error('Die Datei konnte nicht gelesen werden. Einen Ordner können Sie hier nicht hineinziehen.'); }).then(function (anfang) {
-        if (anfang.indexOf('"praxisherz-auswertung-summen"') >= 0) throw new Error('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
+        if (anfang.indexOf('"praxisherz-auswertung-summen"') >= 0) throw new Error('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Übersicht → Einlesen hinein.');
         if (datei.size > Number(form.getAttribute('data-max'))) throw new Error('Die Datei ist zu groß. Eine Zuordnungsdatei hat höchstens 256 KB. Bitte prüfen Sie, ob es die richtige ist.');
         return new Promise(function (gut, schlecht) {
           var l = new FileReader();

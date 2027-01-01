@@ -1,5 +1,11 @@
 # Release-Notizen Homepage
 
+## 0.1.1-beta.2
+
+- Mitteilungen nennen die Orte und freiwilligen Felder in Alltagssprache („Eigene Stelle auf der Homepage“, „freiwillig“).
+- Die letzte Übertragung steht als „heute 10:35“ oder „gestern 10:35“ da.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.1
 
 - **Krankschreibung beim Akuttermin (Plugin 0.27.0):** Statt „Ab wann?“ und „Wie viele Tage?“ steht dort ein Kalender. Patienten tippen den ersten und den letzten Tag an, auch einen einzelnen vergangenen Tag. Frühestens drei Tage vor dem Termin, höchstens 14 Tage.

@@ -222,7 +222,7 @@ $fertig = $auf($erika)['fertig'];
 check(count($fertig) === 3 && $auf($erika)['offen'] === [] && Dokumente::aufgaben($pl) === [] && Dokumente::aufgabenOffen('anna', $tag(300)) !== null && array_sum(array_column($fertig, 'weg')) === 1, 'erledigt, gelöscht und mit dem Dokument erledigt: ' . json_encode(array_column($fertig, 'text'), JSON_UNESCAPED_UNICODE));
 Ansicht::$login = 'erika'; Ansicht::$r = $rArzt;
 $s = Ansicht::aufgaben('', $erika['name']);
-check(str_contains($s, 'Alles erledigt, was Sie vergeben haben.') && str_contains($s, 'gelöscht von Anna Muster, heute') && str_contains($s, 'Max Vermerk · Anmeldung · erledigt von Anna Muster, heute'), 'Karte nennt Name und Zeit');
+check(str_contains($s, 'Alles erledigt, was Sie vergeben haben.') && str_contains($s, 'gelöscht von Anna Muster, heute') && str_contains($s, 'Vermerk, Max · Anmeldung · erledigt von Anna Muster, heute'), 'Karte nennt Name und Zeit');
 wirft(fn() => Dokumente::aufgabeErledigt($ka, false, 'Anna Muster'), 'Gelöschtes lässt sich nicht wieder öffnen');
 Dokumente::aufraeumen(time() + 8 * 86400);
 check(count($auf($erika)['fertig']) === 2 && Dokumente::aufgabenVergeben($erika['name'], 'erika', time() + 8 * 86400)['fertig'] === [], 'nach sieben Tagen weg');

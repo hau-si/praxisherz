@@ -714,8 +714,17 @@ class Dmp(Auswertung):
             z.locator('input[name="p[]"]').check()
             leiste = s.locator('[data-dm-viele]').bounding_box()
             self.assertLess(abs(leiste['y'] + leiste['height'] - s.viewport_size['height']), 12)      # ganz unten, ohne Lücke
-            if breite > 800:                                            # bei 768 ragt die Knopfleiste jeder Seite des Moduls hinaus
-                self.breite(s)
+            self.breite(s)
+
+    def test_tablet_karte(self):
+        """Text der DMP-Karte und große Zahlen bleiben in ihrer Karte."""
+        for breite in (820, 1024, 1200):
+            for pfad, wahl in (('/patienten', '.dm-karte .dm-nt'), ('/uebersicht', '.aw-vier .aw-kachel strong')):
+                s = self.seite(pfad, breite)
+                drin = s.locator(wahl).evaluate_all('''l => l.map((e) => { const t = document.createRange(); t.selectNodeContents(e);
+                  return e.closest('.dm-karte, .aw-kachel').getBoundingClientRect().right - t.getBoundingClientRect().right; })''')
+                self.assertTrue(drin, pfad)
+                self.assertGreater(min(drin), 8, f'{pfad} {breite}')
 
     def test_patient(self):
         for breite in (1440, 390):

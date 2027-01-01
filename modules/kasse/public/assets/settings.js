@@ -359,7 +359,7 @@ function t2medSetupHelp() {
 }
 
 /** Überblick der einmaligen Schritte in der Reihenfolge, in der sie nötig sind (wie die Einrichtung der Basis); liefert alle Punkte. */
-const PLACES = {web: 'In diesem Webfenster', pc: 'Auf den Kassen-PCs', t2med: 'In T2med'};
+const PLACES = {pc: 'Auf den Kassen-PCs', t2med: 'In T2med'};
 function renderChecklist(data) {
   const invoiceQueue = !!(data.invoice_printer && data.invoice_printer.queue);
   const letterQueue = !!(data.letter_printer && data.letter_printer.queue && data.letter_printer.enabled);
@@ -378,16 +378,16 @@ function renderChecklist(data) {
   const required = items.filter(i => !i.optional && !i.info);
   const open = required.filter(i => !i.done).length;
   const bar = el('progress', null, 'progress', {max: String(required.length || 1), value: String(required.length - open)});
-  list.append(el('p', (required.length - open) + ' von ' + required.length + ' nötigen Schritten erledigt (Hinweise für PC und T2med und optionale Punkte zählen nicht mit)', 'muted'), bar);
-  list.append(el('p', 'In dieser Reihenfolge abarbeiten. Das Schild zeigt, wo der Schritt erledigt wird: ' + Object.values(PLACES).join(', ') + '.', 'muted'));
+  list.append(el('p', (required.length - open) + ' von ' + required.length + ' nötigen Schritten erledigt (Hinweise für PC und T2med und Freiwilliges zählen nicht mit)', 'muted'), bar);
+  list.append(el('p', 'In dieser Reihenfolge abarbeiten. Ein Schild steht nur dort, wo Sie an einen anderen Platz müssen.', 'muted'));
   const ol = el('ol', null, 'checklist numbered');
   for (const item of items) {
     const li = el('li', null, item.info ? 'info' : item.done ? 'done' : item.error ? 'open error' : item.optional ? 'optional' : 'open');
     li.append(el('span', item.info ? 'i' : item.done ? '✓' : item.error ? '!' : '○', 'mark-icon'));
     const text = el('span'); text.append(el('a', item.label, null, {href: '#' + item.card}));
     if (item.href) text.append(' · ', el('a', item.hrefLabel || 'Anleitung', null, {href: item.href, target: '_blank', rel: 'noopener'}));
-    text.append(' ', el('span', PLACES[item.ort], 'tag'));
-    if (item.optional) text.append(' ', el('span', 'optional', 'tag opt'));
+    if (PLACES[item.ort]) text.append(' ', el('span', PLACES[item.ort], 'tag'));
+    if (item.optional) text.append(' ', el('span', 'freiwillig', 'tag opt'));
     if (item.detail) { text.append(el('br'), el('small', item.detail, 'mono')); }
     if (item.note) text.append(el('br'), el('small', item.note, 'muted'));
     li.append(text);
@@ -475,6 +475,7 @@ function bearbeitenKnopf(name) {
   const k = el('button', null, 'ib', {type: 'button', title: 'Bearbeiten', 'aria-label': '„' + name + '“ bearbeiten'});
   k.append(sym('bearbeiten')); return k;
 }
+let catalogSuche = '';
 function renderCatalog(data) {
   catalogData = data;
   const box = $('catalog-box'); box.replaceChildren();
@@ -501,6 +502,19 @@ function renderCatalog(data) {
       actions.append(edit, ' ', del); tr.append(actions); table.append(tr);
     }
     box.append(table);
+    // Ab zehn Leistungen mit Suche; der Suchtext gilt nach dem Speichern weiter (die Liste entsteht dann neu)
+    if (data.services.length >= 10) {
+      const suche = el('input', null, 'leistung-suche', {type: 'search', id: 'cat-suche', placeholder: 'Leistung oder Ziffer suchen', autocomplete: 'off', 'aria-label': 'Leistungen durchsuchen'});
+      const leer = el('p', 'Nichts gefunden.', 'filter-leer', {role: 'status', hidden: ''});
+      const filtern = () => {
+        catalogSuche = suche.value;
+        const worte = suche.value.toLowerCase().split(/\s+/).filter(Boolean); let da = 0;
+        for (const tr of [...table.rows].slice(1)) { const text = tr.textContent.toLowerCase(), passt = worte.every(w => text.includes(w)); tr.classList.toggle('filter-weg', !passt); if (passt) da++; }
+        leer.hidden = da > 0;
+      };
+      suche.value = catalogSuche; suche.addEventListener('input', filtern);
+      table.before(suche); table.after(leer); filtern();
+    } else catalogSuche = '';
   }
   // Formular
   box.append(el('h3', 'Leistung anlegen oder ändern', null, {id: 'cat-form-title'}));
@@ -518,7 +532,7 @@ function renderCatalog(data) {
   const onTip = tip({label: 'Leistung auf Verlangen', tip: 'Für Leistungen, die der Patient ausdrücklich wünscht und die medizinisch nicht notwendig sind. Nach § 1 Abs. 2 GOÄ dürfen solche Leistungen nur auf Verlangen berechnet werden und müssen in der Rechnung entsprechend gekennzeichnet sein. Die App vermerkt „Auf Verlangen“ bei der Position im Beleg und im Akteneintrag in T2med; Preis, Faktor und Steuer ändern sich dadurch nicht. Bei medizinisch notwendigen Leistungen nicht ankreuzen.'});
   const onWrap = el('div', null, 'tip-row'); onWrap.append(onRow); if (onTip) onWrap.append(onTip);
   // GOÄ
-  const goae = el('details', null, 'catalog-details', {id: 'cat-goae'}); goae.append(el('summary', 'GOÄ-Angaben und Rechner (optional)'));
+  const goae = el('details', null, 'how catalog-details', {id: 'cat-goae'}); goae.append(el('summary', 'GOÄ-Angaben und Rechner'));
   const code = el('input', null, null, {type: 'text', id: 'cat-code', maxlength: '60', placeholder: 'Ziffer oder Stichwort, z. B. 250 oder Blutentnahme'});
   const base = el('input', null, null, {type: 'text', id: 'cat-base', inputmode: 'decimal', maxlength: '12', placeholder: 'z. B. 10,72'});
   const target = el('input', null, null, {type: 'text', id: 'cat-target', inputmode: 'decimal', maxlength: '12', placeholder: 'z. B. 25,00'});
@@ -529,7 +543,7 @@ function renderCatalog(data) {
   const result = el('p', null, 'goae-result', {role: 'status', hidden: ''});
   goae.append(catField('GOÄ-Ziffer', code), catField('Einfachsatz (1,0-fach) in Euro', base), catField('Gewünschter Endbetrag in Euro', target), result,
     catField('Steigerungsfaktor', factor), catField('Gebührenrahmen', type),
-    catField('Feste Begründung bei Faktor über dem Schwellenwert (optional)', reason), el('p', 'Wird an der Kasse vorausgefüllt und kann dort pro Abrechnung geändert werden. Steht auf der Rechnung und im Beleg.', 'muted small'),
+    catField('Feste Begründung bei Faktor über dem Schwellenwert', reason), el('p', 'Wird an der Kasse vorausgefüllt und kann dort pro Abrechnung geändert werden. Steht auf der Rechnung und im Beleg.', 'muted small'),
     el('p', 'Rechner: Einfachsatz und gewünschten Endbetrag eintragen, Faktor und Preis werden berechnet (Gebühr = Einfachsatz × Faktor, auf Cent gerundet; bis zu 4 Nachkommastellen). Ohne Einfachsatz ergänzen GOÄ und Faktor nur den Beleg, der Preis bleibt wie eingetragen. Oberhalb der Schwelle wird bei der Abrechnung eine Begründung erfasst. Ins Feld GOÄ-Ziffer lässt sich auch ein Stichwort eingeben; mit einer Ziffer aus dem amtlichen Gebührenverzeichnis werden Einfachsatz und Rahmen vorgeschlagen und die Gebühr genau nach § 5 GOÄ gerechnet (Punktzahl × Punktwert × Faktor).', 'muted small'));
   // GOÄ-Verzeichnis: Ziffer oder Stichwort → Vorschlag; „Übernehmen“ füllt Einfachsatz, Rahmen, Faktor (und leere Bezeichnung).
   const vorschlag = goaeHelfer(code, e => {
@@ -582,6 +596,9 @@ function renderCatalog(data) {
     $('cat-form-title').textContent = 'Leistung ändern: ' + sv.label; label.focus();
   };
   box.append(form);
+  // „+“ im Kartenkopf: zum leeren Formular; was für eine neue Leistung schon getippt ist, bleibt stehen
+  const neu = $('cat-neu'); neu.hidden = false;
+  neu.onclick = () => { if (id.value) clear(); $('cat-form-title').scrollIntoView({block: 'start'}); label.focus({preventScroll: true}); };
   // Kombinationen
   box.append(el('h3', 'Kombinationen'));
   box.append(el('p', 'Mehrere Einzelleistungen, die an der Kasse mit einem Klick gewählt werden (z. B. Laborprofil mit Blutentnahme).', 'muted small'));
@@ -601,7 +618,7 @@ function renderCatalog(data) {
   const glabel = el('input', null, null, {type: 'text', maxlength: '160', required: '', placeholder: 'z. B. Laborprofil mit Blutentnahme'});
   const members = el('div');
   for (const sv of data.services) { const l = el('label', null, 'check'); const c = el('input', null, null, {type: 'checkbox', value: sv.id}); l.append(c, document.createTextNode(' ' + sv.label + ' · ' + eur(sv.price_cents))); members.append(l); }
-  const gsave = el('button', 'Kombination hinzufügen', 'primary', {type: 'submit'});
+  const gsave = el('button', 'Kombination hinzufügen', 'secondary', {type: 'submit'});
   const greset = el('button', 'Abbrechen', 'secondary', {type: 'button', hidden: ''});
   greset.onclick = () => { gform.reset(); gid.value = ''; gsave.textContent = 'Kombination hinzufügen'; greset.hidden = true; };
   const gbuttons = el('div', null, 'row-buttons'); gbuttons.append(gsave, greset);

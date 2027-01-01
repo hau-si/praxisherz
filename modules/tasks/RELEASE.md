@@ -1,5 +1,11 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.2-beta.1
+
+- Anleitung aus dem QM an Aufgabe oder Gerät: einfach den Link einfügen, keine Nummer mehr ablesen.
+- Neue Bestellartikel heißen überall „Artikel anlegen“.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: „Mein Tag“ zählt auch offene Aufgaben aus dem Sprechzimmer (Modul Doku).

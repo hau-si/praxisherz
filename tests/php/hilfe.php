@@ -143,6 +143,26 @@ function test_fragezeichen_fuehrt_zur_passenden_hilfe(): void {
     Hilfe::$ordner = '';
 }
 
+/** Kein Anker und keine Zuordnung steht in einer Anleitung zweimal. */
+function test_sprungziele_sind_eindeutig(): void {
+    foreach (glob(dirname(__DIR__, 2) . '/core/hilfe/*.md') ?: [] as $datei) {
+        $text = (string)file_get_contents($datei);
+        preg_match_all('/\{#([^}]+)\}/', $text, $anker);
+        $seiten = preg_match('/^seiten:(.*)$/m', $text, $m) ? preg_split('/\s+/', trim($m[1]), -1, PREG_SPLIT_NO_EMPTY) : [];
+        foreach ([$anker[1], $seiten] as $liste) check(array_diff_assoc($liste, array_unique($liste)) === [], basename($datei) . ': doppelt: ' . implode(' ', array_diff_assoc($liste, array_unique($liste))));
+    }
+}
+
+/** Hauptseiten der Module (Kopfleiste und ihre Reiter): das „?“ führt zu einem eigenen Abschnitt, nicht nur an den Anfang der Anleitung. */
+function test_hauptseiten_haben_einen_abschnitt(): void {
+    Hilfe::$ordner = '';
+    foreach (['/qm/handbuch', '/qm/kuehlschrank', '/qm/kuehlschrank/einstellungen', '/qm/fehler', '/qm/befragung', '/tasks/team', '/tasks/verlauf', '/tasks/ablaeufe', '/tasks/geraete', '/fragebogen/bewertung',
+        '/personal/team', '/personal/team?ansicht=fristen', '/personal/team?ansicht=fortbildungen', '/personal/team?ansicht=lehrpraxis', '/personal/team?ansicht=bewerbungen', '/personal/team?ansicht=homepage', '/personal/terminal',
+        '/kalender/jahr', '/kalender/zahlen', '/kalender/klaeren', '/doku/aufgaben', '/sono/bausteine', '/sono/vorgaenge', '/telefon/sms', '/telefon/statistik', '/dokumente/aufgaben', '/signatur/vorgaenge', '/homepage/oeffnungszeiten'] as $seite)
+        check(str_contains((string)Hilfe::zurSeite($seite), '#'), "„?“ auf {$seite} führt zu keinem Abschnitt");
+    check(Hilfe::zurSeite('/qm/kuehlschrank/datei') === '/hilfe/qm#kuehlschrank' && Hilfe::zurSeite('/personal/team?ansicht=bewerbungen') === '/hilfe/personal#bewerbungen', 'falscher Abschnitt');
+}
+
 function test_kaesten_und_listen(): void {
     hilfe_datei("---\ntitel: Probe\n---\n#### Eins\nText\nweiter\n> Danach: a\n> noch a\n> Klappt nicht: b\n- [ ] eins\n- [ ] zwei\n\n1. x\n2. y\n#### Zwei\n| A | B |\n|---|---|\n| 1 | |\n");
     $b = Hilfe::seite('probe')['abschnitte'][0]['bloecke'];

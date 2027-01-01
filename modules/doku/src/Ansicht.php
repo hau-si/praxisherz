@@ -22,7 +22,7 @@ final class Ansicht {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Doku</p><h1>' . doku_h(self::SEITEN[$route][0]) . '</h1></div><nav class="start-tools" aria-label="Doku">';
         foreach (self::SEITEN as $pfad => [$text, $symbol, $recht]) {
             if (empty(self::$r[$recht])) continue;
-            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . doku_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . $text . '</a>';
+            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . doku_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . $text . ($pfad === '/aufgaben' && ($n = Aufgaben::zahl()) > 0 ? '<span class="zaehler leise">' . $n . '</span>' : '') . '</a>';
         }
         return $o . '</nav></header>';
     }
@@ -63,6 +63,9 @@ final class Ansicht {
             . '<div class="gd-raster' . ($neu && $b !== '' ? ' gd-liste-vorn' : '') . '">' . self::spalte($k, $s, $b !== '' ? $b : ($fertig ? 'fertig' : 'offen')) . '<div class="gd-arbeit">';
         if ($fertig) return $o . self::fertig($k, $s) . self::danachKarte($k, $s) . '</div></div></div>';
         $h = \PraxisherzGdt::haken($k);
+        // Schmal steht die Liste unter der Arbeit: oben ein Sprung dorthin; die Zahl führt doku.js mit
+        $offen = Sitzungen::offenZahl();
+        $o .= $b === 'fertig' || ($neu && $b !== '') ? '' : '<a class="gd-zurliste" id="gd-zurliste" href="#gd-spalte"' . ($offen === 0 ? ' hidden' : '') . '>' . self::ico('liste') . '<span>Offene Aufnahmen (<b>' . $offen . '</b>)</span></a>';
         return $o . ($h['gdt'] || $h['fhir'] ? '' : '<p class="gd-grund">Für Doku ist noch kein Weg nach T2med eingeschaltet (Einrichtung → T2med → Zugang je Modul).</p>')
             . self::aufnahmeKarte($k, $s) . '<div class="gd-gitter">' . self::gespraechKarte($s) . self::entwurfKarte($k, $s) . '</div>' . self::danachKarte($k, $s) . '</div></div></div>';
     }
@@ -179,7 +182,7 @@ final class Ansicht {
             $grund = $unklar ? '' : Akte::hindernis($k, $s);
             $o .= '<div class="gd-abschluss" id="gd-abschluss"' . ($unklar ? ' hidden' : '') . '>' . (Bestaetigung::noetig('geprueft') ? '<label class="gd-haken"><input type="checkbox" name="geprueft" id="gd-geprueft" value="1"> <span>' . doku_h(Bestaetigung::ARTEN['geprueft'][1]) . '</span></label>' : '')
                 . '<p class="gd-grund" id="gd-grund"' . ($grund === '' ? ' hidden' : '') . '>' . doku_h($grund) . '</p>'
-                . '<button class="button ' . (Entwurf::istLeer($s['entwurf']) ? 'secondary' : 'primary') . ' mit-icon" id="gd-senden">' . self::ico('senden') . 'In die Akte übertragen</button></div>';
+                . '<button class="button ' . (Entwurf::istLeer($s['entwurf']) ? 'secondary' : 'primary') . ' mit-icon" id="gd-senden">' . self::ico('ordner') . 'In die Akte</button></div>';
         } else $o .= '<p class="gd-klein">Übertragen darf, wer das Recht dazu hat. Der Entwurf bleibt links unter „Offen“.</p>';
         $o .= '</form>';
         if ($unklar) {

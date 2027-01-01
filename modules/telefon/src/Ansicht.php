@@ -287,7 +287,7 @@ class Ansicht {
     protected static function suchfeld(bool $waehlen, string $wert = ''): string {
         if (!self::$patienten) return '';
         $b = tf_h(tf_basis());
-        $platz = $waehlen ? 'Anrufen: Name oder Nummer' : 'Name oder Nummer suchen';
+        $platz = $waehlen ? 'Name oder Nummer' : 'Name oder Nummer suchen';
         return '<div class="tf-suche"' . (tf_modul()->darfPatienten() ? ' data-einlesen="/verwaltung/patienten?ansicht=einlesen"' : '') . ' data-quelle="' . $b . '/patienten/suche" data-waehlen="' . ($waehlen ? $b . '/anrufe/waehlen' : '') . '" data-csrf="' . tf_h(self::$csrf) . '" data-modul="telefon">'
             . self::sym($waehlen ? 'telefon' : 'suche') . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="' . $platz . '" aria-label="' . ($waehlen ? 'Patient suchen oder Nummer anrufen' : 'Patient suchen') . '" value="' . tf_h($wert) . '">'
             . '<div class="tf-treffer" hidden role="listbox"></div></div>';
@@ -741,6 +741,14 @@ class Ansicht {
         return $name !== '' ? $name : (Vorgaenge::systemfehler($v) ? 'Meldung der Telefonanlage' : 'Name nicht verstanden');
     }
 
+    /** Name in Listen: „Nachname, Vorname“ wie in der Patientenkarte; $patient kommt schon so (Vorgaenge::patientNamen mit $liste). In Sätzen gilt anzeigename. */
+    public static function listenname(array $v, string $patient = ''): string {
+        $name = self::anzeigename($v, $patient);
+        $vor = self::wert($v['daten']['vorname'] ?? '');
+        $nach = self::wert($v['daten']['nachname'] ?? '');
+        return $patient === '' && $vor !== '' && $nach !== '' && $name === $vor . ' ' . $nach ? $nach . ', ' . $vor : $name;
+    }
+
     /** Reiter über der Liste (vier, damit sie in eine Zeile passen) und die Zeile „Ablage: …“ darunter (vor Suche und Blasen, wie in allen Modulen). */
     public const REITER = ['neu', 'bearbeitung', 'ruecksprache', 'spaeter'];
     public const ABLAGE = ['erledigt', 'papierkorb', 'spam'];
@@ -816,7 +824,7 @@ class Ansicht {
         self::$naechstes = $i === false || is_array($c['aufschreiben'] ?? null) ? '' : (string)($ids[$i + 1] ?? $ids[$i - 1] ?? '');
         self::$kopfKarte = '';
         $detail = is_array($c['aufschreiben'] ?? null) ? self::aufschreiben((array)$c['aufschreiben'], $c)
-            : ($auswahl !== null ? self::anliegen($auswahl, $bereich, $c) : '<section class="card"><p class="muted">' . ($liste ? 'Links ein Anliegen wählen.' : 'Hier erscheint das gewählte Anliegen.') . '</p></section>');
+            : ($auswahl !== null ? self::anliegen($auswahl, $bereich, $c) : '<section class="card"><p class="leerstand">' . ($liste ? 'Links ein Anliegen wählen.' : 'Hier erscheint das gewählte Anliegen.') . '</p></section>');
         // Wer Patienten sieht, hat den Kopf immer an derselben Stelle: ohne Anliegen oder Patient die leere Karte
         if (self::$kopfKarte === '' && array_key_exists('patienten', $c)) self::$kopfKarte = is_array($c['aufschreiben'] ?? null) ? self::leereKarte('Kein Patient gewählt', 'Den Patienten unten im Formular eintragen.')
             : ($auswahl !== null ? self::leereKarte('Kein Patient', 'Zu diesem Anliegen gehört kein Patient.') : self::leereKarte('Kein Anliegen gewählt', $liste ? 'Links ein Anliegen wählen.' : ''));
@@ -846,7 +854,7 @@ class Ansicht {
             $o .= '<div class="vg-chips tf-blasen" role="group" aria-label="Anliegen filtern">';
             foreach (self::GRUPPEN as $g => [$titel]) if (isset($gruppen[$g])) $o .= '<button type="button" class="vg-chip on" data-gruppe="' . $g . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
                 . self::sym('haken') . $h($titel) . ' <span class="n">' . $gruppen[$g] . '</span></button>';
-            $o .= '</div>';
+            $o .= '</div><p class="tf-blasen-weg" id="tf-blasen-weg" role="status" hidden><span></span> · <button type="button" class="link">Alle zeigen</button></p>';
         }
         if ($ort === 'liste') $o .= self::bestaetigung($fest, ' tf-in-liste');
         // Eine Kollegin fehlt heute: ihre angefangenen Anliegen mit einem Klick übernehmen (nie mit Grund)
@@ -858,7 +866,7 @@ class Ansicht {
             . self::zeilen($liste, $bereich, is_array($c['aufschreiben'] ?? null) ? '' : (string)($auswahl['id'] ?? ''), $c) . '</div>';
         if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
         if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
-        $o .= '</aside><div class="tf-detail" id="tf-detail"><a class="tf-zurueck" href="' . $b . '/?bereich=' . $h($bereich) . '">' . self::sym('zurueck') . 'Zurück zur Liste</a>' . ($ort === 'danach' ? self::bestaetigung($fest) : '') . self::bestaetigung((string)($c['inzwischen'] ?? ''), ' tf-inzwischen');
+        $o .= '</aside><div class="tf-detail" id="tf-detail"><a class="tf-zurueck" href="' . $b . '/?bereich=' . $h($bereich) . '">' . self::sym('zurueck') . 'Zur Liste</a>' . ($ort === 'danach' ? self::bestaetigung($fest) : '') . self::bestaetigung((string)($c['inzwischen'] ?? ''), ' tf-inzwischen');
         return $o . $detail . '</div></div>' . (is_array($c['aufschreiben'] ?? null) ? '' : self::listeUebrig((array)($c['uebrig'] ?? []))) . '</div>';
     }
 
@@ -873,9 +881,10 @@ class Ansicht {
             [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
             if (($c['nur_ruecksprache'] ?? false) && $text === 'für Sie') $text = '';   // wer nur Rückfragen beantwortet, sieht ohnehin nur eigene
             $typ = Vorgaenge::typText($v);
-            $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
+            $name = self::listenname($v, (string)($c['namen'][(string)$v['id']] ?? ''));
+            $teile = explode(', ', $name, 2);       // gesucht wird nach beiden Reihenfolgen: „mustermann, max“ und „max mustermann“
             $nummer = self::wert($v['daten']['telefon'] ?? '') ?: self::wert($v['daten']['id'] ?? '');
-            $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ . ' ' . self::wert($v['daten']['email'] ?? '') . ' ' . self::wert($v['daten']['betreff'] ?? ''));
+            $suche = mb_strtolower($name . ' ' . (isset($teile[1]) ? $teile[1] . ' ' . $teile[0] . ' ' : '') . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ . ' ' . self::wert($v['daten']['email'] ?? '') . ' ' . self::wert($v['daten']['betreff'] ?? ''));
             $aktiv = $gewaehlt !== '' && $gewaehlt === $v['id'];
             // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
             $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['tat', ...Vorgaenge::TECHNISCH], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
@@ -1126,7 +1135,7 @@ class Ansicht {
         if ($partner !== '') {
             $o .= '<p class="tf-hand-anruf">' . self::symbol('/anrufe') . ' <span>Sie telefonieren gerade mit <strong>' . $h($partner) . '</strong>.</span></p>';
             if ($a['treffer']) {
-                $o .= '<div class="tf-wvchips" role="group" aria-label="Passende Patienten">';
+                $o .= '<div class="vg-chips tf-hand-treffer" role="group" aria-label="Passende Patienten">';
                 foreach ($a['treffer'] as $p) if ((string)$p['nummer'] !== '') $o .= '<button type="button" class="vg-chip" data-tf-hand-patient="' . $h(ltrim((string)$p['nummer'], '0')) . '" data-name="' . $h(trim($p['vorname'] . ' ' . $p['nachname'])) . '">' . $h(Verzeichnis::name($p) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '')) . '</button>';
                 $o .= '</div>';
             }
@@ -1185,7 +1194,7 @@ class Ansicht {
         $zeile = $herkunft === 'anruf' && $fehlerfall ? 'Meldung' : ['anruf' => 'Anruf', 'homepage' => 'Homepage', 'email' => 'E-Mail', 'sms' => 'SMS', 'hand' => 'Aufgeschrieben', 'aufgelegt' => 'Anruf'][$herkunft];
         $wann = self::kurzzeit((string)$v['zeit']);
         $zeile = $h($istMail || $herkunft === 'sms' ? mb_strtoupper(mb_substr($wann, 0, 1)) . mb_substr($wann, 1) : $zeile . ' ' . $wann);   // „E-Mail“ bzw. „SMS“ steht schon in der Überschrift
-        $werRuft = self::anzeigename($v, (string)($c['namen'][$id] ?? ''));   // „Hat aufgelegt“ ohne Namen: das ist die Nummer selbst, sie steht nur einmal da
+        $werRuft = self::listenname($v, (string)($c['namen'][$id] ?? ''));   // „Hat aufgelegt“ ohne Namen: das ist die Nummer selbst, sie steht nur einmal da
         if ($da($anrufer)) $zeile .= ($hatKarte || $werRuft !== $anrufer ? ' · ' . $h($anrufer) : '') . ($da($rueckNr) && Anrufe::nummerNormal($rueckNr) !== Anrufe::nummerNormal($anrufer) ? ' · Rückruf an ' . $h($rueckNr) : '');
         elseif ($da($rueckNr) && ($hatKarte || $werRuft !== $rueckNr)) $zeile .= ' · ' . $h($rueckNr);
         if ($istMail && self::wert($d['email'] ?? '') !== '') $zeile .= ' · von ' . $h(self::wert($d['email']));
@@ -1434,12 +1443,14 @@ class Ansicht {
             return $o . ($nur ? '<section class="tf-fertig" id="tf-nicht"' . ($eben ? '' : ' hidden') . '>' . FertigAnsicht::nichtTeil($v, [], $formular, $eben) . '</section>' : '') . '</div></div>';
         }
         if (Rueckfragen::sieht($ich, $arzt) || ($c['admin'] ?? false) || ($c['ruecksprache'] ?? false)) {
+            // Grün nur, wo oben kein grüner Hauptknopf steht: wer gefragt ist oder nur Rückfragen beantwortet
+            $haupt = Rueckfragen::sieht($ich, $arzt) || ($c['nur_ruecksprache'] ?? false);
             $chips = '';
             foreach ((array)($c['kurz'] ?? []) as $t) $chips .= '<button type="submit" name="kurz" value="' . $h((string)$t) . '" class="vg-chip" formnovalidate>' . $h((string)$t) . '</button>';
             if (Rueckfragen::sieht($ich, $arzt) && ($c['ruecksprache'] ?? true)) $selbstKnopf = $formular('vorgang-selbst', '<button class="secondary mit-icon" type="submit" name="an" value="1">' . self::symbol('/anrufe') . 'Ich rufe selbst an</button>', 'tf-inline tf-selbst-knopf');
             $o .= ($selbstKnopf ?? '') . $formular('vorgang-zurueck', ($chips !== '' ? '<div class="vg-chips tf-kurz" role="group" aria-label="Kurzantworten, ein Tipp sendet">' . $chips . '</div>' : '')
                 . '<label>Oder selbst schreiben<textarea name="antwort" rows="2" maxlength="2000" required placeholder="z. B. „Rezept ausstellen, Kontrolle in 4 Wochen“"></textarea></label>'
-                . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . 'Antworten</button>', 'tf-form tf-breit');
+                . '<button class="' . ($haupt ? 'primary' : 'secondary') . ' mit-icon" type="submit">' . self::sym('senden') . 'Antworten</button>', 'tf-form tf-breit');
         }
         return $o . '</div></div>';
     }
@@ -1840,7 +1851,7 @@ class Ansicht {
         // Welcher Weg in die Akte benutzt wurde („per GDT, weil …“): gleich sichtbar, ohne aufzuklappen; alle Einträge unter „Mehr“ → „Alle Schritte“
         $weg = $geschrieben !== '' && !$offeneFrage ? (string)(Akte::kiKommentar($v, 'akteweg')['text'] ?? '') : '';
         if ($weg !== '') $geschrieben .= '<small class="tf-ae-weg muted">' . $h($weg) . '</small>';
-        $o = '<details class="tf-weg tf-ae" data-meldung-hier data-ae data-kopf="' . $h($bs['kopf']) . '"' . ($neu || $offeneFrage || (is_array($p) && !$passt) ? ' open' : '') . '><summary>' . self::sym('dokument') . '<h3>In die Akte schreiben</h3> <span class="muted">'
+        $o = '<details class="tf-weg tf-ae" data-meldung-hier data-ae data-kopf="' . $h($bs['kopf']) . '"' . ($neu || $offeneFrage || (is_array($p) && !$passt) ? ' open' : '') . '><summary>' . self::sym('ordner') . '<h3>In die Akte schreiben</h3> <span class="muted">'
             . ($geschrieben !== '' ? '' : (is_array($p) || is_array($ohne) ? ($passt || is_array($ohne) ? 'Text ist vorbereitet' : 'anderer Patient geöffnet') : 'zuerst die Akte öffnen')) . '</span>' . $geschrieben . '</summary>'
             . ($offeneFrage ? '<div class="tf-ae-frage"><p><strong>' . \PraxisherzMarke::FRAGE . '</strong> ' . $h(\PraxisherzMarke::HINWEIS) . '</p>'
                 . $formular('vorgang-akte-da', '<button class="secondary" type="submit">' . \PraxisherzMarke::JA . '</button>'
@@ -1850,7 +1861,7 @@ class Ansicht {
         $text = '<textarea name="text" rows="5" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
         $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
-            . '<button class="secondary mit-icon" type="submit">' . self::sym('dokument') . ($offeneFrage ? \PraxisherzMarke::NEIN : ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben')) . '</button>'
+            . '<button class="secondary mit-icon" type="submit">' . self::sym('ordner') . ($offeneFrage ? \PraxisherzMarke::NEIN : ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben')) . '</button>'
             . ($offeneFrage ? '<input type="hidden" name="nachgesehen" value="' . $marke->kennung() . '">' : '');
         tf_modul();
         if (!is_array($p) && is_array($ohne)) {

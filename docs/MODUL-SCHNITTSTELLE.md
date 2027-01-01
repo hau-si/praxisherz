@@ -455,6 +455,22 @@ Bisher nur im Modul Aufgaben (`Auftraege::melden`). Die Startseite zeichnet dara
   `{"ok": true, "text": …, "auftraege": <neuer Stand>}` oder `{"error": …}`. `sekunden` = Zeit für „Rückgängig“ (Praxis → Texte und Signatur, 0 = ohne).
 - Der Wortlaut steht auf der Startseite: Das Modul weist an der Eingabe darauf hin, dass keine Patientennamen hineingehören.
 
+### Team-Ecke auf der Startseite: Feld `teamecke`
+
+Bisher nur im Modul QM (`Teamecke::start`), fehlt bei ausgeschalteter Team-Ecke. Die Startseite zeigt es in der Spalte „Team“ zum Mitmachen:
+
+```json
+{"hinweise": [{"titel": "Eine Danke-Karte für Sie", "zahl": 1, "link": "/qm/teamecke#danke", "teamecke": true}],
+ "teamecke": {"ziel": "/qm/teamecke/start", "marke": "<64 Hex-Zeichen>", "link": "/qm/teamecke",
+  "fragen": [{"id": 3, "art": "woche", "titel": "Frage der Woche", "frage": "Tee oder Kaffee?", "meine": "", "zahl": 2, "link": "/qm/teamecke#woche"}],
+  "karten": [{"id": 7, "von": "Ben Beispiel", "text": "für die Hilfe am Empfang"}], "an": [{"wert": "ben", "name": "Ben Beispiel"}, {"wert": "g:alle", "name": "das ganze Team"}]}}
+```
+
+- `karten` enthält nur Karten an die angemeldete Person, auf die sie noch nicht geantwortet hat. Bei Schätz- und Quizfragen (`art` = `schaetz`, `quiz`) stehen nie Tipps, Lösung oder eine Zahl darin.
+- Die Hinweise nennen weiter weder Namen noch Text; der Hinweis mit `teamecke: true` zählt nur am Menü. Die Basis legt Inhalte von `teamecke` nicht in die Sitzungsablage.
+- Knöpfe schicken `POST <ziel>` mit `X-Praxisherz-Team: <marke>` und `{"art": "antwort", "id", "text"}`, `{"art": "freut", "id"}` oder `{"art": "danke", "an", "text"}`;
+  Antwort `{"ok": true, "text": …, "teamecke": <neuer Stand>}` oder `{"error": …}`.
+
 ### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
 
 Ein Modul, das beim Abmelden der Person etwas zurücknehmen muss (Telefon: eigenes Telefon von der Warteschlange abmelden), darf neben `hinweise`
@@ -2571,7 +2587,7 @@ Der geheime Schlüssel liegt nur im Modul. So liest niemand in Basis, Webserver 
 
 ### Summen-Datei (Nebenweg)
 
-Derselbe JSON-Text als Datei `praxisherz-summen-<JJJJMMTT>.json`, die jemand unter Auswertung → Einlesen hineinzieht. Unverschlüsselt wie die Statistik-Datei, weil nur Summen
+Derselbe JSON-Text als Datei `praxisherz-summen-<JJJJMMTT>.json`, die jemand unter Auswertung → Übersicht → Einlesen hineinzieht. Unverschlüsselt wie die Statistik-Datei, weil nur Summen
 darin stehen. Der Agent nimmt dafür die zuletzt erhaltenen Vorgaben. Ohne Vorgaben sind `vorgaben` und `gruppen` leer, `zeit` fehlt und es kommen das laufende und die acht Quartale davor.
 
 ### Zuordnung

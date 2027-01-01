@@ -30,7 +30,7 @@ Machen Sie dasselbe mit „GOÄ-Ziffern“ und „HZV“. Lassen Sie den Zeitrau
 
 ## Einlesen {#einlesen}
 #### Quartal wählen
-Klicken Sie in der Auswertung auf [[Einlesen]] und wählen Sie dasselbe Quartal. Vorgeschlagen ist das zuletzt abgeschlossene.
+Klicken Sie in der Auswertung auf [[Übersicht]], dort auf [[Einlesen]], und wählen Sie dasselbe Quartal. Vorgeschlagen ist das zuletzt abgeschlossene.
 
 #### Dateien hineinziehen
 Ziehen Sie alle drei Dateien zusammen in das Feld. Praxisherz erkennt an der ersten Zeile, welche welche ist.
@@ -72,7 +72,7 @@ Melden Sie sich am T2med-Server als Administrator an.
 Lesen Sie, was dort steht, und stimmen Sie zu. Zuordnung, Ordner und Leseprogramm bestätigen Sie zusammen. Vorher liest der Agent nichts.
 
 #### Zum ersten Mal lesen
-Öffnen Sie Auswertung → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Alles jetzt lesen]]. Das dauert meist ein bis drei Minuten. Je Bereich zeigt eine Zeile, ob er wartet, gerade gelesen wird oder fertig ist.
+Öffnen Sie Auswertung → Übersicht → Einlesen → [[Zahlen aus T2med]] und klicken Sie auf [[Alles jetzt lesen]]. Das dauert meist ein bis drei Minuten. Je Bereich zeigt eine Zeile, ob er wartet, gerade gelesen wird oder fertig ist.
 
 Solange gelesen wird, ist der Knopf gesperrt. Ein zweiter Klick schadet nicht: Es wird nie doppelt gelesen, auch nicht von zwei Rechnern aus. Mit [[nur diesen Bereich]] lesen Sie einen einzelnen.
 
@@ -340,7 +340,7 @@ Haben Sie Nachweise der HÄVG eingelesen, stehen oben Vorschläge. Bei mehreren 
 Ohne Haken gilt eine Frage als offen. Haben Sie alles eingetragen, klicken Sie auf [[Liste ist vollständig]]. Dann fehlt, was keinen Haken hat.
 
 ## Bescheide der HZV und der KV {#bescheide}
-Unter Auswertung → Einlesen → [[Bescheide]] lesen Sie die PDFs der HÄVG und der KV ein und vergleichen sie mit der Rechnung von Praxisherz. Sie brauchen dafür das Recht auf Geldbeträge.
+Unter Auswertung → Übersicht → Einlesen → [[Bescheide]] lesen Sie die PDFs der HÄVG und der KV ein und vergleichen sie mit der Rechnung von Praxisherz. Sie brauchen dafür das Recht auf Geldbeträge.
 
 #### Bescheide einlesen
 1. Speichern Sie die PDFs auf dem PC: je HZV-Vertrag und Quartal den Abrechnungsnachweis der HÄVG, von der KV die Honorarzusammenstellung, die Bewertung des Zuschlags 03060 und die Richtigstellungsmitteilung.

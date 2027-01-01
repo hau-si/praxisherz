@@ -22,7 +22,7 @@ ob_start();
 <div id="settings" hidden>
 <p id="warning" class="inline-error" hidden></p>
 <div id="tab-panels"></div>
-<section class="card settings-card" id="s-catalog"><h2>Leistungen und GOÄ-Positionen <?= \PraxisherzKasse\Kopf::hilfe('Die an der Kasse auswählbaren Leistungen. Mit GOÄ-Ziffer, Faktor und Gebührenrahmen für den Beleg; der GOÄ-Rechner stellt den Faktor so ein, dass der gewünschte Endbetrag genau erreicht wird. Gelöschte Leistungen verschwinden aus der Auswahl, frühere Zahlungen behalten ihre Angaben.') ?></h2>
+<section class="card settings-card" id="s-catalog"><div class="kartenkopf"><h2>Leistungen und GOÄ-Positionen <?= \PraxisherzKasse\Kopf::hilfe('Die an der Kasse auswählbaren Leistungen. Mit GOÄ-Ziffer, Faktor und Gebührenrahmen für den Beleg; der GOÄ-Rechner stellt den Faktor so ein, dass der gewünschte Endbetrag genau erreicht wird. Gelöschte Leistungen verschwinden aus der Auswahl, frühere Zahlungen behalten ihre Angaben.') ?></h2><button type="button" id="cat-neu" class="ib haupt" title="Leistung anlegen" aria-label="Leistung anlegen" hidden><?= \PraxisherzKasse\Kopf::symbol('plus') ?></button></div>
 <div id="catalog-box"><p class="muted">Wird geladen …</p></div></section>
 </div>
 <?php

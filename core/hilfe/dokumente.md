@@ -3,11 +3,11 @@ titel: Dokumente: Briefe, Faxe und E-Mails
 kurz: Post zuordnen und in die Akte legen, dem Arzt vorlegen, faxen, E-Mails beantworten und Merkblätter geben.
 gruppe: Im Praxisalltag
 reihe: 60
-suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang ordner spam werbung merkblatt merkblätter infoblatt qr-code link nicht in t2med
+suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang ordner spam werbung merkblatt merkblätter infoblatt qr-code link nicht in t2med aufgabe aufgaben vergeben abhaken
 programm: /dokumente/
 symbol: eingang
-seiten: /dokumente/ausgang#senden /dokumente/emails#emails /dokumente/merkblaetter#merkblatt
-stand: 25.12.2026
+seiten: /dokumente/ausgang#senden /dokumente/emails#emails /dokumente/merkblaetter#merkblatt /dokumente/aufgaben#aufgaben
+stand: 01.01.2027
 ---
 Faxe, gescannte Briefe und E-Mails kommen von selbst an. Sie öffnen das links mit [[Dokumente]]. Wie Ärztinnen und Ärzte Dokumente ansehen und abhaken, steht unter [Dokumente vidieren](/hilfe/vidieren).
 
@@ -28,6 +28,8 @@ Klicken Sie auf [[In die Akte]]. Gehört es in keine Akte, zum Beispiel Werbung,
 ![Dokument mit den Knöpfen „In die Akte“, „An Arzt“ und „Erledigt“](dokumente-akte.png "Erst den Patienten prüfen, dann in die Akte")
 
 > Danach: Das Dokument steht in T2med beim Patienten und hier unter „Ablage: Erledigt“.
+
+> Tipp: Erst später dran? Klicken Sie auf [[Mehr]] und auf [[Wieder vorlegen]], dann wählen Sie den Tag. Bis dahin steht das Dokument unter „Später“.
 
 > Tipp: Muss noch jemand etwas tun? Klicken Sie auf [[Aufgabe]] und schreiben Sie, was und wer. Eigene Dateien fügen Sie mit dem grünen Plus hinzu.
 
@@ -74,6 +76,16 @@ Schlägt Praxisherz Ordner vor, legt [[Alle so einsortieren]] alles auf einmal a
 > Danach: Nach dem Einsortieren steht oben kurz [[Rückgängig]].
 
 > Achtung: Antworten per E-Mail sind nicht verschlüsselt. Schreiben Sie nichts zu Befunden hinein.
+
+## Aufgaben zu Dokumenten erledigen {#aufgaben}
+
+#### Liste öffnen
+Klicken Sie auf [[Aufgaben]]. Links steht, was für Sie und für alle offen ist. Ein Klick auf den Text öffnet das Dokument.
+
+#### Abhaken
+Klicken Sie auf den Haken vor der Aufgabe („Erledigt“).
+
+> Gut zu wissen: Unter „Von mir vergeben“ sehen Sie, was aus Ihren eigenen Aufträgen wurde. Aufgaben für später stehen bis zu ihrem Tag unter „Geplant“.
 
 ## Merkblatt geben {#merkblatt}
 Merkblätter sind PDF-Dateien Ihrer Praxis, zum Beispiel zur Vorbereitung auf die Blutabnahme.

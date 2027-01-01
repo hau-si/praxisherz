@@ -128,7 +128,7 @@ check($fe($h('lesen,kuehlschrank,befragung,vorlegen,schreiben,vidieren')) === []
 foreach (['/qm/', '/qm/handbuch', '/qm/besprechung', '/qm/fehler', '/qm/befragung', '/qm/import', '/qm/kuehlschrank'] as $u) {
     $o = $seite($u, 'erika', '', 'admin');
     preg_match('/<nav class="start-tools[^>]*>(.*?)<\/nav>/s', $o, $n);
-    check(substr_count($n[1] ?? '', '<a ') === 5 && substr_count($n[1], 'aria-current') === 1, "$u: fünf Knöpfe, einer aktiv");
+    check(substr_count($n[1] ?? '', '<a class="button ') === 5 && substr_count($n[1], '<a ') === 6 && str_contains($n[1], '/qm/#einstellungen" title="Einstellungen"') && substr_count($n[1], 'aria-current') === 1, "$u: fünf Knöpfe, einer aktiv, dazu das runde Zahnrad");
 }
 foreach ([-2, -1] as $tage) db($dir)->exec("INSERT INTO massnahmen (titel, frage, beschlossen, zustaendig, pruefung, status, ergebnis, erledigt_am, von, angelegt, eintrag) VALUES ('Spät', '', '2026-01-02', '', '" . date('Y-m-d', time() + 86400 * $tage) . "', 'offen', '', '', '', 0, $b)");
 $z = array_sum(array_column($fe($h('lesen,fehlerbuch')), 'zahl'));

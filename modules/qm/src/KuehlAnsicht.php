@@ -304,7 +304,7 @@ final class KuehlAnsicht {
             $was = ['spritze' => 'Impfstoffe', 'tablette' => 'Medikamente'][$k['symbol']] ?? 'Inhalte';
             $o .= '<p class="ks-hin">Betroffene ' . $was . ' bis zur Klärung nicht verwenden. Was noch brauchbar ist, steht in der Fachinformation oder sagt der Hersteller.</p>';
         }
-        return $o . '<div class="ks-ab"><button class="button primary mit-icon ks-ok">' . self::sym('haken') . ($alt ? 'Ändern' : 'Eintragen') . '</button><small>als ' . qm_h(Ansicht::$name) . ',<br>' . qm_h(self::wann(Kuehl::jetzt())) . '</small></div></form>';
+        return $o . '<div class="ks-ab"><button class="button primary mit-icon ks-ok">' . self::sym('haken') . ($alt ? 'Ändern' : 'Eintragen') . '</button><small data-ks-fehlt hidden>Bitte zuerst eine Antwort wählen oder schreiben.</small><small data-ks-wer>als ' . qm_h(Ansicht::$name) . ',<br>' . qm_h(self::wann(Kuehl::jetzt())) . '</small></div></form>';
     }
 
     // ---- Monatsnachweise ---------------------------------------------------------------------------------------------

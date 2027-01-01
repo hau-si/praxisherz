@@ -65,6 +65,7 @@ check(str_contains($html0, 'Weglassen ab') && str_contains($html0, 'title="Nie w
 check(str_contains($html0, 'data-tip="Dieser Text steht im Kalendereintrag'), 'Tooltip Kalender-Titel fehlt');
 check(!str_contains($html0, 'href="/verwaltung/') && str_contains(Ansicht::seite('/terminzettel', $defaults, 'tok', '', null, null, 'server'), 'Bitte den Admin fragen'), 'ohne Admin-Rechte keine Links, die in „Kein Zugriff“ enden');
 $ohne = Ansicht::seite('/terminzettel', $defaults, 'tok', '', null, null, 'server');
+check(substr_count($html0, '>Beispiel-Terminzettel drucken</button>') === 2 && !str_contains($html0, 'Probedruck') && str_contains($html0, '<h1>Zettel gestalten</h1>') && !str_contains($html0, 'auf dem Bon '), 'ein Name für den Probedruck, eine Hilfe am Titel, „Zettel“ statt „Bon“');
 check(str_contains($ohne, 'Kein Bondrucker zugeordnet.') && !str_contains($html0, 'Kein Bondrucker zugeordnet.'), 'gesperrter Knopf unter der Vorschau nennt den Grund');
 $punkte = array_column(Seite::ueberblick(), null, 'title');
 check($punkte['Bondrucker für den Terminzettel zugeordnet']['link'] === '/terminzettel/#einrichtung' && str_contains($ohne, 'id="einrichtung"') && !str_contains(json_encode($punkte, JSON_UNESCAPED_UNICODE), 'Einstellungen → Kopf'), 'Einrichtungspunkte führen zur richtigen Stelle');

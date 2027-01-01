@@ -378,7 +378,7 @@ function zeile(invoice) {
     if (v.weg) {   // nur geplant: eindeutig von „per Post“/„per E-Mail“ (verschickt) unterscheiden
       const t = el('small', v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post, Duplikat' : 'Post');
       t.title = 'Noch nicht verschickt. ' + (v.gespeichert ? 'Versandweg ist für diesen Patienten gespeichert.' : 'Kein Versandweg gespeichert – Vorgabe aus den Einstellungen (Sammelversand).')
-        + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
+        + ' Zum Verschicken das Kästchen anhaken und in der Leiste verschicken.';
       marken.append(t);
     }
     else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); marken.append(t); if (v.grund) marken.append(el('small', v.grund));
@@ -398,7 +398,7 @@ function zeile(invoice) {
 }
 const versandMoeglich = () => !!rechte.letter && (letter || !!versand.email);
 const sichtbareOffene = () => [...document.querySelectorAll('#inbox .vg-zeile')].map(z => items.find(i => i.id === z.dataset.id)).filter(Boolean);
-/** Leiste über der Liste: alle sichtbaren markieren, markierte nach dem Versandweg je Patient versenden. */
+/** Leiste über der Liste: alle sichtbaren markieren, markierte nach dem Versandweg je Patient verschicken. */
 function versandLeiste() {
   const leiste = $('versand-leiste');
   for (const id of [...markiert]) if (!items.some(i => i.id === id)) markiert.delete(id);
@@ -408,7 +408,8 @@ function versandLeiste() {
   const alleAn = offene.length > 0 && offene.every(i => markiert.has(i.id));
   const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'secondary'); alle.type = 'button';
   alle.onclick = () => { for (const i of offene) { if (alleAn) markiert.delete(i.id); else markiert.add(i.id); } anzeigen(); };
-  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', (markiert.size ? 'primary' : 'secondary') + ' mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0;
+  if (!markiert.size) { leiste.replaceChildren(alle, el('span', 'Rechnungen ankreuzen', 'muted small')); return; }
+  const los = el('button', markiert.size + ' verschicken', 'primary mit-icon'); los.type = 'button';
   los.prepend(sym('senden'));
   los.onclick = async () => {
     const wahl = items.filter(i => markiert.has(i.id) && !wartet(i)), plan = w => wahl.filter(i => (i.versand || {}).weg === w);
@@ -423,7 +424,7 @@ function versandLeiste() {
     const ohne = mail.filter(i => i.versand.ohne_einwilligung).length;
     if (ohne) zeilen.push(['Achtung', ohne + ' per E-Mail ohne schriftliche Einwilligung – nur senden, wenn diese Patienten mündlich zugestimmt haben; das wird mit Ihrem Namen vermerkt.']);
     zeilen.push(['Folge', versand.live ? 'Post kostet Porto und Druck; ein zweiter Versand derselben Rechnung ist nicht möglich.' : 'Testmodus der Kasse: E-Mails werden nicht verschickt.']);
-    if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' versenden?', ja: 'Ja, versenden', zeilen, rot: ohne > 0}))) return;
+    if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' verschicken?', ja: 'Ja, verschicken', zeilen, rot: ohne > 0}))) return;
     const nun = wahl.filter(i => !wartet(i) && items.some(x => x.id === i.id));   // während der Rückfrage hat sich vielleicht etwas geändert
     if (!nun.length) { anzeigen(); return; }
     nun.forEach(i => markiert.delete(i.id));

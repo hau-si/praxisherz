@@ -495,6 +495,7 @@ class Doku(unittest.TestCase):
                             self.assertLess(liste['x'], arbeit['x'], 'Liste links')
                         else:
                             self.assertEqual(liste['y'] < arbeit['y'], name == 'offen', 'schmal: erst die Arbeit, außer jemand will die Liste')
+                        self.assertEqual(s.locator('#gd-zurliste:visible').count(), int(breite <= 1000 and name != 'offen'), 'schmal: oben der Sprung zur Liste')
                     if bilder:
                         s.screenshot(path=f'{bilder}/{name}-{breite}.png', full_page=True)
                     s.close()

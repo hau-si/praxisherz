@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzPersonal;
 
 /**
- * Team → Bewerbungen (Recht „bewerbungen“). Übersicht (Entwurf C): Stellen als Kacheln (Bearbeiten unter Team → Homepage), darunter
+ * Team → Bewerbungen (Recht „bewerbungen“). Übersicht (Entwurf C): Stellen als Kacheln (Bearbeiten unter Team → Stellen), darunter
  * die laufenden Bewerbungen mit Fortschritt. Einzelne Bewerbung (Entwurf B): Schritte oben, Unterlagen, nächster Schritt mit E-Mail aus
  * der Vorlage (vor dem Senden änderbar), Notizen und Bewertung, Verlauf.
  * Adressen: `?stelle=<id>` (Filter), `?b=<id>[&schritt=<art>]`, `?bneu=1`, `?fertig=1`, `?archiv=1`.

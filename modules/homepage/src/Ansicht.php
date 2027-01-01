@@ -74,7 +74,7 @@ final class Ansicht {
         }
         $s = Homepage::stand();
         $o = '<div class="hp-status">';
-        if ($s && $s['ok'] && !Homepage::ausstehend()) $o .= '<span class="tag ok">Homepage aktuell · übertragen ' . self::h(date('d.m. H:i', (int)$s['zeit'])) . '</span>';
+        if ($s && $s['ok'] && !Homepage::ausstehend()) $o .= '<span class="tag ok">Homepage aktuell · übertragen ' . self::h(\PraxisherzModul::wann((int)$s['zeit'])) . '</span>';
         else {
             $o .= '<span class="tag err">' . self::h($s && !$s['ok'] ? 'Übertragung fehlgeschlagen' : 'Noch nicht übertragen') . '</span>'
                 . ($s && !$s['ok'] ? ' <span class="hp-fehlertext">' . self::h($s['meldung']) . '</span>' : '');
@@ -198,12 +198,12 @@ final class Ansicht {
         }
         $o .= '</div><p class="muted hp-klein">Urlaub mit Vertretung und geänderte Öffnungszeiten trägt man unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> ein; '
             . 'sie erscheinen dann von selbst auf der Homepage, am Telefon und bei Google.</p></fieldset>';
-        $o .= '<label for="' . $p . 'titel">Überschrift <span class="muted hp-vorgabe">' . (Mitteilungen::VORGABE_TITEL[$m['art']] !== '' ? '(leer = „' . self::h(Mitteilungen::VORGABE_TITEL[$m['art']]) . '“)' : '(optional)') . '</span></label>'
+        $o .= '<label for="' . $p . 'titel">Überschrift <span class="muted hp-vorgabe">' . (Mitteilungen::VORGABE_TITEL[$m['art']] !== '' ? '(leer = „' . self::h(Mitteilungen::VORGABE_TITEL[$m['art']]) . '“)' : '(freiwillig)') . '</span></label>'
             . '<input id="' . $p . 'titel" name="titel" maxlength="120" value="' . self::h($m['titel']) . '" placeholder="' . self::h(Mitteilungen::VORGABE_TITEL[$m['art']] ?: 'z. B. Praxis am Freitag geschlossen') . '">';
 
         $o .= '<div class="hp-reihe"><div><label for="' . $p . 'von">Vom <span class="muted">(leer = sofort)</span></label><input type="date" id="' . $p . 'von" name="von" value="' . self::h($m['von']) . '"></div>'
             . '<div><label for="' . $p . 'bis">Bis <span class="muted">(leer = ohne Ende)</span></label><input type="date" id="' . $p . 'bis" name="bis" value="' . self::h($m['bis']) . '"></div></div>';
-        $o .= '<label for="' . $p . 'text">Text <span class="muted">(optional)</span></label><textarea id="' . $p . 'text" name="text" maxlength="1000" rows="3" placeholder="z. B. Bitte vereinbaren Sie einen Termin.">'
+        $o .= '<label for="' . $p . 'text">Text <span class="muted">(freiwillig)</span></label><textarea id="' . $p . 'text" name="text" maxlength="1000" rows="3" placeholder="z. B. Bitte vereinbaren Sie einen Termin.">'
             . self::h($m['text']) . '</textarea>';
         $farbe = (string)($m['farbe'] ?? 'standard');
         $o .= '<fieldset class="hp-wahl"><legend>Farbe</legend><div class="hp-chips">';
@@ -220,7 +220,7 @@ final class Ansicht {
         $o .= '</div></fieldset>';
         $o .= '<fieldset class="hp-wahl"><legend>Wo erscheinen?</legend><div class="hp-chips">';
         foreach (Mitteilungen::ORTE as $ort => $text) {
-            $o .= '<label class="hp-chip"><input type="checkbox" name="orte[]" value="' . $ort . '"' . (in_array($ort, $m['orte'], true) ? ' checked' : '') . '>' . self::h($text) . '</label>';
+            $o .= '<label class="hp-chip"' . ($ort === 'kurzcode' ? ' title="Dort, wo in WordPress der Kurzcode [praxisherz_hinweise] steht"' : '') . '><input type="checkbox" name="orte[]" value="' . $ort . '"' . (in_array($ort, $m['orte'], true) ? ' checked' : '') . '>' . self::h($text) . '</label>';
         }
         $o .= '</div></fieldset>';
         if ($neu) $o .= '<label class="check"><input type="checkbox" name="sofort" value="1" checked> Gleich einschalten</label>';
@@ -249,7 +249,7 @@ final class Ansicht {
         $o .= '<p class="hp-v-blind">Unsere Sprechzeiten …</p>';
         $kurz = $nach('kurzcode');
         if ($kurz) {
-            $o .= '<div class="hp-v-kurzstelle"><span class="hp-v-marke">Kurzcode-Stelle</span>';
+            $o .= '<div class="hp-v-kurzstelle"><span class="hp-v-marke" title="Dort, wo in WordPress der Kurzcode [praxisherz_hinweise] steht">Eigene Stelle auf der Homepage</span>';
             foreach ($kurz as $d) $o .= $block($d, 'kurzcode');
             $o .= '</div>';
         }
@@ -340,7 +340,7 @@ final class Ansicht {
             . '<h3>Orte auf der Homepage</h3><ul class="hp-orte">'
             . '<li><b>Leiste oben:</b> auf allen Seiten ganz oben.</li><li><b>Kasten auf der Startseite:</b> über dem Inhalt der Startseite (<a href="#texte-kasten">Platz ändern</a>).</li>'
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
-            . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
+            . '<li><b>Eigene Stelle auf der Homepage:</b> dort, wo in WordPress der Kurzcode <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . self::pluginZeile() . '</section>';
         // Ein Bereich je Thema: Schalter und die Texte dazu
         $thema = static fn(string $id, string $titel, string $symbol, string $teile): string => '<section class="einst-thema" id="' . $id . '" data-titel="' . $titel . '" data-symbol="' . $symbol . '">' . $teile . '</section>';
@@ -457,14 +457,14 @@ final class Ansicht {
     /** Steht das Modul im Menü (nur für die Einstellungen: Admins sehen dort alle)? */
     private static function installiert(string $modul): bool { return in_array($modul, hp_modul()->menue()['ids'], true); }
 
-    /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Homepage). */
+    /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Stellen). */
     private static function stellenKarte(): string {
         $o = '<section class="card" id="stellen" data-symbol="team"><h2>Stellen, Lehrpraxis und Bewerbungen</h2>';
-        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen und Lehrplätze schreiben Sie im Modul <b>Personal</b> unter Team → Homepage aus. ' . (self::installiert('personal')
+        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen und Lehrplätze schreiben Sie im Modul <b>Personal</b> unter Team → Stellen aus. ' . (self::installiert('personal')
             ? 'Das Modul Personal ist installiert, aber noch nicht verbunden. Bitte Personal und Homepage aktualisieren (Einrichtung → Updates).' : 'Das Modul Personal ist nicht installiert. ' . hp_modul()->ziel('modul', 'personal', 'Personal installieren')) . '</p></section>';
         $stellen = Bewerbungen::stellen();
         $plaetze = Bewerbungen::lehre()['plaetze'];
-        $o .= '<p>Texte, freie Wochen und Ein/Aus stehen im Modul <a href="/personal/team?ansicht=homepage">Personal → Team → Homepage</a>, Überschriften und Fragen des Formulars <a href="#texte-stellen">weiter unten</a>.</p>'
+        $o .= '<p>Texte, freie Wochen und Ein/Aus stehen im Modul <a href="/personal/team?ansicht=homepage">Personal → Team → Stellen</a>, Überschriften und Fragen des Formulars <a href="#texte-stellen">weiter unten</a>.</p>'
             . '<ul><li><code>[praxisherz_stellen]</code> zeigt die offenen Stellen (mit Angaben für die Jobsuche, z. B. Google) und darunter die Lehrpraxis.</li>'
             . '<li><code>[praxisherz_lehrpraxis]</code> zeigt nur die Lehrpraxis, für eine eigene Seite. Bei den Stellen dann <code>[praxisherz_stellen lehrpraxis="nein"]</code>.</li></ul>'
             . '<p class="muted hp-klein">Alle Angaben und bis zu ' . Bewerbungen::MAX_DATEIEN . ' PDF-Dateien (je höchstens 5 MB) werden im Browser verschlüsselt; WordPress sieht nur Geheimtext. '

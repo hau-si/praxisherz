@@ -419,19 +419,19 @@ $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.
     . ' "vorname": "Max", "nachname": "Mustermann", "grund": "Impfung", "_kienzlefon": {"erstellt_am": "2026-11-26T09:14:00+01:00"}}, "20261126_091400_000001")';
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
-check($rc === 0 && str_contains($o, 'Max Mustermann') && str_contains($o, 'Impfung') && str_contains($o, 'Neu<span class="n">1</span>') && str_contains($o, 'data-anzahl='), 'Anliegen auf der Seite');
+check($rc === 0 && str_contains($o, '<strong>Mustermann, Max</strong>') && preg_match('/data-suche="mustermann, max max mustermann /', $o) === 1 && str_contains($o, 'Impfung') && str_contains($o, 'Neu<span class="n">1</span>') && str_contains($o, 'data-anzahl='), 'Anliegen auf der Seite');
 check(str_contains($o, 'class="vg-zeile grau aktiv"') && str_contains($o, 'href="/telefon/?bereich=neu&amp;id=20261126_091400_000001"'), 'Zeile links, erstes Anliegen gewählt');
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'Anliegen<span class="zaehler" title="neue Anliegen">1</span></a>'), 'Zähler am Knopf Anliegen');
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), '<span class="zaehler"') === false, 'Ohne Recht kein Zähler');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']), '#CODE=403'), 'Erledigen ohne Recht');
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'Erledigt: Max Mustermann, Termin') && str_contains($o, 'value="vorgang-abschluss-zurueck"') && str_contains($o, 'Neu<span class="n">0</span>'), 'Erledigt');
-check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'Max Mustermann'), 'Reiter Erledigt');
+check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'Mustermann, Max'), 'Reiter Erledigt');
 check(str_contains(aufruf($dir, '/telefon/sprachmenue', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']), 'fehlt das Recht'), 'Löschen nur auf der Startseite');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'In den Papierkorb gelegt') && !glob("$dir/daten/kienzlefon/vorgaenge/erledigt/*.enc"), 'In den Papierkorb');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge');
-check(str_contains($o, 'Max Mustermann') && str_contains($o, 'Endgültig löschen') && str_contains($o, 'Wiederherstellen'), 'Reiter Papierkorb');
+check(str_contains($o, 'Mustermann, Max') && str_contains($o, 'Endgültig löschen') && str_contains($o, 'Wiederherstellen'), 'Reiter Papierkorb');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'endgueltig' => '1', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'endgültig gelöscht') && !glob("$dir/daten/kienzlefon/vorgaenge/papierkorb/*"), 'Endgültig gelöscht');
 // Bearbeitung: übernehmen (angemeldeter Benutzer), dringend, Kommentar (verschlüsselt), Zähler-Abfrage.
@@ -741,6 +741,9 @@ $o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', [], 0, $arzt);
 check(str_contains($o, 'Impfung ohne Termin möglich?') && str_contains($o, 'name="kurz" value="Ja, bitte ausstellen"') && str_contains($o, 'Antworten</button>') && !str_contains($o, '>Erledigt</button>') && !str_contains($o, '?bereich=neu"')
     && str_contains($o, 'Anliegen<span class="zaehler" title="neue Anliegen">1</span>'), 'Arzt sieht nur die Rücksprache');
 check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $id], 0, $arzt), 'fehlt das Recht'), 'Arzt erledigt nicht selbst');
+// „Antworten“ ist grün bei der gefragten Ärztin, weiß bei der Admin (dort ist oben schon ein Knopf grün)
+$antw = static fn(string $s): string => preg_match('#<button class="(\w+) mit-icon" type="submit">(?:(?!</button>).)*Antworten</button>#s', $s, $m) === 1 ? $m[1] : '';
+check($antw($o) === 'primary' && $antw(aufruf($dir, '/telefon/?bereich=ruecksprache&id=' . $id, 'vorgaenge', 'admin', [], 0, $personen)) === 'secondary', 'ein grüner Hauptknopf je Person');
 $o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'praxisherz-csrf' => $csrf, 'id' => $id, 'antwort' => 'Ja, gern vormittags'], 0, $arzt);
 check(str_contains($o, ' an admin gesendet: „Ja, gern vormittags“') && str_contains($o, 'Kein Anliegen liegt beim Arzt'), 'Zurückgeschickt');
 check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'praxisherz-csrf' => $csrf, 'id' => $id, 'antwort' => 'x'], 0, $arzt), 'fehlt das Recht'), 'Nur Anliegen zur Rücksprache');
@@ -851,11 +854,11 @@ foreach (['/telefon/einstellungen?b=fax' => ['leitungen', 'Fax-Leitung'], '/tele
 check(str_contains($x, 'aria-current="page"><i class="einst-pkt rot"'), 'Anlage steht: roter Punkt am Reiter');
 $x = aufruf($dir, '/telefon/sprachmenue?b=ws-musik&hochgeladen=1', '', 'admin');
 check(str_contains($x, 'Eigene Wartemusik eingerichtet') && str_contains($x, 'data-b="warteschlange" class="an"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), "'&hochgeladen=1'"), 'nach dem Hochladen der Musik wieder bei der Musik');
-// Handy: ohne ?id= steht die Liste, mit ?id= das Anliegen mit „Zurück zur Liste“
+// Handy: ohne ?id= steht die Liste, mit ?id= das Anliegen mit „Zur Liste“
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)|&amp;id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)/', $o, $mm) === 1, 'Liste ohne gewähltes Anliegen');
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . (($mm[1] ?? '') ?: $mm[2]), 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
-check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zurück zur Liste'), 'Anliegen mit „Zurück zur Liste“');
+check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zur Liste</a>'), 'Anliegen mit „Zur Liste“');
 // Gemerkte Zuordnung der linken Spalte: nur Prüfwert und Kennung, nie Namen
 // (kurz nach einer Änderung am Verzeichnis merkt sich das Modul nichts; ohne die ältere Zeit hinge der Test am Tempo des Rechners)
 foreach (glob("$dir/patienten/*.sqlite") ?: [] as $f) touch($f, time() - 10);

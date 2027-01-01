@@ -213,6 +213,8 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
   .kal-fuss { bottom: 8px; display: flex; align-items: center; gap: 16px; padding: 8px 10px; border-radius: 16px; box-shadow: 0 4px 16px rgba(32, 60, 67, .18); } .kal-fuss p { order: -1; margin: 0; } .kal-fuss button.kal-los { flex: 1; width: auto; min-height: 48px; }
 }
 @media (max-width: 1000px) { .kal-schnell { grid-template-columns: minmax(0, 1fr); } .kal-schnell > .kal-wann, .kal-schnell .kal-knoepfe { grid-column: 1; } .kal-schnell .kal-knoepfe { justify-content: flex-start; flex-wrap: wrap; } }
+/* Mit der Laborliste bricht eher der Titel um, als dass ein Knopf allein in die nächste Zeile rutscht */
+@media (min-width: 901px) { .kal-tag .zeitkopf:has(> .kal-zur-laborliste) h2 { flex: 1 1 200px; } }
 @media (max-width: 900px) {
   main.modul { padding: 20px 16px 40px; } .kal-tag .zeitkopf h2, .kal-woche .zeitkopf h2 { flex-basis: 100%; }
   .kal-wo[class*="sp-"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
@@ -224,6 +226,8 @@ html.kal-gross .kal-gross-fuss { position: sticky; bottom: 0; display: flex; fle
   .kal-wunsch .vg-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; } .kal-wunsch .vg-chips .vg-chip { flex: none; } .kal-wunsch-text { flex-wrap: nowrap; align-items: flex-start; gap: 10px; } .kal-wunsch-text label:not(.vg-chip) { flex: 1 1 0 !important; min-width: 0; } .kal-wunsch-text input { width: 100%; min-width: 0; }
   .kal-z.frei .kal-wer { font-size: 15px; hyphens: auto; } .kal-zahlen-zeile > .kal-verzug-wahl, .kal-zahlen-zeile > .kal-af-knopf { flex: 1 1 0; } .kal-zahlen-zeile > .kal-verzug-wahl > summary, .kal-zahlen-zeile > .kal-af-knopf { justify-content: center; padding-inline: 8px; white-space: nowrap; } .kal-zahlen-zeile > .kal-zahlen { flex: 1 1 100%; }
   .kal-verdeckt { min-height: 147px; } .kal-verdeckt button { flex: 1 1 100%; justify-content: center; } .card.kal-schnell { padding-inline: 14px; } .kal-schnell .kal-knoepfe { justify-content: stretch; flex-wrap: wrap; } .kal-schnell .kal-knoepfe button { flex: 1; }
+  /* Laborliste neben dem Titel, sonst bräuchte der Kopf eine dritte Zeile */
+  .kal-tag .zeitkopf:has(> .kal-zur-laborliste) h2 { order: -2; flex: 1 1 calc(100% - 50px); min-width: 0; max-width: calc(100% - 46px); } .kal-tag .zeitkopf > .kal-zur-laborliste { order: -1; }
   .kal-tag .zeitkopf, .kal-woche .zeitkopf { gap: 6px; } .zeitkopf .kal-datum { flex: 1 1 116px; min-width: 0; max-width: 170px; } .zeitkopf .kal-datum input[type="date"] { width: 100%; min-width: 0; padding: 5px 6px 5px 8px; }
   .kal-zahlen-zeile .kal-verzug-wahl > div { right: auto; left: 0; max-width: calc(100vw - 70px); } .kal-z { gap: 2px 8px; }
   .kal-online > span { min-width: 140px; } .kal-freigabe input[type="time"][name][step] { width: 96px; padding: 5px 6px 5px 8px; }

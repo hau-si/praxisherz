@@ -6,8 +6,8 @@ reihe: 105
 suche: doku diktieren diktat aufgaben empfang danach zu tun gespräch aufnehmen aufnahme automatisch sofort starten wörterliste falsch geschrieben medikament zuordnen haken bestätigung ausschalten mikrofon mitschreiben gesprächsnotiz sprechzimmer anamnese befund therapie prozedere entwurf ki einwilligung sprecher transkript ausprobieren
 programm: /doku/
 symbol: mikrofon
-seiten: /doku/einstellungen#einrichten
-stand: 29.12.2026
+seiten: /doku/einstellungen#einrichten /doku/aufgaben#danach
+stand: 01.01.2027
 ---
 Doku nimmt das Gespräch mit dem Patienten auf und schreibt daraus einen Entwurf für die Akte. Prüfen und übertragen machen immer Sie.
 
@@ -30,7 +30,7 @@ Klicken Sie auf [[Aufnahme starten]]. Fragt der Browser nach dem Mikrofon, erlau
 Nach der Aufnahme erscheinen das Gespräch als Text und der Entwurf mit Anamnese, Befund, Therapie und Prozedere. Vergleichen Sie beides und ändern Sie, was nicht stimmt. Zahlen, die so nicht im Gespräch stehen, sind markiert.
 
 #### In die Akte übertragen
-Setzen Sie den Haken „Ich habe den Entwurf mit dem Gespräch verglichen.“ und klicken Sie auf [[In die Akte übertragen]].
+Setzen Sie den Haken „Ich habe den Entwurf mit dem Gespräch verglichen.“ und klicken Sie auf [[In die Akte]].
 
 > Danach: Der Eintrag geht an den PC, an dem Sie das Gespräch geöffnet haben, und von dort in T2med.
 
@@ -66,7 +66,7 @@ Klicken Sie links auf die Aufnahme und suchen Sie oben den Patienten. Erst danac
 Klicken Sie oben in der Leiste auf die Mülltonne und wählen Sie den richtigen Patienten. Gespräch und Entwurf bleiben erhalten. Nach dem Übertragen geht das nicht mehr.
 
 ## Später weitermachen {#offen}
-Links stehen alle Aufnahmen: unter [[Offen]], was noch nicht übertragen ist, daneben das Übertragene. Alle, die aufnehmen dürfen, sehen diese Liste. Offenes wird 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen.
+Links stehen alle Aufnahmen: unter [[Offen]], was noch nicht übertragen ist, daneben das Übertragene. Alle, die aufnehmen dürfen, sehen diese Liste. Am Handy führt oben [[Offene Aufnahmen]] dorthin. Offenes wird 30 Tage nach der letzten Änderung gelöscht, Übertragenes nach 7 Tagen.
 
 ## Ohne KI {#ohne-ki}
 Gespräch und Entwurf können Sie auch selbst schreiben und übertragen. Hat die KI keinen Entwurf geliefert, klicken Sie auf [[Entwurf schreiben lassen]].

@@ -104,7 +104,7 @@ async function geldIstDa(r, zeile, knopf) {
   await laden();   // auch nach einem Fehler: Vielleicht hat ein anderer PC sie schon bestätigt
 }
 async function perPost(r, knopf) {
-  const antwort = await window.ksRueckfrage(knopf.closest('tr') || knopf, {titel: 'Rechnung ' + r.number + ' per Post versenden?', ja: 'Ja, versenden',
+  const antwort = await window.ksRueckfrage(knopf.closest('tr') || knopf, {titel: 'Rechnung ' + r.number + ' per Post verschicken?', ja: 'Ja, verschicken',
     zeilen: [['Patient', r.patient || ''], ['Betrag', euro(r.invoice_cents)], ['Folge', 'Die Rechnung geht über Letterxpress in die Post. Das geht nur einmal.']]});
   if (antwort) window.ksVerschicken({aktion: 'vorgaenge_post', daten: {invoice_id: r.id}, was: 'per Post', posten: [{id: r.id, nummer: r.number}], kopf: {'X-Praxisherz-Csrf': SUITE_CSRF}});
 }
@@ -169,27 +169,29 @@ function akteMarke(td, r) {
 }
 /** Haken „in T2med gebucht“ sofort setzen, zurück über „Rückgängig“ (Meldung unten, Strg + Z). */
 let buchtGerade = false, buchenRuhe = 0;
-async function buchen(rechnungen, text, zeile = -1) {
+const abgehakt = l => l.length === 1 ? 'Rechnung ' + l[0].number + ' abgehakt.' : l.length + ' Rechnungen abgehakt.';
+async function buchen(rechnungen, text, zeile = -1, done = true) {   // done: false entfernt den Haken
   // Nach dem Haken rückt die nächste Rechnung an dieselbe Stelle: Der zweite Klick eines Doppelklicks darf sie nicht mit abhaken.
   if (buchtGerade || performance.now() < buchenRuhe) return;
   buchtGerade = true;
   let ids;
-  try { ids = (await api('vorgaenge_done', {ids: rechnungen.map(r => r.id), done: true})).ids; } catch (e) { meldung(e.message); return; } finally { await laden(); buchtGerade = false; buchenRuhe = performance.now() + 400; }
+  try { ids = (await api('vorgaenge_done', {ids: rechnungen.map(r => r.id), done})).ids; } catch (e) { meldung(e.message); return; } finally { await laden(); buchtGerade = false; buchenRuhe = performance.now() + 400; }
   // Mit der Tastatur weiter: Fokus auf den Haken, der jetzt an dieser Stelle steht.
   if (BUCHEN && zeile >= 0) { const reihen = $('vg-body').rows; reihen[Math.min(zeile, reihen.length - 1)]?.querySelector('.ib.haupt')?.focus({preventScroll: true}); }
+  if (!ids.length && !done) { meldung('Nichts geändert: Die Haken sind schon entfernt (vermutlich an einem anderen PC).'); return; }
   if (!ids.length) { meldung('Nichts abgehakt: Das ist schon abgehakt oder storniert (vermutlich an einem anderen PC).'); return; }
-  window.Praxisherz.rueckgaengig(text, async () => { try { await api('vorgaenge_done', {ids, done: false}); } catch (e) { meldung(e.message); } await laden(); });
+  window.Praxisherz.rueckgaengig(typeof text === 'function' ? text(rechnungen.filter(r => ids.map(String).includes(String(r.id)))) : text, async () => { try { await api('vorgaenge_done', {ids, done: !done}); } catch (e) { meldung(e.message); } await laden(); });
 }
 /** In „Noch in T2med buchen“: die angehakten Zeilen; ohne Auswahl alle außer „Bitte prüfen“ (die kämen nach dem Abhaken nicht von selbst zurück). */
 const gewaehlt = () => sichtbar().filter(r => auswahl.has(r.id));
 const alleBuchbar = () => { const l = sichtbar().filter(r => r.can_done); return l.some(r => !pruefen(r)) ? l.filter(r => !pruefen(r)) : l; };
 async function alleBuchen(knopf) {
   const wahl = gewaehlt();       // bewusst einzeln angehakt: ein Klick genügt, zurück geht es über „Rückgängig“
-  if (wahl.length) return buchen(wahl, wahl.length === 1 ? 'Rechnung ' + wahl[0].number + ' abgehakt.' : wahl.length + ' Rechnungen abgehakt.');
+  if (wahl.length) return buchen(wahl, abgehakt(wahl));
   const rows = alleBuchbar(); if (!rows.length) return;
   const ja = await window.ksRueckfrage(knopf.parentElement, {titel: rows.length === 1 ? 'Diese Rechnung abhaken?' : 'Alle ' + rows.length + ' Rechnungen abhaken?', ja: 'Ja, abhaken',
     zeilen: [['Folge', 'Sie gelten als in T2med gebucht und stehen nicht mehr in dieser Liste. In T2med selbst ändert sich nichts.']]});
-  if (ja) await buchen(rows, rows.length === 1 ? 'Rechnung ' + rows[0].number + ' abgehakt.' : rows.length + ' Rechnungen abgehakt.');
+  if (ja) await buchen(rows, abgehakt(rows));
 }
 const pruefen = r => !!(r.laut_t2med && r.laut_t2med.pruefen);
 /** Was die letzte Datensicherung zu dieser Rechnung sagt. */
@@ -223,6 +225,20 @@ function buchenAnsicht(rows) {
   alle.hidden = !wahl && rows.length < 2; alle.lastElementChild.textContent = (wahl ? 'Angehakte' : sucht ? 'Gefundene' : 'Alle') + ' abhaken (' + (wahl || n) + ')';
   $('vg-empty').textContent = sucht && data.items.length ? 'Keine passende Rechnung.' : 'Alles gebucht: Zu jeder bezahlten T2med-Rechnung ist der Haken gesetzt.';
 }
+/** Knöpfe zur Auswahl: nur, solange dafür passende Zeilen angehakt sind. Es zählt, was auch zu sehen ist. */
+const gebucht = () => gewaehlt().filter(r => r.done_date), ungebucht = () => gewaehlt().filter(r => !r.done_date);
+function auswahlKnoepfe() {
+  for (const [id, text, n] of [['vg-done', 'Abhaken', ungebucht().length], ['vg-undone', 'Haken entfernen', gebucht().length]]) { $(id).hidden = !data.rights.paid || !n; $(id).textContent = text + ' (' + n + ')'; }
+}
+/** Leere Liste: Liegt es an Suche oder Filter, steht das da, mit einem Knopf für den größten erlaubten Zeitraum. */
+function leerText(rows) {
+  const sucht = $('vg-search').value.trim() !== '' || kind !== 'alle' || pay !== 'alle' || status !== 'alle';
+  $('vg-empty').textContent = sucht && data.period ? 'Kein Vorgang passt zu Suche und Filtern (' + data.period.label + ').' : 'Keine Vorgänge in diesem Zeitraum.';
+  const ziel = data.rights.periods ? 'jahr' : 'woche', kasten = $('vg-weiter');
+  kasten.hidden = BUCHEN || !sucht || rows.length > 0 || !data.period || art === ziel;
+  kasten.firstElementChild.textContent = ziel === 'jahr' ? 'Im ganzen Jahr suchen' : 'In der ganzen Woche suchen';
+  kasten.firstElementChild.onclick = () => { art = ziel; laden(); };
+}
 function zeigen() {
   chips($('vg-art'), ARTEN.filter(([id]) => data.rights.periods || (id !== 'monat' && id !== 'jahr')), art, id => { art = id; laden(); });
   chips($('vg-pay'), PAYS, pay, id => { pay = id; zeigen(); });
@@ -237,7 +253,7 @@ function zeigen() {
     if (BUCHEN && pruefen(r) && !abschnitt) { abschnitt = true; const z = el('tr', '', 'vg-pruefen'), t = el('th', 'Bitte prüfen: In T2med mit anderem Betrag, nicht gefunden oder nicht eindeutig'); t.colSpan = data.buchhaltung ? 9 : 8; t.scope = 'colgroup'; z.append(t); body.append(z); }
     summe += r.invoice_cents; paid += r.paid_cents;
     const tr = el('tr', '', r.status === 'storniert' ? 'vg-storno' : '');
-    const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); if (BUCHEN) buchenAnsicht(sichtbar()); }; c0.append(cb); }
+    const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); if (BUCHEN) buchenAnsicht(sichtbar()); else auswahlKnoepfe(); }; c0.append(cb); }
     const status_td = el('td'); if (r.method) status_td.append(mitSymbol(el('span', ZAHLUNG[r.method] || '', 'vg-zahlung'), ZAHL_SYMBOL[r.method]), ' '); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' || r.laut_t2med === true ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
     if (r.t2med_hinweis) status_td.append(' ', el('span', r.t2med_hinweis, 'muted small'));
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
@@ -263,10 +279,11 @@ function zeigen() {
     body.append(tr);
   }
   $('vg-empty').hidden = rows.length > 0;
+  leerText(rows);
   $('vg-label').textContent = data.period ? data.period.label : '';
   $('vg-sum').textContent = rows.length + ' Vorgänge · Rechnungsbetrag ' + euro(summe) + ' · davon bezahlt (ohne Storno) ' + euro(paid);
   const q = new URLSearchParams({art, date: $('vg-date').value, kind, pay}); $('vg-export').href = BASE + 'vorgaenge-export.php?' + q;
-  $('vg-export').hidden = !data.rights.export; $('vg-done').hidden = $('vg-undone').hidden = !data.rights.paid;
+  $('vg-export').hidden = !data.rights.export; auswahlKnoepfe();
   $('vg-all').hidden = !data.rights.paid;
   if (BUCHEN) buchenAnsicht(rows);
 }
@@ -292,13 +309,10 @@ $('vg-prev').onclick = () => schieben(-1); $('vg-next').onclick = () => schieben
 $('vg-today').onclick = () => { $('vg-date').value = heute(); laden(); };
 $('vg-date').onchange = () => laden(); $('vg-search').addEventListener('input', zeigen);
 $('vg-all').onchange = () => { auswahl = new Set(); if ($('vg-all').checked) for (const r of sichtbar()) if (r.can_done) auswahl.add(r.id); zeigen(); };
-async function abhaken(flag) {
-  if (!auswahl.size) { meldung('Bitte zuerst T2med-Rechnungen auswählen.'); return; }
-  try { await api('vorgaenge_done', {ids: [...auswahl], done: flag}); await laden(); } catch (e) { meldung(e.message); }
-}
 window.ksRueckPruefen(text => meldung(text));   // Versand, dessen Ergebnis vor dem Seitenwechsel niemand mehr sah
 $('vg-druck').onclick = () => window.print();
 $('vg-alle').onclick = () => alleBuchen($('vg-alle'));
-$('vg-done').onclick = () => abhaken(true); $('vg-undone').onclick = () => abhaken(false);
+$('vg-done').onclick = () => { const wahl = ungebucht(); if (wahl.length) buchen(wahl, abgehakt); };
+$('vg-undone').onclick = () => { const wahl = gebucht(); if (wahl.length) buchen(wahl, l => l.length === 1 ? 'Haken bei Rechnung ' + l[0].number + ' entfernt.' : l.length + ' Haken entfernt.', -1, false); };
 // ?tag=JJJJ-MM-TT: aus der Übersicht des Patienten an den Tag der Rechnung
 { const tag = new URLSearchParams(location.search).get('tag') || ''; $('vg-date').value = /^\d{4}-\d{2}-\d{2}$/.test(tag) ? tag : ''; if (!$('vg-date').value) $('vg-date').value = heute(); laden(); }

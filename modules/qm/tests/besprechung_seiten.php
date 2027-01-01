@@ -134,7 +134,7 @@ foreach (['?b[]=1', '?b=999', '?b=x', '?neu[]=1', '?r[]=x', '?r=abschluss-1;', '
 
 // ---- Knopfleiste: „Rückmeldungen“ = Patientenbefragung und Fehler und Beschwerden -------------------------------------------------------
 $leiste = static function (string $o): array { preg_match('/<nav class="start-tools[^>]*>(.*?)<\/nav>/s', $o, $m); preg_match_all('/<a [^>]*href="([^"]*)"[^>]*>(?:<svg.*?<\/svg>)?([^<]*)/s', $m[1] ?? '', $n); return array_combine($n[2], $n[1]); };
-check($leiste($seite('/qm/fehler', 'ben', 'lesen')) === ['Meine Lesemappe' => '/qm/', 'Handbuch' => '/qm/handbuch', 'Teambesprechung' => '/qm/besprechung', 'Rückmeldungen' => '/qm/fehler', 'Kühlschrank' => '/qm/kuehlschrank'], 'ohne „befragung“: gleich das Fehlerbuch: ' . json_encode($leiste($seite('/qm/fehler', 'ben', 'lesen'))));
+check($leiste($seite('/qm/fehler', 'ben', 'lesen')) === ['Start' => '/qm/', 'Handbuch' => '/qm/handbuch', 'Teambesprechung' => '/qm/besprechung', 'Rückmeldungen' => '/qm/fehler', 'Kühlschrank' => '/qm/kuehlschrank'], 'ohne „befragung“: gleich das Fehlerbuch: ' . json_encode($leiste($seite('/qm/fehler', 'ben', 'lesen'))));
 check(!str_contains($seite('/qm/fehler', 'ben', 'lesen'), 'unter-reiter') && str_contains($seite('/qm/befragung', 'ben', 'lesen'), '#CODE=403'), 'wer nur eines darf, sieht nur das');
 $alles = 'lesen,befragung,kuehlschrank,fehlerbuch';
 foreach (['/qm/befragung', '/qm/fehler'] as $u) {

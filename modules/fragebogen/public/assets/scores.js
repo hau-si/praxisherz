@@ -354,7 +354,7 @@
       if (stand.patient.ablegbar && neu.length) {
         // Antwort von T2med beim letzten Mal ungeklärt: erst nachsehen, sonst steht es doppelt in der Akte
         var offen = neu.filter(function (z) { return z.unklar; }), unklar = offen.length > 0;
-        var ab = unklar ? knopf('Nein, erneut schreiben', 'secondary', 'hoch') : knopf('In T2med ablegen (' + neu.length + ')', 'primary', 'hoch');
+        var ab = unklar ? knopf('Nein, erneut schreiben', 'secondary', 'hoch') : knopf('In die Akte (' + neu.length + ')', 'primary', 'hoch');
         if (unklar) {
           liste.appendChild(el('p', '', 'Steht der Eintrag in T2med? Ob T2med gespeichert hat, ist nicht sicher. Bitte in der Akte nachsehen, sonst steht es dort doppelt.'));
           var da = knopf('Ja', 'secondary', 'haken');
@@ -393,7 +393,7 @@
         t.appendChild(el('strong', '', z.nachname + (z.vorname ? ', ' + z.vorname : '')));
         t.appendChild(el('small', '', D.geri.titel + ' vom ' + tagDe(z.zeit) + (z.nummer ? '' : ' · bitte in T2med öffnen')));
         b.appendChild(t); b.disabled = !z.nummer;
-        // Patient gilt ab jetzt im Tab (auch für die anderen Module); in seiner Mappe steht „In T2med ablegen“
+        // Patient gilt ab jetzt im Tab (auch für die anderen Module); in seiner Mappe steht „In die Akte“
         b.addEventListener('click', function () {
           window.Praxisherz.patient.oeffnen({quelle: 'telefonbuch', vorname: z.vorname, nachname: z.nachname, geburtsdatum: z.geburtsdatum, nummer: z.nummer});
           history.replaceState(null, '', basis + '/scores');
@@ -602,7 +602,7 @@
           api('speichern', {patient: patientRef(), score: s.id, antworten: antworten, kommentar: kommentar}).then(function (j) {
             schliessen();
             uebernehmen(j);
-            meldung('„' + s.titel + '“ liegt in der Mappe.' + (j.patient.t2med ? ' Mit „In T2med ablegen“ kommt es in die Akte.' : ''), true, document.getElementById('sc-mappe'));
+            meldung('„' + s.titel + '“ liegt in der Mappe.' + (j.patient.t2med ? ' Jetzt noch „In die Akte“ anklicken.' : ''), true, document.getElementById('sc-mappe'));
           }).catch(function (e) { merken.disabled = false; meldung(e.message, false, leiste); });
         });
         leiste.appendChild(merken);

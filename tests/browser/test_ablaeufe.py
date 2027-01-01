@@ -377,7 +377,7 @@ class Ablaeufe(unittest.TestCase):
         pg.get_by_role('button', name='Rückgängig').click()
         pg.locator('.notice', has_text='Zurückgenommen').wait_for()
         self.assertEqual(neu(pg), vorher)
-        pg.locator('.vg-zeile', has_text='Erika Musterfrau').filter(has_text='E-Mail').first.click()
+        pg.locator('.vg-zeile', has_text='Musterfrau, Erika').filter(has_text='E-Mail').first.click()
         pg.wait_for_load_state('networkidle')
         pg.locator('.tf-aktionen button', has_text='Erledigt').first.click()
         pg.locator('.notice', has_text='Erledigt: Erika Musterfrau, E-Mail').wait_for()
@@ -554,6 +554,16 @@ class Ablaeufe(unittest.TestCase):
             self.assertLessEqual(b['x'] + b['width'], 391)
         self.assertGreater(len({round(b['y']) for b in boxen}), 1)       # umbrochen statt verdeckt
         self.assertEqual({round(b['height']) for b in boxen}, {40})
+        # Leiste mit „+“: am Handy ohne Wischen zu sehen, auch wenn ein weiterer Knopf (Warteliste) dazukommt
+        pg = self.seite('module', '/kalender/', 390)
+        leiste = pg.locator('main .seitenkopf .start-tools')
+        for weiterer in (False, True):
+            if weiterer:
+                leiste.evaluate("l => { const a = l.querySelector('a[data-nur-symbol]').cloneNode(true); a.removeAttribute('data-nur-symbol'); "
+                                "a.append(' Warteliste lang'); l.prepend(a); }")
+            b = leiste.locator('a.ib.haupt').bounding_box()
+            self.assertLessEqual(b['x'] + b['width'], 390)
+        self.assertLess(leiste.locator('a[data-nur-symbol]').bounding_box()['width'], 45)
         self.assertEqual(self.fehler, [])
 
     def test_dokumente_ki_text_rueckgaengig(self):

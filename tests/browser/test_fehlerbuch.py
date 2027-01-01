@@ -161,6 +161,15 @@ class Fehlerbuch(unittest.TestCase):
             for u in ('', '?e=700005', '?ansicht=team', '?stand=erledigt', '/druck', '/team'):
                 s.goto(self.url + u)
                 self.breite(s, f'{breite} {u}')
+            s.goto(self.url + '?neu=1')                      # „Ohne meinen Namen“ steht ganz in der Karte
+            text, karte = s.get_by_text('Ihr Name wird dann nirgends gespeichert.').bounding_box(), s.locator('.fe-rechts').bounding_box()
+            self.assertLessEqual(text['x'] + text['width'], karte['x'] + karte['width'], breite)
+            self.assertGreater(text['width'], 60, breite)
+            s.goto(self.url.replace('/fehler', '/brett'))    # Stift und Papierkorb der Mitteilung ganz in der Karte
+            rechts = s.locator('.fe-rechts').bounding_box()
+            for knopf in s.locator('.fe-rechts .ib:visible').all():
+                kasten = knopf.bounding_box()
+                self.assertLessEqual(kasten['x'] + kasten['width'], rechts['x'] + rechts['width'], breite)
             s.close()
 
 

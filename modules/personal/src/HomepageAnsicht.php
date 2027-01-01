@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzPersonal;
 
 /**
- * Team → Homepage (Entwurf C, Wahl des Nutzers 22.12.2026): links Stellen und Lehrplätze mit Schalter und Zahl neuer Bewerbungen, in der Mitte
+ * Team → Stellen (Entwurf C, Wahl des Nutzers 22.12.2026): links Stellen und Lehrplätze mit Schalter und Zahl neuer Bewerbungen, in der Mitte
  * Text | E-Mails | Wochen (nur Lehrplätze), rechts die Vorschau (läuft beim Tippen mit, personal.js). Stellen nur mit dem Recht „bewerbungen“,
  * Lehrplätze nur mit „akte“. Adressen: `?w=block|famulatur|pj|s<id>|neu|verdacht`, `&r=mails|wochen`, `&m=<E-Mail>`, `&vorlage=<Vorlage>` (nur neu).
  */

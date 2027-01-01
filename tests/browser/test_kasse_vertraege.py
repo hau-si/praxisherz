@@ -317,6 +317,77 @@ class KasseVertraege(unittest.TestCase):
         expect(pg.locator('#vg-body tr', has_text='RE2026-0103')).to_contain_text('nicht abgehakt')
         self.assertEqual(self.fehler, [])
 
+    def test_auswahl_und_suche(self):
+        # Knöpfe zur Auswahl nur, solange etwas angekreuzt ist; jede Sammelaktion meldet, was sie getan hat, und lässt sich zurücknehmen
+        with contextlib.closing(self.db()) as db:
+            bezahlt = db.execute("SELECT paid_at FROM payments WHERE t2med_invoice='RE2026-0103'").fetchone()[0]
+        tag = datetime.datetime.fromtimestamp(bezahlt, PRAXIS)
+        for breite in (1440, 390):
+            pg = self.seite('/kasse/vorgaenge?tag=' + tag.strftime('%Y-%m-%d'), breite)
+            zeile, ab, weg = pg.locator('#vg-body tr', has_text='RE2026-0103'), pg.locator('#vg-done'), pg.locator('#vg-undone')
+            expect(zeile).to_be_visible()
+            expect(ab).to_be_hidden()
+            expect(weg).to_be_hidden()
+            oben = pg.locator('#vg-table').bounding_box()['y']
+            zeile.get_by_role('checkbox').check()
+            expect(ab).to_have_text('Abhaken (1)')
+            expect(weg).to_be_hidden()
+            self.assertEqual(pg.locator('#vg-table').bounding_box()['y'], oben)     # die Liste rückt beim ersten Kreuz nicht weg
+            self.bild(pg, f'auswahl-{breite}')
+            ab.click()
+            meldung = pg.locator('.zieh-meldung')
+            expect(meldung).to_contain_text('Rechnung RE2026-0103 abgehakt.')
+            expect(zeile).to_contain_text('✓ gebucht')
+            pg.wait_for_timeout(500)
+            zeile.get_by_role('checkbox').check()
+            expect(weg).to_have_text('Haken entfernen (1)')
+            self.assertEqual(pg.locator('#vg-table').bounding_box()['y'], pg.evaluate('''() => { const t = document.querySelector('#vg-table');
+                document.querySelector('#vg-undone').hidden = true; const y = t.getBoundingClientRect().top; document.querySelector('#vg-undone').hidden = false; return y; }'''))
+            expect(ab).to_be_hidden()
+            weg.click()
+            expect(meldung).to_contain_text('Haken bei Rechnung RE2026-0103 entfernt.')
+            expect(zeile).to_contain_text('nicht abgehakt')
+            meldung.get_by_role('button', name='Rückgängig').click()
+            expect(zeile).to_contain_text('✓ gebucht')
+            pg.wait_for_timeout(500)
+            zeile.get_by_role('checkbox').check()
+            weg.click()
+            expect(zeile).to_contain_text('nicht abgehakt')
+            # Was ein Filter ausblendet, zählt nicht mit
+            pg.wait_for_timeout(500)
+            zeile.get_by_role('checkbox').check()
+            pg.locator('#vg-search').fill('gibtesnicht')
+            expect(ab).to_be_hidden()
+            expect(pg.locator('#vg-empty')).to_contain_text('Kein Vorgang passt zu Suche und Filtern (')
+            self.bild(pg, f'suche-leer-{breite}')
+            pg.get_by_role('button', name='Im ganzen Jahr suchen').click()
+            expect(pg.locator('#vg-art [aria-current]')).to_have_text('Jahr')
+            expect(pg.locator('#vg-search')).to_have_value('gibtesnicht')
+            expect(pg.locator('#vg-weiter')).to_be_hidden()
+            pg.locator('#vg-search').fill('RE2026-0103')
+            expect(zeile).to_be_visible()
+            self.assertEqual(self.fehler, [])
+
+    def test_leistungen_suche_und_plus(self):
+        pg = self.seite('/kasse/igel')
+        expect(pg.locator('#cat-suche')).to_have_count(0)          # erst ab zehn Leistungen
+        pg.locator('#catalog-box table').get_by_role('button', name='bearbeiten').first.click()
+        pg.locator('#cat-neu').click()
+        expect(pg.locator('#cat-label')).to_be_focused()
+        expect(pg.locator('#cat-label')).to_have_value('')
+        pg.locator('#cat-label').fill('Angefangen')
+        pg.locator('#cat-neu').click()
+        expect(pg.locator('#cat-label')).to_have_value('Angefangen')   # Getipptes bleibt
+        pg.evaluate('''() => { const s = catalogData.services[0]; renderCatalog({...catalogData, services: [...catalogData.services,
+            ...Array.from({length: 10}, (_, i) => ({...s, id: 'neu' + i, label: 'Probe ' + i}))]}); }''')
+        pg.locator('#cat-suche').fill('probe 3')
+        expect(pg.locator('#catalog-box table tr:visible')).to_have_count(2)
+        self.bild(pg, 'leistungen-suche')
+        pg.evaluate('() => renderCatalog(catalogData)')
+        expect(pg.locator('#cat-suche')).to_have_value('probe 3')
+        expect(pg.locator('#catalog-box table tr:visible')).to_have_count(2)
+        self.assertEqual(self.fehler, [])
+
     def test_rueckgaengig_verdeckt_keinen_versand(self):
         # Ein Brief wartet unten mit „Rückgängig“; die Meldung nach dem Abhaken steht darüber und verdeckt seinen Knopf nicht
         for breite in (1440, 390):
@@ -359,6 +430,14 @@ class KasseVertraege(unittest.TestCase):
         expect(pg.locator('#vg-body tr')).to_have_count(2)
         self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), 390)
         self.bild(pg, 'buchen-390')
+
+    def test_leistungen_tablet(self):
+        """Stift und Papierkorb jeder Leistung sind auch am Tablet ganz zu sehen."""
+        for breite in (820, 1024):
+            pg = self.seite('/kasse/igel', breite)
+            pg.locator('.leistungen td.knoepfe').first.wait_for()
+            self.assertTrue(pg.evaluate('''() => { const k = document.querySelector('.leistungen').closest('.card').getBoundingClientRect().right;
+              return [...document.querySelectorAll('.leistungen td.knoepfe button')].every((b) => b.getBoundingClientRect().right <= k); }'''), breite)
 
 
 if __name__ == '__main__':

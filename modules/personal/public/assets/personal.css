@@ -82,6 +82,7 @@ label.check + .pe-felder, .pe-felder + .pe-felder { margin-top: 20px; }
 .pe-zeile { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .pe-zeile label input[data-pe-prozent] { width: 90px; display: inline-block; margin: 0 6px; }
 .pe-zeile { margin: 12px 0 0; }
+.pe-zeile .pe-neben { padding-bottom: 9px; font-size: 14px; }
 .pe-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 0; }
 .pe-knoepfe form.inline { margin: 0; }
 details.pe-gefahr { margin-top: 20px; }
@@ -824,7 +825,7 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
 }
 @media (max-width: 1200px) { .pe td .tag { display: inline-block; } }
 
-/* Team → Homepage (Entwurf C): Liste | Text, E-Mails, Wochen | Vorschau */
+/* Team → Stellen (Entwurf C): Liste | Text, E-Mails, Wochen | Vorschau */
 .pe-hp { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 .pe-hp > .card { margin: 0; }
 .pe-hpbreit { grid-column: 2 / -1; }

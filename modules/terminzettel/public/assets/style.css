@@ -60,6 +60,7 @@ button.klein { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 
 /* Einrichtung in Schritten; Bausteine mit Schalter (Entwurf B, 19.12.2026) */
 details.tz-einr { margin: 0 0 14px; }
+.tz-gitter + details.tz-einr { margin-top: 16px; }
 details.tz-einr > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 details.tz-einr > summary::-webkit-details-marker { display: none; }
 details.tz-einr > summary h2 { margin: 0; }

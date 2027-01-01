@@ -6,8 +6,8 @@ reihe: 50
 suche: in die akte gdt karteikarte anlass übernehmen neue patienten neupatient aufnahmebogen zweitbesuch quartal versicherung kalender termin termine vergeben akuttermin akutzeiten akutsprechstunde terminzeiten eintragen einschieben online buchen online-buchung telefonmenü am telefon buchen selbst buchen taste anrufer bucht homepage besondere wochen quartalsanfang quartalsende vor dem urlaub nach dem urlaub terminlink patient wählt selbst warteliste vormerken wartezeit wartet höchstens frühestens ab noch aktuell arzt fällt aus krank absagen telefonliste terminerinnerung erinnern sms automatischer anruf automatisch anrufen t2med sperren
 programm: /kalender/
 symbol: kalender
-seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/warteliste#warteliste /kalender/einstellungen#akutzeiten /kalender/laborliste#laborliste /kalender/labor#laborwerte
-stand: 31.12.2026
+seiten: /kalender/vergeben#termin-vergeben /kalender/links#terminlink /kalender/ausfall#arzt-faellt-aus /kalender/telefonliste#arzt-faellt-aus /kalender/warteliste#warteliste /kalender/einstellungen#akutzeiten /kalender/laborliste#laborliste /kalender/labor#laborwerte /kalender/jahr#jahr /kalender/zahlen#zahlen /kalender/klaeren#termine-klaeren
+stand: 01.01.2027
 ---
 Jeder Abschnitt ist eine Aufgabe mit wenigen Schritten. Lesen Sie nur, was Sie gerade brauchen. Zuerst kommen die Akutzeiten: Ohne sie gibt es nichts zu vergeben.
 
@@ -362,7 +362,7 @@ Klicken Sie auf [[Rechnung und Zahlung]]. Der Patient zahlt gleich mit Karte ode
 Die Liste zeigt, wer zur Blutabnahme kommt und was zusätzlich gewünscht ist.
 
 #### Öffnen
-Klicken Sie an einer Blutabnahme auf [[Laborliste für diesen Tag]] oder suchen Sie links nach „Laborliste“. Zuerst sehen Sie den nächsten Praxistag.
+Klicken Sie oben neben dem Datum auf den Tropfen [[Laborliste für den nächsten Praxistag]]. Zeigt der Kalender einen anderen Tag als heute, öffnet der Tropfen die Liste für diesen Tag. Er fehlt, solange es keine Terminart zur Blutabnahme gibt.
 
 #### Abhaken
 Haken Sie links ab, was vorbereitet ist. Ändert sich der Wunsch danach, ist der Haken wieder weg.

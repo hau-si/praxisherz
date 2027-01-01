@@ -24,7 +24,7 @@ ob_start();
 <div id="tab-panels"></div>
 <div id="sections" hidden></div>
 <?php if (Suite::isAdmin()): // Überblick, Arbeitsplätze und Drucker sind Sache der Admins ?>
-<section class="card settings-card" id="s-checklist" data-symbol="checkliste"><h2>Einrichtung <span class="tag" id="checklist-tag" hidden></span></h2><p class="muted">Diese Schritte sind nur einmal nötig, geordnet nach dem Ort, an dem sie erledigt werden. Ein Klick auf einen Punkt öffnet die passende Einstellung.</p><div id="checklist"></div></section>
+<section class="card settings-card" id="s-checklist" data-symbol="checkliste"><h2>Einrichtung <span class="tag" id="checklist-tag" hidden></span></h2><p class="muted">Diese Schritte sind nur einmal nötig. Ein Klick auf einen Punkt öffnet die passende Einstellung.</p><div id="checklist"></div></section>
 <section class="card settings-card" id="s-clients"><h2>Arbeitsplätze</h2>
 <p>Den Starter, mit dem T2med die Kasse öffnet, das Zertifikat von Praxisherz und die Drucker „vKasse“ und „vBriefversand“ richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (Einrichtung → Arbeitsplätze). Ein Paket für alle Module.</p>
 <p class="row-buttons"><a class="button primary" href="/hilfe/arbeitsplatz#paket" target="_top">Paket für Arbeitsplätze</a></p>

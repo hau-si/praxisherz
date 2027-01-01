@@ -15,7 +15,7 @@
     const titel = form.querySelector('input[name="titel"]'), r = form.querySelector('input[name="art"]:checked');
     if (titel && r) titel.placeholder = r.dataset.vorgabe || 'z. B. Praxis am Freitag geschlossen';
     const hinweis = form.querySelector('.hp-vorgabe');
-    if (hinweis && r) hinweis.textContent = r.dataset.vorgabe ? '(leer = „' + r.dataset.vorgabe + '“)' : '(optional)';
+    if (hinweis && r) hinweis.textContent = r.dataset.vorgabe ? '(leer = „' + r.dataset.vorgabe + '“)' : '(freiwillig)';
   }
 
   async function vorschauLaden() {

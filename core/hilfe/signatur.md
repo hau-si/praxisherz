@@ -3,11 +3,11 @@ titel: Signatur: am Pad unterschreiben
 kurz: Vertrag, Aufklärung oder Datenschutzerklärung am Unterschriftenpad unterschreiben lassen und Texte anpassen.
 gruppe: Im Praxisalltag
 reihe: 80
-suche: signatur unterschrift unterschreiben unterschriftenpad pad vertrag igel-vertrag aufklärung datenschutz einwilligung datenschutzerklärung patient dokument vorlage text ändern editor pdf stiftdaten biometrisch schriftgutachten gutachten nachweis bestritten
+suche: signatur unterschrift unterschreiben unterschriftenpad pad vertrag igel-vertrag aufklärung datenschutz einwilligung datenschutzerklärung patient dokument vorlage text ändern editor pdf stiftdaten biometrisch schriftgutachten gutachten nachweis bestritten vorgang vorgänge finden suchen nicht in der akte unterschriebenes ansehen
 programm: /signatur/
 symbol: unterschrift
-seiten: /signatur/editor#vorlage /signatur/einstellungen#stiftdaten
-stand: 30.12.2026
+seiten: /signatur/editor#vorlage /signatur/einstellungen#stiftdaten /signatur/vorgaenge#finden
+stand: 01.01.2027
 ---
 Der Patient liest das Dokument auf dem Pad und unterschreibt dort. Das fertige PDF kommt in die Akte in T2med. Sie öffnen das links mit [[Signatur]].
 
@@ -30,6 +30,16 @@ Der Patient blättert am Pad, unterschreibt und tippt auf „OK“. Links sehen 
 > Danach: Der Vorgang steht unter „Erledigt“. Das PDF liegt in T2med.
 
 > Klappt nicht: Steht oben, dass ein Dokument noch nicht in der Akte ist? Klicken Sie daneben auf [[Ansehen]]. In der Zeile steht der Grund. Mit [[Erneut ablegen]] schicken Sie das PDF noch einmal los.
+
+## Früheres Dokument finden {#finden}
+
+#### Suchen
+Klicken Sie auf [[Vorgänge]] und wählen Sie oben den Zeitraum. Tippen Sie den Namen oder das Dokument in das Suchfeld.
+
+#### Ansehen oder drucken
+Das Auge öffnet das unterschriebene PDF, daneben steht der Knopf zum Drucken.
+
+> Gut zu wissen: In der Zeile steht, ob das Dokument schon in T2med liegt. Steht dort „Nicht in der Akte“, lesen Sie den Grund darunter.
 
 ## Text eines Dokuments ändern {#vorlage}
 

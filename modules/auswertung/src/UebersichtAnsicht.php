@@ -8,7 +8,7 @@ namespace PraxisherzAuswertung;
  */
 final class UebersichtAnsicht extends Ansicht {
     /** Gruppe → [Name, Symbol, Satz] in der Reihenfolge der Karte */
-    private const PRUEFEN = ['nachtrag' => ['Nachtrag', 'plus', 'Ziffer vergessen oder andere Ziffer'], 'pruefen' => ['Bitte prüfen', 'suche', 'Diagnose fehlt oder nur Verdacht'],
+    private const PRUEFEN = ['nachtrag' => ['Nachtrag', 'plus', 'Nicht eingetragen oder andere Ziffer?'], 'pruefen' => ['Bitte prüfen', 'suche', 'Diagnose fehlt oder nur Verdacht'],
         'gestrichen' => ['Wird gestrichen', 'warnung', 'Geht so nicht zusammen'], 'potenzial' => ['Potenziale', 'stern', 'Vorsorge, Geriatrie, DMP, Neues']];
     private const MONATE = ['', 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     private const WOCHE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];

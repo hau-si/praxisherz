@@ -1,5 +1,12 @@
 # Release-Notizen Doku (Modul `doku`)
 
+## 0.1.1-beta.1
+
+- Am Handy und am Tablet hochkant führt oben „Offene Aufnahmen“ direkt zur Liste.
+- Der Knopf „Aufgaben“ zeigt, wie viele Aufgaben am Empfang offen sind.
+- Der Knopf zum Übertragen heißt jetzt „In die Akte“, mit demselben Symbol wie in Dokumente und Telefon.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0
 
 - **Erste Endversion**, gleicher Stand wie 0.1.0-beta.5. Gespräch aufnehmen oder diktieren, als Text lesen, von der KI einen Entwurf mit Anamnese, Befund, Therapie und Prozedere bekommen, prüfen und in die Akte übertragen. Dazu Wörterliste und „Danach zu tun“ für den Empfang.

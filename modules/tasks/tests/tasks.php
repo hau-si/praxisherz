@@ -42,6 +42,9 @@ $kasse = Aufgaben::speichern(0, ['titel' => 'Kasse zählen', 'ziel' => "platz:$e
 $bestand = Aufgaben::speichern(0, ['titel' => 'Impfstoffbestand zählen', 'ziel' => "funktion:$impf", 'intervall' => 'woche']);
 $quartal = Aufgaben::speichern(0, ['titel' => 'Impfdokumentation prüfen', 'ziel' => "funktion:$impf", 'intervall' => 'quartal']);
 $fenster = Aufgaben::speichern(0, ['titel' => 'Fenster schließen', 'hinweis' => 'abends', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => $alleTage]);
+foreach (['' => 0, '0' => 0, '7' => 7, ' 7 ' => 7, '/qm/dokument/12' => 12, 'https://praxisherz.example.org/qm/dokument/12?ansicht=entwurf#mappe' => 12] as $ein => $aus) check(Aufgaben::qmDokument((string)$ein) === $aus, "QM-Dokument aus „{$ein}“");
+foreach (['Notfallplan', '-3', '/qm/handbuch', 'https://example.org/qm/dokument/', '/qm/dokument/1234567890', '7abc', ['7']] as $ein) check(fehler(fn() => Aufgaben::qmDokument($ein), 'Link aus der Adresszeile'), 'QM-Dokument: falsche Eingabe wird gemeldet');
+check((int)Aufgaben::aufgabe($kuehl)['qm_dok'] === 7, 'QM-Dokument gespeichert');
 check(fehler(fn() => Aufgaben::speichern(0, ['titel' => '', 'ziel' => 'alle', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Titel fehlt'), 'Titel ist Pflicht');
 check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'platz:999', 'intervall' => 'tag', 'wochentage' => ['1']]), 'Gilt für'), 'unbekannter Arbeitsplatz');
 check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'stunde']), 'Intervall'), 'unbekanntes Intervall');

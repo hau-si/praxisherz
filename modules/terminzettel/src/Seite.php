@@ -49,7 +49,7 @@ final class Seite {
             'qr_enabled' => ['bool', 'Kalender-QR je Termin drucken', true],
             'qr_position' => ['choice', 'Position des QR-Codes', 'below', ['right' => 'Rechts neben dem Termin', 'left' => 'Links neben dem Termin', 'below' => 'Unter dem Termin (mittig)']],
             'qr_size' => ['choice', 'Größe des QR-Codes', 'medium', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß']],
-            'qr_summary' => ['string', 'Kalender-Titel (Präfix)', 'Termin Arztpraxis'],
+            'qr_summary' => ['string', 'Text vor dem Termin im Handykalender', 'Termin Arztpraxis'],
             'qr_ab' => ['choice', 'Kalender-QR bei vielen Terminen weglassen', '5', self::QR_AB],
             'link_enabled' => ['bool', 'Code zum Ändern oder Absagen drucken (Zettel aus dem Kalender)', true],
             'link_caption' => ['string', 'Beschriftung über dem Code', 'Ändern oder absagen'],

@@ -17,7 +17,7 @@ JETZT = time.time() + int(os.environ.get('BILDER_VERSATZ') or 0)
 TAG = time.strftime('%Y%m%d', time.localtime(JETZT))
 shots = [
   # Basis: eigenständige Seiten aus bildschirmfotos.php (B), lebendige Seiten mit Skript (L)
-  ('anmelden', B+'anmelden.html', 1000, 760), ('start', L+'/', 1440, 1330), ('einrichtung', B+'einrichtung.html', 1200, 1150),
+  ('anmelden', B+'anmelden.html', 1000, 760), ('start', L+'/', 1440, 1480), ('einrichtung', B+'einrichtung.html', 1200, 1150),
   ('starter', B+'starter.html', 1200, 820), ('verbindungen', B+'verbindungen.html', 1200, 1130), ('updates', B+'updates.html', 1200, 820),
   ('benutzer', B+'benutzer.html', 1200, 820), ('gruppen', B+'gruppen.html', 1200, 1000), ('konto', B+'konto.html', 1200, 960),
   ('zeiten', B+'zeiten-planer.html', 1440, 1250), ('feiertage', B+'feiertage.html', 1280, 900), ('bereitschaftsdienst', B+'bereitschaftsdienst.html', 1280, 900),
@@ -235,9 +235,9 @@ JS = {
   # Scores: erfundenen Patienten von Hand wählen (liegt im sessionStorage des Tabs), damit Angaben und Verlauf zu sehen sind
   'fragebogen-scores': "if(!(Praxisherz.patient.lesen()||{}).quelle){const p={vorname:'Max',nachname:'Mustermann',name:'Max Mustermann',geburtsdatum:'1970-04-01',quelle:'hand'};sessionStorage.setItem('sc-patient',JSON.stringify({...p,geschlecht:'m'}));Praxisherz.patient.waehlen(p);location.reload()}",
   'terminzettel': "document.querySelectorAll('main details.fold').forEach(d=>{d.open=/Kalender-QR|Absage|Urlaube/.test(d.querySelector('summary').textContent)})",
-  'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
+  'signatur-pads': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Unterschriftenpad/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   # Die Einstellungen zeigen immer einen Bereich: links den gewünschten wählen
-  'signatur-software': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Pad-Software/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent);if(/Unterschriftenpads/.test(d.querySelector('summary').textContent))d.hidden=true})",
+  'signatur-software': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Unterschriftenpad/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent);if(/Unterschriftenpads/.test(d.querySelector('summary').textContent))d.hidden=true})",
 }
 VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
 async def versand_an(route, zuerst='mail'):
@@ -265,7 +265,7 @@ async def versand_bild(pg, name):
     f = next(x for x in pg.frames if 'kassieren' in x.url)
     if name == 'kasse-sammelversand':
         await pg.evaluate("document.querySelectorAll('#inbox input.versand-wahl').forEach(k=>{if(!k.checked)k.click()})"); await pg.wait_for_timeout(800)
-        await pg.evaluate("[...document.querySelectorAll('#versand-leiste button')].find(b=>/versenden/.test(b.textContent))?.click()")
+        await pg.evaluate("[...document.querySelectorAll('#versand-leiste button')].find(b=>/verschicken/.test(b.textContent))?.click()")
     else:
         weg = 'mail' if name == 'kasse-versand-mail' else 'post'
         await f.evaluate(f"document.querySelector('.invoice-weg input[value={weg}]')?.click()"); await pg.wait_for_timeout(1200)
@@ -276,9 +276,11 @@ async def versand_bild(pg, name):
 async def modul_antwort(route):
     """Startseite der Basis: Hinweise und Aufträge der Module aus der Modul-Vorschau, angemeldet ist Carla (MFA)."""
     u = urllib.parse.urlsplit(route.request.url)
-    if u.path.split('/')[1] in ('qm', 'personal'): return await route.fulfill(json={'hinweise': []})   # sonst wird das Bild zu lang
+    if u.path.split('/')[1] == 'personal': return await route.fulfill(json={'hinweise': []})   # sonst wird das Bild zu lang
     ziel = (K if u.path.startswith('/kasse/') else M) + u.path + '?' + (u.query + '&' if u.query else '') + 'als=carla'
-    await route.fulfill(response=await route.fetch(url=ziel))
+    antwort = await route.fetch(url=ziel)
+    if u.path == '/qm/hinweise' and antwort.ok: return await route.fulfill(json={**await antwort.json(), 'hinweise': []})   # nur die Team-Ecke
+    await route.fulfill(response=antwort)
 async def eingerichtet(route):
     """Kasse wie nach abgeschlossener Einrichtung: keine rote Zahl an „Einstellungen“ (SumUp und T2med laufen in der Vorschau nur im Testmodus)."""
     if 'setup_count' not in (route.request.post_data or ''): return await route.fallback()
@@ -362,7 +364,7 @@ async def main():
                 handy = {'is_mobile': True, 'has_touch': True, 'device_scale_factor': 2} if w < 760 else {}
                 pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE', timezone_id='Europe/Berlin', **handy)
                 if os.environ.get('BILDER_VERSATZ'): await pg.clock.install(time=datetime.datetime.fromtimestamp(JETZT, datetime.timezone.utc))
-                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender|auswertung)/'), modul_antwort)
+                if url and url.startswith(L): await pg.route(re.compile(re.escape(L) + '/(kasse|terminzettel|signatur|qm|tasks|personal|fragebogen|telefon|dokumente|sono|homepage|kalender|auswertung|doku)/'), modul_antwort)
                 if name in VERSAND: await pg.route('**/api.php', lambda r: versand_an(r, 'post' if name == 'kasse-versand-post' else 'mail'))
                 if url and url.startswith(K): await pg.route('**/api.php', eingerichtet)
                 if name == 'homepage-anfrage':

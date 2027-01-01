@@ -244,6 +244,9 @@ final class Sitzungen {
         return (int)$s['geaendert'] + self::TAGE_OFFEN * 86400;
     }
 
+    /** Wie viele Gespräche unter „Offen“ stehen (dieselben wie in liste()). */
+    public static function offenZahl(): int { return (int)Speicher::pdo()->query("SELECT COUNT(*) FROM sitzungen WHERE stand = 'offen'")->fetchColumn(); }
+
     /** Zahlen für Seitenleiste und Startseite (nur Zahlen, ohne Namen). @return array{offen:int,bald:int,gdt:int} */
     public static function zahlen(?int $jetzt = null): array {
         $jetzt ??= time();

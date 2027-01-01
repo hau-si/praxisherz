@@ -211,7 +211,7 @@ final class Ansicht {
         else {
             $o .= '<p class="hinweis" data-so-handtext>Am schnellsten: in T2med beim Patienten „Sono“ anklicken. Sonst oben suchen oder hier eintragen.</p>'
                 . '<div class="so-felder" data-so-handfelder><label>Name<input name="name" required maxlength="160" placeholder="Vorname Nachname" autocomplete="off"></label><label>Geburtsdatum<input name="geburtsdatum" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10" autocomplete="off"></label>'
-                . '<label>Patientennummer ' . self::hilfe('Die Nummer aus T2med. Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
+                . '<label for="so-neu-nummer">Patientennummer ' . self::hilfe('Die Nummer aus T2med. Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input id="so-neu-nummer" name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
         }
         $o .= '<fieldset class="so-wahl"><legend>Untersuchung</legend><div class="chips">';
         foreach (Bausteine::ARTEN as $id => $name) $o .= '<label class="chip so-artchip"><input type="radio" name="art" value="' . $id . '" required' . ($id === $art ? ' checked' : '') . '>' . self::artIco($id) . sono_h($name) . '</label>';

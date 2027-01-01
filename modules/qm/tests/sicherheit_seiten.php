@@ -37,15 +37,29 @@ check(str_contains($o, 'name="einordnen" value="1"') && str_contains($o, 'name="
 check(!abgelehnt($a = tut("/qm/dokument/$d", 'speichern', ['stand' => $m[1], 'titel' => 'Reanimation', 'pruef_monate' => '12', 'inhalt' => '<p>Wir rufen den Arzt.</p>', 'einordnen' => '1', 'notfall' => '1'], 'ben', $s)), 'gespeichert ' . ort($a));
 check(!str_contains(seite('/qm/notfall', 'anna'), 'Reanimation') && str_contains(seite('/qm/handbuch', 'ben', $s), '0 von 1 Dokumenten freigegeben'), 'Entwurf steht nicht auf der Notfallseite; Aufbau im Handbuch');
 
+// Schlagwort „Notfall“ ohne Haken: nur Freigegebenes als Vorschlag, kein Ersatz für den Haken
+db()->exec("UPDATE dokumente SET tags = ',Notfall,', notfall = 0 WHERE id = $d");
+check(!str_contains(seite('/qm/notfall', 'anna'), 'Vielleicht gemeint') && str_contains($o = seite('/qm/notfall', 'ben', $s), 'href="/qm/handbuch?tag=Notfall">Zum Handbuch') && !str_contains($o, 'Vielleicht gemeint'), 'Entwurf mit Schlagwort wird nicht vorgeschlagen');
+db()->exec("UPDATE dokumente SET gueltig = entwurf WHERE id = $d");
+check(str_contains($o = seite('/qm/notfall', 'anna'), 'Vielleicht gemeint') && str_contains($o, "href=\"/qm/dokument/$d\">Reanimation") && !str_contains($o, 'Zum Handbuch') && !str_contains(seite('/qm/', 'anna'), 'qm-kachel notfall'), 'Freigegebenes mit Schlagwort als Link, Kachel unverändert');
+db()->exec("UPDATE dokumente SET gueltig = NULL, notfall = 1 WHERE id = $d");
+
+// Startseite: Weg zum Fehlerbuch, Zahnrad nur für Admins, „Start“ hervorgehoben auf den Seiten der Kacheln
+$o = seite('/qm/', 'anna');
+check(str_contains($o, '/qm/fehler?neu=1">Fehler oder Beschwerde eintragen</a>') && str_contains($o, 'button primary mit-icon" href="/qm/" aria-current="page"') && !str_contains($o, '#einstellungen"'), 'Startseite fürs Team');
+$o = seite('/qm/', 'erika', '', 'admin');
+check(str_contains($o, 'class="ib" href="/qm/#einstellungen"') && str_contains($o, '/qm/kuehlschrank/einstellungen">Kühlschränke'), 'Zahnrad und Weg zu den Kühlschränken für Admins');
+foreach (['notfall', 'gefaehrdung', 'fortbildung', 'wissen', 'vorlagen', 'brett'] as $u) check(str_contains(seite("/qm/$u", 'anna'), 'button primary mit-icon" href="/qm/">'), "$u: „Start“ hervorgehoben, ohne aria-current");
+
 // ---- Vier-Augen-Prinzip --------------------------------------------------------------------------------------------------------------
 $sv = 'lesen,schreiben,vidieren';
 check(!str_contains(seite('/qm/', 'ben', $sv), 'id="einstellungen"') && abgelehnt(tut('/qm/', 'qm-einstellung', ['was' => 'vier_augen', 'an' => '1'], 'ben', $sv)), 'schalten dürfen nur Administratoren');
 check(str_contains(seite('/qm/', 'erika', '', 'admin'), 'aria-checked="false" aria-label="Vier-Augen-Prinzip"'), 'ab Werk aus');
 tut('/qm/', 'qm-einstellung', ['was' => 'vier_augen', 'an' => '1'], 'erika', '', 'admin');
 $o = seite("/qm/dokument/$d?ansicht=entwurf", 'ben', $sv);
-check(str_contains($o, 'Vidieren muss jemand anderes.') && !str_contains($o, 'value="vidieren"'), 'eigene Fassung: Erklärung statt Knopf');
+check(str_contains($o, 'Vidieren muss jemand anderes.') && !str_contains($o, 'value="vidieren"') && str_contains($o, '<button class="primary">Zur Prüfung einreichen') && str_contains($o, 'class="button secondary" href="/qm/dokument/' . $d . '?bearbeiten=1"'), 'eigene Fassung: Erklärung statt Knopf');
 $o = seite("/qm/dokument/$d?ansicht=entwurf", 'anna', $sv);
-check(preg_match('/value="vidieren"><input type="hidden" name="stand" value="([^"]+)"/', $o, $m) === 1, 'eine andere Person vidiert');
+check(preg_match('/value="vidieren"><input type="hidden" name="stand" value="([^"]+)"/', $o, $m) === 1 && str_contains($o, '<button class="secondary">Zur Prüfung einreichen'), 'eine andere Person vidiert, nur ein grüner Knopf');
 tut("/qm/dokument/$d", 'vidieren', ['stand' => $m[1], 'kuerzel' => 'AM'], 'anna', $sv);
 $o = seite('/qm/notfall', 'anna');
 check(str_contains($o, "href=\"#n$d\"") && str_contains($o, 'Wir rufen den Arzt.') && str_contains(seite('/qm/', 'anna'), 'qm-kachel notfall'), 'gültiges Dokument steht auf der Notfallseite');

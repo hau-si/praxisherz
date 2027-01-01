@@ -95,13 +95,24 @@ final class Ansicht {
     public const OHNE_GEWAEHR = '<p class="pe-hin pe-gewaehr"><strong>Ohne Gewähr.</strong> Der Rechner ist nur eine Hilfe zur Orientierung. Er ersetzt weder die Abrechnung Ihres Lohnbüros noch eine steuerliche oder rechtliche Beratung; '
         . 'aus den Zahlen lässt sich kein Anspruch ableiten. Bitte prüfen Sie die Werte selbst.</p>';
 
+    /** Mit „?“ im Text gälte die Beschriftung dem Hilfeknopf (erstes Bedienelement im label): dann über for und aria-label an das Feld binden. @return array{0:string,1:string} */
+    private static function beschriften(string $text, string $mehr): array {
+        static $n = 0;
+        $vor = strstr($text, '<button', true);
+        if ($vor === false) return ['<label>' . $text, $mehr];
+        $id = 'pe-feld-' . ++$n;
+        return ['<label for="' . $id . '">' . $text, $mehr . ' id="' . $id . '" aria-label="' . pe_h(trim(strip_tags($vor))) . '"'];
+    }
+
     public static function feld(string $text, string $name, string $wert, string $typ = 'text', string $mehr = ''): string {
-        return '<label>' . $text . '<input type="' . $typ . '" name="' . pe_h($name) . '" value="' . pe_h($wert) . '"' . $mehr . '></label>';
+        [$label, $mehr] = self::beschriften($text, $mehr);
+        return $label . '<input type="' . $typ . '" name="' . pe_h($name) . '" value="' . pe_h($wert) . '"' . $mehr . '></label>';
     }
 
     /** @param array<string|int,string> $werte */
     public static function wahl(string $text, string $name, array $werte, string $ist, string $mehr = ''): string {
-        $o = '<label>' . $text . '<select name="' . pe_h($name) . '"' . $mehr . '>';
+        [$label, $mehr] = self::beschriften($text, $mehr);
+        $o = $label . '<select name="' . pe_h($name) . '"' . $mehr . '>';
         foreach ($werte as $k => $v) $o .= '<option value="' . pe_h((string)$k) . '"' . ((string)$k === $ist ? ' selected' : '') . '>' . pe_h($v) . '</option>';
         return $o . '</select></label>';
     }
@@ -391,7 +402,7 @@ final class Ansicht {
         foreach (['' => self::aktenRecht(), 'fristen' => self::aktenRecht(), 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'ausbildung' => self::$r['ausbildung'] && ($ansicht === 'ausbildung' || Ausbildung::azubis()), 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen'],
             'homepage' => self::$r['akte'] || self::$r['bewerbungen'], 'verbandbuch' => self::verbandOhneKnopf()] as $k => $darf) {
             if (!$darf) continue;
-            $text = ['gehalt' => 'Gehalt', 'homepage' => 'Homepage'][$k] ?? self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
+            $text = ['gehalt' => 'Gehalt', 'homepage' => 'Stellen'][$k] ?? self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
             $o .= '<a href="' . pe_h($k === 'verbandbuch' ? self::u('/verbandbuch') : self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . (in_array($k, ['gehalt', 'homepage'], true) ? ' title="' . self::TEAM[$k] . '"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')

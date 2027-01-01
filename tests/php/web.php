@@ -21,7 +21,7 @@ function test_ersteinrichtung_ohne_app_mit_empfehlung(): void {
     check(str_contains($b->get('/konto')->body, 'dringend empfohlen'), 'Mein Konto ohne rote Markierung');
     $b->post('/bestaetigen', ['password' => 'Wiesen-Blume-Fahrrad-7', 'weiter' => '/verwaltung/benutzer']);
     check($b->last->header('Location') === '/verwaltung/benutzer', 'Bestätigung ohne App nicht möglich');
-    check(str_contains($b->get('/verwaltung/benutzer')->body, 'ohne App – dringend empfohlen'), 'Benutzerliste ohne rote Markierung');
+    check(str_contains($b->get('/verwaltung/benutzer')->body, '>App fehlt</span>'), 'Benutzerliste ohne rote Markierung');
     // Nach dem Einrichten verlangt die Anmeldung den Code.
     $page = $b->get('/konto/otp');
     preg_match('/<code class="secret">([A-Z2-7 ]+)<\/code>/', $page->body, $m);
@@ -308,8 +308,10 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Name und Anschrift <span class="tag opt">Anschrift fehlt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
     check(str_contains($b->get('/konto')->body, 'Authenticator-App</h2><span class="tag ok fold-status">eingerichtet</span>'), 'Konto: Statusschild der Authenticator-App fehlt');
     // Sicherheit (Entwurf A): Reiter Firewall | Zugang | Passwörter | Protokoll, je Reiter ein Bereich.
-    $page = $b->get('/verwaltung/sicherheit')->body;
-    check(str_contains($page, 'class="einst-nav"') && str_contains($page, 'href="/verwaltung/sicherheit" aria-current="page"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=zugang"')
+    // Ohne Angabe öffnet sich der erste Punkt der Liste, „Schutz prüfen“.
+    check(preg_match('#<a href="/verwaltung/sicherheit" aria-current="page"[^>]*>.*?<span>Schutz prüfen</span>#s', $b->get('/verwaltung/sicherheit')->body) === 1, 'Sicherheit: „Schutz prüfen“ zuerst');
+    $page = $b->get('/verwaltung/sicherheit?bereich=firewall')->body;
+    check(str_contains($page, 'class="einst-nav"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=firewall" aria-current="page"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=zugang"')
         && str_contains($page, 'href="/verwaltung/sicherheit?bereich=passwoerter"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=protokoll"') && str_contains($page, 'Firewall <span class="tag'), 'Sicherheit: Reiter oder Firewall fehlen');
     // Sieben Bereiche als Liste links (wie in den Einstellungen der Module): jeder mit Symbol und ein Klick entfernt
     preg_match('#<nav class="einst-nav" aria-label="Sicherheit">(.*?)</nav>#s', $page, $leiste);

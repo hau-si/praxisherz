@@ -131,9 +131,9 @@ if ($rahmen) { ?>
     <button type="button" class="work-tab" data-tab="igel" aria-pressed="false"><?= $sym('etikett', 'ico tab-ico') ?><span>IGeL-Leistungen</span></button>
   </div>
   <div id="free-patient" class="free-patient" hidden>
-    <label for="free-name">Name für Beleg / Rechnung <span class="muted">optional</span></label>
+    <label for="free-name">Name für Beleg / Rechnung <span class="muted">(freiwillig)</span></label>
     <input id="free-name" maxlength="80" autocomplete="off" placeholder="z. B. Erika Mustermann">
-    <label for="free-birth">Geburtsdatum <span class="muted">optional</span></label>
+    <label for="free-birth">Geburtsdatum <span class="muted">(freiwillig)</span></label>
     <input id="free-birth" type="date">
   </div>
 </section>
@@ -179,7 +179,7 @@ if ($rahmen) { ?>
     <label class="date-label" for="service-date">Leistungsdatum</label>
     <input id="service-date" type="date" required>
     <div class="manual">
-      <label for="manual">Sonstiger Betrag <span class="muted">optional</span></label>
+      <label for="manual">Sonstiger Betrag</label>
       <div class="amount-input"><input id="manual" type="text" maxlength="12" inputmode="decimal" autocomplete="off" placeholder="0,00"><span>€</span></div>
     </div>
     <div class="total">
@@ -203,7 +203,7 @@ if ($rahmen) { ?>
     <input id="service-id" type="hidden">
     <label class="pflicht" for="service-label">Bezeichnung</label>
     <input id="service-label" required maxlength="160" placeholder="z. B. Attest">
-    <label for="service-category">Gruppe <span class="muted">optional</span></label>
+    <label for="service-category">Gruppe</label>
     <input id="service-category" list="category-list" maxlength="40" autocomplete="off" placeholder="z. B. Blutwerte, Sonographie, Bescheinigungen">
     <datalist id="category-list"></datalist>
     <label class="pflicht" for="service-price">Preis in Euro</label>
@@ -211,7 +211,7 @@ if ($rahmen) { ?>
     <label id="service-vat-row" class="check-label"><input id="service-vat" type="checkbox"> <span id="service-vat-label">mit MwSt. (im Preis enthalten)</span></label>
     <p id="service-vat-note" class="muted small" hidden></p>
     <details id="goae-fields" class="catalog-details">
-      <summary>GOÄ-Angaben ergänzen (optional)</summary>
+      <summary>GOÄ-Angaben ergänzen</summary>
       <label for="service-goae">GOÄ-Ziffer</label>
       <input id="service-goae" maxlength="60" placeholder="Ziffer oder Stichwort, z. B. 250 oder Blutentnahme">
       <div class="goae-calc">
@@ -232,7 +232,7 @@ if ($rahmen) { ?>
         aus dem amtlichen Gebührenverzeichnis werden Einfachsatz und Rahmen vorgeschlagen und die Gebühr genau nach § 5 GOÄ gerechnet
         (Punktzahl × Punktwert × Faktor). Ohne Einfachsatz ergänzen GOÄ und Faktor nur den Beleg, der Preis bleibt wie eingetragen.
         Eine Begründung oberhalb der Schwelle wird bei der Abrechnung erfasst.</p>
-      <label for="service-reason">Feste Begründung bei Faktor über dem Schwellenwert (optional)</label>
+      <label for="service-reason">Feste Begründung bei Faktor über dem Schwellenwert</label>
       <textarea id="service-reason" rows="2" maxlength="800" placeholder="z. B. überdurchschnittlicher Zeitaufwand wegen …"></textarea>
       <p class="muted small">Wird an der Kasse vorausgefüllt und lässt sich dort pro Abrechnung ändern.</p>
     </details>

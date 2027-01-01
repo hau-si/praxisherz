@@ -413,9 +413,11 @@
     if (!suche) return;
     var chip = '';
     var anwenden = function () {
-      var t = norm(suche.value);
+      // Wort für Wort: findet „Anna Berger“, „Berger Anna“ und „Berger, Anna“
+      var worte = norm(suche.value).split(/[\s,]+/).filter(Boolean);
       document.querySelectorAll('.vg-liste .vg-zeile').forEach(function (z) {
-        z.hidden = (t && (z.getAttribute('data-suche') || '').indexOf(t) < 0) || (chip && z.getAttribute('data-bogen') !== chip);
+        var text = z.getAttribute('data-suche') || '';
+        z.hidden = !worte.every(function (w) { return text.indexOf(w) >= 0; }) || (chip && z.getAttribute('data-bogen') !== chip);
       });
     };
     suche.addEventListener('input', anwenden);

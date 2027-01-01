@@ -88,22 +88,27 @@ final class Ansicht {
     }
 
     /** Seitenkopf mit Unterseiten. */
+    private const KACHELSEITEN = ['notfall', 'gefaehrdung', 'fortbildung', 'einarbeitung', 'stand', 'wunde', 'wissen', 'markierungen', 'platzhalter', 'briefe', 'pruefen', 'brett', 'team'];
+
     /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3). */
     public static function sym(string $name): string { qm_modul(); return \PraxisherzModul::symbol($name); }
 
     public static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
         // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
-        $link = static fn(string $ziel, string $text, string $r, string $sym, int $zahl = 0): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
+        // Die Bereiche der Kacheln gehören zur ersten Seite: dort ist „Start“ hervorgehoben, aria-current steht nur auf der Seite selbst.
+        $gruppe = in_array($route, self::KACHELSEITEN, true) ? 'start' : $route;
+        $link = static fn(string $ziel, string $text, string $r, string $sym, int $zahl = 0): string => '<a class="button ' . ($gruppe === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . ($zahl > 0 ? '<span class="zaehler">' . $zahl . '</span>' : '') . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1></div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
-            . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+            . $link('/', 'Start', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         $o .= $link('/besprechung', 'Teambesprechung', $route === 'diskussion' ? $route : 'besprechung', 'team', count(Besprechung::meineAufgaben(self::$login)));
         // „Rückmeldungen“ = Patientenbefragung und Fehlerbuch als zwei Reiter; der Knopf führt dorthin, wo etwas offen ist. Wer nur eines darf, sieht nur das.
         $bf = !empty(self::$r['befragung']); $bfZahl = $bf ? array_sum(array_column(Befragung::hinweise(''), 'zahl')) : 0; $feZahl = !empty(self::$r['fehlerbuch']) ? Fehlerbuch::zahl() : 0;
         $rueck = $route === 'befragung' || $route === 'fehler';
         $o .= $link($bf && ($bfZahl > 0 || $feZahl === 0) ? '/befragung' : '/fehler', 'Rückmeldungen', $rueck ? $route : 'rueckmeldungen', 'flagge', $bfZahl + $feZahl);
         $o .= $link('/kuehlschrank', 'Kühlschrank', 'kuehlschrank', 'thermometer', !empty(self::$r['kuehlschrank']) ? Kuehl::zahl() : 0);
-        // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum.
+        // Höchstens fünf Knöpfe: Der Import gehört zum Handbuch und steht dort über dem Baum. Das runde Zahnrad für Admins zählt wie ein rundes „+“ nicht mit.
+        if (!empty(self::$r['admin'])) $o .= '<a class="ib" href="' . qm_h(self::u('/')) . '#einstellungen" title="Einstellungen" aria-label="Einstellungen">' . self::sym('einstellungen') . '</a>';
         [$name, $reiter] = match (true) {
             $rueck && $bf => ['Rückmeldungen', ['befragung' => ['/befragung', 'Patientenbefragung', $bfZahl], 'fehler' => ['/fehler', 'Fehler und Beschwerden', $feZahl]]],
             in_array($route, ['brett', 'team'], true) && Teamecke::an() => ['Schwarzes Brett', ['brett' => ['/brett', 'Mitteilungen', 0], 'team' => ['/teamecke', 'Team-Ecke', 0]]],
@@ -145,7 +150,8 @@ final class Ansicht {
         $faellig = (self::$r['vidieren'] || self::$r['schreiben']) ? Dokumente::faellig() : [];
         $entw = self::$r['schreiben'] ? Dokumente::entwuerfe() : [];
         $heute = date('Y-m-d');
-        $o = '<div class="qm">' . self::seitenkopf('start', 'QM', 'Meine Lesemappe') . $meldung;
+        $o = '<div class="qm">' . self::seitenkopf('start', 'QM', 'Meine Lesemappe') . $meldung
+            . '<p class="qm-weg">' . self::sym('flagge') . '<span>Etwas schiefgelaufen?</span><a href="' . qm_h(self::u('/fehler', ['neu' => '1'])) . '">Fehler oder Beschwerde eintragen</a></p>';
         $o .= '<div class="qm-zahlen"><a class="card qm-zahl" href="#mappe"><span class="muted">Für mich zu lesen</span><strong>' . (count($mappe) + count($protokolle)) . '</strong></a>';
         if (self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="#vidieren"><span class="muted">Von mir zu vidieren</span><strong>' . count($vid) . '</strong></a>';
         if ($faellig || self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="' . qm_h(self::u('/handbuch', ['zustand' => 'faellig'])) . '"><span class="muted">Prüfung fällig</span><strong' . ($faellig ? ' class="qm-rot"' : '') . '>' . count($faellig) . '</strong></a>';
@@ -315,12 +321,20 @@ final class Ansicht {
     public static function notfall(string $meldung): string {
         $liste = Dokumente::notfall();
         $o = '<div class="qm">' . self::seitenkopf('notfall', 'QM', 'Notfall') . $meldung . '<section class="card qm-notfall"><p class="qm-112">Ersetzt nicht den Notruf 112.</p>';
-        if (!$liste) return $o . \PraxisherzModul::leer('warnung', 'Noch kein Dokument ist für den Notfall gekennzeichnet.' . (self::$r['schreiben'] ? ' Öffnen Sie ein Dokument, „Bearbeiten“, und setzen Sie den Haken „Notfall“.' : ''), self::$r['schreiben'] ? '<a class="button primary" href="' . qm_h(self::u('/handbuch')) . '">Zum Handbuch</a>' : '') . '</section></div>';
+        $mitTag = $liste ? [] : Dokumente::liste(['tag' => 'Notfall'], self::$r['schreiben']);
+        if (!$liste) return $o . \PraxisherzModul::leer('warnung', 'Noch kein Dokument ist für den Notfall gekennzeichnet.' . (self::$r['schreiben'] ? ' Öffnen Sie ein Dokument, klicken Sie auf „Bearbeiten“ und setzen Sie den Haken „Notfall“.' : ''), self::$r['schreiben'] ? '<a class="button primary" href="' . qm_h(self::u('/handbuch', $mitTag ? ['tag' => 'Notfall'] : [])) . '">Zum Handbuch</a>' : '') . self::vielleichtNotfall($mitTag) . '</section></div>';
         $o .= '<nav class="qm-notfall-wahl" aria-label="Abläufe">';
         foreach ($liste as $d) $o .= '<a class="button danger" href="#n' . $d['id'] . '">' . qm_h($d['titel']) . '</a>';
         $o .= '</nav></section>';
         foreach ($liste as $d) $o .= '<section class="card" id="n' . $d['id'] . '"><h2>' . qm_h($d['titel']) . '</h2><article class="qm-text">' . $d['inhalt'] . '</article><p class="muted">Version ' . (int)$d['nummer'] . ', freigegeben am ' . self::d((int)$d['vidiert_am']) . ' · <a href="' . qm_h(self::u('/druck/' . $d['id'])) . '" target="_blank" rel="noopener">Drucken</a></p></section>';
         return $o . '</div>';
+    }
+
+    /** Nur solange nichts gekennzeichnet ist: freigegebene Dokumente mit dem Schlagwort „Notfall“ als Links. Den Haken ersetzt das Schlagwort nicht. */
+    private static function vielleichtNotfall(array $mitTag): string {
+        $links = [];
+        foreach ($mitTag as $d) if ($d['gueltig'] !== null) $links[] = '<li><a href="' . qm_h(self::u('/dokument/' . $d['id'])) . '">' . qm_h($d['titel']) . '</a></li>';
+        return $links ? '<div class="qm-vielleicht"><h2>Vielleicht gemeint</h2><p class="muted">Freigegebene Dokumente mit dem Schlagwort „Notfall“</p><ul>' . implode('', array_slice($links, 0, 10)) . '</ul></div>' : '';
     }
 
     /** Einstellungen des Moduls, nur für Administratoren, am Ende der ersten Seite. */
@@ -330,7 +344,8 @@ final class Ansicht {
         return '<section class="card" id="einstellungen"><h2>Einstellungen</h2>'
             . $schalter('vier_augen', Dokumente::vierAugen(), 'Vier-Augen-Prinzip', 'Wer an einer Fassung geschrieben hat, kann sie nicht selbst vidieren.')
             . $schalter('team_an', Teamecke::an(), 'Team-Ecke', 'Danke-Karten, Frage der Woche, Schätzfrage und mehr neben dem Schwarzen Brett. Mitmachen ist freiwillig.')
-            . $schalter('wunde_an', Wunde::an(), 'Wundbehandlung', 'Auswahl der Wundauflage nach dem Standard Ihrer Praxis. Den Inhalt tragen Sie selbst ein, eine Ärztin oder ein Arzt gibt ihn frei. Praxisherz liefert keine fachlichen Vorschläge mit. <a href="' . qm_h(self::u('/wunde/bearbeiten')) . '">Standard pflegen</a>') . '</section>';
+            . $schalter('wunde_an', Wunde::an(), 'Wundbehandlung', 'Auswahl der Wundauflage nach dem Standard Ihrer Praxis. Den Inhalt tragen Sie selbst ein, eine Ärztin oder ein Arzt gibt ihn frei. Praxisherz liefert keine fachlichen Vorschläge mit. <a href="' . qm_h(self::u('/wunde/bearbeiten')) . '">Standard pflegen</a>')
+            . '<p class="qm-einst-mehr"><a href="' . qm_h(self::u('/kuehlschrank/einstellungen')) . '">Kühlschränke, Sollbereich und E-Mail-Empfang einstellen</a></p></section>';
     }
 
     /** Aufklappmenü an einem Knopf der Ordnerzeile (geht auch ohne Skript; qm.js schließt es beim Klick daneben). */
@@ -582,12 +597,13 @@ final class Ansicht {
         $o .= '<div class="actions">';
         if (in_array($v['status'], ['freigegeben', 'ersetzt'], true)) $o .= '<a class="button secondary" href="' . qm_h(self::u('/druck/' . $id, ['v' => $v['status'] === 'ersetzt' ? $v['id'] : ''])) . '" target="_blank" rel="noopener">Drucken / PDF</a>';
         if (self::$r['schreiben'] && (int)$dok['archiviert'] === 0 && in_array($v['status'], ['freigegeben', 'entwurf', 'pruefung'], true)) {
-            $o .= '<a class="button" href="' . qm_h(self::u('/dokument/' . $id, ['bearbeiten' => 1])) . '">' . ($entwurf ? 'Entwurf bearbeiten' : 'Bearbeiten') . '</a>';
+            $o .= '<a class="button secondary" href="' . qm_h(self::u('/dokument/' . $id, ['bearbeiten' => 1])) . '">' . ($entwurf ? 'Entwurf bearbeiten' : 'Bearbeiten') . '</a>';
         }
         $o .= '</div>';
         if ($entwurf && (int)$v['id'] === (int)$entwurf['id']) {
-            if (self::$r['schreiben'] && $entwurf['status'] === 'entwurf') $o .= self::knopf('einreichen', [], 'Zur Prüfung einreichen', 'secondary');
             $selbst = self::$r['vidieren'] && Dokumente::vierAugen() && Dokumente::hatGeschrieben($id, $entwurf, ['login' => self::$login, 'name' => self::$name]);
+            // Ein grüner Knopf: wer selbst vidieren darf, sieht dort den nächsten Schritt, alle anderen beim Einreichen.
+            if (self::$r['schreiben'] && $entwurf['status'] === 'entwurf') $o .= self::knopf('einreichen', [], 'Zur Prüfung einreichen', self::$r['vidieren'] && !$selbst ? 'secondary' : 'primary');
             if ($selbst) $o .= '<p class="muted">Vier-Augen-Prinzip: Sie haben an dieser Fassung geschrieben. Vidieren muss jemand anderes.</p>';
             if (self::$r['vidieren'] && !$selbst) {
                 $o .= '<form method="post" class="qm-vidieren">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="stand" value="' . qm_h(Dokumente::stand($dok)) . '"><label>Ihr Kürzel<input name="kuerzel" maxlength="6" required value="' . qm_h(Dokumente::kuerzel(self::$name)) . '"></label>';
@@ -611,7 +627,7 @@ final class Ansicht {
     private static function lesestandKarte(array $gueltig): string {
         $ls = Dokumente::lesestand((int)$gueltig['id']);
         $o = '<section class="card"><h2>Lesestand Version ' . (int)$gueltig['nummer'] . '</h2>';
-        if (!$ls) return $o . '<p class="muted">Noch niemandem vorgelegt.</p></section>';
+        if (!$ls) return $o . '<p class="muted leerstand">Noch niemandem vorgelegt.</p></section>';
         $heute = date('Y-m-d');
         $o .= '<table class="qm-klein-tabelle">';
         foreach ($ls as $l) {

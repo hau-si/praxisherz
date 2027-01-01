@@ -372,7 +372,7 @@ final class Geri {
             ['heute' => $heute, 'frueher' => $frueher] = self::frueher($verlauf, $jetzt);
             $basis = (int)(($heute ?? $frueher[0] ?? [])['id'] ?? 0);
             if ($basis !== $zuletzt) throw new \InvalidArgumentException($heute ? 'Heute ist schon ein Geri-Assessment gespeichert. Es ist nichts doppelt gespeichert. Bitte die Seite neu laden.' : 'Zu diesem Patienten gibt es inzwischen einen anderen Stand. Es ist nichts gespeichert. Bitte die Seite neu laden.');
-            if ($heute && $heute['unklar']) throw new \InvalidArgumentException('Ob das Geri-Assessment von heute schon in der Akte steht, ist unklar. Bitte in T2med nachsehen und es zuerst unter „In T2med ablegen“ klären.');
+            if ($heute && $heute['unklar']) throw new \InvalidArgumentException('Ob das Geri-Assessment von heute schon in der Akte steht, ist unklar. Bitte in T2med nachsehen und es zuerst unter „In die Akte“ klären.');
             $r = self::rechnen($p, $a, $verlauf, $jetzt);
             if ($r['offen']) throw new \InvalidArgumentException('Es ist noch etwas offen: ' . implode(', ', array_map(static fn(string $n): string => ['alltag' => 'Alltag', 'mobil' => 'Mobilität und Sturz', 'uhr' => 'Uhrentest'][$n], $r['offen'])) . '.');
             $ohne = static fn(array $x): array => array_diff_key($x, ['neu' => 1]);

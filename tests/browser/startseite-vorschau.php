@@ -9,14 +9,14 @@ use Praxisherz\Core\{Kalenderebenen, Modules, Printers, StartSeite, SystemStatus
 $env = new Env();
 $wurzel = dirname(__DIR__, 2);
 $alle = json_decode((string)shell_exec(escapeshellarg($wurzel . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg($wurzel . '/modules')), true);
-$env->modules = Modules::fromArray(array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], ['tasks', 'telefon', 'dokumente', 'personal'], true))));
+$env->modules = Modules::fromArray(array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], ['tasks', 'telefon', 'dokumente', 'personal', 'qm'], true))));
 $env->users = new Users($env->db, $env->secrets, $env->modules);
 [$carla] = $env->user('carla');
 $env->db->query('UPDATE users SET display = ? WHERE id = ?', ['Carla Muster', $carla]);
 $env->db->store('einarbeitung.aus.' . $carla, '1');
 $env->db->store('tour.gesehen.' . $carla, '1');
 $env->db->store('neu.gelesen.' . $carla, '99.0.0');
-foreach (['tasks', 'telefon', 'dokumente', 'personal'] as $id) $env->users->setAccess($carla, $id, false, $env->modules->rightIds($id));
+foreach (['tasks', 'telefon', 'dokumente', 'personal', 'qm'] as $id) $env->users->setAccess($carla, $id, false, $env->modules->rightIds($id));
 StartSeite::$jetzt = '2026-12-21 07:30';
 Zeiten::$heute = '2026-12-21';
 (new Zeiten($env->db))->wocheSpeichern(['mo' => '08:00-12:00, 15:00-18:00', 'di' => '08:00-12:00', 'mi' => '08:00-12:00', 'do' => '08:00-12:00', 'fr' => '08:00-12:00'], []);

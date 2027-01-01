@@ -1,5 +1,29 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.8
+
+- **Team-Ecke auf der Startseite:** In der Spalte „Team“ beantwortet man die Frage der Woche, freut sich über Danke-Karten und sagt selbst Danke, ohne ins QM zu wechseln. Braucht QM 0.1.2-beta.2.
+- Neue Anleitungen: Kühlschrank, Fehler und Beschwerden, Patientenbefragung, Abläufe, Gerätebuch, Bewertung der Praxis, Lehrpraxis und Bewerbungen.
+- Das „?“ führt auf vielen weiteren Seiten direkt zum passenden Abschnitt, zum Beispiel bei SMS, Fristen, Fortbildungen, Sono-Bausteinen und im Jahreskalender.
+- Die Suche links im Menü versteht Alltagswörter: „kassieren“, „Posteingang“, „einstempeln“ oder „Urlaub beantragen“ führen direkt zur richtigen Seite, die Anleitung steht darunter.
+- „Patient anlegen“, „Handynummer ändern“ und „Drucker hinzufügen“ sind jetzt über die Suche zu finden.
+- Wer die Öffnungszeiten pflegen darf, findet in der Suche auch Schließungen, Praxisaushang, Bereitschaftsdienst und Vertretungspraxen.
+- Die Suche zeigt zuerst, was im Titel genau passt: „Rechnung“ beginnt mit der Kasse und nicht mehr mit „Abrechnung“.
+- Die Trefferliste heißt jetzt „Funktionen und Einstellungen“ und zeigt keine doppelten Zeilen mehr.
+- Am Handy ist das grüne „+“ in der Kopfleiste immer zu sehen, zum Beispiel im Kalender und im Recall.
+- Einrichtung → Sicherheit beginnt mit „Schutz prüfen“, und die Erklärungen dort sind besser zu lesen.
+- Einrichtung → Arbeitsplätze: gleiche Knopfleiste auf allen Seiten, der Knopf heißt jetzt „PC einrichten“.
+- Recall: Der Stift steht oben an der Karte, die Knöpfe darunter bleiben in einer Zeile.
+- Öffnungszeiten: Umschalter und Pfeile zum Blättern bleiben zusammen.
+- Einrichtung → Verbindungen zeigt auch beim Google-Unternehmensprofil, ob es eingerichtet ist oder noch etwas fehlt.
+- Die Hilfe hat am Handy ein breites Suchfeld.
+- Hausbesuche: Der Knopf heißt jetzt „In die Akte“.
+- Anleitung und Meldungen nennen den richtigen Weg zum Einlesen: Auswertung → Übersicht → Einlesen.
+- Anleitungen zu Telefon und Dokumente erklären „Wieder vorlegen“, die Anleitung zu Doku nennt die neuen Knöpfe.
+- **Seitenleiste eingeklappt:** Der Arbeitsbereich wird auf allen Seiten um den frei gewordenen Platz breiter, auch auf großen Bildschirmen.
+- Am Handy zeigt die Patientenleiste fällige Erinnerungen ungekürzt.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.7
 
 - Anleitung und Suche kennen die Dokumente vom Patienten im Fragebogen; das Verarbeitungsverzeichnis nennt sie bei den Kategorien.

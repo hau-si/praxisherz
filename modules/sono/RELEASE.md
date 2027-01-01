@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.2-beta.1
+
+- Bei den Bausteinen bleibt „Speichern“ immer sichtbar, auch auf langen Seiten.
+- Das Feld Patientennummer bei einer neuen Untersuchung ist richtig beschriftet, auch für Vorleseprogramme.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1
 
 - Endversion, gleicher Stand wie 0.1.1-beta.1. Neu seit der letzten Endversion: Beim Wechsel zu Doku bleibt der Patient erhalten. Einträge über die T2med-API nutzen die gemeinsame Stelle der Basis.

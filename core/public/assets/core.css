@@ -895,6 +895,8 @@ html.ohne-anker { overflow-anchor: none; }
 /* Kopf jeder Zeitansicht (docs/MODUL-GESTALTUNG.md): Titel links, rechts Umschalter, Pfeile und „Heute“ */
 .zeitkopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .zeitkopf h2 { margin: 0 auto 0 0; }
+/* Umschalter und Pfeile brechen nur zusammen um, sonst stünde ein Pfeil allein in der nächsten Zeile */
+.zeitkopf-knoepfe { display: flex; align-items: center; gap: 8px; }
 .zt-kal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 13px; }
 .zt-kal .h { color: var(--muted); font-size: 12px; font-weight: 600; padding: 4px 0; }
 .zt-kal a.t { display: block; padding: 8px 0; border-radius: 8px; background: var(--grau-1); color: var(--grau-11); text-decoration: none; }
@@ -1123,7 +1125,7 @@ button.schalter.an::after { left: 23px; }
 a.benutzer-zeile { display: grid; grid-template-columns: 34px minmax(140px, 1fr) minmax(0, 2fr) minmax(120px, auto) 140px 16px; gap: 12px; align-items: center; padding: 10px 6px; border-top: 1px solid var(--grau-3); color: inherit; text-decoration: none; border-radius: 8px; }
 a.benutzer-zeile:hover { background: var(--soft); }
 a.benutzer-zeile > span:nth-child(2) { display: grid; }
-a.benutzer-zeile .bz-zugang { font-size: 13px; }
+a.benutzer-zeile .bz-zugang { font-size: 13px; } a.benutzer-zeile .tag { white-space: nowrap; }
 /* Ärztliche Vertretung: je Person eine Zeile, fehlt der Vertretung ein Recht, steht es darunter */
 .vertretung-liste { display: grid; margin-bottom: 14px; }
 .vertretung-zeile { padding: 10px 0; border-top: 1px solid var(--grau-3); }
@@ -1918,6 +1920,9 @@ a.vg-chip { text-decoration: none; }
     margin: 0 -12px !important; padding: 2px 12px 6px; }
   main .start-tools::-webkit-scrollbar, .hp-werkzeuge::-webkit-scrollbar, .qm-werkzeuge::-webkit-scrollbar { display: none; }
   main .start-tools > *, .hp-werkzeuge > *, .qm-werkzeuge > * { flex: none; white-space: nowrap; }
+  /* Leiste mit „+“: „Einstellungen“ nur als Zahnrad, und das „+“ bleibt beim Wischen rechts stehen */
+  main .seitenkopf > .start-tools:has(> .ib.haupt, > .plus-menue) > a.button[data-nur-symbol] { width: 42px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+  main .seitenkopf > .start-tools > .ib.haupt { position: sticky; right: 0; z-index: 1; box-shadow: 0 0 0 4px var(--grau-2), 12px 0 0 4px var(--grau-2); }
   /* Inhalte: eine Spalte, breite Tabellen wischen in ihrer Karte, Bedienelemente fingergroß */
   .card { padding: 14px 14px; border-radius: 16px; } .verb-kachel .avv-leiste { margin: 14px -14px 0; padding: 10px 14px; }
   /* Tabellen wischen in sich selbst (position: relative hält unsichtbare Hilfstexte im Rahmen, sonst wird die ganze Seite breiter) */
@@ -1944,7 +1949,7 @@ a.vg-chip { text-decoration: none; }
   main .vg-chips .vg-chip:not([hidden]) { min-height: 36px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; }
   /* Einrichtungslisten: der Text bekommt die Breite, Marken und Knöpfe stehen darunter */
   .offen-kasten { padding: 6px 12px; } .offen-zeile { flex-wrap: wrap; } .offen-zeile > span:nth-child(2) { flex: 1 1 60%; } .offen-zeile small { display: block; margin: 0; }
-  .zeitkopf h2 { flex: 1 1 100%; } .zeitkopf .zeitwahl { margin-right: auto; }
+  .zeitkopf h2 { flex: 1 1 100%; } .zeitkopf .zeitwahl { margin-right: auto; } .zeitkopf-knoepfe { flex: 1 1 100%; flex-wrap: wrap; }
   .zeitwahl a, .zeitwahl button { padding: 10px 16px; }
   .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
   /* Zugang je Modul: je Modul ein Block, jede Stufe mit ihrem Namen davor (sonst lägen Device Flow und Zustand außerhalb des Bildes) */
@@ -2065,8 +2070,11 @@ main .seitenkopf { min-height: 58px; }
   main .seitenkopf > .start-tools a.button[data-nur-symbol] .ico { width: 18px; height: 18px; }
 }
 
-/* T2med hat fünf Reiter mit langen Namen: schmal ohne Symbole, damit alle in die Zeile passen */
-@media (min-width: 761px) and (max-width: 1200px) { main .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }
+/* Tablet hochkant: Passt eine Leiste nicht in eine Zeile, bricht sie um, statt aus der Seite zu ragen */
+@media (min-width: 761px) and (max-width: 900px) { main .seitenkopf.seitenkopf > .start-tools { flex-wrap: wrap; } }
+
+/* T2med, Übersichten und Arbeitsplätze haben fünf Reiter mit langen Namen: schmal ohne Symbole, damit alle in die Zeile passen */
+@media (min-width: 761px) and (max-width: 1200px) { main .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/hilfe/arbeitsplatz"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }
   /* Zugang je Modul: die Schalter in einer Zeile, der Zustand darunter – so ragt nichts aus der Karte */
   table.t2-zugang, table.t2-zugang :is(thead, tbody) { display: block; } table.t2-zugang tr { display: grid; grid-template-columns: 110px 90px 130px minmax(0, 1fr); border-bottom: 1px solid var(--grau-3); padding: 4px 0; }
   table.t2-zugang :is(td, th) { border: 0; } table.t2-zugang td[data-t="Zustand"] { grid-column: 2 / -1; padding-top: 0; } table.t2-zugang th:last-child { display: none; }
@@ -2248,16 +2256,17 @@ a.pu-z:hover, a.pu-z:focus-visible { background: var(--gruen-1); }
 .rc-raster .card { margin: 0; display: flex; flex-direction: column; }
 .rc-karte .tag { white-space: nowrap; }
 .rc-karte h2, .rc-kopf h2, .rc-liste strong { display: flex; align-items: center; gap: 8px; }
-.rc-karte h2 { margin: 0 0 2px; } .rc-karte h2 svg, .rc-kopf h2 svg, .rc-liste strong svg { width: 20px; height: 20px; flex: none; }
+.rc-karte h2 { margin: 0 0 2px; min-width: 0; } .rc-karte .kartenkopf { align-items: flex-start; margin: 0; } .rc-karte .kartenkopf .ib { flex: none; } .rc-karte h2 svg, .rc-kopf h2 svg, .rc-liste strong svg { width: 20px; height: 20px; flex: none; }
 .rc-karte p.muted { margin: 0 0 10px; }
-.rc-zahlen { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: 0 0 10px; }
+.rc-zahlen { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: auto 0 10px; }
 .rc-zahl { display: block; color: inherit; text-decoration: none; border-radius: 8px; }
 .rc-zahl b { display: block; font-size: 20px; line-height: 1.2; } .rc-zahl span { font-size: 13px; color: var(--muted); }
 .rc-zahl.haupt b { font-size: 28px; color: var(--teal); } .rc-zahl:hover span { text-decoration: underline; }
 .rc-balken { display: block; width: 100%; height: 8px; border-radius: 999px; overflow: hidden; }
 .rc-balken .r0 { fill: var(--grau-4); } .rc-balken .r1 { fill: var(--teal); } .rc-balken .r2 { fill: var(--grau-7); }
-.rc-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 14px; }
-.rc-knoepfe form, .rc-schritte form { margin: 0; } .rc-knoepfe button, .rc-knoepfe a.button { margin: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+.rc-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-top: 14px; }
+.rc-knoepfe form, .rc-schritte form { margin: 0; } .rc-knoepfe button, .rc-knoepfe a.button { margin: 0; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+@media (min-width: 761px) and (max-width: 900px) { .rc-knoepfe .mit-icon .ico { display: none; } }
 .rc-kopf { flex-wrap: wrap; } .rc-kopf form, .rc-kopf button { margin: 0; }
 .rc-einlesen { justify-content: center; border: 0; background: none; box-shadow: none; padding: 0; } .rc-einlesen .vz-ablage { flex: 1; display: grid; align-content: center; }
 .rc-rufen { margin-top: 18px; } .rc-rufen .kartenkopf { margin: 0; flex-wrap: wrap; }
@@ -2484,7 +2493,7 @@ dialog.bild-gross::backdrop { background: #15332bcc; } dialog.bild-gross img { d
 @media (max-width: 1000px) { .hilfe-seite { display: block; } .hilfe-inhalt { position: static; max-height: none; margin-bottom: 14px; } }
 @media (max-width: 760px) {
   .hilfe-text .hilfe-schritte > li { display: block; } .hilfe-nr { float: left; width: 32px; height: 32px; margin: 0 10px 4px 0; font-size: 14px; } .hilfe-schritte h3 { margin-top: 3px !important; } .hilfe-schritte h3 ~ * { clear: left; }
-  .hilfe-weg > :not(summary) { margin-left: 12px !important; margin-right: 12px !important; } .hilfe-suche form { flex-wrap: wrap; } .hilfe-tabelle thead { display: none; } .hilfe-tabelle :is(tbody, tr, td) { display: block; } .hilfe-tabelle tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .hilfe-tabelle td { padding: 2px 0; border: 0; } .hilfe-tabelle td:first-child { font-weight: 700; } .hilfe-tabelle td:empty { display: none; }
+  .hilfe-weg > :not(summary) { margin-left: 12px !important; margin-right: 12px !important; } .hilfe-suche form { flex-wrap: wrap; } .hilfe-suche .hilfe-feld { flex: 1 1 100%; } .hilfe-tabelle thead { display: none; } .hilfe-tabelle :is(tbody, tr, td) { display: block; } .hilfe-tabelle tr { padding: 10px 0; border-bottom: 1px solid var(--line); } .hilfe-tabelle td { padding: 2px 0; border: 0; } .hilfe-tabelle td:first-child { font-weight: 700; } .hilfe-tabelle td:empty { display: none; }
 }
 @media print { .hilfe-inhalt, .mnav, .menu-suche { display: none !important; } .hilfe-seite { display: block; } .hilfe-schritte > li, .hilfe-kasten, .hilfe-bild { break-inside: avoid; } .hilfe-weg:not([open]) { display: none; } .hilfe-nr { border: 2px solid var(--gruen-8); background: none; color: var(--gruen-10); } .hilfe-text :is(h2, h3) { break-after: avoid; } .hilfe-bild img { width: auto; max-height: 90mm; } main { padding: 0; } }
 
@@ -2591,12 +2600,26 @@ button.nf-ja { background: var(--rot-8); color: var(--weiss); border-color: var(
 /* Schutz prüfen (Einrichtung → Sicherheit, core/php/Schutz.php), Sicherheitsupdates auf Startseite und Update-Seite */
 .sp-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .sp-kopf p, .sp-kopf form { margin: 0; }
 .sp-liste { list-style: none; margin: 8px 0 14px; padding: 0; } .sp-liste li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--grau-4); }
-.sp-liste .tag { justify-self: start; } .sp-liste small { display: block; font-size: 14px; color: var(--muted); }
-.sp-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 360px; } .sp-knoepfe form, .sp-knoepfe button { margin: 0; } .sp-knoepfe button.secondary { display: inline-flex; align-items: center; gap: 6px; text-align: left; } .sp-knoepfe button .ico { width: 16px; height: 16px; flex: none; }
-@media (max-width: 760px) { .sp-liste li { grid-template-columns: minmax(0, 1fr); } .sp-knoepfe { justify-content: flex-start; max-width: none; } }
+.sp-liste li > * { min-width: 0; overflow-wrap: anywhere; } .sp-liste .tag { justify-self: start; white-space: nowrap; } .sp-liste small { display: block; font-size: 14px; color: var(--muted); }
+.sp-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 220px; } .sp-knoepfe form, .sp-knoepfe button { margin: 0; } .sp-knoepfe button.secondary { display: inline-flex; align-items: center; gap: 6px; text-align: left; } .sp-knoepfe button .ico { width: 16px; height: 16px; flex: none; }
+@media (max-width: 1200px) { .sp-liste li { grid-template-columns: minmax(0, 1fr); } .sp-knoepfe { justify-content: flex-start; max-width: none; } }
 .su-karte { border-color: var(--rot-4); background: var(--rot-1); margin-bottom: 14px; } .su-karte h2, .su-karte > p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rot-10); } .su-karte > p { font-weight: 650; } .su-karte .ico { color: var(--rot-9); width: 20px; height: 20px; flex: none; }
 .su-schalter { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 0; border-top: 1px solid var(--grau-4); } .su-schalter .schalter { flex: none; margin: 0; } .su-schalter small { display: block; }
 /* T2med-API gesperrt: ausgegraut, der Grund steht oben auf der Seite */
 main fieldset.api-zu { display: contents; }
 fieldset.api-zu > *, .api-grau { opacity: .5; }
 fieldset.api-zu * { cursor: not-allowed; }
+/* Team-Ecke in der Spalte „Team“ der Startseite (Entwurf A, 01.01.2027): Frage, Danke-Karten, „Danke sagen“ */
+.ecke-teil { padding: 12px 18px; border-top: 1px solid var(--grau-3); overflow-wrap: anywhere; } .ecke-teil p { margin: 4px 0 8px; }
+.ecke-zeile { display: flex; flex-wrap: wrap; gap: 8px; } .ecke-zeile input { flex: 1 1 160px; min-width: 0; } .ecke-zeile button, .ecke-zeile .button { flex: none; margin: 0; }
+.ecke-danke { display: grid; gap: 8px; margin-top: 10px; } .ecke-danke[hidden] { display: none; } .ecke-danke p { margin: 0; font-size: 14px; } .ecke-danke button { justify-self: start; }
+@media (max-width: 760px) { #heute-ecke { order: 8; } .ecke-teil { padding: 12px 14px; } }
+/* Zwei Spalten (Tablet): erst die Arbeit, dann das Team */
+@media (min-width: 761px) and (max-width: 960px) { #heute-team { order: 2; grid-column: 1 / -1; } }
+/* Leiste eingeklappt: Der frei gewordene Platz (260 − 68 px) gehört dem Arbeitsbereich, auch auf breiten Bildschirmen; Dokumente mit seiner größeren Grundbreite ebenso */
+@media (min-width: 761px) {
+  html:not(.kal-gross) .layout > aside.side.schmal ~ main:not(.bd-blaetter) { max-width: 1592px; }
+  html:not(.kal-gross) .layout > aside.side.schmal ~ main:is(.dk, :has(> main.dk)) { max-width: 2092px; }
+}
+/* Handy: Der Anlass im Recall bricht um, statt mit „…“ zu enden */
+.patient-karte.handy .pk-reihe > li.pk-recall { white-space: normal; } .patient-karte.handy .pk-reihe > li.pk-recall > span { padding: 4px 0; overflow: visible; }

@@ -32,6 +32,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
     `aria-current="page"`.
   - Die Startseite des Moduls heißt im Knopf „Start“ oder „Übersicht“ und hat das Haus-Symbol.
   - **„Einstellungen“ steht immer zuletzt** (Zahnrad + Text); nur zeigen, wenn der Benutzer das Recht dafür hat.
+    Sind schon fünf Knöpfe da (QM), steht es als rundes Zahnrad (`.ib`) am Ende und zählt wie das runde „+“ nicht mit.
   - Zähler (offene Vorgänge, ungelesene Faxe, rote Einrichtungspunkte) als `<span class="zaehler">N</span>` im Knopf, rot; kein
     „(N)“ im Text. Bei 0 kein Zähler.
   - Knöpfe für Unterseiten, die der Benutzer nicht darf oder die ausgeschaltet sind, fehlen ganz (nicht ausgegraut).
@@ -220,7 +221,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 - **Unterseiten** = `nav.unter-reiter`, gewählt hellgrün mit `aria-current="page"`, am Handy umbrochen und gleich hoch: alle sind sofort sichtbar (Wunsch des Nutzers 22.12.2026: nie mehr Klicks als vorher).
 - **Zeitraum** = `<p class="zeitwahl" role="group" aria-label="Zeitraum">` mit Links in der Reihenfolge Woche, Monat, Jahr; gewählt `aria-current="true"`.
 - **Kopf einer Zeitansicht** (Basis `.zeitkopf`, Personal `.pe-plan-kopf`): Titel links, rechts Umschalter, runder Pfeil zurück, „Heute“ (nur wenn heute nicht zu sehen ist), runder Pfeil weiter. Der heutige Tag liegt auf hellgrünem Grund, ohne Bogen oder Strich.
-- **Schmale Fenster (761–1200 px):** Titel oben, Knopfleiste einzeilig darunter; „Einstellungen“ ist dort nur das Zahnrad (`core.js`, `data-nur-symbol`). `header.seitenkopf` steht auf jeder Seite, damit der Inhalt überall an derselben Stelle beginnt.
+- **Schmale Fenster (761–1200 px):** Titel oben, Knopfleiste einzeilig darunter (bis 900 px bricht sie um, wenn sie nicht passt); „Einstellungen“ ist dort nur das Zahnrad (`core.js`, `data-nur-symbol`), am Handy ebenso, wenn die Leiste ein „+“ hat; das „+“ bleibt dort beim Wischen rechts stehen. `header.seitenkopf` steht auf jeder Seite, damit der Inhalt überall an derselben Stelle beginnt.
 - **Zum Wischen in einer Zeile** sind am Handy nur die Knopfleiste im Seitenkopf und die Filterblasen (`.vg-chips`). Unterseiten (`nav.unter-reiter`) und Reiter (`.vg-reiter`) brechen um; keine eigenen Regeln mit `nowrap` dafür im Modul.
 - **Aufklappzeilen:** fetter Titel, Pfeil rechts; keine Dreiecke des Browsers. **Kontrast** von Text mindestens 4,5 : 1 (grauer Text `#5c6e69`), keine Schrift über `opacity` abschwächen.
 - **Höchstens ein Rahmen:** `.box` und `fieldset` in einer Karte haben keinen eigenen Rahmen, zwei `.box` hintereinander trennt eine feine Linie.
@@ -316,7 +317,7 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
   <div class="vg-chips"><button class="vg-chip on">Alle</button>…</div>
   <div class="vg-liste">
     <div class="vg-zeile gelb aktiv">
-      <div class="vg-zeile-kopf"><span><strong>Max Mustermann</strong><small>IGeL-Vertrag · 17:33</small></span><span class="vg-wert">75,88 €</span></div>
+      <div class="vg-zeile-kopf"><span><strong>Mustermann, Max</strong><small>IGeL-Vertrag · 17:33</small></span><span class="vg-wert">75,88 €</span></div>
       <div class="vg-fuss"><span class="vg-marken">…</span><span class="vg-aktionen">…</span></div>
     </div>
   </div>
@@ -331,7 +332,9 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
   ohne Rollen passen, breit und schmal (nur Symbole, Pfeil im Fuß der Leiste). Jeder Eintrag braucht deshalb ein eigenes, unterscheidbares Symbol.
 - **Suche:** Jede neue Seite, jeder Reiter und jede wichtige Einstellung bekommt einen Eintrag in `View::SUCHE_BASIS` bzw.
   `View::SUCHE_MODULE` (Titel, Ziel, Ort, Suchwörter). Module mit eigener Suche nennen dort ihr Ziel mit `%s` für den Suchtext
-  (`?suche=…`); das Modul füllt damit sein Suchfeld vor.
+  (`?suche=…`); das Modul füllt damit sein Suchfeld vor. Alltagswörter, die zur ersten Seite eines Moduls führen sollen („kassieren“), stehen mit dem
+  nötigen Recht in `View::SUCHE_START`. Ganze Wörter im Titel stehen vorn, Anleitungen nie vor der Seite selbst; den Modulnamen setzt die Basis vor den Titel.
+  Neue Alltagsaufgabe ⇒ Zeile in `ALLTAG` in `tests/core/test_suche_js.py`.
 - **Offene Einrichtungspunkte:** Die Seitenleiste zeigt die Anzahl; die Seite selbst sagt im Kasten „Auf dieser Seite noch offen“,
   was fehlt. Ein Punkt braucht deshalb einen `link` genau auf die Stelle (Reiter `?bereich=…`, Anker `#id`) und einen `hint`, der in
   einem Satz sagt, was zu tun ist. Handpunkte lassen sich im Kasten bestätigen.
@@ -479,6 +482,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - Signatur → Kasse: Nach der Unterschrift eines Vorgangs aus der Kasse springt Signatur von selbst zurück zur Kasse, damit gleich
     bezahlt werden kann. Der Patient steht dort noch oben.
 - **Seitenbreite:** Alle Seiten eines Moduls sind gleich breit, `main.modul { max-width: 1400px; }`, auch Einstellungen und Listen.
+  Ist die Seitenleiste eingeklappt, macht `core.css` den Arbeitsbereich überall um den frei gewordenen Platz breiter; im Modul ist dafür nichts zu tun.
   Einzige Ausnahme: Seiten, auf denen ein Dokument gelesen wird (Posteingang in Dokumente, `main.dk-weit`, bis 1900 px), damit die Seite groß bleibt.
 - **Symbole statt Emojis:** einfache Liniensymbole (24er-Raster, Strich 2, `stroke="currentColor"`), z. B. für Zahlungsarten Karte,
   Geldschein, Bank, Brief.

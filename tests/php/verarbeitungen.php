@@ -18,6 +18,8 @@ function test_vorschlaege_und_pruefen(): void {
     $t = $v->eintrag('telefon');
     check($t['stand'] === 'vorschlag' && $t['auto_fristen'] === ['Anliegen: 90 Tage', 'Sperrliste: wird nicht von selbst gelöscht'] && $t['auto_empfaenger'] === [] && $v->eintrag('basis-hausbesuche')['auto_fristen'] === ['Erledigte Hausbesuche: 30 Tage'], json_encode($t, JSON_UNESCAPED_UNICODE));
     check($v->zahl() === [0, 5] && $db->setting('verarbeitungen') === null, 'Ansehen schreibt nichts');
+    check(str_contains(\Praxisherz\Core\View::reiter('/x', 'Verarbeitungen', 'liste', false, 19, true), '<span class="zaehler leise">19</span>')
+        && str_contains(\Praxisherz\Core\View::reiter('/x', 'E-Mails', 'mail', false, 2), '<span class="zaehler">2</span>'), 'freiwilliger Zähler grau, nötiger rot');
     $v->speichern('telefon', array_intersect_key($t, Verarbeitungen::FELDER) + ['name' => $t['name']], 'Anna Beispiel');
     $t = $v->eintrag('telefon');
     check($t['stand'] === 'geprueft' && $t['von'] === 'Anna Beispiel' && $v->zahl() === [1, 5], 'geprüft');

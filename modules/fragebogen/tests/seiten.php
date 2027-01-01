@@ -42,7 +42,7 @@ $post = static fn(array $d) => $d + ['praxisherz-csrf' => CSRF];
 // Zugang
 check(str_contains(aufruf($dir, '/fragebogen/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Einladungen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Fragebögen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
 check(str_contains($o, 'Aufnahmebogen') && !str_contains($o, 'CAT-Test (COPD)</b>') && !str_contains($o, 'href="/fragebogen/einstellungen"') && !str_contains($o, 'href="/fragebogen/vorlagen"'), 'Muster, CAT aus, keine Einstellungen/Vorlagen für die MFA');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
 check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), '#CODE=403'), 'Einstellungen nur für Admins');
@@ -277,7 +277,9 @@ $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ab
 check(str_contains(urldecode(ort($o)), 'erst das Geburtsdatum prüfen'), 'Ablegen gesperrt bei falschem Geburtsdatum');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
 check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="p1"') && str_contains($o, 'Geprüft – freigeben und ablegen'), 'Freigeben und ablegen in einem Klick angeboten');
-// freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
+check(str_contains($o, 'id="fb-gebdatum"') && preg_match('~data-fb-ablage-hinweis>Erst oben <a href="#fb-gebdatum">das Geburtsdatum prüfen</a> und „Geprüft – freigeben“ anklicken\.</p>~', $o) === 1
+    && preg_match('~disabled data-gesperrt>.*?In die Akte</button>~s', $o) === 1 && !str_contains($o, 'dann genügt ein Klick hier'), 'gesperrter Knopf nennt den wahren Grund mit Sprung dorthin');
+// freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In die Akte“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id, 'und' => 'ablegen', 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen') && (int)$pdo->query("SELECT geb_ok FROM einladungen WHERE id = " . $pdo->quote($id))->fetchColumn() === 1, 'Freigeben und ablegen: freigegeben, Ablage verlangt Kontext');
 // „Erneut an die Kasse geben“ kommt im Verteiler an (vorher: unbekannte Aktion)
@@ -395,7 +397,7 @@ $kst = substr(hash('sha256', json_encode(['0171 5555555', '0171 1111111', '', ''
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'kontakt-wahl', 'id' => $e3['id'], 'wahl' => 'nein', 'stand' => $kst]));
 check(str_contains(ort($o), 'ok=kontakt-spaeter') && str_contains(aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'lesen'), 'Gewählt: nur als Akteneintrag'), 'Wahl ohne T2med-Zugang gemerkt');
 
-// Abgebrochene Ablage: „Steht der Eintrag in T2med?“ statt „In T2med ablegen“; „Ja“ vermerkt nur (das PDF steht), der Rest wartet auf den Zugang
+// Abgebrochene Ablage: „Steht der Eintrag in T2med?“ statt „In die Akte“; „Ja“ vermerkt nur (das PDF steht), der Rest wartet auf den Zugang
 $marke = '{"t":{"Kontaktdaten":["ok",1],"PDF":["laeuft",1],"Akteneintrag":["ok",1]},"v":1,"z":1}';
 db($dir)->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, kontakt_offen = '', marke = ? WHERE id = ?")->execute([$marke, $e3['id']]);
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $e3['id'], 'lesen');
@@ -774,6 +776,10 @@ $foNeu = static function (string $mail) use ($dir, $foId, $fk): void {
 };
 $foNeu('fremd@example.org');
 $foListe = static fn(string $id = '') => aufruf($dir, '/fragebogen/?reiter=ohne' . ($id !== '' ? '&id=' . $id : ''), 'einladen,lesen,patienten');
+check(str_contains($foListe(), '<strong>Neuling, Frieda</strong>') && str_contains($foListe(), 'data-suche="frieda neuling reise"'), 'Liste: Nachname zuerst, wo das Verzeichnis beide Teile kennt');
+db($dir)->exec("UPDATE einladungen SET name = 'Frieda Marie Neuling' WHERE id = '$foId'");
+check(str_contains($foListe(), '<strong>Frieda Marie Neuling</strong>'), 'anderer Name als im Verzeichnis: nichts raten');
+$foNeu('fremd@example.org');
 $foKarte = static fn(array $m = []) => aufruf($dir, '/fragebogen/wartend', 'einladen,lesen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode($m + ['nummer' => '99', 'name' => 'Frieda Neuling', 'geburtsdatum' => '1990-05-04']));
 $o = $foKarte();
 check(str_contains($o, '"stand":"anders"') && str_contains($o, 'fremd@example.org') && str_contains($o, 'frieda@example.org'), 'Karte unter dem Patienten nennt die abweichende E-Mail: ' . $o);

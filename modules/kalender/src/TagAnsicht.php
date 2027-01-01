@@ -216,10 +216,18 @@ final class TagAnsicht extends Ansicht {
         return $o . ($teile !== '' ? '<div class="kal-verzug-teile">' . $teile . '</div>' : '') . '</div>';
     }
 
+    /** Im Kopf des Tages: die Laborliste mit einem Klick, heute gleich die für den nächsten Praxistag (Laborliste::vorgabe); '' ohne Terminart zur Blutabnahme. */
+    private static function laborliste(string $tag): string {
+        if (Blutabnahme::fehlt()) return '';
+        $heute = $tag === Zeit::heute(); $text = $heute ? 'Laborliste für den nächsten Praxistag' : 'Laborliste für diesen Tag';
+        return '<a class="ib kal-zur-laborliste" href="' . self::a('/laborliste' . ($heute ? '' : '?tag=' . $tag)) . '" title="' . $text . '" aria-label="' . $text . '">' . self::ico('tropfen') . '</a>';
+    }
+
     private static function liste(\PraxisherzModul $k, array $p, int $wahl, int $trotz, string $sperren): string {
         $tag = $p['tag'];
         $paket = Oeffnung::paket($k);
         $heute = Zeit::heute();
+        if ($sperren !== '') self::$erster = false;      // ein grüner Knopf je Karte: hier „Sperren“, nicht „Fertig“
         $verzug = $tag === $heute ? self::verzug($k) : '';
         // Höchstens zwei Streifen stehen offen da, das Wichtigste zuerst; weitere als eine Zeile zum Aufklappen. „Online buchbar“ ist nur dann wichtig, wenn etwas nicht geht
         $online = $tag >= $heute && ($html = self::online($k, $tag)) !== '' ? [['satz' => Online::zustand($k)['text'], 'html' => $html]] : [];
@@ -235,7 +243,7 @@ final class TagAnsicht extends Ansicht {
             . '<a class="ib" href="' . self::a('/?tag=' . Zeit::plus($tag, -1)) . '" title="Tag davor" aria-label="Tag davor">' . self::ico('zurueck') . '</a><a class="ib" href="' . self::a('/?tag=' . Zeit::plus($tag, 1)) . '" title="Tag danach" aria-label="Tag danach">' . self::ico('weiter') . '</a>'
             . ($tag !== $heute ? '<a class="button secondary small" href="' . self::a('/') . '">Heute</a>' : '')
             . '<form method="get" action="' . self::a('/') . '" class="kal-datum"><input type="date" name="tag" value="' . $tag . '" aria-label="Tag wählen" title="Tag wählen" data-kal-datum></form>'
-            . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a>' . self::auge() . '</div>'
+            . '<a class="ib" href="' . self::a('/druck?tag=' . $tag) . '" target="_blank" rel="noopener" title="Tagesliste drucken" aria-label="Tagesliste drucken" data-tasten-druck>' . self::ico('drucken') . '</a>' . self::laborliste($tag) . self::auge() . '</div>'
             . '<div data-meldung-hier><div class="kal-zahlen-zeile">' . (($z = self::zahlen($p)) !== '' ? '<p class="kal-zahlen">' . $z . '</p>' : '') . ($tag === $heute ? self::verzugKnopf() : '') . AusfallAnsicht::knopf($p) . '</div>' . $verzug . '</div>' . self::tagesmarken(Mitanzeige::marken($paket, $tag, 'tag', $p['zu'] !== '', str_contains($streifen, 'nterbesetzt'))) . self::zu($p) . $streifen . $sperren;
         if (!$p['zeilen']) $o .= \PraxisherzModul::leer('kalender', $p['zu'] !== '' ? 'An diesem Tag gibt es keine Termine.' : ($p['zeiten'] ? (($p['sperre'] || $p['ausfall']) && $tag >= $heute ? 'An diesem Tag ist kein Termin vergeben.' : 'Alle Zeiten dieses Tages sind vorbei.') : 'An diesem Tag gibt es keine Terminzeiten.'));
         else {

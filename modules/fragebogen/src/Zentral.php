@@ -79,6 +79,23 @@ final class Zentral {
         return ($e['vertretung'] ?? '') === '' && preg_match('/aufnahme|anamnesebogen/iu', (string)($e['titel'] ?? '')) === 1;
     }
 
+    /**
+     * Namen für die Liste als „Nachname, Vorname“, nur wo das Verzeichnis beide Teile getrennt kennt (gleicher Name, gleiches Geburtsdatum). Sonst fehlt der
+     * Eintrag und die Liste zeigt den Namen wie gespeichert: Vor- und Nachname werden nie geraten. Eine Abfrage für die ganze Liste.
+     * @return array<string,string> Kennung der Einladung → Name
+     */
+    public static function listennamen(array $liste): array {
+        try {
+            $v = $liste && class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
+            $da = $v && method_exists($v, 'mitGeburt') ? $v::mitGeburt(array_column($liste, 'geburtsdatum')) : [];
+        } catch (\Throwable) { return []; }
+        $namen = [];
+        foreach ($da as $p) if ($p['vorname'] !== '' && $p['nachname'] !== '') $namen[$p['geburt'] . '|' . $p['vorname'] . ' ' . $p['nachname']][$p['nachname'] . ', ' . $p['vorname']] = true;
+        $o = [];
+        foreach ($liste as $e) if (count($n = $namen[$e['geburtsdatum'] . '|' . $e['name']] ?? []) === 1) $o[(string)$e['id']] = (string)array_key_first($n);
+        return $o;
+    }
+
     /** Patient der Einladung für die Meldung (Name „Vorname Nachname“: das letzte Wort gilt als Nachname). */
     public static function patient(array $e, array $inhalt = []): ?array {
         $teile = preg_split('/\s+/u', trim((string)($e['name'] ?? ''))) ?: [];

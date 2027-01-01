@@ -304,13 +304,15 @@ class KasseRueckgaengig(unittest.TestCase):
         zahl = pg.locator('#inbox .vg-zeile').count()
         kasten = pg.locator('.versand-wahl')
         expect(kasten).to_have_count(zahl - 1)
+        expect(pg.locator('#versand-leiste')).to_contain_text('Rechnungen ankreuzen')   # kein grauer Knopf ohne Grund
+        expect(pg.locator('#versand-leiste button')).to_have_count(1)
         self.zurueck(pg)
         expect(kasten).to_have_count(zahl)
         for i in range(zahl):
             kasten.nth(i).check()
-        los = pg.locator('#versand-leiste button', has_text='versenden')
+        los = pg.locator('#versand-leiste button', has_text='verschicken')
         los.click()
-        pg.get_by_text('Ja, versenden').click()
+        pg.get_by_text('Ja, verschicken').click()
         pg.locator('.ks-rueck', has_text=f'{zahl} Rechnungen gehen gleich hinaus').wait_for()
         expect(pg.locator('#inbox .tag', has_text='wird gleich verschickt')).to_have_count(zahl)
         expect(kasten).to_have_count(0)
@@ -319,7 +321,7 @@ class KasseRueckgaengig(unittest.TestCase):
         expect(pg.locator('.versand-wahl:checked:enabled')).to_have_count(zahl)
         self.assertEqual(self.aktionen(), [])
         los.click()
-        pg.get_by_text('Ja, versenden').click()
+        pg.get_by_text('Ja, verschicken').click()
         pg.locator('.ks-rueck.fertig', has_text='Testversand übergeben.').wait_for()
         self.assertEqual(self.aktionen(), ['versand_senden'])
         self.assertEqual(len(Zwischen.gesendet[0]['ids']), zahl)
@@ -404,7 +406,7 @@ class KasseRueckgaengig(unittest.TestCase):
         zahl = knoepfe.count()
         for _ in range(2):   # zwei nebeneinander
             knoepfe.first.click()
-            pg.get_by_text('Ja, versenden').click()
+            pg.get_by_text('Ja, verschicken').click()
         expect(pg.locator('.ks-rueck')).to_have_count(2)
         expect(knoepfe).to_have_count(zahl - 2)
         expect(pg.locator('#vg-body .tag', has_text='wird gleich verschickt')).to_have_count(2)
@@ -421,10 +423,10 @@ class KasseRueckgaengig(unittest.TestCase):
         expect(knoepfe).to_have_count(zahl)
         self.assertEqual(self.aktionen(), [])
         knoepfe.first.click()
-        pg.get_by_text('Ja, versenden').click()
+        pg.get_by_text('Ja, verschicken').click()
         knoepfe.first.click()   # offene Rückfrage der nächsten Zeile bleibt stehen, wenn die Liste neu geladen wird
         pg.locator('.ks-rueck.fertig', has_text='Testversand übergeben.').wait_for()
-        expect(pg.get_by_text('Ja, versenden')).to_be_visible()
+        expect(pg.get_by_text('Ja, verschicken')).to_be_visible()
         # Die Liste lädt danach neu. Wer währenddessen die nächste Rückfrage öffnet, behält sie, auch wenn die Antwort erst dann kommt.
         pg.evaluate("""() => {
             const f = window.fetch;
@@ -435,14 +437,14 @@ class KasseRueckgaengig(unittest.TestCase):
             pg.locator('.ks-frage').get_by_text('Abbrechen').click()
         knoepfe.first.click()
         pg.wait_for_timeout(2500)
-        expect(pg.get_by_text('Ja, versenden')).to_be_visible()
+        expect(pg.get_by_text('Ja, verschicken')).to_be_visible()
         pg.evaluate('() => { window.phLangsam = 0; }')
         pg.locator('.ks-frage').get_by_text('Abbrechen').click()
         self.assertEqual(self.aktionen(), ['vorgaenge_post'])
         # Anmeldeseite statt Antwort: nicht als „Gesendet“ melden
         Zwischen.ablehnen = 'abgemeldet'
         knoepfe.first.click()
-        pg.get_by_text('Ja, versenden').click()
+        pg.get_by_text('Ja, verschicken').click()
         pg.locator('.ks-rueck.fehler', has_text='Nicht bestätigt').wait_for()
         self.assertEqual(self.fehler, [])
 

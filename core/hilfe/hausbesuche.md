@@ -79,18 +79,18 @@ Haben Sie unterwegs am Handy geschrieben, steht das oben unter „Vom Handy“. 
 Öffnen Sie die Akte des Patienten in T2med und klicken Sie dort auf „SMS an Patienten“. Gehen Sie dann zurück zum Hausbesuch. Schreibt Ihre Praxis über GDT oder ohne Aufruf, entfällt dieser Schritt.
 
 #### In die Akte schreiben
-Lesen Sie alles noch einmal durch. Klicken Sie auf [[In die Akte schreiben]].
+Lesen Sie alles noch einmal durch. Klicken Sie auf [[In die Akte]].
 
 > Danach: Am Besuch steht „in der Akte“. Fällt Ihnen noch etwas ein, schreiben Sie es unter „Nachtrag schreiben“.
 
 | Das sehen Sie | Das hilft |
 |---|---|
-| „Noch nicht in der Akte“ | Der Grund steht daneben. Ihr Text ist gespeichert. Klicken Sie später noch einmal auf [[In die Akte schreiben]]. |
+| „Noch nicht in der Akte“ | Der Grund steht daneben. Ihr Text ist gespeichert. Klicken Sie später noch einmal auf [[In die Akte]]. |
 | „Steht der Eintrag in T2med?“ | Sehen Sie in der Akte nach und antworten Sie mit [[Ja]] oder [[Nein, erneut schreiben]]. So steht nichts doppelt dort. |
 | „unterwegs in die Akte“ | Die Datei wartet auf den PC. Schließen Sie in T2med das vorige Ergebnis ab. |
 | „Jemand hat hier inzwischen etwas anderes gespeichert“ | Zwei haben denselben Text geändert. Wählen Sie, was gelten soll. |
 | „In der Akte steht eine frühere Fassung“ | Der Text wurde danach noch geändert. Vergleichen Sie beides und schreiben Sie Fehlendes als Nachtrag. |
-| Der Knopf [[In die Akte schreiben]] fehlt. | Sie brauchen das Modul Telefon und dort das Recht für Anliegen. Sonst klicken Sie auf [[Text kopieren]] und fügen ihn in T2med ein. |
+| Der Knopf [[In die Akte]] fehlt. | Sie brauchen das Modul Telefon und dort das Recht für Anliegen. Sonst klicken Sie auf [[Text kopieren]] und fügen ihn in T2med ein. |
 
 > Tipp: Eigene Textbausteine legen Sie unter **Praxis → Hausbesuche → Einstellungen** an. Mit dem Drucker-Symbol drucken Sie die Dokumentation aus.
 

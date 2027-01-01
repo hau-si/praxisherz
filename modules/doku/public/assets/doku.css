@@ -114,11 +114,15 @@ form.gd-aufgabe button { flex: none; margin: 0; }
   .gd-gespraech[open] > summary::after { transform: rotate(-135deg); }
   #gd-text { min-height: 260px; }
 }
+.gd-zurliste { display: none; }
 /* Tablet hochkant und Handy: erst die Arbeit, darunter die Liste; vom Hinweis der Startseite aus umgekehrt */
 @media (max-width: 1000px) {
   .gd-raster { grid-template-columns: minmax(0, 1fr); }
   .gd-raster:not(.gd-liste-vorn) > #gd-spalte { order: 1; }
   #gd-liste { max-height: none; }
+  .gd-zurliste:not([hidden]) { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
+  .gd-zurliste b { font-weight: inherit; }
+  .gd-zurliste svg { width: 18px; height: 18px; }
 }
 @media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
 @media (max-width: 600px) {

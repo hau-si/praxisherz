@@ -3,10 +3,10 @@ titel: Fragebögen schicken und auswerten
 kurz: Fragebogen aufs Handy oder Tablet schicken, Antworten prüfen, in die Akte legen und Fragen ändern.
 gruppe: Im Praxisalltag
 reihe: 90
-suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt unterschrift strichverlauf biometrisch dokumente hochladen foto impfpass entlassungsbericht medikamentenplan unterlagen anhang
+suche: fragebogen fragebögen anamnese anamnesebogen aufnahmebogen neuer patient schicken sms e-mail qr-code tablet ipad wartezimmer antworten ausgefüllt auswerten ablegen akte vorlage frage ändern hinzufügen einschalten privatpatient verrechnungsstelle pvs einwilligung text fehlt unterschrift strichverlauf biometrisch dokumente hochladen foto impfpass entlassungsbericht medikamentenplan unterlagen anhang bewertung praxis bewerten zufriedenheit umfrage gesichter anonym aushang
 programm: /fragebogen/
 symbol: checkliste
-seiten: /fragebogen/vorlagen#vorlage /fragebogen/einstellungen#stiftdaten
+seiten: /fragebogen/vorlagen#vorlage /fragebogen/einstellungen#stiftdaten /fragebogen/bewertung#bewertung
 stand: 01.01.2027
 ---
 Patienten füllen die Bögen am eigenen Handy oder am Tablet im Wartezimmer aus. Die Antworten kommen verschlüsselt in die Praxis. Sie öffnen das links mit [[Fragebogen]].
@@ -40,7 +40,7 @@ Hat ein Patient etwas Dringendes angekreuzt, steht der Bogen rot ganz oben. Eine
 Steht dort „Geb.-Datum falsch“, passt es nicht zum Patienten. Klären Sie das mit dem Patienten. Stimmt alles, klicken Sie auf [[Geprüft – freigeben]].
 
 #### In die Akte legen
-Klicken Sie auf [[In T2med ablegen]]. Oft ist das schon von selbst geschehen, dann steht der Bogen unter „Ablage: Abgelegt“.
+Klicken Sie auf [[In die Akte]]. Oft ist das schon von selbst geschehen, dann steht der Bogen unter „Ablage: Abgelegt“.
 
 > Tipp: Unter „Ohne Patient“ stehen Bögen, die jemand über die Homepage oder den Aushang ausgefüllt hat, auch zu selbst gebuchten Terminen. Klicken Sie den Bogen an, vergleichen Sie Name und Geburtsdatum und wählen Sie den Patienten.
 
@@ -59,7 +59,7 @@ Klicken Sie oben auf [[Vorlagen]], beim Bogen auf den Stift und dann auf [[+ Fra
 Ist der Bogen ausgefüllt, stehen die Dokumente über den Antworten. Nach ein bis zwei Minuten sind sie geholt. Klicken Sie auf [[Ansehen]]: Ist alles lesbar und vom richtigen Patienten?
 
 #### Dokumente ablegen
-Klicken Sie auf [[Geprüft, in T2med ablegen]]. Jedes Dokument wird eine eigene PDF in der Akte, getrennt vom Fragebogen. Passt der Name nicht, ändern Sie ihn vorher unter „Bezeichnung ändern“. Was Sie nicht brauchen, entfernt [[Verwerfen]].
+Klicken Sie auf [[Geprüft, in die Akte]]. Jedes Dokument wird eine eigene PDF in der Akte, getrennt vom Fragebogen. Passt der Name nicht, ändern Sie ihn vorher unter „Bezeichnung ändern“. Was Sie nicht brauchen, entfernt [[Verwerfen]].
 
 > Tipp: Aus mehreren Fotos eines Dokuments wird eine PDF mit mehreren Seiten. Reihenfolge und Drehung stellt der Patient selbst ein.
 
@@ -86,6 +86,22 @@ Klicken Sie beim Bogen auf den Stift und links auf die Frage. In der Mitte ände
 Klicken Sie oben auf [[Übernehmen]]. Schon verschickte Bögen bleiben, wie sie sind.
 
 > Tipp: Eine Frage an eine andere Stelle? Ziehen Sie sie links mit der Maus.
+
+## Patienten die Praxis bewerten lassen {#bewertung}
+Patienten tippen auf Gesichter, ohne Namen und ohne Anmeldung. Dafür muss der Briefkasten verbunden sein; das macht der Admin.
+
+#### Einschalten und Fragen prüfen
+Klicken Sie auf [[Bewertung]] und dann auf [[Fragen]]. Setzen Sie den Haken „Bewertung eingeschaltet“, lesen Sie die Fragen durch und klicken Sie auf [[Speichern]]. Ändern darf, wer Vorlagen ändern darf.
+
+#### Aushang drucken
+Klicken Sie auf [[QR-Code und Aushang]] und dann auf [[Aushang fürs Wartezimmer (A4)]]. Hängen Sie das Blatt auf. Patienten scannen den Code mit dem Handy.
+
+#### Ergebnis ansehen
+Unter [[Auswertung]] stehen Durchschnitt, Verlauf und die freien Texte. Den Zeitraum wählen Sie oben.
+
+> Danach: Am Tablet im Wartezimmer steht dann auch ein Knopf zum Bewerten. Der QR-Code gilt dauerhaft.
+
+> Gut zu wissen: Zu einem freien Text steht nur der Monat. Wer geschrieben hat, sehen Sie nicht. Ziele und Maßnahmen zu den Zahlen halten Sie [im QM](/hilfe/qm#befragung) fest.
 
 ## Strichverlauf der Unterschrift aufzeichnen {#stiftdaten}
 

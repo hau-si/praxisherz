@@ -1,5 +1,12 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.3-beta.1
+
+- Monatsabschluss: „Alle abschließen“ sagt daneben, wie viele ihre Zeiten noch nicht bestätigt haben.
+- Team: Der Reiter für Stellen und Lehrplätze heißt jetzt „Stellen“.
+- Felder mit „?“ sind für Vorleseprogramme richtig beschriftet; ein Klick auf den Text springt ins Feld.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2
 
 - Endversion, gleicher Stand wie 0.1.2-beta.1. Neu seit der letzten Endversion: Ausbildungsweg (Team → Ausbildung) und weitere Anträge für Arbeitskleidung, Fahrtkosten und Arzttermin (Urlaub → Weitere Anträge).

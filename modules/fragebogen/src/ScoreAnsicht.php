@@ -82,7 +82,7 @@ final class ScoreAnsicht {
 
     /** Vorlagen → Scores: Liste mit Ein/Aus, Export, Bearbeiten, Löschen; oder der Editor. */
     public static function vorlagen(string $meldung, array $q): string {
-        $o = Ansicht::kopfzeile('/vorlagen', 0, 'Scores') . $meldung;
+        $o = Ansicht::kopfzeile('/vorlagen', 0, 'Vorlagen') . $meldung;
         $id = (int)($q['score'] ?? 0);
         if ($id > 0 || ($q['neu'] ?? '') === '1') {
             $s = $id > 0 ? Scores::eins($id) : null;

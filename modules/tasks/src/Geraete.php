@@ -58,7 +58,7 @@ final class Geraete {
             'telefon' => Aufgaben::zeile($d['telefon'] ?? '', 'Telefon', 40, false),
             'email' => Aufgaben::zeile($d['email'] ?? '', 'E-Mail', 120, false),
             'notiz' => Aufgaben::zeile($d['notiz'] ?? '', 'Notiz', 300, false),
-            'qm_dok' => max(0, min(999999999, (int)($d['qm_dok'] ?? 0))),
+            'qm_dok' => Aufgaben::qmDokument($d['qm_dok'] ?? ''),
         ];
         if ($w['monate'] < 0 || $w['monate'] > 240) throw new InvalidArgumentException('Intervall: bitte 0 bis 240 Monate (0 = keine regelmäßige Wartung).');
         if ($w['email'] !== '' && !filter_var($w['email'], FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');

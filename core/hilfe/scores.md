@@ -26,11 +26,11 @@ Rechts klicken Sie die Antworten an. Schon Bekanntes ist eingetragen, zum Beispi
 Klicken Sie auf [[In die Mappe]]. Der Knopf erscheint, sobald alles beantwortet ist. So sammeln Sie auch mehrere Scores nacheinander.
 
 #### In die Akte ablegen
-Klicken Sie oben in der Mappe auf „In T2med ablegen“. Alle Ergebnisse kommen zusammen als ein Eintrag in die Akte.
+Klicken Sie oben in der Mappe auf „In die Akte“. Alle Ergebnisse kommen zusammen als ein Eintrag in die Akte.
 
 > Danach: Der Verlauf des Patienten zeigt frühere Ergebnisse mit Datum.
 
-> Klappt nicht: Fehlt „In T2med ablegen“, öffnen Sie den Patienten in T2med mit „Scores“. Oder Sie nehmen [[Text kopieren]] und fügen den Text in T2med ein.
+> Klappt nicht: Fehlt „In die Akte“, öffnen Sie den Patienten in T2med mit „Scores“. Oder Sie nehmen [[Text kopieren]] und fügen den Text in T2med ein.
 
 ## Einen Score einschalten {#einschalten}
 Mitgelieferte Scores sind zuerst ausgeschaltet. Eine Ärztin oder ein Arzt soll sie vorher prüfen.

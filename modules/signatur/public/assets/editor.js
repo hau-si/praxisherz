@@ -248,7 +248,7 @@
       var breite = el('input'); breite.type = 'range'; breite.min = 20; breite.max = 100; breite.step = 10; breite.value = b.breite || 100;
       breite.addEventListener('input', function () { b.breite = parseInt(breite.value, 10); aendern(); dokument(); vorschau(); });
       p.appendChild(feld('Breite', breite));
-      p.appendChild(feld('Bildunterschrift (optional)', eingabe(b.text, function (v) { b.text = v; }, 0, 200)));
+      p.appendChild(feld('Bildunterschrift (freiwillig)', eingabe(b.text, function (v) { b.text = v; }, 0, 200)));
     }
     if (b.typ === 'trenner' || b.typ === 'seite') p.appendChild(el('p', 'muted', b.typ === 'seite' ? 'Am Pad beginnt hier eine neue Seite.' : 'Eine waagerechte Linie.'));
     else {

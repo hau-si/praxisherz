@@ -1260,9 +1260,9 @@ final class Vorgaenge {
 
     /**
      * Name des zugeordneten Patienten je Anliegen für die linke Spalte (Wunsch des Nutzers 16.12.2026): von Hand gewählt, sonst – mit Recht auf
-     * das Telefonbuch – der eindeutige Treffer (Verzeichnis::zuordnen). @return array<string, string> id => „Vorname Nachname“
+     * das Telefonbuch – der eindeutige Treffer (Verzeichnis::zuordnen). @return array<string, string> id => „Vorname Nachname“, mit $nachname „Nachname, Vorname“
      */
-    public static function patientNamen(\PraxisherzModul $k, array $liste, bool $telefonbuch): array {
+    public static function patientNamen(\PraxisherzModul $k, array $liste, bool $telefonbuch, bool $nachname = false): array {
         $out = [];
         $verz = $telefonbuch ? Verzeichnis::fassung() : '';
         $merk = $verz !== '' ? json_decode((string)@file_get_contents(self::zuordnungDatei()), true) : null;
@@ -1282,7 +1282,7 @@ final class Vorgaenge {
                     if ($verz !== '') $neu[$id] = [$schl, (int)($p['rid'] ?? 0)];
                 }
             }
-            if ($p !== null) $out[(string)$v['id']] = trim($p['vorname'] . ' ' . $p['nachname']);
+            if ($p !== null) $out[(string)$v['id']] = $nachname ? Verzeichnis::name($p) : trim($p['vorname'] . ' ' . $p['nachname']);
         }
         if ($neu) {
             try { Anlage::atomar(self::zuordnungDatei(), (string)json_encode(array_slice(array_diff_key($merk, $neu) + $neu, -self::ZUORDNUNG_MAX, null, true)), 0600); } catch (\RuntimeException) {}

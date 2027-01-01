@@ -139,6 +139,8 @@
       id('gd-leer').hidden = true;
       var n = document.querySelector('#gd-spalte .vg-tab.on .n');
       n.textContent = +n.textContent + 1;
+      var oben = id('gd-zurliste');
+      if (oben) { oben.hidden = false; oben.querySelector('b').textContent = n.textContent; }
     }
     filtern();
   }

@@ -605,19 +605,29 @@ document.addEventListener('click', (e) => {
   if (!Array.isArray(aus)) aus = [];
   const blasen = document.querySelectorAll('.tf-spalte .vg-chip[data-gruppe]');
   const blasenZeigen = () => blasen.forEach((c) => { const an = !aus.includes(c.dataset.gruppe); c.classList.toggle('on', an); c.setAttribute('aria-pressed', an ? 'true' : 'false'); });
+  const zeile = document.getElementById('tf-blasen-weg');
+  const merken = () => { try { localStorage.setItem('tf-gruppen-aus', JSON.stringify(aus)); } catch (e) { /* ohne Speicher gilt die Wahl nur für diese Seite */ } };
   const filtern = () => {
     const q = (feld ? feld.value : '').trim().toLowerCase();
     const ziffern = q.replace(/\D/g, '');
-    let n = 0; let alle = 0;
+    let n = 0; let alle = 0; let weg = 0;
     liste.querySelectorAll('.vg-zeile').forEach((z) => {
       alle++;
       const text = z.dataset.suche || '';
       // ein Anliegen bleibt sichtbar, solange eine seiner Gruppen angewählt ist
       const gruppen = (z.dataset.gruppe || '').split(' ').filter(Boolean);
-      const passt = (!blasen.length || !gruppen.length || gruppen.some((g) => !aus.includes(g))) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
+      const gezeigt = !blasen.length || !gruppen.length || gruppen.some((g) => !aus.includes(g));
+      const passt = gezeigt && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
+      if (!gezeigt) weg++;
       z.hidden = !passt;
       if (passt) n++;
     });
+    // Was wegen der Blasen fehlt, steht darunter: Die Wahl gilt auch morgen noch und ist sonst leicht zu übersehen
+    if (zeile) {
+      const satz = weg === 1 ? '1 Anliegen ausgeblendet' : weg + ' Anliegen ausgeblendet';
+      if (zeile.firstElementChild.textContent !== satz) zeile.firstElementChild.textContent = satz;
+      zeile.hidden = weg === 0;
+    }
     const leer = document.getElementById('tf-blasen-leer');      // nach jeder Aktualisierung der Liste ein neues Element
     if (leer) leer.hidden = !alle || n > 0;
     // Zahlen an den Blasen: was die Liste jetzt enthält
@@ -630,10 +640,11 @@ document.addEventListener('click', (e) => {
     aus = aus.includes(q) ? aus.filter((x) => x !== q) : [...aus, q];
     // nie alles ausblenden: die letzte Blase bleibt an
     if ([...blasen].every((x) => aus.includes(x.dataset.gruppe))) aus = aus.filter((x) => x !== q);
-    try { localStorage.setItem('tf-gruppen-aus', JSON.stringify(aus)); } catch (e) { /* ohne Speicher gilt die Wahl nur für diese Seite */ }
+    merken();
     blasenZeigen();
     filtern();
   }));
+  if (zeile) zeile.querySelector('button').addEventListener('click', () => { aus = []; merken(); blasenZeigen(); filtern(); if (blasen[0]) blasen[0].focus(); });
   blasenZeigen();
   filtern();
   // Aufgeklapptes („Wieder vorlegen“, „Arzt fragen“) ganz ins Bild holen, vor allem am Handy

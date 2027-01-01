@@ -107,7 +107,7 @@ $hoch = static fn(string $roh, ?Browser $wer = null): Response => ($wer ?? $b)->
 $agentHand = ['nummer' => 0, 'pruef' => '', 'bereit' => 0, 'hand' => true];
 $stand([]); $holen($server, $agentHand); $h = $seite();
 check(str_contains($h, 'data-zu-ablage') && str_contains($h, 'data-zu-datei') && str_contains($h, 'name="csrf"') && str_contains($h, 'value="hochladen"') && str_contains($h, 'Oder die Datei selbst hochladen') && !str_contains($h, 'value="entfernen"'), 'Fläche zum Hochladen');
-foreach (['' => 'leer', '{' => 'keine Zuordnungsdatei', '{"art":"x"}' => 'nicht aus T2med', '{"art":"praxisherz-auswertung-summen","format":1}' => 'Auswertung → Einlesen', '{"art":"praxisherz-auswertung-summen"' . str_repeat(' ', 300000) . '}' => 'Auswertung → Einlesen',
+foreach (['' => 'leer', '{' => 'keine Zuordnungsdatei', '{"art":"x"}' => 'nicht aus T2med', '{"art":"praxisherz-auswertung-summen","format":1}' => 'Auswertung → Übersicht → Einlesen', '{"art":"praxisherz-auswertung-summen"' . str_repeat(' ', 300000) . '}' => 'Auswertung → Übersicht → Einlesen',
     str_repeat(' ', 262145) => 'zu groß', '{"art":"praxisherz-sicherung-zuordnung","format":2}' => 'zuerst Praxisherz aktualisieren', '{"art":"praxisherz-sicherung-zuordnung","format":1}' => 'unvollständig', str_replace('"mal"', '"geheimwort"', $klein) => 'unvollständig',
     str_replace('2026-12-26', '2099-01-01', $klein) => 'Datum'] as $roh => $text) {
     $r = $hoch((string)$roh); $j = json_decode($r->body, true); check($r->status === 400 && $j['ok'] === false && str_contains($j['meldung'], $text) && !str_contains($j['meldung'], 'geheimwort'), "abgelehnt mit klarer Meldung ($text): " . $r->body);

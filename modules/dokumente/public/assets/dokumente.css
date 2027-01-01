@@ -312,6 +312,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-fotoseiten { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .dk-fotoseiten canvas { width: 84px; height: auto; border: 1px solid #dce5e2; border-radius: 4px; }
 .dk-fotostand { font-weight: 600; }
+.dk-fotogrund { margin: 8px 0 0; }
 .dk-fotoknoepfe { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; position: relative; }
 
 /* Entwurf B: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen */
@@ -573,10 +574,10 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (max-width: 1400px) { .dk-raster.dk-mail { grid-template-columns: 280px minmax(0, 1fr); } .dk-mail > .dk-ordner { grid-column: 1 / -1; position: static; } }
 @media (max-width: 1250px) { .dk-ausgang { grid-template-columns: minmax(0, 1fr); } .dk-ausgang > .dk-rechts { order: -1; } }
 @media (max-width: 1400px) {
-  /* Ordner als eine Reihe zum Wischen über Liste und Nachricht */
+  /* Ordner als Blasen über Liste und Nachricht; sie brechen um, damit keiner übersehen wird */
   .dk-ordner h2 { display: none; }
-  .dk-ordner ul { display: flex; gap: 6px; overflow-x: auto; margin: 0; padding: 0 0 4px; }
-  .dk-ordner li { flex: none; }
+  .dk-ordner ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0 0 4px; }
+  .dk-ordner li { flex: none; max-width: 100%; }
   .dk-ordner .dk-otrenn { display: none; }
   .dk-o, .dk-o.unter { min-height: 38px; box-sizing: border-box; border: 1px solid #dce5e2; border-radius: 999px; padding: 6px 12px; }
   .dk-o > span:first-of-type { overflow: visible; }
@@ -595,6 +596,8 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
   .dk .ib[data-dk-listeknopf] { display: none; }
 }
 @media (max-width: 760px) {
+  .dk-ordner ul { gap: 4px; }
+  .dk-o, .dk-o.unter { min-height: 36px; padding: 4px 10px; }
   .dk-dok { padding: 16px; }
   .dk-dokkopf { flex-wrap: wrap; }
   .dk-dokkopf .dk-dokname { flex: 1 1 100%; }
@@ -813,7 +816,10 @@ li.dk-auf > .tag { flex: none; }
 .dk-fristwahl .vg-chips { margin: 0; }
 .dk-fristtag { display: inline-flex; align-items: center; gap: 6px; }
 .dk .dk-fristtag input { width: 150px; margin: 0; }
-.dk-fristmehr > summary { cursor: pointer; font-size: 14px; color: #315f53; }
+.dk-fristmehr > summary { display: flex; align-items: center; gap: 8px; width: fit-content; list-style: none; cursor: pointer; font-size: 14px; color: #12695d; }
+.dk-fristmehr > summary::-webkit-details-marker { display: none; }
+.dk-fristmehr > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-left: 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.dk-fristmehr[open] > summary::after { transform: rotate(45deg); }
 .dk-fristmehr[open] { flex-basis: 100%; }
 .dk-fristmehr > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0 2px; }
 .dk-aktfeld h3 { margin: 0 0 8px; font-size: 16px; }

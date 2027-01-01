@@ -75,7 +75,7 @@ final class UebersichtSeite {
         $o = '';
         foreach (self::ANSICHTEN as $id => [$name, $icon])
             $o .= V::reiter('/verwaltung/uebersichten' . ($id === 'fristen' ? '' : '?ansicht=' . $id), $name, $icon, $id === $ansicht, $id === 'mails' ? $this->ohneEmpfaenger() : 0);
-        $o .= V::reiter(VerarbeitungenSeite::PFAD, 'Verarbeitungen', 'liste', !isset(self::ANSICHTEN[$ansicht]), $offen);
+        $o .= V::reiter(VerarbeitungenSeite::PFAD, 'Verarbeitungen', 'liste', !isset(self::ANSICHTEN[$ansicht]), $offen, true);   // freiwillig, deshalb grau
         return $o . (isset(self::ANSICHTEN[$ansicht]) ? V::drehpfeil('/verwaltung/uebersichten?ansicht=' . $ansicht, 'neu', 'Neu prüfen', V::csrf($this->csrf)) : '');
     }
 

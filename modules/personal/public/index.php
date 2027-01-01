@@ -1055,7 +1055,7 @@ try {
                     break;
                 case 'hp-platz':
                 case 'hp-platz-an':
-                    // Lehrplätze auf der Homepage (Team → Homepage)
+                    // Lehrplätze auf der Homepage (Team → Stellen)
                     $darf($r['akte']);
                     $art = is_string($_POST[$aktion === 'hp-platz' ? 'platz' : 'id'] ?? null) ? $_POST[$aktion === 'hp-platz' ? 'platz' : 'id'] : '';
                     if ($aktion === 'hp-platz-an') {

@@ -511,6 +511,11 @@ final class Ansicht {
         return '<label>' . tk_h($label) . '<input type="' . $typ . '" name="' . $name . '" value="' . tk_h($wert) . '"' . $extra . '></label>';
     }
 
+    /** Verknüpftes Dokument aus dem QM: Link einfügen, gelesen wird er in Aufgaben::qmDokument. */
+    private static function qmFeld(int $id): string {
+        return self::feld('Anleitung aus dem QM (freiwillig)', 'qm_dok', $id > 0 ? '/qm/dokument/' . $id : '', 'text', ' maxlength="300" placeholder="Link aus dem QM hier einfügen" autocomplete="off"');
+    }
+
     private static function geraetFormular(?array $g): string {
         $w = static fn(string $k): string => (string)($g[$k] ?? '');
         return self::form('geraet-speichern', ['id' => (int)($g['id'] ?? 0)], 'tk-form', self::u('/geraete', ['geraet' => (int)($g['id'] ?? 0)]))
@@ -521,7 +526,7 @@ final class Ansicht {
             . self::feld('Firma', 'firma', $w('firma'), 'text', ' maxlength="100"') . self::feld('Ansprechpartner', 'kontakt', $w('kontakt'), 'text', ' maxlength="100"')
             . self::feld('Telefon', 'telefon', $w('telefon'), 'tel', ' maxlength="40"') . self::feld('E-Mail', 'email', $w('email'), 'email', ' maxlength="120"')
             . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
-            . self::feld('QM-Dokument (Nummer aus der Adresse /qm/dokument/…, freiwillig)', 'qm_dok', (int)($g['qm_dok'] ?? 0) > 0 ? (string)(int)$g['qm_dok'] : '', 'number', ' min="1"') . '</div>'
+            . self::qmFeld((int)($g['qm_dok'] ?? 0)) . '</div>'
             . '<p class="actions"><button class="primary">' . ($g ? 'Speichern' : 'Gerät hinzufügen') . '</button></p></form>';
     }
 
@@ -751,7 +756,7 @@ final class Ansicht {
             return $o . '<section class="card"><p class="muted leerstand">Noch keine Artikel angelegt. ' . (self::$r['bestellen'] ? 'Unter <a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '">Artikel und Lieferanten</a> zuerst einen Lieferanten und dann die Artikel eintragen.'
                 : 'Die Artikel legt an, wer in der Praxis bestellt.') . '</p></section>';
         }
-        $neu = self::$r['bestellen'] && $suche === '' ? '<li class="tk-kachel neu"><a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '#artikel-neu">' . self::ico('plus') . 'Neuer Artikel</a></li>' : '';
+        $neu = self::$r['bestellen'] && $suche === '' ? '<li class="tk-kachel neu"><a href="' . tk_h(self::u('/bestellung', ['ansicht' => 'artikel'])) . '#artikel-neu">' . self::ico('plus') . 'Artikel anlegen</a></li>' : '';
         if ($mitGruppen) {
             foreach (Bestellung::nachGruppen($artikel) as $g) {
                 $o .= '<section class="tk-kgruppe" data-kgruppe><h3>' . tk_h($g['name']) . ' <small class="muted">' . count($g['artikel']) . '</small></h3><ul class="tk-kacheln">';
@@ -863,7 +868,7 @@ final class Ansicht {
             . self::feld('Notiz', 'notiz', $w('notiz'), 'text', ' maxlength="300"')
             . self::feld('Strichcode der Packung (freiwillig, mit dem Scanner einlesen)', 'code', $w('code'), 'text', ' maxlength="' . Scan::MAX . '" autocomplete="off" data-scanfeld') . '</div>'
             . '<label class="check"><input type="checkbox" name="ssb" value="1"' . ((int)($a['ssb'] ?? 0) === 1 ? ' checked' : '') . '> SSB – wird als Sprechstundenbedarf bezogen</label>'
-            . ($a || !self::$etikettDrucker ? '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel hinzufügen') . '</button></p></form>'
+            . ($a || !self::$etikettDrucker ? '<p class="actions"><button class="primary">' . ($a ? 'Speichern' : 'Artikel anlegen') . '</button></p></form>'
                 // Neuer Artikel mit Etikettendrucker: zweiter Knopf druckt gleich das QR-Etikett, „2×“ merkt sich die letzte Wahl je Person.
                 : '<label class="check"><input type="checkbox" name="doppelt" value="1"' . (Bestellung::etikettDoppelt(self::$login) ? ' checked' : '') . '> Etikett 2× drucken</label>'
                 . '<p class="actions"><button class="primary">Anlegen</button><button class="secondary mit-icon" name="drucken" value="1" title="Auf dem Etikettendrucker' . tk_h(self::$etikettName) . ' (' . tk_h(self::etikettText()) . ')">'
@@ -894,7 +899,7 @@ final class Ansicht {
             . '<button class="secondary small">Gruppe hinzufügen</button></form></div></section>';
         $o .= '<section class="card' . ($lieferanten ? ' tk-mitplus' : '') . '" id="artikel"><div class="tk-kartenkopf"><h2>Artikel</h2>' . ($artikel ? self::etikettKnoepfe([], 'Alle QR-Etiketten') : '') . '</div>';
         if ($lieferanten) {
-            $o .= self::plusFeld('Artikel hinzufügen', self::artikelFormular(null, $lieferanten, $gruppen, (int)($get['lieferant'] ?? 0)), !$artikel, 'artikel-neu');
+            $o .= self::plusFeld('Artikel anlegen', self::artikelFormular(null, $lieferanten, $gruppen, (int)($get['lieferant'] ?? 0)), !$artikel, 'artikel-neu');
             $gruppe = null;
             // Das Formular jedes Artikels liegt als <template> in der Seite; tasks.js setzt es beim Aufklappen ein. Hunderte fertige Formulare hielten den
             // Browser beim Öffnen sekundenlang auf. Nur der zuletzt bearbeitete Artikel (?a=) steht gleich da: core.js trägt dort Eingaben und Meldung wieder ein.
@@ -1398,7 +1403,7 @@ final class Ansicht {
             . '<label data-nur="tage">Beginn<input type="date" name="start" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
             . '<label data-nur="einmal">Fällig am<input type="date" name="faellig" value="' . tk_h((string)(($a['start'] ?? '') ?: date('Y-m-d'))) . '"></label>'
             . self::faelligFelder($a)
-            . self::feld('QM-Dokument (Nummer aus der Adresse /qm/dokument/…, freiwillig)', 'qm_dok', (int)($a['qm_dok'] ?? 0) > 0 ? (string)(int)$a['qm_dok'] : '', 'number', ' min="1"') . '</div>'
+            . self::qmFeld((int)($a['qm_dok'] ?? 0)) . '</div>'
             . '<fieldset class="tk-tage"><legend>Beim Abhaken</legend><label class="check"><input type="checkbox" name="mess" value="1" data-mess' . ((int)($a['mess'] ?? 0) === 1 ? ' checked' : '') . '> Messwert eintragen (z. B. Temperatur)</label></fieldset>'
             . '<div class="tk-felder tk-messfelder" data-mit-mess>' . self::feld('Einheit (z. B. °C)', 'einheit', (string)($a['einheit'] ?? ''), 'text', ' maxlength="12"')
             . self::feld('Sollbereich von (freiwillig)', 'soll_min', isset($a['soll_min']) && $a['soll_min'] !== null ? Aufgaben::zahlText((float)$a['soll_min']) : '', 'text', ' inputmode="decimal" maxlength="12"')

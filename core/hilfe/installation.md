@@ -299,7 +299,7 @@ Die Firewall ist ein Schutzwall: Sie lässt nur Geräte aus Ihrer Praxis und üb
 Jeder PC bekommt einmal ein kleines Programm, den **Praxisherz-Agent**. Danach verschwindet die Warnung im Browser, die Drucker von Praxisherz sind da und T2med kann Praxisherz öffnen. Machen Sie die Schritte an **jedem** Praxis-PC. Sie brauchen dort das Windows-Passwort für Administratoren.
 
 #### Paket herunterladen
-Öffnen Sie Praxisherz an dem PC, den Sie einrichten. Kennt er den Namen noch nicht, nehmen Sie die Adresse mit den Zahlen; die Warnung bestätigen Sie hier noch einmal wie in Teil 2. Melden Sie sich mit Ihrem eigenen Konto an. Öffnen Sie **Einrichtung → Arbeitsplätze** und klicken Sie auf [[Arbeitsplatz einrichten]]. Klicken Sie dann auf [[Windows: Praxisherz-Setup.exe]].
+Öffnen Sie Praxisherz an dem PC, den Sie einrichten. Kennt er den Namen noch nicht, nehmen Sie die Adresse mit den Zahlen; die Warnung bestätigen Sie hier noch einmal wie in Teil 2. Melden Sie sich mit Ihrem eigenen Konto an. Öffnen Sie **Einrichtung → Arbeitsplätze** und klicken Sie auf [[PC einrichten]]. Klicken Sie dann auf [[Windows: Praxisherz-Setup.exe]].
 ![Seite Arbeitsplätze mit dem Knopf für das Windows-Paket](arbeitsplatz-paket.png "Für Windows ist es der grüne Knopf. Mac und Linux stehen daneben.")
 > Danach: Der Browser lädt die Datei. Warnt Edge, klicken Sie auf die drei Punkte neben der Datei, dann auf [[Beibehalten]] und [[Trotzdem beibehalten]].
 > Klappt nicht: Fehlt der grüne Knopf, ist noch kein Modul installiert, das T2med öffnen kann (Kasse, Signatur, Fragebogen, Sono oder Telefon). Dann genügt auf derselben Seite „Zertifikat herunterladen und installieren“; die Schritte für Windows stehen dort.

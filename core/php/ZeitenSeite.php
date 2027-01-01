@@ -13,6 +13,7 @@ use Praxisherz\Core\View as V;
 final class ZeitenSeite {
     private const PFAD = '/verwaltung/zeiten';
     private const MONATE = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    private const MONATE_KURZ = [1 => 'Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
 
     /** @param array<string,string> $nutzer Modul-ID → Name der Module, die die Zeiten bekommen */
     /** @param ?bool $verteilt true = Module haben den aktuellen Stand, false = Verteilung läuft, null = unbekannt (kein Dienst) */
@@ -166,7 +167,7 @@ final class ZeitenSeite {
         $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $start->format('Y-m-d'), $bisMonat->format('Y-m-t')) : [];
         $mitDienst = $this->z->dienste() !== [];
         $chips = $this->ebenenChips(false, $mitDienst);
-        $o = '<section class="card">' . $this->zeitkopf('jahr', self::MONATE[$m] . ' ' . $j . ' – ' . self::MONATE[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y'),
+        $o = '<section class="card">' . $this->zeitkopf('jahr', self::MONATE_KURZ[$m] . ' ' . $j . ' – ' . self::MONATE_KURZ[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y'),
                 $heute >= $ab . '-01' && $heute <= $bisMonat->format('Y-m-t') ? $heute : $ab . '-01', '?ab=' . $vor, '?ab=' . $nach, $ab !== substr($heute, 0, 7) ? '?' : '', ['Sechs Monate zurück', 'Sechs Monate weiter'])
             . $chips . '<div class="zt-jahr" data-zt-jahr="' . self::PFAD . '?ab=' . $ab . '">';
         for ($i = 0; $i < 12; $i++) {
@@ -192,7 +193,7 @@ final class ZeitenSeite {
         }
         return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span>'
             . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Im Team abwesend (Farbe der Person)</span><span class="zt-e-team"><i class="str fr"></i>beantragt</span><span class="zt-e-team"><i class="kn"></i>zu wenig Personal</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . ($mitDienst ? '<span class="zt-e-bereit"><i class="be"></i>Bereitschaftsdienst</span>' : '') . '</p>'
-            . '<p class="muted small">Tage mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
+            . '<p class="muted small">Einen Tag antippen oder oben „+“ wählen; mit der Maus auch über mehrere Tage ziehen.</p></section>';
     }
 
     /** Rückweg der Formulare in die gerade gezeigte Ansicht (Jahr, Monat oder Woche), von kalenderSeite gesetzt. */
@@ -217,8 +218,8 @@ final class ZeitenSeite {
     /** Kopf einer Zeitansicht, in allen Modulen gleich (.zeitkopf): Titel links, rechts Umschalter und zwei runde Pfeile, „Heute“ nur, wenn heute nicht zu sehen ist. $vor, $nach, $jetzt = Abfrageteil. */
     private function zeitkopf(string $an, string $titel, string $tag, string $vor, string $nach, string $jetzt, array $worte): string {
         $pfeil = static fn(string $q, string $wort, string $symbol): string => '<a class="ib" href="' . self::PFAD . $q . '" title="' . $wort . '" aria-label="' . $wort . '">' . V::icon($symbol) . '</a>';
-        return '<div class="zeitkopf"><h2>' . V::h($titel) . '</h2>' . $this->zeitwahl($an, $tag) . $pfeil($vor, $worte[0], 'zurueck')
-            . ($jetzt !== '' ? '<a class="button secondary" href="' . self::PFAD . ($jetzt === '?' ? '' : $jetzt) . '">Heute</a>' : '') . $pfeil($nach, $worte[1], 'weiter') . '</div>';
+        return '<div class="zeitkopf"><h2>' . V::h($titel) . '</h2><span class="zeitkopf-knoepfe">' . $this->zeitwahl($an, $tag) . $pfeil($vor, $worte[0], 'zurueck')
+            . ($jetzt !== '' ? '<a class="button secondary" href="' . self::PFAD . ($jetzt === '?' ? '' : $jetzt) . '">Heute</a>' : '') . $pfeil($nach, $worte[1], 'weiter') . '</span></div>';
     }
 
     /** Was an einem Tag in der Praxis gilt: Schließungen, Feiertag, Sonderöffnung, wir vertreten. */
@@ -301,7 +302,7 @@ final class ZeitenSeite {
         }
         return $o . '</div></div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="f"></i>Feiertag</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span>'
             . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Urlaub (Farbe der Person), blass = abwesend, nur umrandet = beantragt</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
-            . '<p class="muted small">Tageszahlen mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
+            . '<p class="muted small">Eine Tageszahl antippen oder oben „+“ wählen; mit der Maus auch über mehrere Tage ziehen.</p></section>';
     }
 
     /**
@@ -374,7 +375,7 @@ final class ZeitenSeite {
         foreach ($leute as $name => $login) $leg .= '<span class="zt-e-dienst"><i class="person' . (($this->farben[$login] ?? 0) > 0 ? ' pf-' . $this->farben[$login] : '') . '"></i>' . V::h((string)$name) . '</span>';
         return $o . '</div></div><p class="zt-leg"><span><i class="offen"></i>Sprechzeit</span><span><i class="zuzeit"></i>geschlossen</span>' . $leg . '</p>'
             . ($di !== [] ? '<p class="muted small zt-e-dienst">Balken = veröffentlichte Dienste aus dem Dienstplan; mit der Maus darüber stehen Zeit und Arbeitsplatz.</p>' : '')
-            . '<p class="muted small">Tage oben anklicken oder überstreichen zum Eintragen. Patiententermine erscheinen in diesem Raster, sobald T2med die Schnittstelle dafür freigibt.</p></section>';
+            . '<p class="muted small">Tage oben anklicken oder mit der Maus überstreichen zum Eintragen. Patiententermine erscheinen in diesem Raster, sobald T2med die Schnittstelle dafür freigibt.</p></section>';
     }
 
     /** Rechte Spalte nach einer Auswahl: „Praxis geschlossen“ oder „Wir vertreten“ für den gewählten Zeitraum. */
@@ -386,7 +387,7 @@ final class ZeitenSeite {
         $datum = static fn(string $was, string $wert): string => '<label>' . $was . '<input type="date" name="' . strtolower($was) . '" value="' . $wert . '" required></label>';
         $zu = '<label>Art<select name="art">' . implode('', array_map(fn($k) => '<option value="' . $k . '">' . V::h(Zeiten::ARTEN[$k]) . '</option>', Zeiten::SCHLIESSUNGEN)) . '</select></label>'
             . '<div class="zt-reihe zt-zwei">' . $datum('Von', $von) . $datum('Bis', $bis) . '</div>'
-            . V::input('titel', 'Bezeichnung (optional, z. B. Winterurlaub)', 'text', '', 'maxlength="80"')
+            . V::input('titel', 'Bezeichnung (z. B. Winterurlaub)', 'text', '', 'maxlength="80"')
             . V::checkbox('homepage', '1', 'Homepage', true) . V::checkbox('telefon', '1', 'Telefonansage', true) . ($this->google ? V::checkbox('google', '1', 'Google-Unternehmensprofil', true) : '');
         $chips = '';
         foreach ($this->z->praxen() as $p) {
@@ -394,7 +395,7 @@ final class ZeitenSeite {
         }
         $vt = '<div class="zt-reihe zt-zwei">' . $datum('Von', $von) . $datum('Bis', $bis) . '</div><p class="zt-label">Für</p><div class="zt-wahlchips">' . $chips
             . '<input type="text" name="neue_praxis" maxlength="100" placeholder="+ Andere Praxis (Name)" aria-label="Andere Praxis (Name)"></div>'
-            . V::input('notiz', 'Notiz (optional, z. B. Schlüssel, Sprechzeiten)', 'text', '', 'maxlength="200"');
+            . V::input('notiz', 'Notiz (z. B. Schlüssel, Sprechzeiten)', 'text', '', 'maxlength="200"');
         $team = '';
         if ($this->ebenen !== null) {
             $alle = ['team' => [], 'offen' => [], 'lehr' => []];
@@ -569,11 +570,11 @@ final class ZeitenSeite {
         $o = '<section class="card"><div class="zt-titel"><h2>' . V::h($titel) . '</h2>' . ($neu ? '' : self::artTag($e['art'])) . '</div>'
             . $this->form('ereignis', ($neu ? '' : '<input type="hidden" name="id" value="' . V::h($e['id']) . '">')
                 . '<div class="zt-reihe">' . $art . V::input('von', 'Von', 'date', $e['von'], 'required') . V::input('bis', 'Bis', 'date', $e['bis']) . '</div>'
-                . V::input('titel', 'Bezeichnung (optional, z. B. Weihnachtsurlaub)', 'text', $e['titel'], 'maxlength="80"')
+                . V::input('titel', 'Bezeichnung (z. B. Weihnachtsurlaub)', 'text', $e['titel'], 'maxlength="80"')
                 . V::input('zeiten', 'Geöffnet (nur bei Sonderöffnung, z. B. 08:00-12:00)', 'text', $e['zeiten'], 'maxlength="60"')
                 . V::input('stunden', 'Nur stundenweise geschlossen (z. B. 14-18; leer = ganztags; gilt an jedem Tag des Zeitraums)', 'text', (string)($e['stunden'] ?? ''), 'maxlength="60" data-zeiten')
                 . '<h3>Vertretung' . V::hilfe('Tragen Sie die Praxen ein, die Sie in dieser Zeit vertreten. Sie erscheinen auf der Homepage, in der Telefonansage und auf dem Aushang. Für Wochenenden und Feiertage kommt der Bereitschaftsdienst von selbst dazu, wenn er unter „Einstellungen“ eingetragen ist. Von und Bis sind mit dem ganzen Zeitraum vorbelegt; vertritt eine Praxis nur an einzelnen Tagen, ändern Sie die Daten in ihrer Zeile.') . '</h3>' . $vt
-                . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (optional)', 'text', $e['hinweis'], 'maxlength="200"')
+                . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (freiwillig)', 'text', $e['hinweis'], 'maxlength="200"')
                 . $wo
                 . '<h3>Urlaub der Mitarbeiter' . V::hilfe('Mit dem Haken trägt das Modul Personal diesen Zeitraum bei allen Mitarbeitern als genehmigten Urlaub ein und zieht die Tage vom Urlaubskonto ab. Gezählt werden nur die Arbeitstage laut Vertrag, bei Teilzeit also nur die Tage, an denen die Person arbeitet. Wer in dieser Zeit schon etwas eingetragen hat (zum Beispiel krank oder Fortbildung), behält das. Ändern oder löschen Sie den Eintrag, zieht Personal nach; vergangene Tage bleiben stehen. Für einzelne Personen streichen Sie den Urlaub unter Personal → Urlaub.') . '</h3>'
                 . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – dafür braucht es das Modul Personal (Einrichtung → Module)'), (bool)($e['personal'] ?? false))

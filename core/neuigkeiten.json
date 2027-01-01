@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.22.4-beta.8",
+    "punkte": [
+      {
+        "titel": "Team-Ecke gleich auf der Startseite",
+        "text": "In der Spalte „Team“ beantworten Sie die Frage der Woche, freuen sich über Danke-Karten und sagen selbst Danke. Ins QM müssen Sie dafür nicht mehr wechseln.",
+        "link": "/",
+        "modul": "qm"
+      },
+      {
+        "titel": "Die Suche versteht Alltagswörter",
+        "text": "Tippen Sie links zum Beispiel „kassieren“, „Posteingang“, „einstempeln“ oder „Urlaub beantragen“. Die passende Seite steht oben, die Anleitung darunter.",
+        "link": "/hilfe/bedienen"
+      },
+      {
+        "titel": "Gleiches heißt überall gleich",
+        "text": "Der Knopf zum Ablegen heißt jetzt „In die Akte“. Patienten stehen in den Listen als „Nachname, Vorname“, und in Dokumente heißt es „Wieder vorlegen“ wie im Telefon.",
+        "link": "/hilfe/bedienen"
+      },
+      {
+        "titel": "Laborliste mit einem Klick",
+        "text": "Der Tropfen oben am Kalendertag öffnet die Laborliste, von heute aus gleich für den nächsten Praxistag.",
+        "link": "/kalender/",
+        "modul": "kalender"
+      },
+      {
+        "titel": "Mehr Platz bei eingeklappter Leiste",
+        "text": "Klappen Sie die Seitenleiste ein, wird der Arbeitsbereich jetzt auf jeder Seite entsprechend breiter.",
+        "link": "/hilfe/bedienen"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.7",
     "punkte": [
       {

@@ -12,7 +12,7 @@ final class Mitteilungen {
     public const EIGENE = ['impfstoff', 'frei'];
     public const ARTEN = ['vertretung' => 'Vertretung', 'impfstoff' => 'Impfstoff lieferbar', 'oeffnungszeiten' => 'Sonderöffnungszeiten', 'frei' => 'Freier Text'];
     public const VORGABE_TITEL = ['vertretung' => 'Vertretung', 'impfstoff' => 'Impfstoff ist lieferbar', 'oeffnungszeiten' => 'Geänderte Öffnungszeiten', 'frei' => ''];
-    public const ORTE = ['leiste' => 'Leiste oben (alle Seiten)', 'kasten' => 'Kasten auf der Startseite', 'fenster' => 'Fenster beim Öffnen', 'kurzcode' => 'Kurzcode-Stelle'];
+    public const ORTE = ['leiste' => 'Leiste oben (alle Seiten)', 'kasten' => 'Kasten auf der Startseite', 'fenster' => 'Fenster beim Öffnen', 'kurzcode' => 'Eigene Stelle auf der Homepage'];
     /** Farben (feste Auswahl, auch im Plugin); „standard“ = passend zur Art. */
     public const FARBEN = ['standard' => 'Passend zur Art', 'blau' => 'Blau', 'gruen' => 'Grün', 'petrol' => 'Petrol', 'ocker' => 'Gelb', 'rot' => 'Rot', 'violett' => 'Violett', 'grau' => 'Grau'];
     public const FARBE_ZUR_ART = ['vertretung' => 'blau', 'impfstoff' => 'gruen', 'oeffnungszeiten' => 'ocker', 'frei' => 'grau'];

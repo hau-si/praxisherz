@@ -115,7 +115,7 @@ final class AusfallAnsicht extends Ansicht {
         foreach ($mit as $t) $gruppe[$t['weg']['weg']][$leute($t)] = true;
         $da = $v['da'] ? '<p class="kal-af-da">' . ($v['da'] === 1 ? '1 Patient ist schon da oder müsste es sein.' : $v['da'] . ' Patienten sind schon da oder müssten es sein.') . ' Bitte im Wartezimmer nachsehen.</p>' : '';
         $versteckt = ['marke' => bin2hex(random_bytes(16)), 'von' => $v['von'], 'bis' => $v['bis'], 'wer' => $v['wer'], 'laenger' => $v['laenger'], 'gezeigt' => implode(',', array_column($v['termine'], 'id'))];
-        if (!$n) return self::form('ausfall-eintragen', $versteckt + ['weiter' => $v['weiter'], 'vertretung' => $v['vertretung'], 'sperren' => 1], '<p>In dieser Zeit ist kein Termin vergeben.</p>' . $da . '<div class="kal-knoepfe"><button class="primary">Zeit sperren</button> <a href="' . self::a('/') . '">Abbrechen</a></div>');
+        if (!$n) return self::form('ausfall-eintragen', $versteckt + ['weiter' => $v['weiter'], 'vertretung' => $v['vertretung'], 'sperren' => 1], '<p>' . ($v['da'] > 0 ? 'Es muss kein Termin abgesagt werden.' : 'In dieser Zeit ist kein Termin vergeben.') . '</p>' . $da . '<div class="kal-knoepfe"><button class="primary">Zeit sperren</button> <a href="' . self::a('/') . '">Abbrechen</a></div>');
         $tage = count(array_unique(array_column($v['termine'], 'tag')));
         $bereit = $k->nachrichtenBereit();
         $s = [count($gruppe['sms']), count($gruppe['mail']), count($gruppe['liste'])];

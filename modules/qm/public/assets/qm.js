@@ -418,7 +418,11 @@
   // „Eintragen“ wird erst bedienbar, wenn etwas gewählt oder geschrieben ist.
   document.querySelectorAll('form[data-ks-frage]').forEach((f) => {
     const knopf = f.querySelector('.ks-ok');
-    const pruefen = () => { knopf.disabled = !f.querySelector('input[name="wahl[]"]:checked') && !f.elements.text.value.trim(); };
+    const fehlt = f.querySelector('[data-ks-fehlt]'), wer = f.querySelector('[data-ks-wer]');
+    const pruefen = () => {
+      const leer = !f.querySelector('input[name="wahl[]"]:checked') && !f.elements.text.value.trim();
+      knopf.disabled = leer; fehlt.hidden = !leer; wer.hidden = leer;
+    };
     f.addEventListener('input', pruefen);
     f.addEventListener('change', pruefen);
     pruefen();

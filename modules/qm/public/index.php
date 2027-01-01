@@ -257,8 +257,23 @@ try {
         $antwort['hinweise'] = array_slice($antwort['hinweise'], 0, 12);
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur mit dem Recht „vorlegen“ (sieht den Lesestand ohnehin).
         if (($_GET['team'] ?? '') === '1' && $r['vorlegen']) $antwort['team'] = Dokumente::teamKacheln($base);
+        // Spalte „Team“ der Startseite: Frage der Woche, eigene Danke-Karten und „Danke sagen“ zum Mitmachen ohne Umweg über das QM
+        if ($te = PraxisherzQm\Teamecke::start($wer['login'], $k->personen(), $base, $k->csrf())) $antwort['teamecke'] = $te;
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
+    }
+    if ($rel === '/teamecke/start') {
+        // Körper JSON {art: antwort, id, text} | {art: freut, id} | {art: danke, an, text}; die Marke kommt aus dem Feld „teamecke“ der Hinweis-Antwort.
+        if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
+        if ($fremd || $k->csrf() === '' || !hash_equals(PraxisherzQm\Teamecke::marke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_TEAM'] ?? ''))) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode(qm_eingabe(4096), true);
+        if (!is_array($in)) qm_json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            $text = PraxisherzQm\Teamecke::startTat($in, $k->personen(), $wer);
+        } catch (InvalidArgumentException $e) {
+            qm_json(['error' => $e->getMessage()], 422);
+        }
+        qm_json(['ok' => true, 'text' => $text, 'teamecke' => PraxisherzQm\Teamecke::start($wer['login'], $k->personen(), $base, $k->csrf())]);
     }
 
     if ($rel === '') $rel = '/';

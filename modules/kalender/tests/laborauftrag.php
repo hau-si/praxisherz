@@ -147,6 +147,9 @@ $m = $merk(MAX); check($m['dazu'] === '1 Zusatzwert' && array_column($m['marken'
 
 // ---- Laborliste ---------------------------------------------------------------------------------------------------------------------
 check(Laborliste::vorgabe($k) === '2027-01-14', 'nächster Praxistag, der freie Mittwoch zählt nicht: ' . Laborliste::vorgabe($k));
+$tagkopf = static fn(string $tag): string => explode('</div>', explode('class="zeitkopf">', TagAnsicht::seite($k, $tag))[1])[0];
+foreach (['2027-01-12' => '/laborliste" title="Laborliste für den nächsten Praxistag"', '2027-01-14' => '/laborliste?tag=2027-01-14" title="Laborliste für diesen Tag"'] as $tag => $x) check(str_contains($tagkopf($tag), $x), "Laborliste im Kopf des $tag");
+Speicher::tun('UPDATE terminarten SET labor = 0'); check(!str_contains($tagkopf('2027-01-14'), '/laborliste'), 'ohne Terminart zur Blutabnahme kein Knopf'); Speicher::tun('UPDATE terminarten SET labor = 1 WHERE kennung = ?', [$art]);
 $z = Laborliste::zeilen($k, '2027-01-14'); check(count($z) === 2 && $z[0]['kasse'] === 'Blutfette, Zucker' && $z[0]['zusatz'] === [['name' => 'Leber und Niere', 'labor' => false], ['name' => 'Zink', 'labor' => true]] && $z[1]['zusatz'] === [], json_encode($z[0]['zusatz']));
 check(array_column(array_column(Laborliste::zeilen($k, '2027-01-12'), 't'), 'id') === [$heute, $nurkasse], 'der Akuttermin steht nicht auf der Liste');
 $html = Laborliste::seite($k, '2027-01-14'); foreach (['Laborvorbereitung für Do 14.01.', 'Gesundheitsuntersuchung', 'Zink (Labor)', 'noch nicht anfordern', 'aria-checked="false"', 'Eisen'] as $x) check(str_contains($html, $x), "Laborliste: $x"); check(!preg_match('/style=|röhrchen/i', $html), 'keine Röhrchen');

@@ -3,11 +3,11 @@ titel: Telefon: Anliegen und Ansagen
 kurz: Anliegen abarbeiten, zurückrufen, den Arzt fragen, Anrufe annehmen, mit Headset telefonieren und Ansagen ändern.
 gruppe: Im Praxisalltag
 reihe: 40
-suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen leitung nicht angemeldet neu verbinden anbieter störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur
+suche: telefon anliegen anrufe rückruf zurückrufen nicht erreicht besetzt sms schicken antworten rezept überweisung terminwunsch arzt fragen rückfrage warteschlange wartet niemand klingelt nicht abmelden anmelden pause headset kopfhörer mikrofon lautsprecher fenster anruf telefon ausgefallen leitung nicht angemeldet neu verbinden anbieter störung ausfall melden ansage anrufbeantworter begrüßung bandansage sprachmenü tasten stimme antworttext fertiger text e-mail-signatur schreiben senden patient nachricht statistik wartezeit auswertung
 programm: /telefon/
 symbol: telefon
-seiten: /telefon/anlage#leitung-weg /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall
-stand: 29.12.2026
+seiten: /telefon/anlage#leitung-weg /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall /telefon/sms#sms /telefon/statistik#statistik
+stand: 01.01.2027
 ---
 Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
 
@@ -37,6 +37,8 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 > Tipp: Will der Patient einen Termin, stehen unter „Termin geben“ oft schon die nächsten freien Zeiten. Hat Ihre Praxis mehrere Terminarten, wählen Sie zuerst die passende. Ein Klick auf eine Zeit vergibt den Termin. Daneben steht, ob der Patient eine SMS bekommt.
 
 > Tipp: Ruft jemand an und Sie gehen selbst ans Telefon? Mit dem grünen Plus schreiben Sie das Anliegen von Hand auf.
+
+> Tipp: Erst später dran? Klicken Sie auf [[Mehr]] und auf [[Wieder vorlegen]], am Pfeil daneben wählen Sie den Tag. Bis dahin steht das Anliegen unter „Später“.
 
 > Tipp: Gehört eine E-Mail gar nicht ins Telefon, zum Beispiel ein Arztbrief? Klicken Sie auf [[Mehr]] und auf [[Nach Dokumente geben]]. Patient und Notizen gehen mit.
 
@@ -87,6 +89,28 @@ Der Knopf daneben sagt, was gerade gilt. [[Ich nehme Anrufe an]] heißt: Ihr Tel
 Klicken Sie auf die Zahl der Wartenden oder oben auf [[Anrufe]]. Dort stehen die Wartenden, alle Telefone und die letzten Anrufe.
 
 > Klappt nicht: Es klingelt nirgends? Dann sind vielleicht alle abgemeldet. Unter [[Anrufe]] sehen Sie, welche Telefone mitklingeln.
+
+## Einem Patienten eine SMS schreiben {#sms}
+
+#### Patienten wählen
+Klicken Sie auf [[SMS]] und suchen Sie den Patienten. Soll die SMS in die Akte, klicken Sie stattdessen in T2med beim Patienten auf „SMS an Patienten“.
+
+#### Nummer und Text
+Prüfen Sie die Handynummer. Klicken Sie auf eine Vorlage oder schreiben Sie selbst. Bitte keine Befunde oder Diagnosen: SMS sind nicht verschlüsselt.
+
+#### Senden
+Klicken Sie auf [[SMS senden]].
+
+> Danach: Unter „Zuletzt gesendet“ steht, ob sie hinausging.
+
+> Klappt nicht: Steht dort „SMS ist noch nicht eingerichtet“, trägt der Admin den Zugang unter [Verbindungen](/hilfe/verbindungen#sms) ein.
+
+## Sehen, wie viele anrufen {#statistik}
+
+#### Statistik öffnen
+Klicken Sie auf [[Anrufe]] und dann auf [[Statistik]]. Oben wählen Sie den Zeitraum. Sie sehen, wie viele anriefen, wie viele angenommen wurden und wie lange sie warteten.
+
+> Gut zu wissen: Gespeichert werden dafür nur Zeiten und Anliegen, keine Nummern oder Namen.
 
 ## Mit dem Headset am PC telefonieren {#headset}
 Das geht an PCs mit dem Praxisherz-Symbol in der Leiste, bei Windows unten rechts neben der Uhr.

@@ -110,6 +110,7 @@ $platz = static fn(string $o): bool => preg_match('~</header>(?:<(?:p|div) class
 $o = aufruf($dir, '/sono/?neu=1', 'auftrag');
 check($platz($o) && $platz(aufruf($dir, '/sono/?liste=1', 'auftrag')) && !str_contains(aufruf($dir, '/sono/?liste=1', ''), 'pk-platz'), 'Patientenkopf ohne Patient über die ganze Breite');
 check(str_contains($o, 'name="geburtsdatum"') && str_contains($o, 'name="geraet" value="1"'), 'einziges Gerät vorgewählt');
+check(str_contains($o, '<label for="so-neu-nummer">') && str_contains($o, '<input id="so-neu-nummer" name="nummer"'), 'Patientennummer trägt ihre Beschriftung (nicht der Hilfeknopf)');
 $o = aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['aktion' => 'anlegen', 'name' => 'Max Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'art' => 'abdomen', 'geraet' => '1']));
 check(str_contains(ort($o), 'id=1'), 'angelegt: ' . ort($o));
 $nach = aufruf($dir, ort($o), 'auftrag');

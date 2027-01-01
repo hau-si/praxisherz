@@ -1,5 +1,12 @@
 # Kalender – Release-Notizen
 
+## 0.1.3-beta.2
+
+- Die Laborliste öffnet sich mit einem Klick auf den Tropfen oben am Tag, von heute aus gleich für den nächsten Praxistag.
+- „Arzt fällt aus“ sagt klar, wenn niemand abzusagen ist, aber noch Patienten warten.
+- Beim Sperren einer Zeit ist nur noch „Sperren“ grün.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.1
 
 - **In die Akte:** Was bei der Buchung gewählt wurde (Anlass, eigene Worte, Rezept, Krankschreibung mit Zeitraum), geht mit einem Klick am Termin in die Patientenakte, als GDT-Datei an den PC, an dem Sie arbeiten. Von selbst geht nichts hinaus; Notiz und Telefonnummer bleiben im Kalender.

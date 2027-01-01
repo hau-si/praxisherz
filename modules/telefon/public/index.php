@@ -38,7 +38,7 @@ function tf_liste(PraxisherzModul $k, string $bereich, bool $nurMeine): array {
 
 /** Namen für die Liste: zugeordnete Patienten, bei „Hat aufgelegt“ auch feste Einträge (Pflegeheim, Klinik). */
 function tf_namen(PraxisherzModul $k, array $liste, bool $darfPatienten, bool $darfVorgaenge): array {
-    $namen = $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [];
+    $namen = $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten, true) : [];
     if ($darfPatienten) foreach ($liste as $v) if (($v['typ'] ?? '') === 'aufgelegt' && ($namen[$v['id']] ?? '') === '') {
         $w = Anrufer::wer((string)($v['daten']['telefon'] ?? ''));
         $namen[$v['id']] = $w['name'] . ($w['name'] !== '' && $w['fuer'] !== '' ? ' ' . $w['fuer'] : '');

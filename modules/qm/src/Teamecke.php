@@ -320,11 +320,46 @@ final class Teamecke {
 
     // ---- Hinweise und Löschfrist -----------------------------------------------------------------------------------------------
 
+    public static function marke(string $csrf): string { return hash_hmac('sha256', 'praxisherz-qm-teamecke', $csrf); }
+
+    /**
+     * Zum Mitmachen in der Spalte „Team“ der Startseite (Feld „teamecke“, docs/MODUL-SCHNITTSTELLE.md). Karten nur an die Person selbst;
+     * Tipps und Lösung einer Schätz- oder Quizfrage stehen nie darin, auch keine Zahl dazu.
+     */
+    public static function start(string $login, array $personen, string $base, string $csrf, ?string $heute = null): ?array {
+        if (!self::an() || $csrf === '') return null;
+        $fragen = [];
+        $w = self::aktuelle('woche');
+        if ($w && $w['stand'] === 'offen') $fragen[] = ['id' => (int)$w['id'], 'art' => 'woche', 'titel' => 'Frage der Woche', 'frage' => $w['frage'], 'meine' => array_column($w['antworten'], 'text', 'login')[$login] ?? '', 'zahl' => count($w['antworten']), 'link' => $base . '/teamecke#woche'];
+        $r = self::aktuelle('raten');
+        if ($r && $r['stand'] === 'offen' && $r['bis'] >= ($heute ?? date('Y-m-d')) && self::darfRaten($r, $login) && !in_array($login, array_column($r['antworten'], 'login'), true)) {
+            $fragen[] = ['id' => (int)$r['id'], 'art' => $r['art'], 'titel' => self::ARTEN[$r['art']] . ' bis ' . date('d.m.', (int)strtotime($r['bis'])), 'frage' => $r['frage'], 'meine' => '', 'zahl' => 0, 'link' => $base . '/teamecke#raten'];
+        }
+        $karten = self::tun('SELECT id, name, text FROM team_danke WHERE an_login = ? AND gefreut = 0 ORDER BY id DESC LIMIT 3', [$login])->fetchAll();
+        $an = [];
+        foreach ($personen as $p) if ($p['login'] !== $login) $an[] = ['wert' => $p['login'], 'name' => $p['name']];
+        foreach (self::GRUPPEN as $s => $n) $an[] = ['wert' => (string)$s, 'name' => $n];
+        return ['ziel' => $base . '/teamecke/start', 'marke' => self::marke($csrf), 'link' => $base . '/teamecke', 'fragen' => $fragen,
+            'karten' => array_map(static fn(array $d): array => ['id' => (int)$d['id'], 'von' => $d['name'], 'text' => $d['text']], $karten), 'an' => $an];
+    }
+
+    /** Knöpfe der Startseite: antwort, freut, danke. Gibt die Meldung zurück. */
+    public static function startTat(array $p, array $personen, array $wer): string {
+        if (!self::an()) throw new \InvalidArgumentException('Die Team-Ecke ist ausgeschaltet.');
+        $id = is_int($p['id'] ?? null) ? $p['id'] : 0;
+        switch ($p['art'] ?? '') {
+            case 'antwort': self::antworten($id, $p['text'] ?? '', $wer); return self::art($id) === 'woche' ? 'Antwort gespeichert.' : 'Tipp gespeichert.';
+            case 'freut': self::freut($id, $wer['login']); return 'Das wird gern gelesen.';
+            case 'danke': self::danken($p, $personen, $wer); return 'Danke-Karte verschickt.';
+        }
+        throw new \InvalidArgumentException('Ungültige Anfrage.');
+    }
+
     /** @return list<array> nur Zahlen, nie Inhalte */
     public static function hinweise(string $login, bool $vorlegen, string $base, ?string $heute = null): array {
         if (!self::an()) return [];
         $o = [];
-        if (($n = self::neue($login)) > 0) $o[] = ['titel' => $n === 1 ? 'Eine Danke-Karte für Sie' : $n . ' Danke-Karten für Sie', 'text' => 'Team-Ecke', 'marke' => 'neu', 'stufe' => 'ok', 'zahl' => $n, 'link' => $base . '/teamecke#danke'];
+        if (($n = self::neue($login)) > 0) $o[] = ['titel' => $n === 1 ? 'Eine Danke-Karte für Sie' : $n . ' Danke-Karten für Sie', 'text' => 'Team-Ecke', 'marke' => 'neu', 'stufe' => 'ok', 'zahl' => $n, 'link' => $base . '/teamecke#danke', 'teamecke' => true];
         $f = self::leitet($login, false, $heute) || ($vorlegen && self::amt($heute)['login'] === '') ? self::aktuelle('raten') : null;
         if ($f && $f['stand'] === 'offen' && $f['bis'] < ($heute ?? date('Y-m-d'))) $o[] = ['titel' => self::ARTEN[$f['art']] . ' auflösen', 'text' => 'Team-Ecke', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/teamecke#raten'];
         return $o;

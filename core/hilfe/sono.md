@@ -3,11 +3,11 @@ titel: Sono: Untersuchung und Befund
 kurz: Untersuchung auf das Gerät schicken, Bilder und Befund in die Akte bringen und ein neues Sonogerät verbinden.
 gruppe: Im Praxisalltag
 reihe: 100
-suche: sono ultraschall sonographie untersuchung befund befundung bilder bild messwerte warteliste worklist gerät sonogerät verbinden anschließen dicom ae titel port 11112 11113 textbausteine normalbefund vorbefund pdf akte abdomen schilddrüse kontrolle bilder kommen nicht an
+suche: sono ultraschall sonographie untersuchung befund befundung bilder bild messwerte warteliste worklist gerät sonogerät verbinden anschließen dicom ae titel port 11112 11113 textbausteine normalbefund vorbefund pdf akte abdomen schilddrüse kontrolle bilder kommen nicht an frühere finden suchen vorgänge bausteine ändern satz normal auffällig
 programm: /sono/
 symbol: sono-abdomen
-seiten: /sono/einstellungen#geraet
-stand: 25.12.2026
+seiten: /sono/einstellungen#geraet /sono/bausteine#bausteine /sono/vorgaenge#finden
+stand: 01.01.2027
 ---
 Praxisherz schickt den Patienten auf die Liste des Sonogeräts, nimmt die Bilder an und hilft beim Befund. Öffnen Sie links [[Sono]]. Die Beurteilung bleibt immer Ihre.
 
@@ -41,6 +41,30 @@ Haben Sie im Befund eine Kontrolle vereinbart, steht nach dem Abschluss der Knop
 
 #### Selbstzahler
 Unter „Bausteine“ haken Sie einmal je Untersuchung an, welche Leistungen der Kasse dazugehören. Am Befund steht dann [[An die Kasse]]. Dort sind die Leistungen schon angehakt.
+
+## Frühere Untersuchung finden {#finden}
+
+#### Suchen
+Klicken Sie auf [[Vorgänge]]. Tippen Sie Name, Patientennummer oder Geburtsdatum ein. Oben grenzen Sie Zeitraum und Untersuchung ein.
+
+#### Öffnen
+Klicken Sie auf den Namen.
+
+> Klappt nicht: Kein Treffer? Klicken Sie auf [[In allen Zeiträumen suchen]].
+
+## Sätze im Befund ändern {#bausteine}
+Dafür brauchen Sie das Recht für die Bausteine.
+
+#### Untersuchung wählen
+Klicken Sie auf [[Bausteine]] und oben auf die Untersuchung. Links wählen Sie den Abschnitt, zum Beispiel ein Organ.
+
+#### Sätze ändern
+„Normal“ ist beim Befunden vorgewählt. „Auffällig“ erscheint in der Beurteilung. Dazu können Sie eine Diagnose eintragen. Die mitgelieferten Codes sind nur Vorschläge, bitte prüfen.
+
+#### Speichern
+Klicken Sie auf [[Speichern]]. Schon geschriebene Befunde ändern sich nicht.
+
+> Tipp: Mit [[Zurück zur mitgelieferten Fassung]] verwerfen Sie Ihre Änderungen an dieser Untersuchung.
 
 ## Ein Sonogerät verbinden {#geraet}
 Das macht der Admin einmal je Gerät. Sie brauchen Zugang zu den Netzwerk-Einstellungen am Gerät; oft hilft dabei der Kundendienst des Herstellers.

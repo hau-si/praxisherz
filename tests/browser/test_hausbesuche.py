@@ -150,13 +150,13 @@ class Hausbesuche(unittest.TestCase):
         pg.route('**/telefon/besuch-akte', modul)
         antworten.append({'stand': 'offen', 'text': 'T2med ist nicht erreichbar.'})
         doku.locator('[name=notiz]').fill('Tochter ruft an')                      # noch nicht gespeichert: geht trotzdem mit
-        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.get_by_role('button', name='In die Akte', exact=True).click()
         doku.get_by_text('Noch nicht in der Akte. T2med ist nicht erreichbar.').wait_for()
         paket = bekommen[0]
         self.assertEqual((paket['befehl'], paket['rid'], paket['texte']['notiz']), ('schreiben', self.rid['max'], 'Tochter ruft an'))
         self.assertTrue(paket['texte']['befund'].startswith('RR 135/80 mmHg\n'))
         antworten.append({'stand': 'unklar', 'text': 'Bitte nachsehen.'})
-        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.get_by_role('button', name='In die Akte', exact=True).click()
         doku.get_by_text('Steht der Eintrag in T2med?').wait_for()
         self.assertEqual(doku.locator('textarea').count(), 0)                     # gesperrt, bis jemand nachgesehen hat
         if os.environ.get('HB_BILDER'):
@@ -180,7 +180,7 @@ class Hausbesuche(unittest.TestCase):
             else:
                 route.fulfill(content_type='application/json', body=json.dumps({'stand': 'fertig', 'text': ''}))
         pg.route('**/telefon/besuch-akte', abbruch)
-        doku.get_by_role('button', name='In die Akte schreiben').click()
+        doku.get_by_role('button', name='In die Akte', exact=True).click()
         doku.locator('.tag.ok').nth(1).wait_for()
         self.assertEqual([b['befehl'] for b in bekommen[4:]], ['schreiben', 'stand'])
         self.assertEqual(self.wert("SELECT COUNT(*) FROM dokus WHERE stand = 'fertig'")[0], 2)
@@ -214,7 +214,7 @@ class Hausbesuche(unittest.TestCase):
         zwei.locator('#doku [data-hb-stand]').get_by_text('Gespeichert', exact=True).wait_for()
         # Modul lehnt ab: sicher nichts geschrieben, gleich wieder offen mit Grund
         zwei.route('**/telefon/besuch-akte', lambda r: r.fulfill(status=403, content_type='application/json', body=json.dumps({'error': 'Recht fehlt.'})))
-        zwei.locator('#doku').get_by_role('button', name='In die Akte schreiben').click()
+        zwei.locator('#doku').get_by_role('button', name='In die Akte', exact=True).click()
         zwei.locator('#doku').get_by_text('Noch nicht in der Akte. Recht fehlt.').wait_for()
         self.assertEqual(self.wert('SELECT stand FROM dokus')[0], 'offen')
 

@@ -85,7 +85,10 @@ class Laborauftrag(unittest.TestCase):
     def test_1_laborliste(self):
         for breite, name in ((1440, 'laborliste'), (390, 'laborliste-handy')):
             s = self.seite(breite, 900)
-            s.goto(self.url + '/kalender/laborliste')
+            s.goto(self.url + '/kalender/')
+            self.passt(s, name + '-tag')
+            self.bild(s, name + '-tag')
+            s.locator('.kal-tag .zeitkopf .kal-zur-laborliste').click()      # ein Klick vom Kopf des Tages
             s.locator('.kal-ll-tab .zeile').nth(3).wait_for()
             self.assertIn('Kontrolle Diabetes oder Herz', s.locator('.kal-ll').inner_text())
             self.passt(s, name)

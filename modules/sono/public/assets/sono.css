@@ -485,6 +485,10 @@ label.button.so-datei:hover { background: #f1f5f4; }
 label.button.so-datei .ico { width: 18px; height: 18px; }
 .so-ed-fuss:has(> * + *) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .so-ed-fuss > * { margin: 0; }
+/* Bausteine: „Speichern“ und „Noch nicht gespeichert“ bleiben auf der langen Seite sichtbar */
+.card:has(> form.so-ed-js) { overflow: visible; }
+form.so-ed-js > .so-ed-fuss { position: sticky; bottom: 0; z-index: 5; margin: 20px 0 0; padding: 10px 0; background: #ffffff; border-top: 1px solid #dce5e2; }
+@media (max-width: 760px) { form.so-ed-js > .so-ed-fuss { bottom: calc(62px + env(safe-area-inset-bottom)); } }
 /* Messwerte: schmal steht die Zuordnung unter der Messung */
 @media (max-width: 1150px) {
   .so-mess table, .so-mess tbody { display: block; } .so-mess thead { display: none; }

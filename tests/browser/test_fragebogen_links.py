@@ -396,7 +396,7 @@ class Links(unittest.TestCase):
         satz = 'Mit dem Patienten geklärt: neue Angaben übernehmen'
         for breite in (390, 1440):
             pg = self.seite(f'{modul}/?reiter=ohne', breite, 1000, False)
-            zeile = pg.locator('.fb-ohne', has_text='Wilma Abweichend')
+            zeile = pg.locator('.fb-ohne', has_text='Abweichend, Wilma')
             self.assertIn('E-Mail weicht ab', zeile.inner_text())
             self.assertEqual(zeile.get_by_role('button', name='Zuordnen').count(), 0)
             zeile.get_by_role('link', name='Vergleichen').click()

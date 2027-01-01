@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.3-beta.3
+
+- Der Knopf zum Ablegen heißt jetzt überall „In die Akte“, auch bei Scores und im Geri-Assessment.
+- Passt das Geburtsdatum nicht, steht unter dem grauen Knopf, was zu tun ist, mit Sprung an die richtige Stelle.
+- Die Liste zeigt „Nachname, Vorname“, wenn der Patient im Verzeichnis steht; die Suche findet beide Reihenfolgen.
+- Die Seiten heißen jetzt „Fragebögen“ und „Vorlagen“, und die Pfeile für Importieren und Sichern sind nicht mehr vertauscht.
+- Der Knopf für den QR-Code am Bildschirm heißt kurz „Zeigen“ und passt auch am Handy in sein Feld; die Angabe zur Verschlüsselung ist kürzer.
+- Am Handy stehen die Beschreibungen der Bögen vollständig da.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.3-beta.2
 
 - **Patienten schicken Unterlagen mit:** neue Frageart „Dokumente hochladen“ im Editor, freiwillig oder als Pflicht. Der Patient fotografiert mit dem Handy oder wählt Fotos und PDF aus (JPEG, PNG, HEIC, PDF), ordnet und dreht die Seiten und tippt an, was es ist. In allen elf Sprachen.

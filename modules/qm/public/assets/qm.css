@@ -4,7 +4,9 @@ main.modul { max-width: 1400px; }   /* docs/MODUL-GESTALTUNG.md */
 .qm-kopf h1 { margin: 6px 0 0; }
 .qm-kopf .eyebrow a { color: inherit; text-decoration: none; }
 .qm-kopf .eyebrow a:hover { color: var(--teal); text-decoration: underline; }
-.qm-werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; }
+.qm-werkzeuge { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qm-weg { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; font-size: 14px; } .qm-weg .ico { width: 18px; height: 18px; color: #12695d; }
+.qm-vielleicht { margin: 18px 0 0; } .qm-vielleicht h2 { margin: 0 0 4px; font-size: 18px; } .qm-vielleicht p { margin: 0 0 8px; } .qm-vielleicht ul { margin: 0; padding-left: 20px; } .qm-vielleicht li { margin: 6px 0; }
 .qm-tags { margin: 0 0 12px; }
 .qm-tags .tag.qm-tag { background: #ffffff; }
 .qm-ort { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; font-size: 13px; color: #5c6e69; }
@@ -380,8 +382,9 @@ details.fe-mehr { margin: 0; } details.fe-mehr > summary { display: inline-flex;
 form.fe-weg { align-items: flex-end; } .fe-weg:last-child { border-bottom: 0; padding-bottom: 0; }
 ul.fe-punkte { list-style: none; margin: 6px 0 0; padding: 0; } ul.fe-punkte li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef4f1; } ul.fe-punkte li:last-child { border-bottom: 0; } ul.fe-punkte form { flex: 1; min-width: 0; margin: 0; }
 ul.fe-punkte label.check { align-items: flex-start; margin: 0; font-size: 15px; } ul.fe-punkte input { margin-top: 3px; } ul.fe-punkte small { display: block; margin-top: 2px; } ul.fe-punkte b { font-weight: 600; overflow-wrap: anywhere; } ul.fe-punkte.fertig b { font-weight: 400; }
+/* Handy und Tablet hochkant: eine Spalte; das Gewählte steht über der Liste */
+@media (max-width: 900px) { .fe-raster { grid-template-columns: minmax(0, 1fr); gap: 14px; } .fe-links { display: contents; } .fe-links > .card { order: 3; } .fe-raster.zuerst > .fe-rechts { order: -1; } .fe-tagzeile { flex-wrap: wrap; } }
 @media (max-width: 760px) {
-  .fe-raster { grid-template-columns: minmax(0, 1fr); gap: 14px; } .fe-links { display: contents; } .fe-links > .card { order: 3; } .fe-raster.zuerst > .fe-rechts { order: -1; }
   .fe-chips label.vg-chip, main .fe .fe-chips .vg-chip { min-height: 42px; padding: 8px 13px; font-size: 14px; } main .fe .vg-chips.fe-chips { flex-wrap: wrap; overflow: visible; }
   .fe-kopf .fe-tag .ico { display: none; } .fe-weg, form.fe-weg { flex-direction: column; align-items: stretch; padding: 16px 0; } .fe-weg button { width: 100%; } form.qm-bf-form.fe-m { padding: 14px; }
   .fe-tagzeile { flex-direction: column; align-items: stretch; gap: 12px; } .fe-rechts .card { margin-bottom: 14px; } .fe ul.qm-bf-massnahmen li .qm-bf-aktionen { align-self: flex-end; } .fe .qm-bf-kopf:has(> .ib) { flex-wrap: nowrap; }

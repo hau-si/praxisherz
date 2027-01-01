@@ -79,9 +79,25 @@ class ListeTelefon(unittest.TestCase):
     def reiter(self, pg, name, zahl):
         expect(pg.locator('.vg-reiter a', has_text=name)).to_have_text(re.compile(rf'^{name}\s*{zahl}$'))
 
+    def test_ausgeblendetes_steht_da(self):
+        """Abgewählte Blasen bleiben gemerkt: Die Zeile darunter sagt, wie viele Anliegen fehlen (nicht wegen der Suche), und holt alle zurück."""
+        pg = self.seite('/telefon/?bereich=neu')
+        zeile, alle = pg.locator('#tf-blasen-weg'), pg.locator('#tf-liste .vg-zeile:visible').count()
+        expect(zeile).to_be_hidden()
+        pg.locator('.vg-chip[data-gruppe=email]').click()
+        expect(zeile).to_contain_text('1 Anliegen ausgeblendet')
+        pg.reload(wait_until='networkidle')
+        expect(zeile).to_be_visible()
+        zeile.get_by_role('button', name='Alle zeigen').click()
+        expect(zeile).to_be_hidden()
+        self.assertEqual(alle, pg.locator('#tf-liste .vg-zeile:visible').count())
+        pg.fill('#tf-blasen', 'max mustermann')
+        expect(pg.locator('#tf-liste .vg-zeile:visible').first).to_contain_text('Mustermann, Max')
+        expect(zeile).to_be_hidden()
+
     def ablauf(self, breite):
         pg = self.seite(f'/telefon/?bereich=neu&id={self.max}', breite)
-        zeile = pg.locator('#tf-liste .vg-zeile', has_text='Max Mustermann')
+        zeile = pg.locator('#tf-liste .vg-zeile', has_text='Mustermann, Max')
         hinweis = pg.locator('[data-tf-liste]')
         handy = breite < 760      # dort steht rechts nur das Anliegen, die Liste links ist nicht zu sehen
         pg.evaluate('window.nichtNeu = true')
@@ -235,7 +251,7 @@ class ListeTelefon(unittest.TestCase):
         self.bild(pg, 'vorn', 1400)
         vorn.get_by_role('button', name='Nach „Später“ legen').click()
         expect(pg.locator('.notice', has_text='wartet unter „Später“')).to_be_visible()
-        expect(pg.locator('#tf-liste .vg-zeile', has_text='Max Mustermann')).to_have_count(0)
+        expect(pg.locator('#tf-liste .vg-zeile', has_text='Mustermann, Max')).to_have_count(0)
         self.assertEqual({self.max: 'offen'}, self.stand())
 
 

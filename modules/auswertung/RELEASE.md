@@ -1,5 +1,12 @@
 # Auswertung – Release-Notizen
 
+## 0.1.1-beta.3
+
+- „Bisher abgerechnet“ zeigt das laufende Quartal auch in schmalen Fenstern ganz.
+- Der leere Reiter „Erledigt“ sagt nicht mehr „Alles angesehen“ und führt zurück zu den offenen Patienten.
+- „Abrechnung prüfen“ fragt neutral: „Nicht eingetragen oder andere Ziffer?“
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.1-beta.2
 
 - **Regeln für alle KVen:** Neu dabei sind Pakete für Hausärzte in allen übrigen Bundesländern. Sie fragen nach Impfungen und, wo die KV sie öffentlich nennt, nach der Wegepauschale zum Besuch und nach den Kennzeichen für reine Videoquartale (88220) und das Quartal nach der Versorgungspauschale (88230). Für elf KVen sind die Beträge der Impfungen hinterlegt.

@@ -53,7 +53,7 @@ final class AnlagenAnsicht {
         $knoepfe = '';
         if (in_array($a['stand'], ['neu', 'abgelegt'], true)) $knoepfe .= '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/anlage/' . $id)) . '" target="_blank" rel="noopener">' . Ansicht::ico('auge') . 'Ansehen</a>';
         if ($a['stand'] === 'neu' && $ablegen && !$frage) $knoepfe .= Ansicht::form('anlage-ablegen', ['id' => $a['einladung'], 'anlage' => $id, 'name' => $a['name']], 'inline') . '<input type="hidden" name="kontext" value="" data-fb-kontext><button class="' . ($gruen ? 'primary' : 'secondary') . ' mit-icon">'
-            . Ansicht::ico('hoch') . 'Geprüft, in T2med ablegen</button></form>';
+            . Ansicht::ico('hoch') . 'Geprüft, in die Akte</button></form>';
         if (in_array($a['stand'], ['neu', 'fehlt'], true) && !$frage) $knoepfe .= Ansicht::form('anlage-verwerfen', ['id' => $a['einladung'], 'anlage' => $id], 'inline') . ($a['stand'] === 'fehlt' ? '<button class="secondary mit-icon">' . Ansicht::ico('haken') . 'Erledigt</button></form>'
             : '<button class="danger" data-loeschen="„' . fb_h((string)$a['name']) . '“ verwerfen? Die Datei wird gelöscht.">Verwerfen</button></form>');
         if ($knoepfe !== '') $o .= '<div class="fb-aktionen">' . $knoepfe . '</div>';

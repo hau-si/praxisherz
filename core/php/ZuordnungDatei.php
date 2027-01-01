@@ -33,11 +33,11 @@ final class ZuordnungDatei {
         if (str_starts_with($roh, "\xEF\xBB\xBF")) $roh = substr($roh, 3);      // stellt der Windows-Editor voran
         if ($roh === '') throw new Problem('Die Datei ist leer.');
         $zuGross = static fn(): never => throw new Problem('Die Datei ist zu groß. Eine Zuordnungsdatei hat höchstens 256 KB. Bitte prüfen Sie, ob es die richtige ist.');
-        if (str_contains(substr($roh, 0, 4096), '"praxisherz-auswertung-summen"')) throw new Problem('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
+        if (str_contains(substr($roh, 0, 4096), '"praxisherz-auswertung-summen"')) throw new Problem('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Übersicht → Einlesen hinein.');
         if (strlen($roh) > self::MAX) $zuGross();
         try { $d = json_decode($roh, false, 32, JSON_THROW_ON_ERROR); } catch (\JsonException) { throw new Problem('Das ist keine Zuordnungsdatei. Sie bekommen sie vom Hersteller von Praxisherz (Endung .json).'); }
         $art = $d instanceof \stdClass ? ($d->art ?? null) : null;
-        if ($art === 'praxisherz-auswertung-summen') throw new Problem('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Einlesen hinein.');
+        if ($art === 'praxisherz-auswertung-summen') throw new Problem('Das ist die Datei mit den Summen. Bitte ziehen Sie sie unter Auswertung → Übersicht → Einlesen hinein.');
         if ($art !== 'praxisherz-sicherung-zuordnung') throw new Problem('Das ist keine Zuordnungsdatei. Sie bekommen sie vom Hersteller von Praxisherz, nicht aus T2med.');
         if (($d->format ?? null) !== 1) throw new Problem('Dieses Format der Zuordnungsdatei kennt Ihr Praxisherz noch nicht. Bitte zuerst Praxisherz aktualisieren.');
         try { Schema::pruefen(dirname(__DIR__) . '/t2med/zuordnung.schema.json', $d); } catch (\InvalidArgumentException $e) {

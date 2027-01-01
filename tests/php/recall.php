@@ -159,6 +159,8 @@ check(str_contains($p->body, 'Beispiel, Eva') && str_contains($p->body, 'data-lo
 check($b->post('/verwaltung/recall', ['aktion' => 'schicken', 'anlass' => '1'])->status === 303 && str_contains($s = $b->get('/verwaltung/recall')->body, '1 Nachricht wartet') && str_contains($s, 'Anhalten'), 'Warteliste');
 $b->post('/verwaltung/recall', ['aktion' => 'anhalten']); check(str_contains($b->get('/verwaltung/recall')->body, 'Weiter verschicken'), 'angehalten');
 foreach (['?ansicht=einlesen', '?ansicht=verlauf', '?ansicht=einstellungen', '?neu=1&q=Eva', '?neu=1&rid=' . $eva, '?bearbeiten=1', '?bearbeiten=neu', '?gruppe=anrufen', '?anlass=1&gruppe=ohne'] as $q) check($b->get('/verwaltung/recall' . $q)->status === 200, "Seite $q");
+// Karte: der Stift steht neben der Überschrift, lange Namen dürfen vor dem Grundwort umbrechen
+check(preg_match('#rc-karte"><div class="kartenkopf"><h2>.*?<span>Gesundheits&shy;untersuchung</span></h2><a class="ib klein"[^>]*aria-label="Gesundheitsuntersuchung bearbeiten"#s', $b->get('/verwaltung/recall')->body) === 1, 'Karte: Stift im Kopf');
 // Was fehlt, steht mit dem Weg dorthin da: Zustimmung und Nummer im Verzeichnis nur mit dem Recht darauf, Briefkasten und Tablet nur für Admins
 $ohne = $b->get('/verwaltung/recall?anlass=1&gruppe=ohne')->body;
 $verz = '/verwaltung/patienten?id=';

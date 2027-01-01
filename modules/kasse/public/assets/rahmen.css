@@ -56,6 +56,10 @@ td .tag { display: inline-block; white-space: nowrap; }   /* „Überweisung off
 .vorgaenge .ks-vg-filter input[type=search] { max-width: 240px; }
 .vorgaenge .ks-vg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .vorgaenge .ks-vg-bar[hidden], .vorgaenge .vg-chips[hidden], .vorgaenge .ks-vg-actions [hidden] { display: none; }
+/* Feste Höhe: Beim ersten Kreuz kommen Knöpfe dazu, die Liste darunter bleibt stehen */
+.vorgaenge[data-ansicht=alle] .ks-vg-actions { min-height: 42px; }
+@media (max-width: 480px) { .vorgaenge[data-ansicht=alle] .ks-vg-actions { gap: 6px; } .vorgaenge[data-ansicht=alle] .ks-vg-actions > * { padding-left: 7px; padding-right: 7px; font-size: 13px; } }
+.vorgaenge .ks-vg-weiter { margin: 0; text-align: center; } .vorgaenge .ks-vg-weiter[hidden] { display: none; }
 .vorgaenge .ks-vg-scroll { overflow-x: auto; }
 .vorgaenge th { white-space: normal; }
 .vorgaenge td.num, .vorgaenge th.num { text-align: right; white-space: nowrap; }
@@ -111,10 +115,13 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 /* Sammelversand: Leiste über der Rechnungsliste und Kästchen je Rechnung */
 .versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
 .versand-leiste button { min-height: 36px; padding: 6px 9px; white-space: nowrap; }
+/* Zwei Knöpfe in der schmalen Spalte: enger, sonst untereinander, nie über den Kartenrand */
+.versand-leiste:has(> .primary) { flex-wrap: wrap; } .versand-leiste:has(> .primary) > button { padding: 6px; }
 #tabs { gap: 0 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 #tabs .vg-tab { margin-bottom: 0; }
 #tabs .n { margin-left: 3px; }
 @media (max-width: 1439px) and (min-width: 761px) { #tabs { gap: 0 6px; } }
+.versand-leiste span { line-height: 1.3; }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
 /* Neben dem Geburtsdatum: gemerkter Versandweg als Textlink */
@@ -149,9 +156,9 @@ button.pk-versand { width: auto; min-height: 0; margin: 0; padding: 0; line-heig
 /* Schmale Seite: „Einstellungen“ nur als Symbol, der rote Zähler braucht daneben Platz */
 main .seitenkopf .start-tools a.button[data-nur-symbol]:has(#setup-count:not([hidden])) { width: auto; padding: 0 8px; gap: 4px; }
 
-/* Leistungen (IGeL): Knöpfe in einer Reihe; am Handy je Leistung zwei Zeilen statt einer zu breiten Tabelle */
+/* Leistungen (IGeL): Knöpfe in einer Reihe; an Handy und Tablet hochkant je Leistung zwei Zeilen statt einer zu breiten Tabelle */
 .leistungen td.knoepfe { white-space: nowrap; text-align: right; }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .fw-table.leistungen, .fw-table.leistungen tbody { display: block; }
   .leistungen tr:first-child { display: none; }
   .leistungen tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid #dce5e2; }

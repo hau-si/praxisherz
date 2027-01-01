@@ -102,6 +102,9 @@ $vor = $j(anfrage('/stand'))['stand'];
 check($tun(['aktion' => 'stand', 'id' => $id, 'stand' => 'da'])['code'] === 303 && Termine::eins($k, $id)['stand'] === 'da', 'Ist da');
 check($j(anfrage('/stand'))['stand'] !== $vor && $j(anfrage('/stand'))['stand'] === $j(anfrage('/stand'))['stand'], 'Prüfwert ändert sich mit jeder Änderung');
 check(str_contains($inhalt(anfrage('/')['html']), 'da 10:02') && str_contains(anfrage('/')['html'], 'Doch nicht da') && anfrage("/verlegen?id=$id")['code'] === 303, 'ist da: nicht mehr verlegen');
+check(str_contains($inhalt(anfrage('/')['html']), '<button class="primary small">Fertig') && !str_contains($h = $inhalt(anfrage('/?sperren=10:20-10:40')['html']), '<button class="primary small">Fertig') && str_contains($h, '<button class="primary">Sperren'), 'ein grüner Knopf je Karte: beim Sperren „Sperren“');
+$h = $inhalt(anfrage('/ausfall?von=2027-01-12')['html']);
+check(str_contains($h, '1 Patient ist schon da') && str_contains($h, 'Es muss kein Termin abgesagt werden.') && !str_contains($h, 'kein Termin vergeben'), 'Arzt fällt aus: nur noch Wartende, kein Widerspruch: ' . strip_tags($h));
 // Gefälschte Meldung wird nicht angezeigt
 check(!str_contains(anfrage('/?ok=Bitte+anrufen&s=0')['html'], 'Bitte anrufen'), 'Meldung nur mit Unterschrift');
 

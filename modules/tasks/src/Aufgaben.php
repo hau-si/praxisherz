@@ -35,6 +35,14 @@ final class Aufgaben {
     private static function alle(string $sql, array $p = []): array { $st = self::pdo()->prepare($sql); $st->execute($p); return $st->fetchAll(); }
     private static function eins(string $sql, array $p = []): ?array { $st = self::pdo()->prepare($sql); $st->execute($p); return $st->fetch() ?: null; }
 
+    /** Verknüpftes QM-Dokument: eingefügter Link (…/qm/dokument/12) oder nur die Nummer; leer = keines. */
+    public static function qmDokument(mixed $wert): int {
+        $roh = is_scalar($wert) ? trim((string)$wert) : '-';
+        if ($roh === '') return 0;
+        if (preg_match('~^(?:(?:https?://[^/?#\s]+)?/?qm/dokument/)?([0-9]{1,9})(?:[/?#]\S*)?$~D', $roh, $m)) return (int)$m[1];
+        throw new InvalidArgumentException('„Anleitung aus dem QM“: Bitte öffnen Sie das Dokument im QM und fügen Sie den Link aus der Adresszeile ein.');
+    }
+
     /** Einzeiliger Text aus einem Formular: ohne Steuerzeichen, gekürzt geprüft. */
     public static function zeile(mixed $wert, string $feld, int $max, bool $pflicht = true): string {
         $t = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_string($wert) ? $wert : ''));
@@ -405,7 +413,7 @@ final class Aufgaben {
             $max = $intervall === 'tage' ? $n - 1 : self::VORLAUF_MAX[$intervall];
             if ($vorlauf > $max) throw new InvalidArgumentException('„Anzeigen ab“: bei „' . self::INTERVALLE[$intervall] . '“ höchstens ' . $max . ' Tage vor der Fälligkeit.');
         }
-        $qm = max(0, min(999999999, (int)($d['qm_dok'] ?? 0)));
+        $qm = self::qmDokument($d['qm_dok'] ?? '');
         // Pflicht (zählt für „offen“ und „versäumt“) oder optional; ohne Angabe Pflicht.
         $pflicht = ($d['pflicht'] ?? '1') === '0' ? 0 : 1;
         // Messwert-Aufgabe: beim Abhaken wird eine Zahl eingetragen; liegt sie außerhalb des Sollbereichs, ist eine Notiz Pflicht.

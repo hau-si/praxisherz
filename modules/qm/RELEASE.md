@@ -1,5 +1,15 @@
 # Release-Notizen QM
 
+## 0.1.2-beta.2
+
+- **Team-Ecke auf der Startseite von Praxisherz:** Frage der Woche, eigene Danke-Karten und „Danke sagen“ stehen in der Spalte „Team“. Den Text einer Danke-Karte sieht dort nur, wer sie bekommen hat; Tipps und Lösungen stehen nie da. Braucht die Basis 0.22.4-beta.8.
+- Fehler oder Beschwerde eintragen: mit einem Klick oben auf der ersten Seite.
+- Der erste Knopf heißt „Start“ und bleibt in allen Bereichen hervorgehoben; Admins erreichen die Einstellungen über das Zahnrad oben.
+- Dokument freigeben: nur noch ein grüner Knopf, der nächste Schritt.
+- Ist noch kein Dokument für den Notfall gekennzeichnet, nennt die Notfallseite passende freigegebene Dokumente.
+- Kühlschrank: Solange „Eintragen“ gesperrt ist, steht daneben, was fehlt.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.1
 
 - **Team-Ecke (Schwarzes Brett → Team-Ecke, dazu eine Karte auf der ersten Seite):** Danke-Karten an Kolleginnen, Kollegen oder ganze Gruppen, Frage der Woche, Schätz- und Quizfrage, Team-Ziel, Held des Alltags und Steckbriefe. Mitmachen ist freiwillig, es gilt die normale Anmeldung.

@@ -95,7 +95,7 @@ class ListeDokumente(test_kontaktliste.Kontaktliste):
         pg = self.seite('/dokumente/vidieren?id=1')
         unten = pg.locator('.dk-nk.unten')
         unten.locator('[data-dk-nkauf]').click()
-        gesehen = pg.locator('.dk-gesehen.unten .button.primary')
+        gesehen = pg.locator('.dk-gesehen.unten button[form="dk-gesehen"]:not([name])')
         gesehen.click()
         unten.get_by_text('Steht noch nicht auf der Liste.').wait_for()
         self.assertEqual(self.dokument('SELECT vidiert_zeit FROM dokumente WHERE id = 1')[0], 0)

@@ -3,11 +3,11 @@ titel: Arbeitszeit, Urlaub und Dienstplan
 kurz: Kommen und Gehen stempeln, Urlaub beantragen und genehmigen, Dienste planen, zum Einspringen fragen, Unfälle ins Verbandbuch eintragen.
 gruppe: Team und Praxis
 reihe: 120
-suche: ausbildung azubi auszubildende kompetenz stufe abzeichnen ausbildungsplan antrag arbeitskleidung fahrtkosten arzttermin arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche standard standarddienstplan lücke vertretung einspringen fragen qualifikation näpa verah telemedizin geriatrie verbandbuch unfall nadelstich verletzung arbeitsunfall
+suche: ausbildung azubi auszubildende kompetenz stufe abzeichnen ausbildungsplan antrag arbeitskleidung fahrtkosten arzttermin arbeitszeit stempeln ausstempeln einstempeln krank melden kommen gehen pause vergessen nachtragen korrektur mehrarbeit stundenkonto monatsabschluss lohnbüro urlaub beantragen genehmigen resturlaub frei krank krankmeldung jemand ist krank fortbildung fza dienstplan dienst schicht einteilen tauschen musterwoche standard standarddienstplan lücke vertretung einspringen fragen qualifikation näpa verah telemedizin geriatrie verbandbuch unfall nadelstich verletzung arbeitsunfall personalakte akte anlegen neue mitarbeiterin frist fristen probezeit befristung unterweisung nachweis zertifikat lehrpraxis famulatur blockpraktikum pj student praktikum bewerbung bewerbungen vorstellungsgespräch absage stelle ausschreiben stellenanzeige stempelchip terminal
 programm: /personal/
 symbol: person
-seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen /personal/urlaub?ansicht=sonst#antraege /personal/team?ansicht=ausbildung#ausbildung
-stand: 29.12.2026
+seiten: /personal/urlaub#urlaub /personal/urlaub?ansicht=antraege#genehmigen /personal/dienstplan#dienstplan /personal/dienstplan?ansicht=tausch#tausch /personal/verbandbuch#verbandbuch /personal/team?ansicht=zeiten#zeiten-pruefen /personal/urlaub?ansicht=sonst#antraege /personal/team?ansicht=ausbildung#ausbildung /personal/team#akten /personal/team?ansicht=fristen#fristen /personal/team?ansicht=fortbildungen#fortbildungen /personal/team?ansicht=lehrpraxis#lehrpraxis /personal/team?ansicht=bewerbungen#bewerbungen /personal/team?ansicht=homepage#stellen /personal/terminal#terminal
+stand: 01.01.2027
 ---
 Öffnen Sie links [[Personal]]. Unter [[Meine Zeit]], [[Dienstplan]] und [[Urlaub]] stehen Ihre eigenen Angaben. „Team“ sieht nur die Praxisleitung.
 
@@ -42,7 +42,7 @@ Unter „Korrekturen zur Freigabe“ sehen Sie die alte und die neue Zeit mit de
 „Auffälligkeiten“ zeigt Tage, an denen zum Beispiel das Gehen oder die Pause fehlt.
 
 #### Monat abschließen
-Ist der Monat vorbei, schließen Sie ihn unter „Monatsabschluss“ ab. Danach ändert sich nichts mehr von selbst.
+Ist der Monat vorbei, schließen Sie ihn unter „Monatsabschluss“ ab, einzeln oder mit „Alle abschließen“. Wer seine Zeiten noch nicht bestätigt hat, steht dabei. Danach ändert sich nichts mehr von selbst.
 
 ## Urlaub beantragen {#urlaub}
 
@@ -171,6 +171,95 @@ Unter „Stammdaten“ finden Sie „Qualifikationen“. Tragen Sie ein, was vor
 Klicken Sie auf [[Qualifikationen speichern]].
 
 > Klappt nicht: Bleibt es ohne Wirkung, fehlt in der Akte das „Konto in Praxisherz“. Tragen Sie Qualifikationen nur hier ein, nicht am Benutzerkonto.
+
+## Personalakte anlegen {#akten}
+Das macht, wer das Recht für die Akten hat.
+
+#### Neue Akte
+Klicken Sie auf [[Team]] und dann auf das Plus („Neue Akte anlegen“). Tragen Sie Name, Tätigkeit und Eintritt ein.
+
+#### Konto verbinden
+Wählen Sie bei „Konto in Praxisherz“ das Konto der Person. Erst dann sieht sie ihre eigene Zeit und ihren Urlaub.
+
+#### Speichern
+Klicken Sie auf [[Akte anlegen]].
+
+> Danach: In der Akte stehen Reiter, zum Beispiel für Gespräche und Dokumente. Sie sehen nur, wofür Sie das Recht haben.
+
+## Fristen im Blick {#fristen}
+
+#### Liste öffnen
+Klicken Sie auf [[Team]] und dann auf [[Fristen]]. Praxisherz rechnet sie aus den Akten, zum Beispiel Ende der Probezeit oder ein fehlender Nachweis. Überfälliges steht oben.
+
+#### Erledigen
+Der Knopf am Ende der Zeile führt an die richtige Stelle. Selbst angelegte Fristen haken Sie gleich ab.
+
+## Fortbildungen und Nachweise {#fortbildungen}
+
+#### Übersicht öffnen
+Klicken Sie auf [[Team]] und dann auf [[Fortbildungen]]. Je Person steht dort, was gültig ist, was fällig wird und was fehlt.
+
+#### Gemeldetes bestätigen
+Unter „Gemeldet, noch nicht bestätigt“ steht, was jemand selbst eingetragen hat. Klicken Sie auf [[Entscheiden]] und dann auf [[Bestätigen]] oder [[Ablehnen]].
+
+#### Für mehrere eintragen
+Nach einer Unterweisung wählen Sie unten Art und Datum und haken an, wer dabei war. Klicken Sie auf [[Für die gewählten Personen eintragen]].
+
+> Tipp: Mit [[Übersicht drucken]] bekommen Sie die Liste zum Vorlegen.
+
+## Lehrpraxis: Studierende eintragen {#lehrpraxis}
+Hier stehen Blockpraktikum, Famulatur und PJ. Den Reiter sieht, wer das Recht für die Akten hat.
+
+#### Anfragen ansehen
+Klicken Sie auf [[Team]] und dann auf [[Lehrpraxis]]. Rechts stehen Anfragen von der Homepage oder aus dem Fragebogen. Wen Sie selbst eintragen, legen Sie mit dem Plus („Person eintragen“) an.
+
+#### Zeitraum bestätigen
+Klicken Sie auf den Namen. Unter „Zeiträume“ steht, ob etwas dagegen spricht. Klicken Sie auf den Haken („Bestätigen“) oder auf das Kreuz („Absagen“).
+
+#### Zusage schicken
+Klicken Sie auf [[Antwortschreiben öffnen]], prüfen Sie den Text und klicken Sie auf [[Per E-Mail schicken]]. Ohne diesen Klick geht keine Zusage hinaus.
+
+#### Keine Zeit?
+Mit [[Zeitraum sperren]] nehmen Sie Wochen heraus. Homepage und Fragebogen bieten sie dann nicht mehr an.
+
+> Danach: Der Kalender zeigt, wer wann da ist. Wer fertig ist, steht von selbst im [[Archiv]]. Dokumente wie den Bewertungsbogen legen Sie bei der Person als PDF ab.
+
+## Bewerbungen bearbeiten {#bewerbungen}
+Den Reiter sieht, wer das Recht für Bewerbungen hat.
+
+#### Bewerbung öffnen
+Klicken Sie auf [[Team]], dann auf [[Bewerbungen]] und auf den Namen. Was per Post oder E-Mail kam, tragen Sie mit [[Bewerbung eintragen]] selbst ein.
+
+#### Nächster Schritt
+Unter „Nächster Schritt“ ist der passende schon gewählt, zum Beispiel [[Eingang bestätigen]] oder [[Zum Gespräch einladen]]. Der Text der E-Mail steht schon da. Prüfen Sie ihn und klicken Sie unten auf den Knopf. Ohne Haken bei der E-Mail merkt sich Praxisherz nur den Schritt.
+
+#### Notizen
+Unter „Notizen und Bewertung“ halten Sie Ihren Eindruck fest. Das sieht nur, wer das Recht für Bewerbungen hat.
+
+#### Einstellen oder absagen
+Mit [[Einstellen und Akte anlegen]] wird aus der Bewerbung eine Personalakte. Unter [[Absagen]] steht der Text für die Absage.
+
+> Danach: Abgeschlossenes steht unter [[Abgeschlossen]]. Nach einer Absage löscht Praxisherz die Bewerbung nach etwa sechs Monaten von selbst.
+
+## Stelle ausschreiben {#stellen}
+
+#### Stelle anlegen
+Klicken Sie auf [[Team]], dann auf [[Bewerbungen]] und auf das Plus („Stelle ausschreiben“). Wählen Sie eine Vorlage oder schreiben Sie selbst. Rechts sehen Sie die Vorschau.
+
+#### Veröffentlichen
+Lassen Sie den Haken „Gleich auf der Homepage zeigen“ stehen und klicken Sie auf [[Speichern]]. Dafür brauchen Sie das Modul Homepage. Mit dem Schalter in der Liste nehmen Sie die Stelle wieder heraus.
+
+#### Andere Börsen
+Öffnen Sie nach dem Speichern „Text für Stellenbörsen“, klicken Sie auf [[Text kopieren]] und fügen Sie ihn dort ein.
+
+> Tipp: In derselben Liste stehen auch Blockpraktikum, Famulatur und PJ. Dort ändern Sie den Text für Studierende.
+
+## Am Stempel-Terminal {#terminal}
+
+#### Stempeln
+Halten Sie Ihren Chip an das Lesegerät. Je nach Einrichtung geht auch die Mitarbeiterkarte auf dem Kartenleser. Ob Kommen oder Gehen dran ist, erkennt Praxisherz selbst.
+
+> Danach: Auf dem Bildschirm steht, was gestempelt wurde.
 
 ## Unfall ins Verbandbuch eintragen {#verbandbuch}
 Hierher gehört jede Verletzung bei der Arbeit, auch eine kleine: Nadelstich, Schnitt, Sturz, Spritzer ins Auge.

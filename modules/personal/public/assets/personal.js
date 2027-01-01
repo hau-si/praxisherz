@@ -394,7 +394,7 @@
   }, true);
 })();
 
-// Stellentext für Jobbörsen kopieren (Team → Homepage → Stelle)
+// Stellentext für Jobbörsen kopieren (Team → Stellen → Stelle)
 (function () {
   document.querySelectorAll('[data-pe-kopieren]').forEach((knopf) => {
     knopf.addEventListener('click', () => {

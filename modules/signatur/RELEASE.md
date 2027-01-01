@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.3-beta.1
+
+- Namen stehen in den Listen als „Nachname, Vorname“, wenn die Patientennummer bekannt ist.
+- Die Vorgangsliste passt auch auf mittelgroße Bildschirme, die Einstellungen laufen am Tablet nicht mehr über den Rand.
+- Die Ansicht eines offenen Dokuments hat die gewohnte Knopfleiste; der Knopf zum Ablegen heißt „In die Akte“.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2
 
 - Endversion, gleicher Stand wie 0.1.2-beta.2.

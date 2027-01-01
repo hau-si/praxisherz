@@ -6,7 +6,7 @@ use Praxisherz\Core\View as V;
 
 /**
  * Karte „Dokumentation“ am Hausbesuch, Liste „Noch nicht in der Akte“, Textbausteine in den Einstellungen und Ausdruck. Nur Ausgabe; Regeln in Besuchsdoku, Aktionen „doku-*“ in
- * Web::hausbesuche(), Speichern beim Tippen und „In die Akte schreiben“ (über das Modul Telefon) in core.js (data-hb-doku).
+ * Web::hausbesuche(), Speichern beim Tippen und „In die Akte“ (über das Modul Telefon) in core.js (data-hb-doku).
  */
 final class BesuchsdokuSeite {
     private const PFAD = HausbesuchSeite::PFAD;
@@ -93,7 +93,7 @@ final class BesuchsdokuSeite {
         foreach (Handyberichte::WERTE as $k => [$name, $einheit]) $o .= '<label data-hb-dokufeld="' . $k . '">' . $name . ' <small>' . ($k === 'bz' ? ($war['bz'] !== '' ? $d['einheit'] : $this->einheit) : $einheit) . '</small><input name="' . $k . '" maxlength="12" autocomplete="off" inputmode="' . self::EINGABE[$k][1] . '" placeholder="' . self::EINGABE[$k][0] . '" value="' . V::h($wert($k)) . '"></label>' . $anders($k);
         $o .= '</div></fieldset>' . $feld('befund', 4) . $feld('therapie', 3) . $feld('notiz', 2);
         $o .= '<div class="uw-knoepfe hb-doku-fuss"><button type="submit" class="secondary">Speichern</button>'
-            . ($this->akte !== '' ? '<button type="button" class="primary mit-icon" data-hb-akte="' . V::h($this->akte) . '">' . V::icon('herz') . 'In die Akte schreiben</button>' : '') . '<span class="hb-stand muted" role="status" data-hb-stand>' . ($z && $z['meldung'] === '' ? V::h('Gespeichert ' . self::wann($z['zeit']) . ($z['wer'] !== '' ? ' · ' . $z['wer'] : '')) : '') . '</span></div>'
+            . ($this->akte !== '' ? '<button type="button" class="primary mit-icon" data-hb-akte="' . V::h($this->akte) . '">' . V::icon('herz') . 'In die Akte</button>' : '') . '<span class="hb-stand muted" role="status" data-hb-stand>' . ($z && $z['meldung'] === '' ? V::h('Gespeichert ' . self::wann($z['zeit']) . ($z['wer'] !== '' ? ' · ' . $z['wer'] : '')) : '') . '</span></div>'
             . ($z && $z['meldung'] !== '' ? '<p class="error">Noch nicht in der Akte. ' . V::h($z['meldung']) . '</p>' : '');
         $o = $this->form('doku-speichern', ['id' => $besuch, 'doku' => $z['kennung'] ?? '', 'n' => $z['n'] ?? 0], $o, ' class="hb-form" data-hb-doku data-nicht-merken');
         if ($this->akte === '') $o .= '<p class="muted">In die Akte schreibt das Modul Telefon. Dafür brauchen Sie dort das Recht für Anliegen.</p>';

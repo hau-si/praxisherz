@@ -28,6 +28,7 @@ check(str_contains($o, '#CODE=303') && str_contains($o, 'fehler=') && (int)db($d
 $o = aufruf($dir, '/personal/team', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post($neu));
 check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn() === 0, 'Akte anlegen nur mit dem Recht „akte“');
 $o = aufruf($dir, '/personal/team?neu=1', 'erika', '', 'admin');
+check(preg_match('/<label for="(pe-feld-\d+)">Beginn der Berufsjahre\s+<button.*?<\/button><input type="date" name="berufsjahre_ab" value="" id="\1" aria-label="Beginn der Berufsjahre">/s', $o) === 1, 'Feld mit „?“ ist beschriftet');
 check(str_contains($o, 'name="vorname"') && str_contains($o, '<option value="anna"') && str_contains($o, 'name="berufsjahre_ab"'), 'Formular „Neue Akte“ mit den Konten der Basis');
 $o = aufruf($dir, '/personal/team', 'erika', '', 'admin', $post($neu));
 check(ort($o) === '/personal/team?id=1&reiter=vertrag&ok=akte-neu', 'Akte angelegt, weiter zum Vertrag: ' . ort($o));
@@ -1312,7 +1313,7 @@ check($akte > 0 && str_contains(ort($o), 'id=' . $akte) && (int)db($dir)->query(
 check(str_contains($bwPost(['aktion' => 'stelle-loeschen', 'id' => (string)$sid]), 'Archiv'), 'Stelle mit Bewerbung nicht löschbar');
 check(str_contains(ort($bwPost(['aktion' => 'stelle-archiv', 'id' => (string)$sid, 'archiv' => '1'])), 'info=') && (int)db($dir)->query("SELECT archiv FROM stellen WHERE id = $sid")->fetchColumn() === 1, 'Stelle im Archiv');
 
-// ---- Team → Homepage: Texte, E-Mails, Wochen, Vorlagen, Verdacht (Entwurf C) ----
+// ---- Team → Stellen: Texte, E-Mails, Wochen, Vorlagen, Verdacht (Entwurf C) ----
 mkdir("$dir/homepage_personal", 0770);
 $hpPost = static fn(array $f, string $rechte = 'eigenes,akte', string $q = '&w=famulatur') => aufruf($dir, $hpS . $q, 'ben', $rechte, 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
 $stand = static fn(): array => json_decode((string)file_get_contents("$dir/homepage_personal/stellen.json"), true);

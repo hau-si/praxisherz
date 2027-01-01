@@ -74,10 +74,14 @@ function test_agent(): void {
         && str_contains($setup->body, 'deinstallieren.ps1') && str_contains($setup->body, 'client.json') && str_contains((string)$setup->header('Content-Disposition'), 'Praxisherz-Setup.exe'), 'Setup-Datei');
     $hilfe = $b->get('/hilfe/arbeitsplatz')->body;
     check(str_contains($hilfe, '/verwaltung/arbeitsplaetze/Praxisherz-Setup.exe') && str_contains($hilfe, 'Deinstallieren'), 'Setup auf der Seite angeboten');
-    // Entwurf B: Liste der Arbeitsplätze zuerst, Einrichtung eingeklappt, „Arbeitsplatz einrichten“ oben rechts.
+    // Entwurf B: Liste der Arbeitsplätze zuerst, Einrichtung eingeklappt, „PC einrichten“ oben rechts, die Leiste ist auf allen drei Ansichten gleich.
     check(str_contains($hilfe, 'id="plaetze"') && str_contains($hilfe, '<details class="fold" id="paket">') && str_contains($hilfe, 'href="/hilfe/arbeitsplatz?einrichten=1#paket"')
         && strpos($hilfe, 'id="plaetze"') < strpos($hilfe, 'id="paket"'), 'Arbeitsplätze: Liste zuerst, Paket eingeklappt');
-    check(str_contains($b->get('/hilfe/arbeitsplatz?einrichten=1')->body, '<details class="fold" id="paket" open>'), 'Arbeitsplatz einrichten klappt das Paket auf');
+    foreach (['', '?ansicht=bereiche', '?ansicht=notruf'] as $q) {
+        preg_match('#<[a-z]+ class="start-tools"[^>]*>(.*?)</(?:nav|div)>#s', $b->get('/hilfe/arbeitsplatz' . $q)->body, $leiste);
+        check(substr_count($leiste[1] ?? '', '<a ') === 5 && substr_count($leiste[1], 'button primary') === 1 && str_contains($leiste[1], 'Handy verbinden') && str_contains($leiste[1], 'PC einrichten'), 'Arbeitsplätze: Knopfleiste ' . $q);
+    }
+    check(str_contains($b->get('/hilfe/arbeitsplatz?einrichten=1')->body, '<details class="fold" id="paket" open>'), 'PC einrichten klappt das Paket auf');
     // Durchsicht vom 19.12.2026 (Punkte 2–4): nur ein grüner Hauptknopf, Erklärung hinter „?“, Schlüssel erneuern fragt nach
     $ein = $b->get('/hilfe/arbeitsplatz?einrichten=1')->body;
     check(str_contains($ein, '<a class="button secondary" href="/verwaltung/arbeitsplaetze/') && !str_contains($ein, '<a class="button" href="/verwaltung/arbeitsplaetze/')

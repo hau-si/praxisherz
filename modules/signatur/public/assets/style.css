@@ -35,7 +35,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 /* Unterschrieben, aber nicht in der Akte angekommen */
 .us-akte-fehlt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #f3c9c3; border-radius: 10px; background: #fbeeea; color: #7f1d1d; font-weight: 600; }
 .us-akte-fehlt > svg { flex: none; width: 20px; height: 20px; } .us-akte-fehlt > span { flex: 1 1 220px; }
-@media (max-width: 1100px) {
+@media (max-width: 1340px) {
   /* Vorgänge schmal: je Vorgang ein Block, nichts läuft aus dem Bild */
   main .us-tabelle, .us-tabelle tbody { display: block; overflow: visible; } .us-tabelle thead { display: none; }
   .us-tabelle tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 12px 0; border-bottom: 1px solid var(--line); } .us-tabelle tr[hidden] { display: none; }
@@ -44,10 +44,11 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
   .us-tabelle td:nth-child(5), .us-tabelle td:nth-child(6) { grid-column: 1 / -1; margin-top: 4px; }
 }
 .us-aktionen > div { display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 6px; } td.us-aktionen form.inline { margin: 0; }
-@media (max-width: 1100px) { .us-aktionen > div { justify-content: flex-start; flex-wrap: wrap; } }
+@media (max-width: 1340px) { .us-aktionen > div { justify-content: flex-start; flex-wrap: wrap; } }
 .us-status { white-space: nowrap; } .us-status:not(.ok, .err) { padding: 0; background: none; font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
 /* Eingerichtete Pads: feste Zeilen mit Stift und Mülleimer */
+#pads > summary { flex-wrap: wrap; }
 .us-pad-fest { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.4fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .us-pad-fest code { overflow-wrap: anywhere; }
 .us-pad-aktion form { margin: 0; display: inline-flex; }

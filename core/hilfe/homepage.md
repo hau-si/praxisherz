@@ -3,11 +3,11 @@ titel: Homepage: Mitteilungen zeigen
 kurz: Mitteilungen auf die eigene Homepage setzen und Praxisherz einmal mit der Homepage verbinden.
 gruppe: Team und Praxis
 reihe: 150
-suche: homepage internetseite webseite website mitteilung hinweis ankündigung impfstoff da urlaub anzeigen banner fenster wordpress plugin verbinden schlüssel öffnungszeiten online online-anfrage
+suche: homepage internetseite webseite website mitteilung hinweis ankündigung impfstoff da urlaub anzeigen banner fenster wordpress plugin verbinden schlüssel öffnungszeiten online online-anfrage sprechzeiten bereitschaftsdienst urlaubsliste einbinden
 programm: /homepage/
 symbol: link
-seiten: /homepage/einrichtung#verbinden
-stand: 25.12.2026
+seiten: /homepage/einrichtung#verbinden /homepage/oeffnungszeiten#oeffnungszeiten
+stand: 01.01.2027
 ---
 Von hier aus setzen Sie Hinweise auf Ihre Homepage. Das geht ohne Anmeldung bei WordPress. Öffnen Sie links [[Homepage]]. Ihre Homepage muss dafür mit WordPress gemacht und einmal verbunden sein.
 
@@ -30,6 +30,19 @@ Lassen Sie den Haken bei „Gleich einschalten“ stehen und klicken Sie auf [[A
 > Danach: Nach kurzer Zeit steht die Mitteilung auf Ihrer Homepage. Mit dem Schalter in der Liste nehmen Sie sie jederzeit wieder weg.
 
 > Tipp: Urlaub und geänderte Sprechzeiten tragen Sie nicht hier ein, sondern unter **Praxis → Öffnungszeiten**. Sie erscheinen von selbst auf der Homepage.
+
+## Öffnungszeiten auf der Homepage zeigen {#oeffnungszeiten}
+
+#### Ansehen
+Klicken Sie auf [[Öffnungszeiten]]. Rechts sehen Sie, was Patienten gerade lesen.
+
+#### Zeiten ändern
+Klicken Sie auf [[Ändern]]. Die Zeiten stehen für alle Module an einer Stelle: **Praxis → Öffnungszeiten**.
+
+#### Einmal einbinden
+Klicken Sie unter „Auf der Homepage einbinden“ auf [[Kopieren]] und fügen Sie den Text in WordPress auf der gewünschten Seite ein.
+
+> Danach: Neue Zeiten, Urlaub und Feiertage erscheinen von selbst auf der Homepage.
 
 ## Praxisherz mit der Homepage verbinden {#verbinden}
 Das macht der Admin einmal. Sie brauchen die Zugangsdaten zu WordPress.

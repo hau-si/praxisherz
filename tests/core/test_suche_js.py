@@ -70,6 +70,49 @@ FAELLE = {
     'anleitung installation': '/hilfe/installation',
     'synology': '/hilfe/installation',
 }
+# Alltagsaufgaben: Ziel → Wörter, mit denen das Team danach sucht („!“ davor = gehört auf Platz 1, sonst unter die ersten drei der gezeigten Liste).
+ALLTAG = {
+    '/kalender/': '!kalender; !termin; !termine; !termine heute; !wer wartet; !wartezimmer; !tagesliste; absagen; akuttermin; terminzettel drucken',
+    '/kalender/vergeben': '!termin vergeben',
+    '/kalender/ausfall': '!arzt fällt aus', '/kalender/jahr': '!kalender jahr; jahresplaner', '/kalender/warteliste': '!warteliste',
+    '/kalender/laborliste': '!laborliste; !blutabnahme liste; blutwerte',
+    '/telefon/?bereich=neu': 'anliegen; rezept; !rezept fertig; !arzt fragen',
+    '/telefon/?bereich=neu&neu=1': '!anliegen aufschreiben',
+    '/telefon/sms': '!sms; !sms schreiben; sms senden',
+    '/telefon/': '!telefon; !anliegen; !rezept; rezept bestellt; !überweisung; zurückrufen; anrufen', '/telefon/anrufe#tf-anrufer': '!letzte anrufer; !verpasste anrufe',
+    '/dokumente/': '!dokumente; !posteingang; fax angekommen; befund zuordnen; dokument hochladen; !scan; !fax',
+    '/dokumente/foto': '!foto; foto machen', '/dokumente/ausgang': '!fax senden; !fax schicken; fax', '/dokumente/merkblaetter': '!merkblatt',
+    '/dokumente/?bereich=frist': '!anfrage krankenkasse',
+    '/kasse/': '!kasse; !tagesabschluss; !kassieren; bar bezahlen; !karte kassieren; igel verkaufen; !rechnung; rechnung verschicken',
+    '/kasse/vorgaenge': '!storno; stornieren; tagesabschluss; kassenabschluss; ältere zahlung',
+    '/fragebogen/': '!fragebogen; !fragebogen schicken; anamnesebogen; qr-code fragebogen', '/fragebogen/scores': '!score', '/fragebogen/scores?geri=1': '!barthel',
+    '/signatur/': '!unterschreiben; !unterschrift; !signatur; !pad',
+    '/verwaltung/patienten?neu=1': '!patient anlegen; !neuer patient', '/verwaltung/patienten': 'handynummer ändern; adresse ändern; !verzeichnis',
+    '/verwaltung/hausbesuche?neu=1': '!hausbesuch vormerken', '/verwaltung/hausbesuche?ansicht=ziffern': '!ziffern tour',
+    '/verwaltung/recall': '!recall; impfung erinnern', '/auswertung/dmp': '!dmp einladen; !dmp',
+    '/sono/': '!ultraschall; !sono', '/personal/': '!einstempeln; !stempeln; !personal', '/personal/urlaub': '!urlaub; !urlaub beantragen; urlaubsantrag',
+    '/personal/dienstplan': '!dienstplan', '/personal/dienstplan?ansicht=tausch': '!dienst tauschen', '/personal/urlaub?ansicht=sonst': '!arbeitskleidung; fahrtkosten',
+    '/personal/verbandbuch': '!verbandbuch; !nadelstich',
+    '/tasks/': '!aufgaben; aufgaben heute', '/tasks/#auftraege': '!nachricht team; neue aufgabe', '/tasks/bestellung': '!material bestellen; !leer melden; !bestellung',
+    '/tasks/vorrat': '!vorrat; !lager', '/tasks/geraete': '!gerätebuch',
+    '/qm/kuehlschrank': '!kühlschrank; !temperatur', '/qm/fehler?neu=1': 'fehler melden; beschwerde eintragen', '/qm/handbuch': '!handbuch; !hygieneplan',
+    '/qm/besprechung': '!teambesprechung', '/qm/brett': '!schwarzes brett; !brett', '/qm/teamecke': '!team-ecke', '/qm/diskussion': '!diskussion; !umfrage',
+    '/qm/notfall': '!notfall; !reanimation', '/qm/gefaehrdung': '!gefährdung; !gefährdungsbeurteilung',
+    '/qm/fortbildung': '!interne fortbildung; !lektion', '/qm/fortbildung/einarbeitung': '!einarbeitung', '/qm/wunde': '!wunde; !wundbehandlung',
+    '/doku/aufgaben': 'aufgaben sprechzimmer',
+    '/verwaltung/zeiten': '!öffnungszeiten', '/verwaltung/zeiten?ansicht=aushang': '!praxisaushang', '/verwaltung/zeiten?neu=1': 'praxis geschlossen',
+    '/verwaltung/zeiten?ansicht=dienst': '!notdienst; !bereitschaftsdienst', '/verwaltung/zeiten?ansicht=woche': 'öffnungszeiten ändern',
+    '/konto#k-passwort': '!passwort ändern', '/hilfe/handy': '!app',
+}
+# Dafür fehlt der MFA das Recht: Arzt und Admin finden es, die MFA bekommt es nie gezeigt.
+NUR_ARZT = {
+    '/doku/': '!doku; !diktieren; !gespräch aufnehmen', '/dokumente/vidieren': '!vidieren; !zu vidieren', '/personal/urlaub?ansicht=antraege': '!urlaub genehmigen',
+    '/personal/team?ansicht=ausbildung': '!ausbildung', '/personal/team?ansicht=bewerbungen': '!bewerbungen', '/auswertung/': '!auswertung; !abrechnung',
+    '/kasse/igel': '!igel anlegen', '/terminzettel/': '!terminzettel', '/qm/fortbildung/stand': 'nachweise fortbildung',
+    '/telefon/sprachmenue': 'ansage ändern', '/personal/team?ansicht=zeiten': 'arbeitszeit mitarbeiter', '/fragebogen/bewertung': 'patientenbewertung',
+}
+NUR_ADMIN = {'/qm/#einstellungen': 'qm einstellen; !vier-augen-prinzip', '/verwaltung/drucker?neu=1#neu': '!drucker hinzufügen', '/verwaltung/drucker': '!drucker',
+             '/verwaltung/sicherung': 'datensicherung; !sicherung', '/verwaltung/updates': '!updates', '/verwaltung/benutzer': '!benutzer'}
 PHP = r'''require "core/php/bootstrap.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
 echo $m->invoke(null, ["admin" => true, "druckwahl" => true, "apps" => [], "appmeta" => []]);'''
@@ -332,6 +375,67 @@ echo json_encode([$k->getConstant("SUCHE_RECHTE"), $aus]);'''
             seite = ziel.split('?')[0].split('#')[0]
             self.assertEqual(set(r), {{'ausfall': 'absagen_alle', 'einstellungen': 'einstellen'}.get(seite, 'kalender')}, ziel)
         self.assertTrue({'', 'vergeben', 'woche', 'telefonliste', 'links', 'ausfall'} <= set(kalender))
+
+    @classmethod
+    def rollen(cls):
+        """Der Index mit allen Modulen für eine MFA (Rechte mit mfa = true), einen Arzt (alle Rechte, kein Admin) und einen Admin."""
+        teile = {}
+        for datei in sorted((WURZEL / 'modules').glob('*/module.toml')):
+            if datei.parent.name != 'beispiel':
+                d = tomllib.loads(datei.read_text(encoding='utf-8'))
+                teile[datei.parent.name] = (d['module']['name'], d.get('rights', []))
+        aus = {}
+        for rolle in ('mfa', 'arzt', 'admin'):
+            darf = {i: [r['id'] for r in rechte if rolle != 'mfa' or r.get('mfa')] for i, (_, rechte) in teile.items()}
+            aus[rolle] = {'admin': rolle == 'admin', 'apps': {f'/{i}/': teile[i][0] for i in teile if darf[i]},
+                          'appmeta': {f'/{i}/': {'id': i, 'rechte': None if rolle == 'admin' else darf[i]} for i in teile if darf[i]},
+                          'basis': ['zeiten', 'patienten', 'recall', 'hausbesuche', 'texte'] + ([] if rolle == 'mfa' else ['unterwegs', 'akte', 'verarbeitungen'])}
+        php = '''require "core/php/bootstrap.php"; $m = new ReflectionMethod(Praxisherz\\Core\\View::class, "suchIndex");
+echo json_encode(array_map(static fn(array $n) => json_decode($m->invoke(null, $n), true), json_decode(stream_get_contents(STDIN), true)));'''
+        return json.loads(subprocess.run(['php', '-r', php], input=json.dumps(aus), capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+
+    def gezeigt(self, rollen, worte):
+        """Was die Liste zeigt (finden() aus core.js), je Rolle und Suchtext als Adressen in der sichtbaren Reihenfolge."""
+        js = (WURZEL / 'core/public/assets/core.js').read_text(encoding='utf-8')
+        anfang = js.index('  function norm(t) {')
+        code = js[anfang:js.index('  function zeile(titel, ort, href)', anfang)] + 'var index, rollen = ' + json.dumps(rollen) + ', worte = ' + json.dumps(worte) + ''', aus = {};
+Object.keys(rollen).forEach(function (r) { index = rollen[r]; aus[r] = {}; worte.forEach(function (w) {
+  aus[r][w] = [].concat.apply([], finden(norm(w).split(/\\s+/).filter(Boolean)).map(function (g) { return g[1]; })).map(function (e) { return e[1]; }); }); });
+console.log(JSON.stringify(aus));'''
+        return json.loads(subprocess.run(['node', '-'], input=code, capture_output=True, text=True, check=True).stdout)
+
+    def test_alltag_je_rolle(self):
+        """Jede Alltagsaufgabe steht mit den Wörtern des Teams vorn: als MFA, als Arzt und als Admin. Wofür das Recht fehlt, erscheint nie."""
+        rollen = self.rollen()
+        tabellen = [(ALLTAG, ('mfa', 'arzt', 'admin')), (NUR_ARZT, ('arzt', 'admin')), (NUR_ADMIN, ('admin',))]
+        faelle = [(ziel, w.strip().lstrip('!'), 1 if w.strip().startswith('!') else 3, fuer) for t, fuer in tabellen for ziel, worte in t.items() for w in worte.split(';')]
+        self.assertGreaterEqual(len(faelle), 60)
+        liste = self.gezeigt(rollen, [f[1] for f in faelle])
+        falsch = [f'{rolle}: „{wort}“ soll {ziel} auf Platz {platz} finden, zeigt {liste[rolle][wort][:4]}' for ziel, wort, platz, fuer in faelle for rolle in fuer
+                  if ziel not in liste[rolle][wort][:platz]]
+        self.assertEqual(falsch, [], '\n'.join(falsch))
+        ziele = {r: [e[1] for e in i['seiten'] + i['einstellungen']] for r, i in rollen.items()}
+        for rolle, verboten in (('mfa', {**NUR_ARZT, **NUR_ADMIN}), ('arzt', NUR_ADMIN)):
+            # /doku/ bleibt als Anwendung: Das Modul öffnet sich der MFA mit ihren Aufgaben. Ebenso /auswertung/ (Liste „DMP ohne Termin“).
+            self.assertEqual(set(verboten) & set(ziele[rolle]) - {'/doku/', '/auswertung/'}, set(), rolle)
+        for wort in ('diktieren', 'gespräch aufnehmen', 'abrechnung'):
+            self.assertFalse({'/doku/', '/auswertung/'} & set(liste['mfa'][wort]), wort)
+        self.assertNotIn('/verwaltung/hausbesuche?ansicht=ausdrucke', ziele['mfa'])          # verlangt das Recht, die Akte zu lesen
+
+    def test_index_ohne_doppeltes_und_klein(self):
+        """Kein Eintrag doppelt, der Modulname nicht zweimal im Titel, und der Index bleibt klein: Er steht in jeder Seite."""
+        for rolle, index in self.rollen().items():
+            alle = index['seiten'] + index['einstellungen']
+            doppelt = [e for i, e in enumerate(alle) if any(e[:2] == f[:2] for f in alle[:i])]
+            self.assertEqual(doppelt, [], rolle)
+            self.assertEqual([e[0] for e in alle if e[0].split(': ')[0] in e[0].split(': ')[1:]], [], rolle)
+            self.assertLess(len(json.dumps(index, ensure_ascii=False).encode()), {'mfa': 60000, 'arzt': 95000, 'admin': 135000}[rolle], rolle)
+
+    def test_oeffnungszeiten_nur_mit_recht(self):
+        php = PHP.replace('"admin" => true, "druckwahl" => true', '"admin" => false, "basis" => %s')
+        for basis, da in (('["zeiten"]', True), ('["patienten"]', False)):
+            index = json.loads(subprocess.run(['php', '-r', php % basis], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+            self.assertEqual(any(e[1].startswith('/verwaltung/zeiten') and not e[1].endswith('=urlaube') for e in index['seiten'] + index['einstellungen']), da, basis)
 
 
 if __name__ == '__main__':

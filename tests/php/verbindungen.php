@@ -850,6 +850,9 @@ function test_avv(): void {
     $p = $br->get('/verwaltung/verbindungen')->body;
     check(str_contains($p, 'class="card verb-kachel mit-avv"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"') && str_contains($p, 'data-avv-hochladen="sms"')
         && str_contains($p, '<b>Vertrag (AVV) fehlt</b> <small>mit seven.io</small>') && str_contains($p, 'Vertrag (AVV) nicht nötig'), 'AVV-Leiste fehlt');
+    // Google zeigt auf der Kachel seinen genauen Stand, nie „Fehler“, wenn nur der Standort fehlt
+    $kachel = static fn(string $s): string => preg_match('#<strong>Google-Unternehmensprofil</strong></span><span class="muted">[^<]*</span>(<span class="tag[^>]*>[^<]*</span>)#', $s, $m) ? $m[1] : '';
+    check($kachel($p) === '<span class="tag ok">✓ eingerichtet</span>', 'Google eingerichtet: ' . $kachel($p));
     $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c, null, $env->config);
     $punkt = fn() => array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Verträge zur Auftragsverarbeitung')))[0] ?? null;
     check(($punkt()['state'] ?? '') === 'open' && str_contains($punkt()['hint'], 'SMS') && str_contains($punkt()['hint'], 'Netzwerkspeicher'), 'AVV offen im Überblick');
@@ -883,6 +886,15 @@ function test_avv(): void {
     check(str_contains($br->get('/verwaltung/verbindungen?v=sms')->body, 'avv-einzeln'), 'AVV in der geöffneten Verbindung');
     $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-zuruecksetzen', 'v' => 'sms', 'zurueck' => 'einzeln']);
     check(!is_file($env->dir . '/avv/sms.pdf') && str_contains($br->get('/verwaltung/verbindungen')->body, 'data-avv-hochladen="sms"'), 'Zurücksetzen');
+
+    // zuletzt: con_env legt jeweils neue Ordner an
+    foreach ([['<span class="tag warn">Standort wählen</span>', ['google' => ['ort' => '', 'titel' => '']]], ['<span class="tag err">Fehler</span>', ['google' => ['ort' => 'locations/1', 'titel' => 'Praxis Beispiel', 'letzte' => ['ok' => false, 'zeit' => 1764000000, 'meldung' => 'x']]]], ['<span class="tag opt">nicht eingerichtet</span>', []]] as [$soll, $stand]) {
+        [$env2, $c2] = con_env($stand);
+        [$b2] = admin_browser($env2);
+        $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+        $ist = $kachel($b2->get('/verwaltung/verbindungen')->body);
+        check($ist === $soll, 'Google-Kachel: ' . $ist);
+    }
 }
 
 /** Mehrere Absenderadressen: verwalten, Zuordnung, Modulhilfe. */

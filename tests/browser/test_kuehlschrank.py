@@ -90,8 +90,11 @@ class Kuehlschrank(unittest.TestCase):
         self.assertIn('Kühlt richtig, 1 Antwort fehlt', karte.inner_text())   # rot, aber klar: die Temperatur stimmt gerade
         knopf = s.locator('form[data-ks-frage] .ks-ok')
         self.assertTrue(knopf.is_disabled())
+        grund = s.get_by_text('Bitte zuerst eine Antwort wählen oder schreiben.')
+        self.assertTrue(grund.is_visible())
         s.get_by_text('Tür stand offen, wieder geschlossen').click()
         self.assertTrue(knopf.is_enabled())
+        self.assertTrue(grund.is_hidden())
         knopf.click()
         s.get_by_text('Dr. med. Erika Beispiel, ').first.wait_for()
         self.assertIn('geklärt', s.locator('#tag').inner_text())

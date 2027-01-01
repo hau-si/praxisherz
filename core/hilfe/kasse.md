@@ -112,7 +112,7 @@ Klicken Sie auf [[Verschicken]].
 
 > Danach: Unten steht, dass die Rechnung gleich hinausgeht. Bis dahin hält [[Rückgängig]] sie auf. Danach steht sie unter „Versandt“.
 
-> Tipp: Mehrere auf einmal? Setzen Sie links die Haken und klicken Sie auf [[Versenden]]. Jede Rechnung nimmt den Weg, der beim Patienten gemerkt ist.
+> Tipp: Mehrere auf einmal? Setzen Sie links die Haken und klicken Sie auf „… verschicken“. Jede Rechnung nimmt den Weg, der beim Patienten gemerkt ist.
 
 > Achtung: Per E-Mail nur, wenn der Patient einverstanden ist. Fehlt die schriftliche Zustimmung, warnt die Kasse vorher.
 
@@ -136,7 +136,7 @@ Lassen Sie den Haken bei allen Briefen, die hinaus sollen, und klicken Sie auf [
 ## Zahlung stornieren {#storno}
 
 #### Vorgänge öffnen
-Klicken Sie oben auf [[Vorgänge]] und suchen Sie die Zahlung. Mit [[Woche]] oder [[Monat]] sehen Sie auch ältere.
+Klicken Sie oben auf [[Vorgänge]] und suchen Sie die Zahlung. Mit [[Woche]] oder [[Monat]] sehen Sie auch ältere. Findet die Suche am gewählten Tag nichts, steht darunter ein Knopf für den größeren Zeitraum.
 
 #### Stornieren anklicken
 Klicken Sie in der Zeile ganz rechts auf das rote Zeichen „stornieren“.

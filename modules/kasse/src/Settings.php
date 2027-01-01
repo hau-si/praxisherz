@@ -55,7 +55,7 @@ final class Settings {
         'tax' => ['label' => 'Umsatzsteuer', 'satz' => 'Steuernummer und Kleinunternehmerregelung stehen unter Einrichtung → Praxisdaten → Steuer.', 'fields' => [
             'rate' => ['type' => 'percent', 'label' => 'MwSt.-Satz in Prozent', 'default' => 1900],
             'manual_vat' => ['type' => 'bool', 'label' => '„Sonstiger Betrag“ mit MwSt. berechnen', 'default' => false],
-            'exempt_note' => ['type' => 'text', 'label' => 'Hinweis bei Positionen ohne MwSt. (optional)', 'default' => ''],
+            'exempt_note' => ['type' => 'text', 'label' => 'Hinweis bei Positionen ohne MwSt.', 'default' => ''],
             'small_business_note' => ['type' => 'text', 'label' => 'Hinweis bei Kleinunternehmerregelung', 'default' => 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.'],
         ]],
         'mail' => ['label' => 'E-Mail-Versand', 'fields' => [

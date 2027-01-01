@@ -575,3 +575,5 @@ form.fb-mit-kontakt > button.primary { margin: 0; }
 .stift-bild { display: block; width: 100%; max-width: 420px; border: 1px solid #dce5e2; border-radius: 8px; background: #ffffff; }
 .stift-bild polyline { fill: none; stroke: #1d2b27; stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
 #stift-oeffnen p { margin: 10px 0; }
+/* Handy: Beschreibung des Bogens ganz zeigen */
+@media (max-width: 760px) { .fb-kachel-wahl small { overflow: visible; white-space: normal; } }

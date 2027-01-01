@@ -722,7 +722,7 @@ try {
                     $e = Einladungen::eins($id);
                     Einladungen::freigeben($id, $wer, $e && Einladungen::gebFehlte($e) ? (string)(Einladungen::antworten($k, $e)['geburtsdatum'] ?? '') : '');
                     if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vertrag::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Vorsorge::melden($e, Einladungen::antworten($k, $e)); }
-                    // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
+                    // „Geprüft – freigeben und ablegen“: weiter wie „In die Akte“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“
                 case 'ablegen':

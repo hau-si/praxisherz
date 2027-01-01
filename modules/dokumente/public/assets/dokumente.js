@@ -252,11 +252,14 @@
   var foto = document.querySelector('[data-dk-foto]');
   if (foto) {
     var fStand = foto.querySelector('[data-dk-fotostand]'), fSeiten = foto.querySelector('[data-dk-fotoseiten]');
-    var fFertig = foto.querySelector('[data-dk-fotofertig]'), fWeg = foto.querySelector('[data-dk-fotoweg]');
+    var fFertig = foto.querySelector('[data-dk-fotofertig]'), fWeg = foto.querySelector('[data-dk-fotoweg]'), fGrund = foto.querySelector('[data-dk-fotogrund]');
     var fZahl = parseInt(foto.dataset.zahl, 10) || 0, fLaeuft = false;
     var fZeige = function (text) {
       fStand.textContent = text || (fZahl === 0 ? 'Noch keine Seite aufgenommen.' : fZahl + (fZahl === 1 ? ' Seite aufgenommen.' : ' Seiten aufgenommen.'));
       fFertig.disabled = fWeg.disabled = fZahl === 0 || fLaeuft;
+      fGrund.hidden = fZahl > 0 || fLaeuft;
+      // Ein grüner Knopf: erst „Seite fotografieren“, mit der ersten Seite „Fertig“
+      [[fFertig, fZahl > 0], [foto.querySelector('[data-dk-fotoknopf]'), fZahl === 0]].forEach(function (x) { x[0].classList.toggle('primary', x[1]); x[0].classList.toggle('secondary', !x[1]); });
     };
     var fSenden = function (url, body) {
       return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf}, body: body})

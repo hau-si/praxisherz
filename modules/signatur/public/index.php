@@ -328,7 +328,7 @@ try {
             exit;
         }
         header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-        echo $k->rahmen('Signatur', Ansicht::dokument($v), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+        echo $k->rahmen('Signatur', Ansicht::dokument($v, $darfVorlage, $k->istAdmin()), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
         exit;
     }
     if ($rel === '') $rel = '/';
