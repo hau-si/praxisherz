@@ -680,13 +680,13 @@ final class Verzeichnis {
         }
         return (string)$e['gestorben'] !== '' ? 'gestorben' : ((string)$e['weg'] !== '' ? 'weg' : ((int)$e['vertretung'] === 1 ? 'vertretung' : ''));
     }
-    /** HZV-Verträge zum Auswählen je Bundesland, wie sie in T2med und in den Regelpaketen heißen: Kennung → Name */
+    /** HZV-Verträge zum Auswählen je Bundesland, wie sie in T2med und in den Regelpaketen heißen: Kennung → Name. Ein weiteres Land kommt hier mit eigener Zeile dazu, sonst ist nichts zu ändern. */
     public const HZV_VERTRAEGE = [
         'BY' => ['AOK_BY_HZV' => 'AOK Bayern', 'BKK_BY_HZV' => 'BKK', 'EK_BY_HZV' => 'Ersatzkassen (ohne TK)', 'TK_HZV' => 'Techniker (TK)', 'BKK_BAHN_HZV' => 'BAHN-BKK', 'BKK_BOSCH_BY_HZV' => 'Bosch BKK', 'SI_IKK_HZV' => 'IKK classic', 'LKK_BY_HZV' => 'SVLFG (LKK)'],
         'BW' => ['AOK_BW_HZV' => 'AOK Baden-Württemberg', 'BKK_LV_SUED_BW_HZV' => 'BKK Landesverband Süd Baden-Württemberg', 'BKK_GWQ_BW_HZV' => 'BKK GWQ', 'BKK_BOSCH_BW_HZV' => 'Bosch BKK Baden-Württemberg', 'EK_BW_HZV' => 'Ersatzkassen (ohne TK)', 'TK_BW_HZV' => 'Techniker (TK)', 'IKK_CL_BW_HZV' => 'IKK classic', 'LKK_BW_HZV' => 'SVLFG (LKK)', 'RV_KBS_BW_HZV' => 'Knappschaft'],
     ];
     /** Name eines Vertrags (auch mit Fassung, „…_S15“), sonst die Kennung selbst */
-    public static function hzvName(string $v): string { $k = (string)preg_replace('/_S\d+$/D', '', $v); return self::HZV_VERTRAEGE['BY'][$k] ?? self::HZV_VERTRAEGE['BW'][$k] ?? $v; }
+    public static function hzvName(string $v): string { $k = (string)preg_replace('/_S\d+$/D', '', $v); foreach (self::HZV_VERTRAEGE as $l) if (isset($l[$k])) return $l[$k]; return $v; }
     /**
      * Was die Angaben aus der T2med-Sicherung (Besuchsdaten) zur HZV sagen: bei einer anderen Praxis oder hier eingeschrieben.
      * @return array{erkannt:array{0:string,1:string,2:string}, eigen:array{0:string,1:string}} [Kennung, Name, Quartal] bzw. [Name, Quartal], '' = nichts
@@ -711,7 +711,7 @@ final class Verzeichnis {
         return (int)$e['vertretung'] === 1 && $e['vertretung_hzv'] !== '' ? [(string)$e['vertretung_hzv'], (string)$e['vertretung_hzv_ab']] : ['', ''];
     }
     /** Darf das in vertretung_hzv stehen? */
-    public static function hzvGueltig(string $wert): bool { return $wert === '' || $wert === 'nein' || isset(self::HZV_VERTRAEGE['BY'][$wert]) || isset(self::HZV_VERTRAEGE['BW'][$wert]); }
+    public static function hzvGueltig(string $wert): bool { return $wert === '' || $wert === 'nein' || isset(array_merge(...array_values(self::HZV_VERTRAEGE))[$wert]); }
     /** „HZV bei anderem Arzt“ zu einem Vertretungspatienten angeben, '' = Angabe zurücknehmen; $ab = Quartal, ab dem sie gilt (sonst das laufende). @return bool geändert */
     public static function vertretungHzvSetzen(int $rid, string $wert, string $wer, ?string $ab = null): bool {
         $ab ??= self::quartal();

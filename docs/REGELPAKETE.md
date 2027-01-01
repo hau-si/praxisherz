@@ -658,6 +658,22 @@ Die Zahlen sind erfunden. Fehlt der Abschnitt, zeigt das Programm keine Warnfarb
 6. **Einreichen:** Neue Pakete kommen mit einer neuen Version des Moduls oder über den Lizenzserver (Reiter „Regelpakete“). Praxen mit Freischaltung oder gültiger Lizenz laden sie unter Einrichtung → Verbindungen → Freischaltung, „Zusatzinhalte laden“. Dafür `fassung` erhöhen und `modul_ab` auf die älteste Auswertung setzen, die das Paket versteht. Ein geladenes Paket geht dem mitgelieferten nur vor, wenn Unterschrift und Schema stimmen und seine Fassung neuer ist. Sonst gilt eine frühere geladene Fassung, dann der Bestand, dann das mitgelieferte. Einzelheiten: `docs/LIZENZ.md`.
 7. **Jedes Quartal prüfen:** Hat sich nichts geändert, nur `geprueft_bis` und `geprueft_am` weitersetzen.
 
+### Ein weiteres Bundesland
+
+Im Programm steht kein Land. Ein Land kommt dazu, sobald seine Pakete geladen sind. Bisher gibt es Bayern und Baden-Württemberg. Für jedes weitere braucht es Unterlagen, die gelten und die man nennen darf:
+
+| Unterlage | Wofür | Datei |
+| --- | --- | --- |
+| Honoraranlage des Vertrags (meist Anlage 3) | Pauschalen, Zuschläge, Einzelleistungen, Obergrenzen | `hzv/<Land>/<Vertrag>/<Fach>/<Quartal>.json` |
+| Ziffernkranz (Anhang dazu) | was in der Pauschale steckt und was weiter über die KV läuft; ohne ihn gibt es keinen Vergleich KV und HZV | `kranz/<Land>/<Vertrag>/<Quartal>.json` |
+| Kennung des Vertrags, wie T2med sie nennt | Zuordnung der Zahlen, sonst über `zuordnung` | Kopf des Pakets, `Verzeichnis::HZV_VERTRAEGE` |
+| Punktwert, TI-Pauschale, Verwaltungskosten und Zuschläge der KV | KV-Seite | `kv/<Land>/<Fach>/<Quartal>.json` |
+
+1. Je Vertrag ein eigenes Paket, auch wenn zwei Verträge fast gleich sind. Ein Land kann mit einem einzigen Vertrag anfangen; die übrigen kommen einzeln dazu.
+2. Nichts aus einem anderen Land übernehmen: Gleiche Ziffern bedeuten dort oft etwas anderes. Was die Unterlage nicht sagt, bleibt leer und gilt als „offen“.
+3. `pakete/zusatz.json` erst ergänzen, wenn die Pakete auf dem Lizenzserver liegen. Sonst verspricht die Auswertung etwas, das sich nicht laden lässt.
+4. HZV-Pakete gehören auf den Lizenzserver, nie in dieses Repository.
+
 ### Prüfliste
 
 - [ ] Jede Regel hat eine Quelle mit Datum und Seite
