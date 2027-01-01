@@ -63,11 +63,14 @@ Vergleicht die Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert
 - **Fehlende Beträge:** Kennt Praxisherz für Vertrag, Ziffer und Quartal einen geprüften Preis, gilt er, auch wenn T2med keinen oder einen anderen nennt. Die Liste „Ergänzt“ und die Liste „Anders als T2med“ zeigen jede Ziffer mit Quelle und Seite; gespeichert bleibt, was T2med nennt.
   Für Ziffern ohne bekannten Preis lässt sich unter „Eigene Beträge je Ziffer“ je Vertrag ein Betrag mit „gültig ab“ eintragen. GOÄ-Leistungen ohne Rechnung stehen nur als Schätzung daneben, nie im Umsatz.
 - **Vorhaltepauschale: 10 Voraussetzungen:** je Punkt Anteil, Schwelle und wie viel fehlt, dazu die vier Bereiche der 97009.
-- **Regelpakete:** Bund, KV und jeder HZV-Vertrag einzeln, passend zu Bundesland und Fach. Mitgeliefert sind Hausarzt (Bund) und die KV Baden-Württemberg. Alles andere laden Sie als Zusatzinhalte: Einrichtung → Verbindungen → Freischaltung, „Zusatzinhalte laden“. Fehlt etwas für Ihr Land, steht es oben auf der Seite.
+- **Regelpakete:** Bund, KV und jeder HZV-Vertrag einzeln, passend zu Bundesland und Fach. Mitgeliefert sind Hausarzt (Bund) und die KVen aller Länder außer Bayern. Die KV Bayern und die HZV-Verträge laden Sie als Zusatzinhalte: Einrichtung → Verbindungen → Freischaltung, „Zusatzinhalte laden“. Fehlt etwas für Ihr Land, steht es oben auf der Seite.
   - Bayern: die KV und acht HZV-Verträge (AOK, BKK, Bosch BKK, BAHN-BKK, Ersatzkassen, TK, IKK classic, SVLFG/LKK).
   - Baden-Württemberg: die KV und neun HZV-Verträge (AOK, Bosch BKK, BKK Landesverband Süd, BKK der GWQ, Ersatzkassen, TK, IKK classic, SVLFG/LKK, Knappschaft). Es gilt ab dem 4. Quartal 2026; frühere Quartale rechnen für die KV ohne Zuschläge. Warnfarben gegen die Fachgruppe und das Einlesen des Honorarbescheids gibt es dort noch nicht.
 
-  In anderen Ländern und ohne Zusatzinhalte arbeiten nur die Bundesregeln, die HZV steht als Summe da. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
+  - Berlin, Brandenburg, Bremen, Hamburg, Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Saarland, Sachsen, Schleswig-Holstein und Thüringen: je Land die HZV-Verträge, deren Honoraranlage veröffentlicht ist, und die KV mit Impfungen und, soweit öffentlich, Wegepauschalen, Kennzeichen und Impfbeträgen. Zuschläge, Prüfschwellen und DMP-Beträge der KV fehlen noch. In Nordrhein-Westfalen wählt ein Admin Nordrhein oder Westfalen-Lippe.
+  - Sachsen-Anhalt und Mecklenburg-Vorpommern: nur die KV, keine HZV-Verträge.
+
+  Die Pakete der neuen Länder sind aus veröffentlichten Unterlagen gebaut und noch in keiner Praxis erprobt. Was ein Paket nicht enthält, nennt es selbst unter „nicht“. Ohne Zusatzinhalte steht die HZV nur als Summe da. Die Zuordnung der Ziffern zu Leistungen lässt sich ändern, alles andere steht unter „Sonstige“.
 
 ## Was die Zahlen sagen und was nicht
 
@@ -127,12 +130,12 @@ Der Weg in T2med steht unter Hilfe → „Abrechnung auswerten“.
 
 ## Regelpakete pflegen
 
-Alles, was sich mit Land, Vertrag oder Quartal ändert, steht in Regelpaketen, nie im Programm. In `pakete/` liegen nur Bund und KV Baden-Württemberg; die übrigen sind Zusatzinhalte im selben Aufbau und nicht im Repository:
+Alles, was sich mit Land, Vertrag oder Quartal ändert, steht in Regelpaketen, nie im Programm. In `pakete/` liegen Bund und die KVen aller Länder außer Bayern; die KV Bayern und alle HZV-Verträge sind Zusatzinhalte im selben Aufbau und nicht im Repository:
 
 | Ordner | Inhalt |
 | --- | --- |
 | `bund/<fach>/` | EBM, GOÄ, Prüfzeiten, bundesweite Vergleichswerte |
-| `kv/<LAND>/<fach>/` | Ziffern, Zuschläge, Prüfschwellen (`pruefung`) und Vergleichswerte der KV |
+| `kv/<LAND>/<fach>/` | (zwei KVen in einem Land: `NW-NO`, `NW-WL`) Ziffern, Zuschläge, Prüfschwellen (`pruefung`) und Vergleichswerte der KV |
 | `hzv/<LAND>/<vertrag>/<fach>/` | genau ein Vertrag: Namen und Beträge seiner Ziffern, Regeln, Pauschalen |
 | `kranz/<LAND>/<vertrag>/` | Ziffernkranz: welche Ziffern der KV zum Vertrag gehören, mit Zeitraum und Seite |
 

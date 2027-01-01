@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.5",
+    "punkte": [
+      {
+        "titel": "Auswertung: Regeln für jedes Bundesland",
+        "text": "Die Auswertung kennt jetzt die Regeln aller KVen für Hausärzte und HZV-Verträge aus 14 Bundesländern. In Nordrhein-Westfalen wählen Sie einmal Ihre KV. Noch nicht in Praxen der neuen Länder erprobt.",
+        "link": "/hilfe/auswertung#regelpakete",
+        "modul": "auswertung"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.4",
     "punkte": [
       {

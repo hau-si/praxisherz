@@ -1,5 +1,14 @@
 # Auswertung – Release-Notizen
 
+## 0.1.1-beta.2
+
+- **Regeln für alle KVen:** Neu dabei sind Pakete für Hausärzte in allen übrigen Bundesländern. Sie fragen nach Impfungen und, wo die KV sie öffentlich nennt, nach der Wegepauschale zum Besuch und nach den Kennzeichen für reine Videoquartale (88220) und das Quartal nach der Versorgungspauschale (88230). Für elf KVen sind die Beträge der Impfungen hinterlegt.
+- **Nordrhein-Westfalen:** Unter Einstellungen → „Regelpakete“ wählt ein Admin Nordrhein oder Westfalen-Lippe.
+- **HZV-Verträge für zwölf weitere Länder** kommen als Zusatzinhalte: Berlin, Brandenburg, Bremen, Hamburg, Hessen, Niedersachsen, Nordrhein-Westfalen, Rheinland-Pfalz, Saarland, Sachsen, Schleswig-Holstein und Thüringen. Noch keine gibt es für Sachsen-Anhalt und Mecklenburg-Vorpommern.
+- **Baden-Württemberg:** Die Frage nach dem Buchstaben beim Heimbesuch (01410P) erschien nie. Jetzt kommt sie, wenn weder P noch H an der Ziffer steht.
+- Noch nicht dabei: Zuschläge, Prüfschwellen, Fristen und DMP-Beträge der neuen KVen. Impfbeträge fehlen für Berlin, Mecklenburg-Vorpommern, Rheinland-Pfalz und das Saarland. Für Berlin, Brandenburg, Hamburg, Niedersachsen, Nordrhein, Westfalen-Lippe und Sachsen sind die Regeln der KV bis zum 4. Quartal 2026 geprüft; ab 2027 ruhen sie, bis neue Listen gelesen sind.
+- Aus den veröffentlichten Listen und Verträgen gebaut und mit Tests geprüft, nicht an echten Abrechnungen dieser Länder und nicht auf der VM.
+
 ## 0.1.1-beta.1
 
 - **KV und HZV im Vergleich:** Bei Patienten ohne HZV steht jetzt, was dieselben Leistungen über die KV und je HZV-Vertrag bringen, mit jedem Posten. In der Liste „HZV möglich“ steht der Unterschied in jeder Zeile und lässt sich sortieren. Es ist eine Schätzung; die Teilnahme ist freiwillig. Dafür braucht es das Recht auf Beträge und die geladenen Zusatzinhalte.
