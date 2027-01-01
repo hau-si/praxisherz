@@ -67,6 +67,11 @@ final class EinstAnsicht extends Ansicht {
         $fach = (string)Einst::fach(); $land = Einst::land(); $name = Einst::landName(); $neu = Einst::landAbgleichen($k); $o = '';
         if ($neu !== null) $o .= '<div class="aw-kasten"><div><p><strong>Das Bundesland hat sich geändert: ' . self::h($neu['name']) . '.</strong> Hier gelten noch die Regeln für ' . self::h($name) . '. Nach dem Umstellen sind sie abgeschaltet, nicht gelöscht.</p>' . self::form('land', [], '<button class="primary" data-frage="Auf ' . self::h($neu['name']) . ' umstellen?">Auf ' . self::h($neu['name']) . ' umstellen</button>') . '</div></div>';
         $f = '<div class="form-zwei"><label>Fachrichtung' . self::wahl(Einst::fach()) . '</label><div><p><strong>Bundesland: ' . ($land === null ? 'noch nicht bekannt' : self::h($name)) . '</strong></p><p class="muted">Kommt aus Praxis → Öffnungszeiten, Feiertage.</p></div></div>';
+        if ($bezirke = Pakete::bezirke((string)$land, $fach)) {
+            $f .= '<label>Kassenärztliche Vereinigung<select name="kv"><option value="">bitte wählen</option>';
+            foreach ($bezirke as $id => $n) $f .= '<option value="' . self::h((string)$id) . '"' . ((string)$id === Einst::kvLand() ? ' selected' : '') . '>' . self::h($n) . '</option>';
+            $f .= '</select></label>' . (Einst::kvOffen() ? '<p class="muted">In ' . self::h($name) . ' gibt es ' . count($bezirke) . ' KVen mit eigenen Ziffern und Beträgen. Ohne Wahl gelten nur die Regeln des Bundes und der HZV-Verträge.</p>' : '');
+        }
         $v = Pakete::vertraege((string)$land, $fach); $da = Einst::vorkommen(); $gewaehlt = Einst::vertraegeGewaehlt(); $an = $gewaehlt ? Einst::vertraege() : (array_values(array_intersect(array_map('strval', array_keys($v)), $da)) ?: Einst::vertraege());
         $erst = $gewaehlt ? [] : array_values(array_diff_key($v, array_flip(Einst::vertraege())));
         if ($v) {
@@ -76,9 +81,9 @@ final class EinstAnsicht extends Ansicht {
         } elseif ($land !== null && isset(Pakete::faecher()[$fach])) $f .= '<p class="muted">' . (in_array('hzv', Pakete::fehlt($land, $fach), true) ? 'Die HZV-Verträge gehören zu den Zusatzinhalten. <a href="' . Pakete::HOLEN . '">Zusatzinhalte laden</a>' : 'Für dieses Bundesland gibt es noch kein HZV-Paket.') . '</p>';
         $o .= self::form('paket', [], $f . '<p><button class="primary">Speichern</button></p>');
         if (isset(Pakete::faecher()[$fach])) {
-            if ($land !== null && !Pakete::reihe('kv', $fach, $land)) $o .= '<p class="muted">' . self::h(Zuschlaege::ohneKv()) . '</p>';
+            if ($land !== null && !Einst::kvOffen() && Regelwerk::ab('kv') === []) $o .= '<p class="muted">' . self::h(Zuschlaege::ohneKv()) . '</p>';
             $o .= '<h3>Was hier gilt</h3><ul class="aw-bestand">';
-            foreach ([['bund', '', ''], ['kv', (string)$land, ''], ...array_map(static fn(string $x): array => ['hzv', (string)$land, $x], Einst::vertraege())] as [$art, $l, $x]) {
+            foreach ([['bund', '', ''], ['kv', Einst::kvLand(), ''], ...array_map(static fn(string $x): array => ['hzv', (string)$land, $x], Einst::vertraege())] as [$art, $l, $x]) {
                 if ($art !== 'bund' && $l === '' || ($d = Pakete::zum(Pakete::reihe($art, $fach, $l, $x), Quartal::laufend())) === null) continue;
                 $quelle = $d['quellen']['anlage'] ?? null;
                 $o .= '<li><div><span><strong>' . self::h($d['name']) . '</strong><small>Gilt ab ' . Quartal::name($d['von']) . ', geprüft bis ' . Quartal::name($d['geprueft_bis']) . ', zuletzt am ' . Quartal::tag($d['geprueft_am']) . '. ' . (['geladen' => 'Geladen', 'bestand' => 'Aus Ihrer früheren Version übernommen'][$d['woher']] ?? 'Mitgeliefert') . ', Fassung ' . $d['fassung'] . '. Quelle: ' . ($quelle !== null ? ZuschlagAnsicht::quelle($quelle) : implode(', ', array_unique(array_map(ZuschlagAnsicht::quelle(...), array_slice(array_values(array_column($d['quellen'], null, 'name')), 0, 3))))) . ($art === 'hzv' && ($k = Pakete::zum(Pakete::alle()["kranz/$l/$x"] ?? [], Quartal::laufend())) !== null ? '; ' . ZuschlagAnsicht::quelle($k['quellen']['kranz']) : '') . '</small></span></div></li>';

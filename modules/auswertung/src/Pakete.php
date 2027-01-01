@@ -142,6 +142,13 @@ final class Pakete {
         return $aus;
     }
 
+    /** Mehrere KVen in einem Land (kv/<LAND>-<KV>/…), für die Auswahl der Praxis; [] = es gibt nur eine. @return array<string,string> Kürzel → Name der KV */
+    public static function bezirke(string $land, string $fach): array {
+        $aus = []; if ($land === '' || $fach === '') return [];
+        foreach (self::alle() as $r => $l) if (str_starts_with($r, "kv/$land-") && str_ends_with($r, "/$fach")) $aus[explode('/', $r)[1]] = explode(',', end($l)['name'])[0];
+        return $aus;
+    }
+
     /** Was es für dieses Land nur als Zusatzinhalt gibt (pakete/zusatz.json) und hier noch fehlt; [] = nichts. @return list<string> aus „kv“ und „hzv“ */
     public static function fehlt(string $land, string $fach): array {
         if ($land === '' || !isset(self::faecher()[$fach])) return [];

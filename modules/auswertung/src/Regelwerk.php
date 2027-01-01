@@ -17,7 +17,7 @@ final class Regelwerk {
     private static function lesen(string $q): array {
         $f = (string)Einst::fach(); $l = (string)Einst::land(); $hzv = [];
         foreach (Einst::geltend($q) as $v) if (($d = Pakete::zum(Pakete::reihe('hzv', $f, $l, $v), $q)) !== null) $hzv[$v] = ['kranz' => Pakete::kranz($l, $v, $q)] + $d;
-        return [Pakete::zum(Pakete::reihe('bund', $f), $q), $l === '' ? null : Pakete::zum(Pakete::reihe('kv', $f, $l), $q), $hzv];
+        return [Pakete::zum(Pakete::reihe('bund', $f), $q), $l === '' ? null : Pakete::zum(Pakete::reihe('kv', $f, Einst::kvLand()), $q), $hzv];
     }
     private static function gemerkt(string $was, string $q, callable $bau): mixed {
         return Merken::je("$was:$q", static fn(): mixed => $bau(...self::schichten($q)));
@@ -90,8 +90,8 @@ final class Regelwerk {
     /** Ab wann gelten die Stände? @return list<string> Quartale, das älteste zuerst */
     public static function ab(string $teil): array {
         $f = (string)Einst::fach(); $l = (string)Einst::land(); $r = [];
-        if ($teil === 'hzv') { foreach (Einst::vertraege() as $v) $r[] = Pakete::reihe('hzv', $f, $l, $v); $r = array_values(array_filter($r)); $erst = $r ? min(array_map(self::beginn(...), $r)) : ''; if ($r && ($kv = Pakete::reihe('kv', $f, $l))) { $r[] = $kv; $erst = max($erst, self::beginn($kv)); } }
-        else { $r = [Pakete::reihe('bund', $f), $l === '' ? [] : array_values(array_filter(Pakete::reihe('kv', $f, $l), static fn(array $d): bool => isset($d['posten'])))]; if (!$r[0] || !$r[1]) return []; $erst = max(self::beginn($r[0]), self::beginn($r[1])); }
+        if ($teil === 'hzv') { foreach (Einst::vertraege() as $v) $r[] = Pakete::reihe('hzv', $f, $l, $v); $r = array_values(array_filter($r)); $erst = $r ? min(array_map(self::beginn(...), $r)) : ''; if ($r && ($kv = array_values(array_filter(Pakete::reihe('kv', $f, Einst::kvLand()), static fn(array $d): bool => isset($d['posten']))))) { $r[] = $kv; $erst = max($erst, self::beginn($kv)); } }
+        else { $r = [Pakete::reihe('bund', $f), $l === '' ? [] : array_values(array_filter(Pakete::reihe('kv', $f, Einst::kvLand()), static fn(array $d): bool => isset($d['posten'])))]; if (!$r[0] || !$r[1]) return []; $erst = max(self::beginn($r[0]), self::beginn($r[1])); }
         $aus = []; foreach ($r as $x) foreach ([...array_column($x[0]['frueher'] ?? [], 'ab'), ...array_column($x, 'von')] as $von) if ($von >= $erst) $aus[$von] = true;
         ksort($aus); return array_map('strval', array_keys($aus));
     }
@@ -169,12 +169,12 @@ final class Regelwerk {
     public static function ziffern(): array {
         $aus = []; $f = (string)Einst::fach(); $l = (string)Einst::land(); $nimm = static function (mixed $x) use (&$aus): void { if (is_string($x) || is_int($x)) if (preg_match('/^(\d{5})[A-Z]*$/D', (string)$x, $m) === 1) $aus[$m[1]] = true; };
         $geh = static function (array $d) use (&$geh, $nimm): void { foreach ($d as $k => $x) { if (is_string($k) || $k >= 10000) $nimm($k); if (is_array($x)) $geh($x); elseif (is_string($x)) $nimm($x); } };
-        $geh(Pakete::reihe('bund', $f)); $geh(Pakete::reihe('kv', $f, $l)); foreach (Pakete::vertraege($l, $f) as $v => $_) $geh(Pakete::reihe('hzv', $f, $l, (string)$v));
+        $geh(Pakete::reihe('bund', $f)); $geh(Pakete::reihe('kv', $f, Einst::kvLand())); foreach (Pakete::vertraege($l, $f) as $v => $_) $geh(Pakete::reihe('hzv', $f, $l, (string)$v));
         foreach (Speicher::zeilen('SELECT DISTINCT ziffer FROM zeilen') as $z) $nimm($z['ziffer']);
         return $aus;
     }
     /** Aufbau des Honorarbescheids der KV (Paket, „bescheid“); null = nicht bekannt */
-    public static function bescheid(): ?array { $r = Pakete::reihe('kv', (string)Einst::fach(), (string)Einst::land()); return $r ? end($r)['bescheid'] ?? null : null; }
+    public static function bescheid(): ?array { $r = Pakete::reihe('kv', (string)Einst::fach(), Einst::kvLand()); return $r ? end($r)['bescheid'] ?? null : null; }
     public static function pruefzeiten(): ?array { return self::schichten(Quartal::laufend())[0]['pruefzeiten'] ?? null; }
     /** Vertrag, der Gespräche auf einen Anteil der Patienten begrenzt. @return array{vertrag:string, kurz:string, name:string, prozent:?int, ziffern:list<string>, grund:list<string>, quelle:string}|null prozent null = für dieses Quartal nicht geprüft */
     public static function grenze(string $q): ?array {

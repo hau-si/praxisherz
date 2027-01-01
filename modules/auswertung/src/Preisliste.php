@@ -62,7 +62,7 @@ final class Preisliste {
     }
     /** Geprüfte Preise der KV je Ziffer in diesem Quartal. @return array<string,array{wert:int, enthalten:string, eigen:bool, quelle:array{name:string,url:string}, stelle:string}> */
     private static function kvPreise(string $q): array {
-        $aus = []; $reihe = Pakete::reihe('kv', (string)Einst::fach(), (string)Einst::land()); if (!$reihe) return [];
+        $aus = []; $reihe = Pakete::reihe('kv', (string)Einst::fach(), Einst::kvLand()); if (!$reihe) return [];
         foreach (array_reverse($reihe) as $d) if (isset($d['preise'])) {
             foreach ($d['preise'] as $z => $l) foreach ($l as $x) if ($x['ab'] <= $q && $q <= $x['bis']) $aus[$z] = ['wert' => self::nano((float)($x['betrag'] ?? 0)), 'enthalten' => $x['enthalten'] ?? '', 'eigen' => false, 'quelle' => $d['quellen'][$x['quelle']], 'stelle' => $x['stelle']];
             break;
