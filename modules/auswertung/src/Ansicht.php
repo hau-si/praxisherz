@@ -50,6 +50,7 @@ class Ansicht {
     }
     /** Regeln, die nur als Zusatzinhalt kommen, sind noch nicht geladen: ein Satz mit dem Weg dorthin. Fehlen nur HZV-Verträge, steht er auf der Übersicht und in den Einstellungen, sonst nur, wenn die Praxis über einen abrechnet. */
     public static function zusatz(string $route): string {
+        if ($route === '/' && Einst::kvOffen()) return '<p class="aw-laufend aw-zusatz" role="note">' . self::ico('info') . '<span><strong>Für ' . self::h(Einst::landName()) . ' ist noch keine KV gewählt.</strong> ' . (self::$r['admin'] ? '<a href="' . self::a('/einstellungen') . '#paket">KV wählen</a>' : 'Wählen kann sie ein Admin unter Einstellungen → „Regelpakete“.') . '</span></p>';
         $f = Pakete::fehlt((string)Einst::land(), (string)Einst::fach());
         if (!$f || $f === ['hzv'] && !in_array($route, ['/', '/einstellungen'], true) && !Einst::vorkommen()) return '';
         $was = match (true) { count($f) === 2 => 'die Regeln der KV und der HZV-Verträge', $f === ['kv'] => 'die Regeln der KV', default => 'die Regeln der HZV-Verträge' };

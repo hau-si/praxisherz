@@ -749,10 +749,10 @@ final class Patientenhinweise {
     }
     /** Besuche der Praxisassistenz, die einen Kontakt ersetzen: höchstens einen, und nur bei genug Besuchstagen. */
     private function ersatz(?array $v): int { return $v !== null && count(array_unique(array_column($this->jetzt($v['ziffern'], true), 0))) >= $v['anzahl'] ? 1 : 0; }
-    /** Stehen die Ziffern in diesem Quartal (mit „vorher“: in den drei davor) mit dem Buchstaben, ohne ihn oder teils mit, teils ohne? Überall sonst gilt „03220H“ als „03220“. */
+    /** Stehen die Ziffern in diesem Quartal (mit „vorher“: in den drei davor) mit einem der Buchstaben, ohne oder teils mit, teils ohne? Überall sonst gilt „03220H“ als „03220“. */
     private function zusatz(array $v): string {
         $von = Quartal::beginn($this->q[empty($v['vorher']) ? 0 : 3]); $bis = empty($v['vorher']) ? $this->ende : Quartal::ende($this->q[1]); $mit = $ohne = [];
-        foreach ($v['ziffern'] as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[3] && $x[0] >= $von && $x[0] <= $bis) if (str_ends_with(strtoupper($x[2]), $v['buchstabe'])) $mit[$z] = true; else $ohne[$z] = true;
+        foreach ($v['ziffern'] as $s => $l) foreach ($l as $z) foreach ($this->z[$s][$z] ?? [] as $x) if ($x[3] && $x[0] >= $von && $x[0] <= $bis) if (strpbrk(substr(strtoupper($x[2]), -1), $v['buchstabe']) !== false) $mit[$z] = true; else $ohne[$z] = true;
         return empty($v['vorher']) && $mit && $ohne ? 'beides' : ($mit ? 'mit' : 'ohne');
     }
     /**
@@ -915,7 +915,7 @@ final class Patientenhinweise {
     /** @return list<string> */
     private static function pruefenNeu(string $n, array $w): array {
         $f = []; $da = static fn(mixed $l): bool => is_array($l) && array_is_list($l) && $l !== [] && !array_filter($l, static fn(mixed $z): bool => !is_string($z) || $z === '');
-        if (isset($w['zusatz']) && (!is_array($x = $w['zusatz']) || array_diff(array_keys($x), ['ziffern', 'buchstabe', 'wie', 'vorher']) || !$da($x['ziffern'] ?? null) || preg_match('/^[A-Z]$/D', (string)($x['buchstabe'] ?? '')) !== 1 || !in_array($x['wie'] ?? '', isset($x['vorher']) ? ['mit', 'ohne'] : ['mit', 'ohne', 'beides'], true) || ($x['vorher'] ?? true) !== true)) $f[] = "$n: „zusatz“ falsch.";
+        if (isset($w['zusatz']) && (!is_array($x = $w['zusatz']) || array_diff(array_keys($x), ['ziffern', 'buchstabe', 'wie', 'vorher']) || !$da($x['ziffern'] ?? null) || preg_match('/^[A-Z]{1,3}$/D', (string)($x['buchstabe'] ?? '')) !== 1 || !in_array($x['wie'] ?? '', isset($x['vorher']) ? ['mit', 'ohne'] : ['mit', 'ohne', 'beides'], true) || ($x['vorher'] ?? true) !== true)) $f[] = "$n: „zusatz“ falsch.";
         if (isset($w['neu_hier']) && !is_bool($w['neu_hier'])) $f[] = "$n: „neu_hier“ falsch.";
         foreach (['quartale_hier_min', 'quartale_hier_max'] as $k) if (isset($w[$k]) && (!is_int($w[$k]) || $w[$k] < 1 || $w[$k] > ($k === 'quartale_hier_min' ? 5 : 4))) $f[] = "$n: „{$k}“ falsch.";
         if (isset($w['alter_offen']) && ($w['alter_offen'] !== true || !isset($w['alter_ab']))) $f[] = "$n: „alter_offen“ falsch.";

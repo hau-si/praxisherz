@@ -412,7 +412,7 @@ final class Patienten {
         return substr(hash('sha256', serialize($l)), 0, 32);
     }
     /** Alles, was voll() aus den Einstellungen liest */
-    private const EINSTELLUNGEN = ['fach', 'land', 'vertraege', 'regeln.aus', 'regeln.eigene', ZifferAus::NAME, Qualifikationen::NAME];
+    private const EINSTELLUNGEN = ['fach', 'land', 'kv_bezirk', 'vertraege', 'regeln.aus', 'regeln.eigene', ZifferAus::NAME, Qualifikationen::NAME];
     /** Rechnet diese Anfrage gleich nach der Antwort alle neu? Dann sagt es die Seite. */
     public static function laeuft(): bool { return self::$bestellt; }
     /** Bei jeder Anfrage: neue Bögen gleich mitrechnen, wenn es wenige sind; sonst alle nach der Antwort. Das auch beim ersten Aufruf des Tages und nach einem Update, damit der nächste Klick nicht darauf wartet. */
@@ -439,7 +439,7 @@ final class Patienten {
         $da = array_flip(self::pdo()->query('SELECT kennung FROM patient')->fetchAll(\PDO::FETCH_COLUMN)); $dabei = []; $weg = Auslassen::alle();
         foreach ($leute as $nr => $p) if (isset($da[self::kennung((string)$nr, $s)])) $dabei[$nr] = [$p, isset($weg[$nr])];
         ksort($dabei); $einst = array_map(static fn(string $q): array => RegelEinst::alle($q), $qs);
-        return substr(hash_hmac('sha256', serialize([Quartal::heute(), $qs, Pakete::fassung(), Einst::fach(), Einst::land(), Einst::vertraege(), $einst, self::wert('lieferung'), $dabei]), $s), 0, 32);
+        return substr(hash_hmac('sha256', serialize([Quartal::heute(), $qs, Pakete::fassung(), Einst::fach(), Einst::land(), Einst::kvLand(), Einst::vertraege(), $einst, self::wert('lieferung'), $dabei]), $s), 0, 32);
     }
     /** @param list<string> $nummern */
     private static function einige(\PraxisherzModul $k, array $nummern, array $qs, array $leute, string $s): void {

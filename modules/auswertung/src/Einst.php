@@ -60,6 +60,14 @@ final class Einst {
     /** Bundesland der Praxis wie bei den Feiertagen (Praxis → Öffnungszeiten); null = noch nicht bekannt */
     public static function land(): ?string { $w = self::lesen('land'); return is_array($w) ? (string)$w['id'] : null; }
     public static function landName(): string { return (string)(self::lesen('land')['name'] ?? ''); }
+    /** Kürzel für die Regeln der KV: meist das Land. Gibt es dort mehrere KVen, die gewählte; ohne Wahl das Land, dann gelten keine */
+    public static function kvLand(): string { $l = (string)self::land(); $w = self::lesen('kv_bezirk'); return is_string($w) && isset(Pakete::bezirke($l, (string)self::fach())[$w]) ? $w : $l; }
+    /** Gibt es mehrere KVen und ist noch keine gewählt? */
+    public static function kvOffen(): bool { return self::kvLand() === (string)self::land() && Pakete::bezirke((string)self::land(), (string)self::fach()) !== []; }
+    public static function kvSetzen(string $w): void {
+        if ($w !== '' && !isset(Pakete::bezirke((string)self::land(), (string)self::fach())[$w])) throw new \InvalidArgumentException('Bitte eine Kassenärztliche Vereinigung aus der Liste wählen.');
+        self::setzen('kv_bezirk', $w);
+    }
     /** Was die Basis zurzeit meldet. @return array{id:string, name:string}|null */
     public static function landBasis(\PraxisherzModul $k): ?array {
         $f = ((array)$k->verbindung('zeiten'))['feiertage'] ?? null; $id = is_array($f) ? ($f['land'] ?? '') : '';

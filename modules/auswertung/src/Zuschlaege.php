@@ -67,7 +67,12 @@ final class Zuschlaege {
         $erster = Regelwerk::ab('kv')[0] ?? null; if ($erster === null) return self::ohneKv();
         return 'Für das ' . Quartal::name($this->quartal) . ' sind die Abrechnungsregeln nicht geprüft. Deshalb rechnet Praxisherz hier nichts dazu. Geprüft sind sie ab dem ' . Quartal::name($erster) . '.';
     }
-    public static function ohneKv(): string { return Einst::land() === null ? 'Das Bundesland der Praxis fehlt noch. Es kommt aus Praxis → Öffnungszeiten.' : 'Für ' . (Einst::landName() ?: 'dieses Bundesland') . ' fehlen die Regeln der KV. Deshalb gibt es hier keine Zuschläge, Prüfschwellen und Warnfarben.'; }
+    public static function ohneKv(): string {
+        if (Einst::land() === null) return 'Das Bundesland der Praxis fehlt noch. Es kommt aus Praxis → Öffnungszeiten.';
+        if (Einst::kvOffen()) return 'Für ' . Einst::landName() . ' ist noch keine KV gewählt. Ein Admin wählt sie unter Einstellungen → „Regelpakete“.';
+        $name = Einst::landName() ?: 'dieses Bundesland'; $r = Pakete::reihe('kv', (string)Einst::fach(), Einst::kvLand());
+        return $r ? 'Im Regelpaket „' . explode(',', end($r)['name'])[0] . '“ stehen noch keine Zuschläge und Prüfschwellen. Deshalb fehlen sie hier, auch die Warnfarben.' : "Für $name fehlen die Regeln der KV. Deshalb gibt es hier keine Zuschläge, Prüfschwellen und Warnfarben.";
+    }
     /** Wie viele Angaben fehlen noch? */
     public function fehlen(): int {
         $n = count($this->ergebnis['kv']['fehlt'] ?? []) + (($this->ergebnis['kv']['ti']['feld'] ?? '') !== '' ? 1 : 0);

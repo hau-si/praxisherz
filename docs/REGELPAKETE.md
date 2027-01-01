@@ -1,8 +1,8 @@
 # Regelpakete für die Auswertung
 
-Stand: 26.12.2026. Diese Anleitung ist für Praxen und Verbände, die Abrechnungsregeln für ihr Bundesland, ihren HZV-Vertrag oder ihre Fachrichtung beisteuern oder die Rechnung selbst nachbauen wollen. Programmieren muss man dafür nicht: Ein Paket ist eine Textdatei im Format JSON.
+Stand: 01.01.2027. Diese Anleitung ist für Praxen und Verbände, die Abrechnungsregeln für ihr Bundesland, ihren HZV-Vertrag oder ihre Fachrichtung beisteuern oder die Rechnung selbst nachbauen wollen. Programmieren muss man dafür nicht: Ein Paket ist eine Textdatei im Format JSON.
 
-**Stand der Technik:** Alles hier beschreibt, wie Praxisherz rechnet. Nur Einreichen und Herunterladen gibt es noch nicht (Abschnitt 10). Mitgeliefert sind die Bundesregeln für Hausärzte und die KV Baden-Württemberg (`modules/auswertung/pakete`). Die KV Bayern und die HZV-Verträge beider Länder sind Zusatzinhalte: Sie liegen nicht im Repository und kommen über Einrichtung → Verbindungen → Freischaltung, „Zusatzinhalte laden“. Ein Test lädt jedes JSON-Beispiel dieser Anleitung durch die echte Prüfung.
+**Stand der Technik:** Alles hier beschreibt, wie Praxisherz rechnet. Nur Einreichen und Herunterladen gibt es noch nicht (Abschnitt 10). Mitgeliefert sind die Bundesregeln für Hausärzte und die KVen aller Länder außer Bayern (`modules/auswertung/pakete`). Die KV Bayern und alle HZV-Verträge sind Zusatzinhalte: Sie liegen nicht im Repository und kommen über Einrichtung → Verbindungen → Freischaltung, „Zusatzinhalte laden“. Ein Test lädt jedes JSON-Beispiel dieser Anleitung durch die echte Prüfung.
 
 Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht zum Abrechnen verwenden.
 
@@ -22,7 +22,7 @@ Alle Beispiele sind erfunden, auch Ziffern, Beträge und Diagnosen. Bitte nicht 
 - Angeboten werden nur Pakete für das Bundesland und das Fach der Praxis (Auswertung → Einstellungen → Regelpakete). Das Bundesland kommt aus Praxis → Öffnungszeiten, Feiertage. HZV-Verträge lassen sich einzeln wählen.
 - **Fehlt ein Paket, wird nichts ersetzt.** Eine Praxis in Hessen ohne hessisches HZV-Paket bekommt die Bundesregeln und keine HZV-Regeln, niemals die bayerischen.
 
-`<LAND>` ist das Kürzel des Bundeslands: BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN, ST, SH, TH. Nordrhein-Westfalen hat zwei Kassenärztliche Vereinigungen. Für deren Pakete sind `NW-NO` (Nordrhein) und `NW-WL` (Westfalen-Lippe) vorgesehen; auswählen lässt sich das noch nicht.
+`<LAND>` ist das Kürzel des Bundeslands: BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, SN, ST, SH, TH. Nordrhein-Westfalen hat zwei Kassenärztliche Vereinigungen. Deren Pakete liegen unter `kv/NW-NO` (Nordrhein) und `kv/NW-WL` (Westfalen-Lippe). Gibt es in einem Land mehrere KVen, wählt ein Admin unter Einstellungen → Regelpakete; ohne Wahl gilt keine. HZV-Pakete liegen immer unter dem Land (`hzv/NW/…`).
 
 ## 2. Kopf jeder Datei
 
@@ -486,7 +486,7 @@ Wie oft eine Vorsorgeuntersuchung zusteht, steht einmal im Paket (Bund = KV, daz
 | `neu_hier` | der Patient ist erst seit weniger als vier Quartalen hier und war höchstens in zwei davon da. Reichen Lieferung oder Sicherung nicht so weit zurück, bleibt die Regel still. Nach einer langen Pause trifft es auch zu; die Frage darf deshalb nicht „neu“ behaupten | `true` |
 | `quartale_hier_min`, `quartale_hier_max` | Quartale seit dem ersten eigenen Kontakt über die KV in der Lieferung, dieses mitgezählt. War der Patient dort auch über die HZV da, gilt `_min` erst mit drei Quartalen bei der KV | `4` |
 | `alter_offen` | zu `alter_ab`: Ist das Geburtsdatum unbekannt, gilt die Bedingung als erfüllt | `true` |
-| `zusatz` | Buchstabe hinter einer Ziffer. Alle anderen Bedingungen behandeln `9003H` wie `9003`. `wie`: `mit`, `ohne` (keine mit dem Buchstaben) oder `beides` (teils mit, teils ohne, auch bei zwei verschiedenen der genannten Ziffern); mit `vorher` zählen die drei Quartale davor | `{"ziffern": ["9003"], "buchstabe": "H", "wie": "ohne"}` |
+| `zusatz` | Buchstabe hinter einer Ziffer; bis zu drei zur Wahl, zum Beispiel `"HP"`. Alle anderen Bedingungen behandeln `9003H` wie `9003`. `wie`: `mit`, `ohne` (keine mit dem Buchstaben) oder `beides` (teils mit, teils ohne, auch bei zwei verschiedenen der genannten Ziffern); mit `vorher` zählen die drei Quartale davor. Unter `hat_nicht` hilft `9003H` nicht: Es hieße dasselbe wie `9003` | `{"ziffern": ["9003"], "buchstabe": "H", "wie": "ohne"}` |
 | `kontakt_ersatz` | zu `kontakte_min`: So viele Besuchstage der Praxisassistenz ersetzen einen Kontakt | `{"ziffern": ["9417"], "anzahl": 2}` |
 | `eingeschrieben` | im Vertrag eingeschrieben | `true` |
 | `kasse_mit_hzv` | die Kasse bietet einen HZV-Vertrag an | `true` |
@@ -660,7 +660,7 @@ Die Zahlen sind erfunden. Fehlt der Abschnitt, zeigt das Programm keine Warnfarb
 
 ### Ein weiteres Bundesland
 
-Im Programm steht kein Land. Ein Land kommt dazu, sobald seine Pakete geladen sind. Bisher gibt es Bayern und Baden-Württemberg. Für jedes weitere braucht es Unterlagen, die gelten und die man nennen darf:
+Im Programm steht kein Land. Ein Land kommt dazu, sobald seine Pakete geladen sind. KV-Pakete gibt es für alle, HZV-Pakete für alle außer Mecklenburg-Vorpommern und Sachsen-Anhalt. Für neue braucht es Unterlagen, die gelten und die man nennen darf:
 
 | Unterlage | Wofür | Datei |
 | --- | --- | --- |
@@ -668,6 +668,8 @@ Im Programm steht kein Land. Ein Land kommt dazu, sobald seine Pakete geladen si
 | Ziffernkranz (Anhang dazu) | was in der Pauschale steckt und was weiter über die KV läuft; ohne ihn gibt es keinen Vergleich KV und HZV | `kranz/<Land>/<Vertrag>/<Quartal>.json` |
 | Kennung des Vertrags, wie T2med sie nennt | Zuordnung der Zahlen, sonst über `zuordnung` | Kopf des Pakets, `Verzeichnis::HZV_VERTRAEGE` |
 | Punktwert, TI-Pauschale, Verwaltungskosten und Zuschläge der KV | KV-Seite | `kv/<Land>/<Fach>/<Quartal>.json` |
+
+Ein KV-Paket darf klein anfangen: nur Regeln, Gruppen und `preise`, ohne `posten` und `betraege`. Dann stimmen die Fragen je Patient und die Preise im Vergleich KV und HZV; Zuschläge rechnet Praxisherz dort nicht und sagt das. Was fehlt, gehört unter `nicht`.
 
 1. Je Vertrag ein eigenes Paket, auch wenn zwei Verträge fast gleich sind. Ein Land kann mit einem einzigen Vertrag anfangen; die übrigen kommen einzeln dazu.
 2. Nichts aus einem anderen Land übernehmen: Gleiche Ziffern bedeuten dort oft etwas anderes. Was die Unterlage nicht sagt, bleibt leer und gilt als „offen“.
