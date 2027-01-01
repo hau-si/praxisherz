@@ -5,7 +5,7 @@
 [module]
 id = "auswertung"
 name = "Auswertung"
-version = "0.1.0"
+version = "0.1.1-beta.1"
 core_api = "23"
 description = "Abrechnungsstatistik aus T2med je Quartal: Was hat sich geändert, was ist neu, was ist verschwunden? Auf Wunsch auch: Bei wem fehlt etwas in der Abrechnung?"
 

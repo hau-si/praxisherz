@@ -331,6 +331,9 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Bescheide (`Bescheid…`): Namen nur im Arbeitsspeicher; LANR, BSNR, IBAN nie speichern. Tests nur mit `tests/beispiel-*.php`.
 - DMP (`Dmp…`): Programm in Adressen nur als Platz, nie als Name. Grün nur ohne Offenes; ist der Termin unbekannt oder die Lieferung zu alt, nie einladen.
 - `0000` zählt Arztkontakte, nie Patienten. Warnfarben Rot nur mit eigenen Werten der Prüfungsstelle.
+- Vergleich KV und HZV (`HzvVergleich`): nur gerechnet, nie gespeichert; offen oder ohne Betrag zählt bei der HZV nicht mit und wird genannt. Nie eine Aufforderung, nie „entgangen“ oder „vergessen“.
+- Reiter: `Ansicht::hauptreiter` (fünf auf jeder Seite der Übersicht), `PatientenAnsicht::UNTER` (drei), alles Weitere als zweite Zeile (`teilzeile`). Keine Seite daneben, keine dritte Zeile; alte Adressen gelten weiter.
+- Echte Beträge, Ziffernkränze und HZV-Pakete liegen nur auf dem Lizenzserver, nie hier, auch nicht in Tests, Bildern oder Texten.
 - Jede Patientenzeile endet mit `Ansicht::akte()`. Haftungssatz `Ansicht::HAFTUNG` auf jeder Seite und jedem Export; neue Route in `tests/seiten.php`.
 
 ## Fragebogen (`modules/fragebogen`, `/fragebogen`)
