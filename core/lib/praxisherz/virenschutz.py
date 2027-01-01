@@ -2,7 +2,7 @@
 
 Wunsch des Nutzers 20.12.2026: ohne Befehl am Server. Einrichtung → Sicherheit → Virenschutz legt den Auftrag ab (verbindungen.py);
 ausgeführt wird er in einer eigenen, vorübergehenden systemd-Einheit (systemd-run), weil das Laden der Pakete und der Signaturen einige
-Minuten dauert. ClamAV kommt aus den Paketquellen von Ubuntu (clamav-daemon, clamav-freshclam), ist frei (GPL) und kostet nichts.
+Minuten dauert. ClamAV kommt aus den Paketquellen von Ubuntu (clamav-daemon, clamav-freshclam, clamdscan), ist frei (GPL) und kostet nichts.
 
 - Einrichten: Pakete installieren, Signaturen einmal laden (freshclam), Dienste clamav-freshclam und clamav-daemon einschalten, warten,
   bis der Socket /run/clamav/clamd.ctl da ist.
@@ -24,7 +24,8 @@ SOCKET = Path(E('PRAXISHERZ_VIREN_SOCKET', '/run/clamav/clamd.ctl'))
 SIGNATUREN = Path(E('PRAXISHERZ_VIREN_SIGNATUREN', '/var/lib/clamav'))
 PROGRAMM = E('PRAXISHERZ_VIREN_PROGRAMM', '/opt/praxisherz/core/current/bin/praxisherz-verbindungen')
 TROCKEN = E('PRAXISHERZ_VIREN_TROCKEN', '') == '1'   # Tests: keine Systembefehle
-PAKETE = ['clamav-daemon', 'clamav-freshclam']
+PAKETE = ['clamav-daemon', 'clamav-freshclam', 'clamdscan']   # clamdscan: das Programm, mit dem die Module prüfen; apt nimmt es von selbst nicht mit
+PRUEFER = Path(E('PRAXISHERZ_VIREN_PRUEFER', '/usr/bin/clamdscan'))
 EINHEIT = 'praxisherz-virenschutz'
 WARTEN = int(E('PRAXISHERZ_VIREN_WARTEN', '300'))     # so lange darf clamd nach dem Start zum Laden der Signaturen brauchen
 
@@ -147,7 +148,8 @@ def fuer_ansicht() -> dict:
     zustand = s.get('zustand', 'aus')
     if zustand in ('aus', 'fehler') and not TROCKEN and SOCKET.exists():
         zustand = 'bereit'
-    if zustand == 'bereit' and not TROCKEN and not SOCKET.exists():
+    # Ohne clamdscan prüft das Modul Dokumente nichts, auch wenn der Dienst läuft: „Neu einrichten“ holt es nach
+    if zustand == 'bereit' and not TROCKEN and not (SOCKET.exists() and PRUEFER.exists()):
         zustand = 'gestoert'
     try:
         signaturen = int(max(p.stat().st_mtime for p in SIGNATUREN.glob('daily.c?d')))
