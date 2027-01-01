@@ -12,7 +12,7 @@ class Ansicht {
     public static bool $tabelle = false;
     protected const AKTE = '<th class="aw-akte"><span class="sr-only">Akte</span></th>';
     public static string $csrf = '';
-    private const SEITEN = ['/patienten' => ['Patienten', 'team', 'patienten'], '/dmp' => ['DMP', 'puls', 'dmp'], '/' => ['Übersicht', 'statistik', 'ansehen'], '/zuschlaege' => ['Zuschläge', 'euro', 'ansehen'], '/einlesen' => ['Einlesen', 'import', 'einlesen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
+    private const SEITEN = ['/patienten' => ['Patienten', 'team', 'patienten'], '/dmp' => ['DMP', 'puls', 'dmp'], '/' => ['Übersicht', 'statistik', 'ansehen'], '/einlesen' => ['Einlesen', 'import', 'einlesen'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
     private const TITEL = ['/ziffern' => 'Ziffern', '/zuschlaege' => 'Zuschläge und Pauschalen', '/einlesen' => 'Statistik einlesen', '/sicherung' => 'Zahlen aus T2med', '/bescheide' => 'Bescheide'];
     /** Fester Wortlaut; steht am Fuß jeder Seite, auf Ausdrucken und in Dateien, nie im Agent */
     public const HAFTUNG = 'Ohne Gewähr auf Richtigkeit und Aktualität. Keine Haftung für eventuelle Schäden.';
@@ -29,12 +29,22 @@ class Ansicht {
 
     public static function fuss(): string { return '<p class="muted aw-gewaehr">' . self::HAFTUNG . '</p>'; }
 
-    /** Knöpfe der Leiste, höchstens fünf; „Einlesen“ und „Ziffern“ stehen auf der Übersicht, „Einlesen“ in der Leiste nur ohne sie. @return array<string, array{0:string, 1:string, 2:string}> */
+    /** Die fünf Reiter der Übersicht, auf allen Seiten mit Zahlen der Praxis gleich: Adresse → Name. Was in einen Reiter gehört, steht als zweite Zeile darunter (teile). */
+    private const BEREICHE = ['/uebersicht' => 'Überblick', '/uebersicht?ansicht=umsatz' => 'Umsatz', '/zuschlaege' => 'Zuschläge', '/ziffern' => 'Ziffern', '/uebersicht?ansicht=grenzen' => 'Grenzen'];
+    public static function hauptreiter(string $aktiv, string $q, string $attr = ''): string {
+        $o = '<nav class="unter-reiter" aria-label="Übersicht"' . $attr . '>';
+        foreach (self::BEREICHE as $p => $t) $o .= '<a href="' . self::a($p . (str_contains($p, '?') ? '&' : '?') . 'q=' . $q) . '"' . ($t === $aktiv ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        return $o . '</nav>';
+    }
+    /** Zweite Zeile unter den Reitern: was zum selben Thema gehört. @param list<array{0:string,1:string,2:bool}> $l Adresse, Name (fertiges HTML), gewählt */
+    public static function teilzeile(array $l, string $name): string { return '<nav class="vg-reiter aw-teile-zeile" aria-label="' . $name . '">' . implode('', array_map(static fn(array $x): string => '<a class="vg-tab" href="' . self::a($x[0]) . '"' . ($x[2] ? ' aria-current="page"' : '') . '>' . $x[1] . '</a>', $l)) . '</nav>'; }
+
+    /** Knöpfe der Leiste, höchstens fünf; „Einlesen“, „Zuschläge“ und „Ziffern“ stehen auf der Übersicht, „Einlesen“ in der Leiste nur ohne sie. @return array<string, array{0:string, 1:string, 2:string}> */
     private static function leiste(): array { return self::$r['ansehen'] ? array_diff_key(self::SEITEN, ['/einlesen' => 1]) : self::SEITEN; }
     public static function titel(string $route): string { return self::TITEL[$route] ?? self::SEITEN[$route][0]; }
     public static function kopfzeile(string $route): string {
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Auswertung</p><h1>' . self::titel($route) . '</h1>' . '</div><nav class="start-tools" aria-label="Auswertung">';
-        $hier = $route === '/ziffern' ? '/' : (in_array($route, ['/einlesen', '/sicherung', '/bescheide'], true) ? (self::$r['ansehen'] ? '/' : '/einlesen') : $route);
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Auswertung</p><h1>' . self::titel(isset(self::BEREICHE[$route]) ? '/' : $route) . '</h1>' . '</div><nav class="start-tools" aria-label="Auswertung">';
+        $hier = in_array($route, ['/ziffern', '/zuschlaege'], true) ? '/' : (in_array($route, ['/einlesen', '/sicherung', '/bescheide'], true) ? (self::$r['ansehen'] ? '/' : '/einlesen') : $route);
         foreach (self::leiste() as $p => [$t, $s, $recht]) if (self::$r[$recht]) $o .= '<a class="button ' . ($p === $hier ? 'primary' : 'secondary') . ' mit-icon" href="' . self::a($p === '/' && self::$patienten ? '/uebersicht' : ($p === '/patienten' && self::$patienten ? '/' : $p)) . '"' . ($p === $route ? ' aria-current="page"' : '') . '>' . self::ico($s) . $t . ($p === '/dmp' && ($n = self::dmpZahl()) > 0 ? '<span class="zaehler">' . Zahl::tausend($n) . '</span>' : '') . '</a>';
         return $o . '</nav></header>' . self::zusatz($route);
     }

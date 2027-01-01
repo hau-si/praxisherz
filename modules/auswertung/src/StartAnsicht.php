@@ -2,9 +2,11 @@
 declare(strict_types=1);
 namespace PraxisherzAuswertung;
 
-/** Übersicht in fünf Reitern (?ansicht=): oben immer Quartale und bei Rot eine Warnzeile, darunter rechnet jeder Reiter nur, was er zeigt. Überblick, Umsatz und Grenzen stehen in VerlaufAnsicht, die Karten zu Patienten in UebersichtAnsicht. */
+/** Übersicht (?ansicht=): oben immer Quartale und bei Rot eine Warnzeile, dann die Reiter (Ansicht::bereich); darunter rechnet jede Ansicht nur, was sie zeigt. Zum „Überblick“ gehören auch „Praxis und Patienten“ und „Veränderungen“ (TEILE). Überblick, Umsatz und Grenzen stehen in VerlaufAnsicht, die Karten zu Patienten in UebersichtAnsicht. */
 final class StartAnsicht extends Ansicht {
     public const REITER = ['' => 'Überblick', 'umsatz' => 'Umsatz', 'grenzen' => 'Grenzen', 'veraenderungen' => 'Veränderungen', 'praxis' => 'Praxis und Patienten'];
+    /** Zweite Zeile unter „Überblick“ */
+    private const TEILE = ['' => 'Auf einen Blick', 'veraenderungen' => 'Veränderungen', 'praxis' => 'Praxis und Patienten'];
     /** Sprungziele aus der Zeit vor den Reitern: Der Server sieht sie nicht, das Skript öffnet den passenden Reiter */
     private const ANKER = ['aw-einzel' => 'veraenderungen', 'pruefzeit-tage' => 'grenzen', 'alter' => 'praxis'];
     private const ZEIGEN = 8;
@@ -20,12 +22,13 @@ final class StartAnsicht extends Ansicht {
         $rueck = is_string($in['lauf'] ?? null) && self::$r['einlesen'] && Einlesen::lauf($in['lauf']) ? self::rueck($in['lauf'], $q) : '';
         if ($q === null) return self::kopfzeile('/') . self::leer();
         $e = self::bereiche($q); $kz = $ansicht === 'umsatz' && is_string($in['k'] ?? null) && isset(Kennzahlen::REIHEN[$in['k']]) ? ['k' => $in['k']] : []; $dazu = ($ansicht !== '' ? ['ansicht' => $ansicht] : []) + $kz;
-        // Rot ganz oben, auch wenn ein anderes Quartal gewählt ist; Gelb steht als Satz bei den Grenzen
+        // Rot über dem Inhalt, auch wenn ein anderes Quartal gewählt ist; Gelb steht als Satz bei den Grenzen
         $warn = ($n = Warnung::neuestes()) === null ? null : Warnung::stand($n);
         $o = self::kopfzeile('/') . $rueck . '<div class="aw-zeit aw-oben">' . self::chips($bestand, $q, '/uebersicht', $dazu)  . self::werkzeug($q, $dazu) . '</div>'
-            . VergleichAnsicht::warnzeile($warn) . '<div class="aw-reiter"><nav class="unter-reiter" aria-label="Übersicht" data-aw-anker="' . self::h((string)json_encode(self::ANKER)) . '">';
-        foreach (self::REITER as $id => $t) $o .= '<a href="' . VerlaufAnsicht::reiter($q, $id) . '"' . ($id === $ansicht ? ' aria-current="page"' : '') . '>' . $t . '</a>';
-        $o .= '<a href="' . self::a('/ziffern?q=' . $q) . '">Ziffern</a></nav><p class="muted">' . implode(' · ', array_filter([self::kurzLaufend($e, $q), self::verglichen($q, $e), self::standSatz(array_map(static fn(array $x): array => $x['jetzt'], $e))])) . '</p></div>';
+            . '<div class="aw-reiter">' . self::hauptreiter(isset(self::TEILE[$ansicht]) ? 'Überblick' : self::REITER[$ansicht], $q, ' data-aw-anker="' . self::h((string)json_encode(self::ANKER)) . '"');
+        $o .= '<p class="muted">' . implode(' · ', array_filter([self::kurzLaufend($e, $q), self::verglichen($q, $e), self::standSatz(array_map(static fn(array $x): array => $x['jetzt'], $e))])) . '</p></div>';
+        if (isset(self::TEILE[$ansicht])) $o .= self::teilzeile(array_map(static fn(string $id, string $t): array => ['/uebersicht?' . http_build_query(['q' => $q] + ($id !== '' ? ['ansicht' => $id] : [])), $t, $id === $ansicht], array_keys(self::TEILE), self::TEILE), 'Überblick'); elseif ($ansicht === 'grenzen') $o .= VergleichAnsicht::grenzteile('alle', $q);
+        $o .= VergleichAnsicht::warnzeile($warn);      // unter den Reitern, damit sie auf jeder Seite an derselben Stelle stehen
         return $o . match ($ansicht) {
             'umsatz' => self::umsatz($q, $e, $in),
             'grenzen' => VerlaufAnsicht::grenzenSeite($q),

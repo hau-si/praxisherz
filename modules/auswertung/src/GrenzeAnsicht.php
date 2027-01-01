@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzAuswertung;
 
 /**
- * Seite „Ziffern“, Reiter „Grenzen“: zuerst alle auf einen Blick (alle(), auch auf der Übersicht), dahinter je Grenze eine eigene Ansicht mit Praxis, Ärzten (Recht „aerzte“) und acht Quartalen. Eine Grenze je Praxis wird bei den Ärzten nur zur Information aufgeteilt.
+ * Reiter „Grenzen“, „Im Einzelnen“ (Adresse /ziffern?ansicht=grenzen): zuerst alle auf einen Blick (alle(), auch auf der Übersicht), dahinter je Grenze eine eigene Ansicht mit Praxis, Ärzten (Recht „aerzte“) und acht Quartalen. Eine Grenze je Praxis wird bei den Ärzten nur zur Information aufgeteilt.
  * Ohne Mengengrenze (35100, 35110 bei der KV) steht dort der Vergleich mit der Fachgruppe, nie ein Ziel. Texte in eigenen Worten mit Fundstelle.
  */
 final class GrenzeAnsicht extends Ansicht {
@@ -35,7 +35,7 @@ final class GrenzeAnsicht extends Ansicht {
         $bestand = array_filter(Einlesen::bestand(), static fn(array $b): bool => isset($b['ebm']) || isset($b['hzv'])); $q = self::quartal($bestand, $in['q'] ?? null);
         if ($q === null) return self::kopfzeile('/ziffern') . self::leer();
         $grenzen = self::grenzen($q); $g = is_string($in['g'] ?? null) && isset($grenzen[$in['g']]) ? $in['g'] : '';
-        $o = self::kopfzeile('/ziffern') . '<div class="aw-zeit">' . self::chips($bestand, $q, '/ziffern', ['ansicht' => 'grenzen'] + ($g !== '' ? ['g' => $g] : [])) . '</div>' . self::verborgen('/ziffern') . VergleichAnsicht::reiter('grenzen', $q) . '<nav class="vg-chips aw-wer" aria-label="Grenze">';
+        $o = self::kopfzeile('/ziffern') . '<div class="aw-zeit">' . self::chips($bestand, $q, '/ziffern', ['ansicht' => 'grenzen'] + ($g !== '' ? ['g' => $g] : [])) . '</div>' . self::verborgen('/ziffern') . self::hauptreiter('Grenzen', $q) . VergleichAnsicht::grenzteile('einzeln', $q) . '<nav class="vg-chips aw-wer" aria-label="Grenze">';
         foreach (['' => ['Alle']] + $grenzen as $id => $x) $o .= '<a class="vg-chip' . ((string)$id === $g ? ' on' : '') . '" href="' . self::a('/ziffern?' . http_build_query(['q' => $q, 'ansicht' => 'grenzen'] + ($id !== '' ? ['g' => $id] : []))) . '"' . ((string)$id === $g ? ' aria-current="true"' : '') . '>' . $x[0] . '</a>';
         $k = Kennzahlen::quartal($q);
         if ($g === '') return $o . '</nav>' . self::ueberblick($k, $q);

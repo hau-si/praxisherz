@@ -122,7 +122,7 @@ final class Ziffernsuche extends PatientenAnsicht {
         if ($s['v'] . $s['n'] . $s['i'] === '' && !isset(self::PALLIATIV[$s['art']])) try { $l = self::finden($k, $q, $s); } catch (\InvalidArgumentException $e) { $fehler = $e->getMessage(); }
         $ot = self::ohneTermin($in); $weg = 0; [$l, $weg] = self::eingrenzen($k, $l, $ot);
         $u = static fn(array $x): string => self::a('/patienten/suche?' . http_build_query(['q' => $q] + array_filter(array_map(static fn(mixed $w): string => $w === true ? '1' : (string)$w, array_intersect_key($x + ['ot' => $ot, 'aus' => Auslassen::$auch], ['g' => 1, 'i' => 1, 'v' => 1, 'n' => 1, 'z' => 1, 'art' => 1, 'da' => 1, 'ot' => 1, 'aus' => 1])))));
-        $o = self::kopfzeile('/patienten') . self::unter('/patienten/suche') . self::lagezeile($q, '/patienten/suche') . '<section class="card"><h2>Bei wem steht in diesem Quartal noch nichts?</h2>';
+        $o = self::kopfzeile('/patienten') . self::unter('/patienten/suche', '', $q) . self::lagezeile($q, '/patienten/suche') . '<section class="card"><h2>Bei wem steht in diesem Quartal noch nichts?</h2>';
         if ($m = RegelEinst::suchen()) {
             $o .= '<p class="aw-gemerkt"><span class="muted">Gemerkt:</span>';
             foreach ($m as $x) $o .= '<span class="aw-merk"><a class="vg-chip' . (array_intersect_key($x, $s) == $s ? ' on' : '') . '" href="' . $u($x) . '">' . self::h($x['name']) . '</a>' . self::form('suche-weg', ['q' => $q, 'id' => $x['id']], '<button class="ib klein rot" title="Suche löschen" aria-label="Suche löschen: ' . self::h($x['name']) . '" data-loeschen="Löschen?">' . self::ico('loeschen') . '</button>', 'inline') . '</span>';
@@ -223,20 +223,21 @@ final class Ziffernsuche extends PatientenAnsicht {
         usort($aus, static fn(array $a, array $b): int => [$b['zuletzt'], $a['nr']] <=> [$a['zuletzt'], $b['nr']]);
         return $aus;
     }
-    private static function reiter(string $q, string $w): string {
-        $o = '<nav class="vg-reiter" aria-label="Liste">';
-        foreach (self::alleListen() as $id => [$t]) $o .= '<a class="vg-tab" href="' . self::a('/patienten/listen?' . http_build_query(['q' => $q, 'l' => $id])) . '"' . ($id === $w ? ' aria-current="page"' : '') . '>' . $t . '</a>';
-        return $o . '</nav>';
-    }
     public static function listen(\PraxisherzModul $k, array $in): string {
         $q = self::quartalJetzt($k, $in['q'] ?? null); $w = isset(self::alleListen()[$in['l'] ?? '']) ? $in['l'] : 'chroniker'; [$titel, $regel, $satz] = self::alleListen()[$w];
         $grund = $regel !== '' ? (Patienten::lage($q)[$regel] ?? 'gibt es für diese Fachrichtung nicht') : '';
-        if (in_array($w, ['chroniker', 'kontakte'], true)) return self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card aw-chron">' . self::reiter($q, $w) . ChronikerListe::zeigen($k, $q, $in) . '</section>';
-        if ($w === 'vorsorge') return self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card">' . self::reiter($q, $w) . VorsorgeListe::zeigen($k, $q, $in) . '</section>';
-        $o = self::kopfzeile('/patienten') . self::unter('/patienten/listen') . self::lagezeile($q, '/patienten/listen') . '<section class="card">' . self::reiter($q, $w) . '<h2>' . $titel . '</h2><p class="muted">' . $satz . '</p>';
+        $oben = self::kopfzeile('/patienten') . self::unter('/patienten/listen', $w, $q) . self::lagezeile($q, '/patienten/listen');
+        if (in_array($w, ['chroniker', 'kontakte'], true)) return $oben . '<section class="card aw-chron">' . ChronikerListe::zeigen($k, $q, $in) . '</section>';
+        if ($w === 'vorsorge') return $oben . '<section class="card">' . VorsorgeListe::zeigen($k, $q, $in) . '</section>';
+        $o = $oben . '<section class="card"><h2>' . $titel . '</h2><p class="muted">' . $satz . '</p>';
         if ($grund !== '') return $o . \PraxisherzModul::leer('info', 'Nicht prüfbar: ' . self::h($grund) . '.') . '</section>';
         $ot = self::ohneTermin($in); [$l, $weg] = self::eingrenzen($k, self::liste($k, $q, $w), $ot); $feld = array_filter(['q' => $q, 'l' => $w, 'ot' => $ot ? '1' : '', 'aus' => Auslassen::$auch ? '1' : '']);
         $u = static fn(array $x): string => self::a('/patienten/listen?' . http_build_query(array_filter(array_map(static fn(mixed $y): string => $y === true ? '1' : (string)$y, $x + $feld))));
+        if ($w === 'kandidat' && ($mit = HzvAnsicht::liste($k, $l, $nach = ($in['sort'] ?? '') === 'mehr')) !== null) {
+            $feld += $nach ? ['sort' => 'mehr'] : [];
+            return $o . '<nav class="vg-chips" aria-label="Auswahl">' . self::ohneTerminChip($ot, $u, []) . '<a class="vg-chip' . ($nach ? ' on' : '') . '" href="' . $u(['sort' => $nach ? '' : 'mehr']) . '">Nach Unterschied</a></nav>' . Auslassen::satz($weg, $u(['aus' => !Auslassen::$auch])) . HzvAnsicht::hinweis()
+                . self::tabelle($mit, $q, ['Zuletzt hier', 'Unterschied mit HZV'], static fn(array $x): array => [$x['zuletzt'] === '' ? '–' : Quartal::tag($x['zuletzt']), $x['vergleich']], 'Niemand auf dieser Liste.', ['l' => $w] + ($nach ? ['sort' => 'mehr'] : []), self::uebergabe($k, $l, $feld)) . '</section>';
+        }
         return $o . self::ohneTerminZeile($ot, $u, []) . Auslassen::satz($weg, $u(['aus' => !Auslassen::$auch])) . self::tabelle($l, $q, ['Zuletzt hier', ['hzv' => 'Vertrag', 'palliativ' => 'Dauerdiagnose'][$w] ?? ''], static fn(array $x): array => [$x['zuletzt'] === '' ? '–' : Quartal::tag($x['zuletzt']), self::h($x['text'])], 'Niemand auf dieser Liste.', $regel !== '' ? ['l' => $w] : [], $w === 'palliativ' ? '' : self::uebergabe($k, $l, $feld)) . '</section>';
     }
 }
