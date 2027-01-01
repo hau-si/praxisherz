@@ -347,6 +347,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Scores (`Scores`, `Formel`, `Mappe`): gerechnet wird nur auf dem Server; mitgelieferte und importierte ausgeschaltet; `ANGABEN` nur ergänzen. Geri-Assessment (`Geri`): Bestätigtes nie als „heute gemessen“ schreiben.
 - Neue Stelle, die ausgefüllte Bögen auswertet ⇒ dort auch `Vertrag::melden`, `Rechnungsversand::melden` und `Zentral::melden`. Feste Links (`FesteLinks`) nie von selbst zuordnen.
 - Bewertung (`Bewertung`) bleibt anonym: nur Tag und Werte, nie dem Bogen zuzuordnen. Text einer Verrechnungsstelle (`Abrechnung`) nie ändern.
+- Dokumente vom Patienten (`Anlagen`, `Dokumentbau`): nie von selbst ablegen; nur unauffällige PDF unverändert; Umwandeln nur im Dienst; nicht über feste Links. Es gibt keine Virenprüfung, das sagen Ansicht und Anleitung.
 - Tablets (`Tablets`): ändert sich ein Schlüssel, den ein Gerät gespeichert hat, immer einen Weg zum Nachreichen vorsehen.
 
 ## Signatur (`modules/signatur`, `/signatur`)

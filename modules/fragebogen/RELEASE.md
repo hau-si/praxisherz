@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.3-beta.2
+
+- **Patienten schicken Unterlagen mit:** neue Frageart „Dokumente hochladen“ im Editor, freiwillig oder als Pflicht. Der Patient fotografiert mit dem Handy oder wählt Fotos und PDF aus (JPEG, PNG, HEIC, PDF), ordnet und dreht die Seiten und tippt an, was es ist. In allen elf Sprachen.
+- Aus den Fotos eines Dokuments wird eine PDF mit allen Seiten, verkleinert und ohne Aufnahmeort. Eine PDF bleibt, wie sie ist; nur Programmteile und eingebettete Dateien fallen weg.
+- Die Dokumente stehen am ausgefüllten Fragebogen. Nach „Ansehen“ und „Geprüft, in T2med ablegen“ liegt jedes als eigene PDF in der Akte, nie von selbst. Ein Bogen mit ungeprüften Dokumenten wird nicht aufgeräumt.
+- Grenzen: 10 Dokumente, je 20 Seiten, zusammen 60 Dateien und 40 MB, eine Datei höchstens 10 MB. Nicht über feste Links, denn die kann jeder öffnen.
+- **Von Hand:** zuerst den Briefkasten 0.1.2-beta.2 auf den Webspace laden. Mit einem älteren gehen Bögen mit dieser Frage nicht hinaus, alle anderen wie bisher.
+- Keine Virenprüfung. Nur mit Tests in Chromium geprüft, nicht mit echten Handys, nicht mit Safari und nicht mit einem echten T2med.
+
 ## 0.1.3-beta.1
 
 - **Blutabnahme:** Bei den Zusatzwerten steht „Nein, danke“ jetzt ganz oben und ist schon gewählt. Wer nichts möchte, tippt einfach auf „Weiter“; ein Paket ist nie vorausgewählt.
