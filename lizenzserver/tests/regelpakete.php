@@ -108,12 +108,26 @@ $weg('fragebogen/scores/bsp-1'); $hoch([$sammlung($S2)]); pruefe(array_column(le
 pruefe(str_contains($hoch([$sammlung(['pakete/hzv/XX/BSP_HZV/hausarzt/2027-1' => str_replace('Vertrag', 'anders', $hzv)] + $S)]), 'höhere Fassung'), 'geändertes Regelpaket braucht eine höhere Fassung, dann gilt auch der Rest nicht');
 $db->exec("UPDATE regelpakete SET verteilt=0 WHERE pfad LIKE 'fragebogen/%' OR pfad LIKE 'hzv/%'");
 
+// Je Bundesland: Eine Praxis bekommt die gemeinsamen Dateien und ihr Land. Ohne Angabe alles, was in ein Bündel passt; Länder, die eine neuere Auswertung brauchen, bleiben zuerst draußen
+$db->exec('DELETE FROM bremse'); $db->exec('UPDATE regelpakete SET verteilt=0');
+$je = static function (string $land, int $n, string $ab) use ($kv, $j): array { $aus = []; for ($i = 1; $i <= $n; $i++) $aus["pakete/hzv/$land/V{$i}_HZV/hausarzt/2027-1"] = $j(['art' => 'hzv', 'land' => $land, 'vertrag' => "V{$i}_HZV", 'modul_ab' => $ab] + $kv); return $aus; };
+$pfade = static function (string $frage) use ($s1, $z1, $db): array { $db->exec('DELETE FROM bremse'); $x = lesen(holen('/v1/regelpakete' . $frage, $s1, $z1)[1]); return array_count_values(array_map(static fn(array $p): string => explode('/', $p['pfad'])[1], array_merge($x['pakete'], $x['zusatz']))); };
+$hoch([$sammlung(['pakete/bund/hausarzt/2027-1' => $j(['fassung' => 9] + $bund), 'fragebogen/scores/bsp-1' => $score] + $je('XA', 90, '0.2.0') + $je('XB', 100, '0.1.0-beta.9'))]);
+pruefe($pfade('') === ['hausarzt' => 1, 'XA' => 90, 'XB' => 100, 'scores' => 1], 'passt alles in ein Bündel: alles');
+$hoch([$sammlung($je('XC', 20, '0.1.0') + ['pakete/kv/XC-NO/hausarzt/2027-1' => $j(['land' => 'XC-NO'] + $kv)])]);
+pruefe($stand()['anzahl'] === 213 && $pfade('') === ['hausarzt' => 1, 'XB' => 100, 'XC' => 20, 'XC-NO' => 1, 'scores' => 1], 'zu viel für ein Bündel: nur ganze Länder, ältere Auswertung zuerst: ' . json_encode($pfade('')));
+pruefe($pfade('?land=XA') === ['hausarzt' => 1, 'XA' => 90, 'scores' => 1] && $pfade('?land=XC') === ['hausarzt' => 1, 'XC' => 20, 'XC-NO' => 1, 'scores' => 1] && $pfade('?land=XZ') === ['hausarzt' => 1, 'scores' => 1] && $pfade('?land=../XA') === $pfade('') && $pfade('?land[]=XA') === $pfade(''), 'je Land');
+$n = $stand()['nummer']; $db->exec('DELETE FROM bremse');
+pruefe(str_contains($hoch([$sammlung($je('XD', 199, '0.1.0'))]), 'Für XD sind es zu viele Dateien') && $stand()['nummer'] === $n, 'ein Land passt immer in ein Bündel');
+$db->exec("DELETE FROM regelpakete WHERE pfad LIKE '%/X_/V%' OR pfad LIKE 'kv/XC%'"); $db->exec('UPDATE regelpakete SET verteilt=0');
+$hoch([$j(['fassung' => 20] + $kv)]);
+
 // Die echte Sammlung des Herausgebers, wenn sie hier liegt (Umgebungsvariable PRAXISHERZ_ZUSATZ)
 if ($o = (string)getenv('PRAXISHERZ_ZUSATZ')) {
     exec(escapeshellarg($repo . '/scripts/zusatz-buendeln') . ' ' . escapeshellarg($o) . ' ' . escapeshellarg($d . '/sammlung.json'), $_, $c);
-    $n = count(json_decode((string)file_get_contents($d . '/sammlung.json'), true)['dateien']);
-    $db->exec('DELETE FROM bremse');
-    pruefe($c === 0 && $n > 40 && str_contains($hoch([(string)file_get_contents($d . '/sammlung.json')]), "$n Dateien hochgeladen"), 'echte Sammlung: ' . strip_tags($seite));
+    $alle = glob($d . '/sammlung*.json'); $sum = 0;
+    foreach ($alle as $f) { $sum += $n = count(json_decode((string)file_get_contents($f), true)['dateien']); $db->exec('DELETE FROM bremse'); pruefe($c === 0 && str_contains($hoch([(string)file_get_contents($f)]), "$n Dateien hochgeladen"), 'echte Sammlung: ' . strip_tags($seite)); }
+    pruefe($sum > 40, 'echte Sammlung vollständig');
     $db->exec("UPDATE regelpakete SET verteilt=0 WHERE pfad NOT LIKE 'kv/XX/%'");
 } else echo "echte Sammlung: übersprungen (PRAXISHERZ_ZUSATZ fehlt)\n";
 

@@ -16,8 +16,9 @@ final class Regelpakete {
     public const FORMAT_STAND = 'praxisherz-regelpakete-stand-1';
     public const ZWECK = 'regelpakete';
     public const MAX = 524288;              // je Datei
-    public const MAX_ALLE = 8388608;        // alle zusammen
-    public const MAX_ZAHL = 200;
+    public const MAX_ALLE = 8388608;        // was eine Praxis auf einmal bekommt: gemeinsame Dateien und ein Bundesland
+    public const MAX_ZAHL = 200;            // ebenso; gleich mit MAX_ALLE und MAX_ANZAHL in regelpakete.py
+    public const MAX_VORRAT = 67108864;     // alle verteilten zusammen
     public const SAMMLUNG = 'praxisherz-zusatz-sammlung-1';
     public const SAMMLUNG_MAX = 8388608;
     /** Je Ort (fragebogen/<art>/<name>, basis/ziffern/<gültig ab>): Format und alle erlaubten Namen auf oberster Ebene, gleich mit regelpakete.py (Test) */
@@ -162,8 +163,9 @@ final class Regelpakete {
                 $this->db->rollBack();
                 return [];
             }
-            $z = $this->db->query('SELECT COUNT(*) AS n, COALESCE(SUM(groesse),0) AS g FROM regelpakete WHERE verteilt=1')->fetchAll()[0];
-            if ($z['n'] > self::MAX_ZAHL || $z['g'] > self::MAX_ALLE) throw new Fehler('Zusammen sind es zu viele Dateien (höchstens ' . self::MAX_ZAHL . ' Dateien und 8 MB). Bitte zuerst alte nicht mehr verteilen. Nichts wurde übernommen.');
+            [$gemeinsam, $laender] = $this->jeLand();
+            foreach ($laender ?: ['' => [0, 0, '']] as $land => $x) if ($gemeinsam[0] + $x[0] > self::MAX_ZAHL || $gemeinsam[1] + $x[1] > self::MAX_ALLE) throw new Fehler(($land === '' ? 'Zusammen' : 'Für ' . $land) . ' sind es zu viele Dateien (höchstens ' . self::MAX_ZAHL . ' Dateien und 8 MB je Bundesland, mit den gemeinsamen). Bitte zuerst alte nicht mehr verteilen. Nichts wurde übernommen.');
+            if ($gemeinsam[1] + array_sum(array_column($laender, 1)) > self::MAX_VORRAT) throw new Fehler('Alle Dateien zusammen sind größer als 64 MB. Bitte zuerst alte nicht mehr verteilen. Nichts wurde übernommen.');
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
@@ -198,12 +200,37 @@ final class Regelpakete {
         return $this->unterschrieben(['format' => self::FORMAT_STAND, 'zweck' => self::ZWECK, 'server' => $server, 'zeit' => time(), 'nummer' => $nr, 'anzahl' => $n]);
     }
 
-    /** Alle verteilten Dateien als unterschriebenes Bündel. @return array{nummer:int, antwort:array}|null */
-    public function paket(): ?array {
+    /** Bundesland aus dem Ort; NW-NO gehört zu NW, '' = für alle */
+    private static function land(string $pfad): string { return preg_match('~^(?:kv|hzv|kranz)/([A-Z]{2})[-/]~', $pfad, $m) === 1 ? $m[1] : ''; }
+
+    /** Zahl, Größe und kleinste nötige Version der Auswertung: gemeinsame Dateien und je Bundesland, die Länder in der Reihenfolge ihrer Version. @return array{0:array{0:int,1:int,2:string}, 1:array<string,array{0:int,1:int,2:string}>} */
+    private function jeLand(): array {
+        $aus = ['' => [0, 0, '']];
+        foreach ($this->db->query('SELECT pfad, groesse, modul_ab FROM regelpakete WHERE verteilt=1 ORDER BY pfad')->fetchAll() as $p) {
+            [$n, $g, $ab] = $aus[$l = self::land($p['pfad'])] ?? [0, 0, ''];
+            $aus[$l] = [$n + 1, $g + (int)$p['groesse'], $ab === '' || version_compare($p['modul_ab'], $ab, '<') ? $p['modul_ab'] : $ab];
+        }
+        $gemeinsam = $aus[''];
+        unset($aus['']);
+        uasort($aus, static fn(array $a, array $b): int => version_compare($a[2], $b[2]));
+        return [$gemeinsam, $aus];
+    }
+
+    /**
+     * Die Dateien für ein Bundesland und die gemeinsamen als unterschriebenes Bündel. Ohne Land (ältere Basis, kein Bundesland eingetragen) alle, solange sie in ein Bündel passen;
+     * sonst bleiben ganze Länder draußen, zuerst die mit den höchsten Ansprüchen an die Auswertung: Die könnte eine ältere Praxis ohnehin nicht lesen.
+     * @return array{nummer:int, antwort:array}|null
+     */
+    public function paket(string $land = ''): ?array {
         $this->db->beginTransaction();      // Nummer und Dateien aus demselben Augenblick
         try {
             [$nr] = $this->nummer();
-            $pakete = $this->db->query('SELECT pfad, fassung, modul_ab, pruef, signatur, inhalt FROM regelpakete WHERE verteilt=1 ORDER BY pfad')->fetchAll();
+            [[$n, $g], $laender] = $this->jeLand();
+            $mit = ['' => true];
+            foreach ($laender as $l => $x) if ($land !== '' ? $l === $land : $n + $x[0] <= self::MAX_ZAHL && $g + $x[1] <= self::MAX_ALLE) { $mit[$l] = true; $n += $x[0]; $g += $x[1]; }
+            $pakete = [];
+            $q = $this->db->prepare('SELECT pfad, fassung, modul_ab, pruef, signatur, inhalt FROM regelpakete WHERE pfad=?');
+            foreach ($this->db->query('SELECT pfad FROM regelpakete WHERE verteilt=1 ORDER BY pfad')->fetchAll(\PDO::FETCH_COLUMN) as $pfad) if (isset($mit[self::land($pfad)])) { $q->execute([$pfad]); $pakete[] = $q->fetchAll()[0]; }
         } finally {
             $this->db->rollBack();
         }

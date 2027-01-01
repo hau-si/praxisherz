@@ -90,8 +90,8 @@ def _nummer(d: dict) -> int:
     return d['nummer']
 
 
-def _nachsehen(neu: dict) -> int:
-    """Was verteilt der Lizenzserver? Nur eine frische Antwort für genau diesen Server zählt."""
+def _nachsehen(neu: dict, land: str) -> int:
+    """Was verteilt der Lizenzserver? Nur eine frische Antwort für genau diesen Server zählt. Nach einem anderen Bundesland lohnt das Laden auch."""
     d = zuordnung.unterschrieben(zuordnung._fragen('/v1/regelpakete/stand', 16384), FORMAT_STAND, ZWECK)
     nr = _nummer(d)
     if d.get('server') != lizenz.server_id() or type(d.get('zeit')) is not int or abs(d['zeit'] - time.time()) > 2 * lizenz.TAG or type(d.get('anzahl')) is not int:
@@ -100,11 +100,16 @@ def _nachsehen(neu: dict) -> int:
     # Noch einmal laden lohnt auch: ältere Basis hat die Zusatzinhalte liegen lassen; Auswertung seitdem installiert, oder aktualisiert und Dateien warten darauf
     v = modul()
     nochmal = 'zusatz' not in g or (v != '' and g.get('modul') != v and (g.get('wartet', 0) > 0 or not g.get('modul')))
-    neu.update(nummer=nr, anzahl=max(0, d['anzahl']), geprueft=int(time.time()), neu=nr > 0 and (nr != g.get('nummer') or nochmal))
+    neu.update(nummer=nr, anzahl=max(0, d['anzahl']), geprueft=int(time.time()), neu=nr > 0 and (nr != g.get('nummer') or nochmal or land not in ('', g.get('land', ''))))
     return nr
 
 
-def abgleichen(immer: bool = False) -> dict:
+def _land(land) -> str:
+    """Bundesland der Praxis aus dem Auftrag der Seite, leer = keins eingetragen. Nur damit wählt der Lizenzserver aus, was er schickt."""
+    return land if isinstance(land, str) and re.fullmatch('[A-Z]{2}', land) else ''
+
+
+def abgleichen(immer: bool = False, land='') -> dict:
     """Gibt es neue Fassungen? Lädt nichts. Fragt nur, wenn schon einmal geladen wurde oder die Praxis freigeschaltet ist."""
     with _sperre():
         alt = lesen()
@@ -113,27 +118,29 @@ def abgleichen(immer: bool = False) -> dict:
         neu = {**alt, 'fehler': ''}
         try:
             zuordnung._bereit()
-            _nachsehen(neu)
+            _nachsehen(neu, _land(land))
         except Nein as e:
             neu['fehler'] = str(e)
         _merken(alt, neu)
         return neu
 
 
-def laden() -> dict:
+def laden(land='') -> dict:
+    """Die gemeinsamen Dateien und die für dieses Bundesland; ohne Bundesland, was der Lizenzserver für alle hat. Was von einem anderen Land schon da ist, bleibt."""
+    land = _land(land)
     with _sperre():
         alt = lesen()
         neu = {**alt, 'fehler': ''}
         try:
             zuordnung._bereit()
             v = modul()
-            nr = _nachsehen(neu)
+            nr = _nachsehen(neu, land)
             if nr == 0:
                 raise Nein('keine')
-            d = zuordnung.unterschrieben(zuordnung._fragen('/v1/regelpakete', BUENDEL_MAX), FORMAT, ZWECK)
+            d = zuordnung.unterschrieben(zuordnung._fragen('/v1/regelpakete' + (f'?land={land}' if land else ''), BUENDEL_MAX), FORMAT, ZWECK)
             if _nummer(d) != nr:      # gerade geändert: noch einmal klicken
                 raise Nein('antwort')
-            neu['geladen'] = {'nummer': nr, 'zeit': int(time.time()), 'modul': v, **_uebernehmen(d.get('pakete'), d.get('zusatz', []), v)}
+            neu['geladen'] = {'nummer': nr, 'zeit': int(time.time()), 'modul': v, 'land': land, **_uebernehmen(d.get('pakete'), d.get('zusatz', []), v)}
             neu['neu'] = False
         except Nein as e:
             neu['fehler'] = str(e)
@@ -142,12 +149,12 @@ def laden() -> dict:
 
 
 def auftrag(req: dict) -> dict:
-    """Auftrag der Seite: {"art": "laden" | "stand", "id": 16 Hex}."""
+    """Auftrag der Seite: {"art": "laden" | "stand", "id": 16 Hex, "land": "HE"}."""
     kennung = req.get('id')
     if req.get('art') not in ('laden', 'stand') or not isinstance(kennung, str) or not re.fullmatch(r'[0-9a-f]{16}', kennung):
         return {}
     try:
-        laden() if req['art'] == 'laden' else abgleichen(immer=True)
+        laden(req.get('land')) if req['art'] == 'laden' else abgleichen(immer=True, land=req.get('land'))
     finally:
         with _sperre():
             alt = lesen()

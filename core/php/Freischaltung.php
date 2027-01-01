@@ -36,7 +36,7 @@ final class Freischaltung {
     /** Statt einer Fehlermeldung, wenn schon etwas geladen ist (auch Karte „Zuordnung“) */
     public const NUR_MIT = 'Neue Fassungen gibt es erst wieder mit aktiver Freischaltung. Was geladen ist, gilt weiter.';
     /** Was drin ist, in einem Satz */
-    public const ZUSATZ = 'HZV-Verträge für Bayern und Baden-Württemberg (Auswertung und Hausbesuche), Regeln der KV Bayern und Fragebögen, deren Text anderen gehört.';
+    public const ZUSATZ = 'HZV-Verträge Ihres Bundeslands für die Auswertung (nicht für Mecklenburg-Vorpommern und Sachsen-Anhalt), HZV-Ziffern für Hausbesuche in Bayern und Baden-Württemberg, Regeln der KV Bayern und Fragebögen, deren Text anderen gehört.';
     private const GRUND_REGELN = [
         'lizenz' => 'Dafür braucht es eine aktive Freischaltung.',
         'server-alt' => 'Der Lizenzserver bietet noch keine Zusatzinhalte an. Er muss zuerst vom Hersteller aktualisiert werden.',
@@ -102,7 +102,7 @@ final class Freischaltung {
     public function code(string $code): void {
         $c = strtoupper((string)preg_replace('/[\s\p{Pd}]+/u', '', $code));
         if (!preg_match('/^[A-HJ-NP-Z2-9]{12}$/D', $c)) throw new Problem('Der Code hat 12 Zeichen, zum Beispiel K7PM-4XRT-9HDW. Die Ziffern 0 und 1 und die Buchstaben O und I kommen nicht vor.', 422);
-        $this->senden(['action' => 'freischaltung', 'art' => 'code', 'code' => $c]);
+        $this->senden(['action' => 'freischaltung', 'art' => 'code', 'code' => $c, 'land' => $this->land()]);
     }
 
     /** stand | bestaetigen | loeschen */
@@ -111,7 +111,10 @@ final class Freischaltung {
         $this->senden(['action' => 'freischaltung', 'art' => $art]);
     }
 
-    public function regelpakete(bool $laden): void { $this->senden(['action' => 'regelpakete', 'art' => $laden ? 'laden' : 'stand']); }
+    public function regelpakete(bool $laden): void { $this->senden(['action' => 'regelpakete', 'art' => $laden ? 'laden' : 'stand', 'land' => $this->land()]); }
+
+    /** Bundesland aus Praxis → Öffnungszeiten, '' = keins eingetragen. Danach wählt der Lizenzserver die Dateien aus. */
+    private function land(): string { return (new Zeiten($this->db))->feiertage()['land']; }
 
     // ---- Überblick
     /** Offener Punkt der Einrichtung: nur wenn die Praxis etwas tun muss, sonst ''. */
@@ -209,7 +212,8 @@ final class Freischaltung {
 
     /** Alles, was über die Freischaltung nachkommt, mit einem Knopf: Regelpakete für die Auswertung, Scores und Bögen für den Fragebogen */
     private function zusatzHtml(\Closure $form, string $aus, bool $darf): string {
-        $s = self::datei('regelpakete-stand.json'); $g = is_array($s['geladen'] ?? null) ? $s['geladen'] : null; $f = is_string($s['fehler'] ?? null) ? $s['fehler'] : ''; $neu = ($s['neu'] ?? false) === true;
+        $s = self::datei('regelpakete-stand.json'); $g = is_array($s['geladen'] ?? null) ? $s['geladen'] : null; $f = is_string($s['fehler'] ?? null) ? $s['fehler'] : ''; $neu = ($s['neu'] ?? false) === true; $land = $this->land();
+        $anders = $land !== '' && isset($g['land']) && $g['land'] !== $land; $neu = $neu || $anders;      // der tägliche Lauf kennt das Land nicht
         $n = static fn(int $z): string => $z === 1 ? 'eine Datei' : $z . ' Dateien'; $w = (int)($g['wartet'] ?? 0); $x = (int)($g['abgelehnt'] ?? 0);
         $o = '<h3 id="zusatzinhalte">Zusatzinhalte</h3><p>' . self::ZUSATZ . '</p><p>' . ($g === null ? 'Noch nicht geladen. Es gilt, was mit den Modulen kam.' : 'Zuletzt geladen am ' . V::h(V::date((int)($g['zeit'] ?? 0))) . ', ' . $n((int)($g['anzahl'] ?? 0) + (int)($g['zusatz'] ?? 0)) . '. Die Module prüfen jede Datei noch einmal. Passt eine nicht, gilt weiter, was vorher galt.') . '</p>';
         if ($w) $o .= '<p class="muted">' . ucfirst($n($w)) . ($w === 1 ? ' braucht' : ' brauchen') . ' eine neuere Version der Auswertung. Bitte zuerst das Modul aktualisieren, dann noch einmal laden.</p>';
@@ -217,6 +221,7 @@ final class Freischaltung {
         if ($f === 'keine') $o .= '<p class="muted">Beim Hersteller liegen gerade keine Zusatzinhalte.</p>';
         elseif ($f === 'lizenz' && $g !== null) $o .= '<p class="muted">' . self::NUR_MIT . '</p>';      // kein Fehler: Es läuft ja weiter
         elseif ($f !== '') $o .= '<p class="error" role="alert">' . (self::GRUND_REGELN[$f] ?? self::GRUND[$f] ?? self::GRUND['antwort']) . '</p>';
+        elseif ($anders) $o .= '<p>Ihr Bundesland ist jetzt ' . V::h(Feiertage::LAENDER[$land]) . '. Bitte laden Sie die Zusatzinhalte dafür.</p>';
         elseif ($neu && $g !== null) $o .= '<p><span class="tag warn">Neue Fassung verfügbar</span></p>';
         elseif ($g !== null && (int)($s['geprueft'] ?? 0) > 0) $o .= '<p class="muted">Aktuell, nachgesehen am ' . V::h(V::date((int)$s['geprueft'])) . '.</p>';
         return $o . ($darf ? '<div class="row-buttons">' . ($neu || $g === null ? $form('regeln-laden', '<button class="primary"' . $aus . '>Zusatzinhalte laden</button>') : $form('regeln-stand', '<button class="secondary"' . $aus . '>Nach neuen Zusatzinhalten sehen</button>')) . '</div>' : '');

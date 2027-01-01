@@ -139,10 +139,10 @@ def auftrag(req: dict) -> dict:
             if art == 'code' and neu['darf'] and not neu['fehler']:
                 if alt.get('darf') is True:      # nur neue Angaben: nichts ungefragt laden
                     zuordnung.abgleichen(immer=True)
-                    regelpakete.abgleichen(immer=True)
+                    regelpakete.abgleichen(immer=True, land=req.get('land'))
                 else:
                     zuordnung.laden()
-                    regelpakete.laden()
+                    regelpakete.laden(req.get('land'))
         except Nein as e:
             neu['fehler'] = str(e)
         except Meldung as e:
