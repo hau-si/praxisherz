@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,20 @@ func demoWerkzeug(t *testing.T) string {
 		}
 	}
 	return p
+}
+
+// demoVonHeute: die Beispielsicherung mit dem heutigen Datum im Kopf. Mit dem echten hielte der Agent sie nach 7 Tagen zu Recht für veraltet.
+func demoVonHeute(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("testdaten/demo.sicherung")
+	if err != nil || string(b[:5]) != "PGDMP" || b[8] != 4 {
+		t.Fatal("unerwarteter Kopf", err)
+	}
+	z := time.Now().Add(-2 * time.Hour)
+	for i, w := range []int{z.Second(), z.Minute(), z.Hour(), z.Day(), int(z.Month()) - 1, z.Year() - 1900} {
+		binary.LittleEndian.PutUint32(b[12+5*i+1:], uint32(w)) // je Zahl ein Byte Vorzeichen und vier Byte Wert
+	}
+	return b
 }
 
 func demoZuordnung(t *testing.T, aendern ...string) *sZuordnung {
@@ -681,7 +696,7 @@ func TestSicherungBefehle(t *testing.T) {
 	zuordnung := strings.NewReplacer("/srv/demo/sicherung", sicher, "/usr/local/bin/demo-lesen", werkzeug, `["12:00", "20:00"]`, `["`+time.Now().Add(12*time.Hour).Format("15:04")+`"]`).Replace(string(roh))
 	datei := filepath.Join(t.TempDir(), "z.json")
 	_ = os.WriteFile(datei, []byte(zuordnung), 0o600)
-	ganz, _ := os.ReadFile("testdaten/demo.sicherung")
+	ganz := demoVonHeute(t)
 	p := filepath.Join(sicher, "1-demo.sicherung")
 	_ = os.WriteFile(p, ganz, 0o600)
 	_ = os.Chtimes(p, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
