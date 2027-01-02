@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.22.4-beta.11",
+    "punkte": [
+      {
+        "titel": "KIM-Nachricht schreiben",
+        "text": "Kurze Frage an eine Praxis oder Klinik: im Ausgang auf den Stift klicken, Text schreiben, senden. Neue KIM-Adressen kommen auf Wunsch ins Verzeichnis.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "KIM testen",
+        "text": "Mit „Testnachricht an mich selbst“ prüfen Sie, ob das Senden per KIM klappt.",
+        "link": "/verwaltung/verbindungen?v=kim",
+        "modul": "dokumente",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.10",
     "punkte": [
       {

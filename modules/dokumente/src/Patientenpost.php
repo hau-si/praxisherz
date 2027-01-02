@@ -239,6 +239,7 @@ final class Patientenpost {
         if (!in_array($weg, ['fax', 'mail'], true)) throw new \InvalidArgumentException('Unbekannter Weg.');
         $f = self::entwurf($id);
         if ($f['weg'] === $weg) return;
+        if (Kim::nurText($f)) throw new \InvalidArgumentException('Diese Nachricht hat kein Dokument und geht nur per KIM.');
         $felder = ['weg' => $weg, 'verlauf' => self::vermerk($f, $wer, $weg === 'mail' ? 'Weg: E-Mail an Patienten' : 'Weg: Fax'), 'sofort' => 0];
         if ($weg === 'mail') { $felder['name'] = self::patientName(self::patient($f)); $felder['nummer'] = ''; }
         else { $felder['name'] = ''; $felder['mail'] = self::datenSetzen($f, ['danach' => null, 'danach_fehler' => '']); }

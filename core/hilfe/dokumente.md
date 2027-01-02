@@ -60,6 +60,11 @@ Klicken Sie links auf den Entwurf. Wählen Sie rechts [[Per Fax]] oder [[Per E-M
 
 ![„Per Fax“ und „Per E-Mail“, Empfänger und der Knopf „Fax senden“](dokumente-fax.png "Oben den Weg wählen, dann den Empfänger. Häufige stehen schon zum Anklicken da.")
 
+#### Eine KIM-Nachricht schreiben
+Für eine kurze Frage an eine Praxis oder Klinik brauchen Sie kein Dokument. Klicken Sie im [[Ausgang]] über der Liste auf den Stift („KIM-Nachricht schreiben“), wählen Sie den Empfänger, schreiben Sie den Text und klicken Sie auf [[Per KIM senden]]. Ist die KIM-Adresse neu, klicken Sie auf „Neue KIM-Adresse ins Verzeichnis aufnehmen“ und tragen den Namen ein. Beim nächsten Mal reicht der Name.
+
+> Tipp: Mit Dokument geht es auch: PDF mit dem grünen Plus hochladen und rechts [[Per KIM]] wählen.
+
 #### Senden
 Klicken Sie auf [[Fax senden]] oder [[Per E-Mail senden]]. E-Mails an Patienten sind mit einem Passwort geschützt. Der Patient bekommt es per SMS, oder es ist sein Geburtsdatum.
 

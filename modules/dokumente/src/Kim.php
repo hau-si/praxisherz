@@ -8,13 +8,23 @@ namespace PraxisherzDokumente;
  * Praxis (feste Nummern) oder von Hand. Gesendet wird per SMTP an das KIM-Clientmodul des eingerichteten KIM-Postfachs (Post::kimSenden);
  * das Clientmodul signiert und verschlüsselt. Freie Nachricht mit Anhang, kein eArztbrief. Angaben in faxe.kim (JSON: an, name, betreff,
  * text, kennung = Message-ID). Betreff und Text sind Vorgaben ohne Patientendaten; was die Praxis dazuschreibt, geht verschlüsselt mit.
+ * Eine Nachricht nur mit Text (neu(), Quelle „kimtext“) steht in derselben Tabelle, ohne Datei und mit 0 Seiten; ihr Weg ist immer KIM.
+ * Genau einmal: Vor dem Senden steht der Eintrag auf „wartet“. Bricht es danach ab, ist der Ausgang ungeklärt (KIMUNKLAR, abgleichen()).
  * Nicht an einem echten Clientmodul geprüft.
  */
 final class Kim {
     public const PDF_MAX = 10 * 1024 * 1024;       // die Nachricht darf 15 MB haben; Base64 macht die PDF um ein Drittel größer
     public const TEXT_MAX = 2000;
+    public const NACHRICHT_MAX = 10000;            // Nachricht nur mit Text
+    private const HAENGT = 600;                    // so lange (Sekunden) darf ein Versand dauern, danach ist sein Ausgang ungeklärt
+
+    /** Gibt es ein eingeschaltetes KIM-Postfach, auch wenn die Angaben zum Senden noch fehlen? */
+    public static function postfach(): bool { return (bool)array_filter(Post::alle(), static fn(array $p): bool => $p['art'] === 'kim' && $p['an']); }
 
     public static function bereit(): bool { return Post::kimSendefach() !== null; }
+
+    /** Nachricht nur mit Text, ohne Dokument. */
+    public static function nurText(array $f): bool { return ($f['quelle'] ?? '') === 'kimtext'; }
 
     public static function adresse(string $roh): string {
         $a = strtolower(trim($roh));
@@ -39,7 +49,39 @@ final class Kim {
         return array_values($o);
     }
 
-    public static function vorgabeBetreff(string $praxis): string { return 'Dokument' . ($praxis !== '' ? ' von ' . mb_substr($praxis, 0, 80) : ' aus der Praxis'); }
+    /**
+     * Neue Nachricht nur mit Text als Entwurf anlegen. $schluessel aus dem Formular: Ein doppelter Klick ergibt denselben Eintrag.
+     * Liefert [Nummer, neu, Fehler]: Passt die Adresse nicht, liegt der Text trotzdem als Entwurf da.
+     */
+    public static function neu(array $p, string $schluessel, string $wer): array {
+        if (!preg_match('/^[0-9a-f]{32}$/D', $schluessel)) throw new \InvalidArgumentException('Bitte die Seite neu laden und noch einmal senden.');
+        $pdo = Speicher::pdo();
+        $pdo->beginTransaction();
+        try {
+            $s = $pdo->prepare("INSERT OR IGNORE INTO faxe (status, datei, titel, seiten, groesse, quelle, erstellt, von, geaendert, weg, schluessel) VALUES ('entwurf', ?, 'KIM-Nachricht', 0, 0, 'kimtext', ?, ?, ?, 'kim', ?)");
+            $s->execute(['text-' . bin2hex(random_bytes(8)) . '.pdf', time(), mb_substr($wer, 0, 80), time(), $schluessel]);
+            $neu = $s->rowCount() === 1;
+            $id = (int)(Faxen::zumSchluessel($schluessel)['id'] ?? 0);
+            $fehler = '';
+            try { if ($neu) self::setzen($id, $p, $wer); } catch (\InvalidArgumentException $e) { $fehler = $e->getMessage(); }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return [$id, $neu, $fehler];
+    }
+
+    /** Neue KIM-Adresse mit Namen als feste Einrichtung ins Verzeichnis der Praxis melden (nie doppelt, nie überschreibend: Verzeichnis::festMelden). false = steht schon da. */
+    public static function insVerzeichnis(string $an, string $name): bool {
+        $an = self::adresse($an);
+        $name = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $name)), 0, 80);
+        if ($an === '' || $name === '' || in_array($an, array_column(self::empfaenger(), 'kim'), true)) return false;
+        if (!\PraxisherzPatienten::melden(['fest' => ['name' => $name, 'kim' => $an]])) throw new \InvalidArgumentException('Das Verzeichnis ist gerade nicht erreichbar. Es wurde nichts gesendet. Bitte noch einmal senden oder das Feld für das Verzeichnis leer lassen.');
+        return true;
+    }
+
+    public static function vorgabeBetreff(string $praxis, bool $nurText = false): string { return ($nurText ? 'Nachricht' : 'Dokument') . ($praxis !== '' ? ' von ' . mb_substr($praxis, 0, 80) : ' aus der Praxis'); }
     public static function vorgabeText(string $praxis): string {
         return "Guten Tag,\n\nanbei erhalten Sie ein Dokument" . ($praxis !== '' ? " von $praxis" : '') . ".\n\nMit freundlichen Grüßen";
     }
@@ -74,19 +116,22 @@ final class Kim {
     public static function setzen(int $id, array $p, string $wer): void {
         $f = self::entwurf($id);
         if ($f['weg'] !== 'kim') throw new \InvalidArgumentException('Dieser Entwurf geht nicht per KIM.');
+        $alt = self::daten($f);
         $roh = trim((string)(is_scalar($p['an'] ?? null) ? $p['an'] : ''));
         $name = '';
         // Auswahl aus dem Verzeichnis: der Name steht für die Adresse
         foreach (self::empfaenger() as $e) if ($roh === $e['name'] || strtolower($roh) === $e['kim']) { $name = $e['name']; $roh = $e['kim']; break; }
+        if ($name === '' && $roh !== '' && $roh === $alt['name'] && $alt['an'] !== '') [$name, $roh] = [$alt['name'], $alt['an']];       // gerade erst ans Verzeichnis gemeldet
         $an = self::adresse($roh);
-        if ($roh !== '' && $an === '') throw new \InvalidArgumentException('Das ist keine KIM-Adresse (sie endet auf .kim.telematik). Empfänger aus dem Verzeichnis wählen oder die Adresse vollständig eintragen.');
+        $falsch = $roh !== '' && $an === '';
+        if ($falsch) [$an, $name] = [$alt['an'], $alt['name']];                // Text und Betreff trotzdem speichern, damit nichts Geschriebenes verloren geht
         $zeile = fn(string $k, int $max) => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)(is_scalar($p[$k] ?? null) ? $p[$k] : ''))), 0, $max);
-        $text = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', (string)(is_scalar($p['text'] ?? null) ? $p['text'] : '')))), 0, self::TEXT_MAX);
-        $alt = self::daten($f);
+        if ($name === '' && $an !== '') $name = $zeile('buchname', 80);
+        $text = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', (string)(is_scalar($p['text'] ?? null) ? $p['text'] : '')))), 0, self::nurText($f) ? self::NACHRICHT_MAX : self::TEXT_MAX);
         $d = ['an' => $an, 'name' => $name, 'betreff' => $zeile('betreff', 120), 'text' => $text, 'kennung' => ''];
-        if ($d === $alt) return;
-        self::schreiben($id, ['kim' => (string)json_encode($d, JSON_UNESCAPED_UNICODE), 'name' => $name !== '' ? $name : $an,
+        if ($d !== $alt) self::schreiben($id, ['kim' => (string)json_encode($d, JSON_UNESCAPED_UNICODE), 'name' => $name !== '' ? $name : $an, 'titel' => self::nurText($f) && $d['betreff'] !== '' ? $d['betreff'] : $f['titel'],
             'verlauf' => $an !== $alt['an'] ? self::vermerk($f, $wer, 'Empfänger gewählt') : (string)$f['verlauf']]);
+        if ($falsch) throw new \InvalidArgumentException('Das ist keine KIM-Adresse (sie endet auf .kim.telematik). Empfänger aus dem Verzeichnis wählen oder die Adresse vollständig eintragen.');
     }
 
     /** Senden: sofort, über das Clientmodul. Fehler bleiben am Eintrag stehen (Status fehler) und lassen sich als Entwurf erneut senden. */
@@ -96,22 +141,40 @@ final class Kim {
         $fach = Post::kimSendefach() ?? throw new \InvalidArgumentException('Zum Senden per KIM fehlen beim KIM-Postfach der SMTP-Port und der Mailserver für den Versand.');
         $d = self::daten($f);
         if ($d['an'] === '') throw new \InvalidArgumentException('Bitte einen Empfänger mit KIM-Adresse wählen.');
-        $pdf = Faxen::pfad($f);
-        if (!is_file($pdf)) throw new \InvalidArgumentException('Das Dokument ist nicht mehr gespeichert.');
-        if ((int)filesize($pdf) > self::PDF_MAX) throw new \InvalidArgumentException('Das Dokument ist für KIM zu groß (' . round(filesize($pdf) / 1048576, 1) . ' MB, höchstens 10 MB).');
+        $nurText = self::nurText($f);
+        if ($nurText && $d['text'] === '') throw new \InvalidArgumentException('Bitte einen Text schreiben.');
+        $pdf = $nurText ? '' : Faxen::pfad($f);
+        if (!$nurText && !is_file($pdf)) throw new \InvalidArgumentException('Das Dokument ist nicht mehr gespeichert.');
+        if (!$nurText && (int)filesize($pdf) > self::PDF_MAX) throw new \InvalidArgumentException('Das Dokument ist für KIM zu groß (' . round(filesize($pdf) / 1048576, 1) . ' MB, höchstens 10 MB).');
         $name = (string)($wer['name'] ?? '');
         $jetzt = time();
+        // Erst in Besitz nehmen, dann senden: Ein zweiter Klick oder PC sendet nichts ein zweites Mal
+        $s = Speicher::pdo()->prepare("UPDATE faxe SET status = 'wartet', stand = 'kim', auftrag_zeit = ?, geaendert = ? WHERE id = ? AND status = 'entwurf' AND weg = 'kim'");
+        $s->execute([$jetzt, $jetzt, $id]);
+        if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Dieser Eintrag wird gerade gesendet oder ist schon gesendet.');
+        $nichtGesendet = ['status' => 'fehler', 'stand' => '', 'fertig' => $jetzt, 'von' => mb_substr($name, 0, 80)];
         try {
-            $kennung = Post::kimSenden($fach, ['an' => $d['an'], 'betreff' => $d['betreff'] !== '' ? $d['betreff'] : self::vorgabeBetreff($praxis),
+            $kennung = Post::kimSenden($fach, ['an' => $d['an'], 'betreff' => $d['betreff'] !== '' ? $d['betreff'] : self::vorgabeBetreff($praxis, $nurText),
                 'text' => $d['text'] !== '' ? $d['text'] : self::vorgabeText($praxis), 'datei' => $pdf, 'datei_name' => 'Dokument.pdf'], $k);
+        } catch (\InvalidArgumentException $e) {                                  // Konto belegt, nichts versucht
+            self::schreiben($id, ['status' => 'entwurf', 'stand' => '', 'auftrag_zeit' => 0]);
+            throw $e;
+        } catch (\PraxisherzUnklar $e) {
+            self::schreiben($id, $nichtGesendet + ['grund' => 'KIMUNKLAR', 'fehlertext' => mb_substr($e->getMessage(), 0, 300), 'verlauf' => self::vermerk($f, $name, 'KIM: Ausgang ungeklärt')]);
+            throw new \InvalidArgumentException($e->getMessage());
         } catch (\RuntimeException $e) {
-            self::schreiben($id, ['status' => 'fehler', 'grund' => 'KIM', 'fehlertext' => mb_substr($e->getMessage(), 0, 300), 'auftrag_zeit' => $jetzt, 'fertig' => $jetzt, 'von' => mb_substr($name, 0, 80),
-                'verlauf' => self::vermerk($f, $name, 'KIM: nicht gesendet')]);
+            self::schreiben($id, $nichtGesendet + ['grund' => 'KIM', 'fehlertext' => mb_substr($e->getMessage(), 0, 300), 'verlauf' => self::vermerk($f, $name, 'KIM: nicht gesendet')]);
             throw new \InvalidArgumentException($e->getMessage());
         }
         $d['kennung'] = mb_substr($kennung, 0, 200);
         self::schreiben($id, ['status' => 'gesendet', 'stand' => '', 'grund' => '', 'fehlertext' => '', 'auftrag_zeit' => $jetzt, 'fertig' => $jetzt, 'von' => mb_substr($name, 0, 80),
             'kim' => (string)json_encode($d, JSON_UNESCAPED_UNICODE), 'verlauf' => self::vermerk($f, $name, 'Per KIM an das Clientmodul übergeben')]);
+    }
+
+    /** Abgebrochener Versand (Server neu gestartet, Absturz): nie von selbst noch einmal, sondern als ungeklärt zeigen. */
+    public static function abgleichen(int $jetzt): void {
+        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE weg = 'kim' AND status = 'wartet' AND auftrag_zeit < " . ($jetzt - self::HAENGT))->fetchAll() as $f) self::schreiben((int)$f['id'], ['status' => 'fehler', 'stand' => '', 'grund' => 'KIMUNKLAR',
+            'fertig' => $jetzt, 'fehlertext' => 'Praxisherz wurde beim Senden unterbrochen. Ob die Nachricht hinausging, ist ungeklärt.', 'verlauf' => self::vermerk($f, '', 'KIM: Ausgang ungeklärt')]);
     }
 
     public const RUECK_TAGE = 30;                  // so lange wird zu einer gesendeten Nachricht auf eine Unzustellbar-Meldung geachtet
@@ -168,7 +231,7 @@ final class Kim {
     /** Gescheiterten Versand zurück zu den Entwürfen. */
     public static function nochmal(int $id, string $wer): void {
         $f = Faxen::eins($id) ?? throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-        if ($f['weg'] !== 'kim' || $f['status'] !== 'fehler' || !is_file(Faxen::pfad($f))) throw new \InvalidArgumentException('Dieser Eintrag lässt sich nicht erneut senden.');
+        if ($f['weg'] !== 'kim' || $f['status'] !== 'fehler' || (!self::nurText($f) && !is_file(Faxen::pfad($f)))) throw new \InvalidArgumentException('Dieser Eintrag lässt sich nicht erneut senden.');
         self::schreiben($id, ['status' => 'entwurf', 'stand' => '', 'grund' => '', 'fehlertext' => '', 'verlauf' => self::vermerk($f, $wer, 'Zurück zu den Entwürfen')]);
     }
 }

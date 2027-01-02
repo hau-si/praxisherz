@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.11
+
+- **KIM:** Knopf „Testnachricht an mich selbst“ unter Einrichtung → Verbindungen → KIM. Er schickt einen festen Text an die eigene KIM-Adresse und zeigt das Ergebnis neben „Empfangen“ an.
+- Anleitung „Dokumente“: eine KIM-Nachricht ohne Dokument schreiben. Anleitung „Verbindungen“: Testnachricht per KIM.
+- Nur mit einem nachgebauten Clientmodul geprüft, nicht an einem echten und nicht auf der VM.
+
 ## 0.22.4-beta.10
 
 - Neue Anleitung „KIM-Filter: T2med umstellen“ mit Tabelle der alten und neuen Werte, Prüfliste und Rückweg.

@@ -69,6 +69,33 @@ class Eingaben(unittest.TestCase):
         with mock.patch.object(postfach, 'verbinden', return_value=v), self.assertRaises(postfach.Fehler):
             postfach.pruefen(postfach.setzen(None, {**MAIL, 'ordner': 'Fehlt'}))
 
+    def test_testnachricht_an_sich_selbst(self):
+        """Gegen ein nachgebautes Clientmodul: an die eigene Adresse, mit dem Benutzernamen zum Senden; jede Ablehnung nennt den Grund."""
+        import threading
+        sys.path.insert(0, str(ROOT / 'modules/dokumente/tests'))
+        import test_postabruf as t
+        with t.Server(('127.0.0.1', 0), t.Smtp) as server:
+            server.box, server.tls = {}, None
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            p = postfach.setzen(None, {**KIM, 'host': '127.0.0.1', 'sicher': 'ohne', 'smtp_port': str(server.server_address[1]),
+                                       'smtp_fachdienst': 'smtp.beispiel.kim.telematik:465'})
+            try:
+                self.assertIn('praxis.beispiel@kv.dox.kim.telematik', postfach.testnachricht(p))
+                box = server.box
+                self.assertEqual((box['zahl'], box['nutzer']), (1, 'praxis.beispiel@kv.dox.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1'))
+                self.assertIn('praxis.beispiel@kv.dox.kim.telematik', box['an'])
+                self.assertIn(b'X-KIM-Dienstkennung: KIM-Mail;Default;V1.0', box['nachricht'])
+                for art, wort in (('anmeldung', 'Anmeldung zum Senden'), ('empfaenger', 'eigene KIM-Adresse'), ('abbruch', 'brach beim Senden ab')):
+                    box['ablehnen'] = art
+                    with self.assertRaisesRegex(postfach.Fehler, wort):
+                        postfach.testnachricht(p)
+            finally:
+                server.shutdown()
+        with self.assertRaisesRegex(postfach.Fehler, 'nicht erreichbar'):
+            postfach.testnachricht(p)
+        with self.assertRaisesRegex(postfach.Fehler, 'SMTP-Port'):
+            postfach.testnachricht(postfach.setzen(None, KIM))
+
     def test_verbindung_wie_im_abruf(self):
         """Die Basis prüft genauso, wie das Modul Dokumente abruft (eigene Kopie, weil Module nichts aus core/lib laden)."""
         a, b = funktionen(ROOT / 'core/lib/praxisherz/postfach.py'), funktionen(ROOT / 'modules/dokumente/lib/postabruf.py')

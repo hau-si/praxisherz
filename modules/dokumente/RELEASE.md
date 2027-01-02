@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.4
+
+- **KIM-Nachricht nur mit Text schreiben:** im Ausgang über den Stift neben dem „+“, sobald ein KIM-Postfach eingerichtet ist. Zum Senden braucht es dort den SMTP-Port und den Mailserver für den Versand.
+- **KIM-Adressen merken:** Eine neue Adresse lässt sich beim Senden mit Namen ins Verzeichnis (feste Nummern) aufnehmen und danach mit dem Namen wählen.
+- Jede KIM-Nachricht geht genau einmal hinaus, auch bei Doppelklick oder an zwei PCs. Bricht das Senden ab, steht der Eintrag als „Ausgang ungeklärt“ da, und Praxisherz fragt vor dem zweiten Mal.
+- Bei einer falschen KIM-Adresse bleiben Betreff und Text erhalten.
+- Nur mit Tests und einem nachgebauten Clientmodul geprüft, nicht an einem echten KIM-Clientmodul und nicht auf der VM.
+
 ## 0.1.2-beta.3
 
 - **Alle Anhänge aus KIM:** Jeder Anhang einer KIM-Nachricht wird ein eigenes Dokument, auch Word, TIFF und Text. Das Original lässt sich am Dokument herunterladen. Altes Word (.doc), Excel und ZIP kommen als Deckblatt mit Original. Nach vollständiger Übernahme wird die Nachricht gelöscht, das KIM-Postfach füllt sich nicht mehr.

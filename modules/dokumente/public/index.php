@@ -414,7 +414,7 @@ try {
             'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-bon', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'post-filter', 'post-filter-rechner', 'post-filter-geben', 'regel-speichern', 'regel-loeschen', 'lernen', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg', 'frist', 'frist-ohne', 'frist-beantwortet', 'mitteilen', 'mitteilen-zurueck', 'mitteilen-bogen', 'mitteilen-geklaert' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'kim-antwort', 'kim-antwort-zurueck', 'kim-antwort-nochmal', 'kim-antwort-weg', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-neu', 'kim-nochmal', 'kim-antwort', 'kim-antwort-zurueck', 'kim-antwort-nochmal', 'kim-antwort-weg', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -759,11 +759,19 @@ try {
                     $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name'], [], false, '', $mail ? 'mail' : 'fax', $patient);
                     Dokumente::vermerken($id, $wer['name'], $mail ? 'Als E-Mail an den Patienten in den Ausgang gelegt' : 'Als Fax-Entwurf in den Ausgang gelegt');
                     dk_weiter($base . '/ausgang?id=' . $fax, $mail ? 'pp-entwurf' : 'fax-entwurf');
+                case 'kim-neu':
                 case 'kim-senden':
-                    Kim::setzen($id, $_POST, $wer['name']);
-                    if (($_POST['nur'] ?? '') === 'speichern') dk_weiter($base . '/ausgang?id=' . $id, 'gespeichert');
+                    if ($aktion === 'kim-neu') {
+                        [$id, $neu, $fehler] = Kim::neu($_POST, $text('schluessel'), $wer['name']);
+                        if ($fehler !== '') dk_weiter($base . '/ausgang?id=' . $id, '', $fehler);
+                        if (!$neu) dk_weiter($base . '/ausgang?id=' . $id, '');                // zweiter Klick: der erste gilt
+                    }
+                    $zurueck = $dieser = $base . '/ausgang?id=' . $id;
+                    if ($aktion === 'kim-senden') Kim::setzen($id, $_POST, $wer['name']);
+                    $buch = Kim::insVerzeichnis(Kim::daten((array)Faxen::eins($id))['an'], $text('buchname')) ? '-buch' : '';
+                    if (($_POST['nur'] ?? '') === 'speichern') dk_weiter($zurueck, $buch !== '' ? 'kim-gespeichert-buch' : 'gespeichert');
                     Kim::senden($id, $k, $wer, (string)($k->praxis()['name'] ?? ''));
-                    dk_weiter($base . '/ausgang?bereich=gesendet&id=' . $id, 'kim-gesendet');
+                    dk_weiter($base . '/ausgang?bereich=gesendet&id=' . $id, 'kim-gesendet' . $buch);
                 case 'kim-nochmal':
                     Kim::nochmal($id, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');

@@ -1879,6 +1879,17 @@ def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
             if not ok:
                 raise Fehler(text)
             return text
+        if action == 'kim-testnachricht':
+            f = _fach(config, str(req.get('id') or ''))
+            if not f:
+                raise Fehler('Das Postfach gibt es nicht mehr.')
+            try:
+                text = postfach.testnachricht(f)
+            except postfach.Fehler as e:
+                _test_record('kimsenden:' + f['id'], False, str(e))
+                raise
+            _test_record('kimsenden:' + f['id'], True, text)
+            return text
         neu = copy.deepcopy(config)                    # eine abgelehnte Eingabe ändert nichts
         konto = fach = ''
         if action == 'mail-adresse':
@@ -2038,7 +2049,7 @@ def dispatch(config: dict, req: dict) -> str:
         view(config)
         return 'Medikamente und Impfungen aus der Akte: gespeichert.'
     if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt',
-                  'postfach-pruefen', 'postfach-zertifikat'):
+                  'postfach-pruefen', 'postfach-zertifikat', 'kim-testnachricht'):
         return _post_dispatch(config, action, d, req)
     if action == 'gmail':
         set_gmail(config, d)

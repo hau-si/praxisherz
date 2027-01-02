@@ -6,6 +6,9 @@ root-eigenen Konfiguration und in der Verbindungsdatei dieses Moduls (0640), nie
 
 Die Funktionen unter „Verbindung“ stehen wortgleich in modules/dokumente/lib/postabruf.py (ein Test hält sie gleich).
 """
+import email.message
+import email.policy
+import email.utils
 import hashlib
 import hmac
 import imaplib
@@ -13,6 +16,7 @@ import ipaddress
 import poplib
 import re
 import secrets
+import smtplib
 import socket
 import ssl
 
@@ -168,6 +172,59 @@ def pruefen(p: dict) -> str:
         except (OSError, poplib.error_proto, imaplib.IMAP4.error):
             pass
     return f'Empfangen in Ordnung: {zahl} ' + ('Nachricht' if zahl == 1 else 'Nachrichten') + ' im Postfach.'
+
+
+def testnachricht(p: dict) -> str:
+    """KIM-Testnachricht an die eigene Adresse (fester Text). Wirft Fehler; die Anmeldung wie Post::kimSenden im Modul Dokumente."""
+    if p['art'] != 'kim' or not p.get('smtp_port') or not p.get('smtp_fachdienst'):
+        raise Fehler('Zum Senden fehlen der SMTP-Port des Clientmoduls und der Mailserver des Anbieters für den Versand.')
+    host, port, sicher, adresse = p['host'], int(p['smtp_port']), p['sicher'], p['adresse']
+    m = email.message.EmailMessage(policy=email.policy.SMTP)
+    m['From'] = m['To'] = adresse
+    m['Subject'] = 'Testnachricht von Praxisherz'
+    m['Date'] = email.utils.formatdate(localtime=True)
+    m['Message-ID'] = email.utils.make_msgid(domain=adresse.split('@', 1)[1])
+    m['X-KIM-Dienstkennung'] = 'KIM-Mail;Default;V1.0'
+    m.set_content('Diese Testnachricht hat Praxisherz an die eigene KIM-Adresse geschickt. Kommt sie an, funktionieren Senden und Empfangen.\n')
+    roh = m.as_bytes()
+    if sicher == 'ohne':
+        nur_praxisnetz(host, port)
+    abdruck = str(p.get('abdruck') or '')
+    ctx = kontext(abdruck)
+    try:
+        v = smtplib.SMTP_SSL(host, port, timeout=ZEIT, context=ctx) if sicher == 'tls' else smtplib.SMTP(host, port, timeout=ZEIT)
+        if sicher == 'starttls':
+            v.starttls(context=ctx)
+    except ssl.SSLCertVerificationError as e:
+        raise Fehler('Das Zertifikat am SMTP-Port ist nicht bestätigt. Bitte zuerst „Verbindung prüfen“ und das Zertifikat bestätigen.') from e
+    except (OSError, smtplib.SMTPException) as e:
+        raise Fehler('Das KIM-Clientmodul ist zum Senden nicht erreichbar (Adresse, SMTP-Port und Verschlüsselung prüfen).') from e
+    gesendet = False
+    try:
+        if sicher != 'ohne':
+            abdruck_pruefen(v.sock, abdruck)
+        try:
+            v.login('#'.join((adresse, p['smtp_fachdienst'], p['mandant'], p['client'], p['platz'])), str(p.get('passwort') or ''))
+        except smtplib.SMTPNotSupportedError:
+            pass                                   # Clientmodul ohne Anmeldung am SMTP-Port
+        v.sendmail(adresse, [adresse], roh)
+        gesendet = True
+    except Zertifikat as e:
+        raise Fehler('Das Clientmodul zeigt am SMTP-Port ein anderes Zertifikat als beim Empfangen. Bitte beim IT-Dienstleister nachfragen.') from e
+    except smtplib.SMTPAuthenticationError as e:
+        raise Fehler('Die Anmeldung zum Senden wurde abgelehnt (Mailserver des Anbieters für den Versand, Mandant, Client und Arbeitsplatz prüfen).') from e
+    except smtplib.SMTPRecipientsRefused as e:
+        raise Fehler('Das Clientmodul lehnt die eigene KIM-Adresse als Empfänger ab. Bitte die KIM-Adresse der Praxis prüfen.') from e
+    except smtplib.SMTPResponseException as e:
+        raise Fehler(f'Das KIM-Clientmodul hat die Testnachricht abgelehnt (Meldung {e.smtp_code}).') from e
+    except (OSError, smtplib.SMTPException) as e:
+        raise Fehler('Die Verbindung zum KIM-Clientmodul brach beim Senden ab.') from e
+    finally:
+        try:
+            v.quit() if gesendet else v.close()
+        except (OSError, smtplib.SMTPException):
+            pass
+    return f'Testnachricht an {adresse} übergeben. Sie sollte in wenigen Minuten ankommen.'
 
 
 # ---- Verbindung (wortgleich mit modules/dokumente/lib/postabruf.py) -------------------------------------------------

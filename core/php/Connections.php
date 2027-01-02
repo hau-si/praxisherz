@@ -521,7 +521,7 @@ final class Connections {
 
     /** Postfach entfernen, prüfen oder sein Zertifikat bestätigen ('' = vergessen). */
     public function postfach(string $was, string $id, string $abdruck = ''): void {
-        if (!in_array($was, ['postfach-entfernen', 'postfach-offen-erledigt', 'postfach-pruefen', 'postfach-zertifikat'], true) || !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Das Postfach gibt es nicht mehr. Bitte die Seite neu laden.', 422);
+        if (!in_array($was, ['postfach-entfernen', 'postfach-offen-erledigt', 'postfach-pruefen', 'postfach-zertifikat', 'kim-testnachricht'], true) || !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Das Postfach gibt es nicht mehr. Bitte die Seite neu laden.', 422);
         if ($abdruck !== '' && !preg_match('/^[0-9a-f]{64}$/D', $abdruck)) throw new Problem('Abdruck des Zertifikats ungültig.', 422);
         $this->write(['action' => $was, 'id' => $id] + ($was === 'postfach-zertifikat' ? ['abdruck' => $abdruck] : []));
     }

@@ -30,6 +30,8 @@ Klicken Sie auf [[Testnachricht senden]] und sehen Sie in Ihrem Postfach nach.
 
 > Danach: Die Kachel „E-Mail“ ist grün, und die Testnachricht ist angekommen.
 
+> Tipp: Bei KIM heißt der Knopf [[Testnachricht an mich selbst]]. Er erscheint, sobald das Senden per KIM eingetragen ist. Die Nachricht geht an Ihre eigene KIM-Adresse und steht nach einigen Minuten im Telefon bei den Anliegen. Ruft T2med dasselbe Postfach ab, kann sie auch dort landen.
+
 > Klappt nicht: Bleibt die Zeile rot, obwohl das Passwort stimmt? Oft verlangt das Postfach ein eigenes App-Passwort, oder der Anbieter muss den Versand über andere Programme erst freischalten. Das ändern Sie dort im Kundenkonto.
 
 ## SMS verschicken {#sms}

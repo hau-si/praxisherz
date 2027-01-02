@@ -4663,7 +4663,7 @@ final class Web {
         $teil = in_array($a, ['pruefen', 'entfernen'], true) ? $r->field($a === 'pruefen' ? 'art' : 'was', 20) : $a;
         return match (true) {
             in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl'], true) => 'mail',
-            in_array($teil, ['kim', 'postfach-entfernen', 'postfach-pruefen'], true) => 'kim',
+            in_array($teil, ['kim', 'kim-testnachricht', 'postfach-entfernen', 'postfach-pruefen'], true) => 'kim',
             $teil === 'postfach-zertifikat' => $r->field('v', 5) === 'mail' ? 'mail' : 'kim',
             in_array($teil, ['sms', 'testsms', 'sms-geraet', 'sms-stick'], true) => 'sms',
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
@@ -5050,6 +5050,7 @@ final class Web {
                 case 'postfach-entfernen': $c->postfach('postfach-entfernen', $f('id', 8)); $what = 'postfach entfernt'; break;
                 case 'postfach-offen-erledigt': $c->postfach('postfach-offen-erledigt', $f('id', 8)); $what = 'hinweis zum postfach erledigt'; break;
                 case 'postfach-pruefen': $c->postfach('postfach-pruefen', $f('id', 8)); $what = 'postfach pruefen'; break;
+                case 'kim-testnachricht': $c->postfach('kim-testnachricht', $f('id', 8)); $what = 'kim testnachricht'; break;
                 case 'postfach-zertifikat': $c->postfach('postfach-zertifikat', $f('id', 8), $f('abdruck', 64)); $what = 'postfach zertifikat'; break;
                 case 'mail-wahl':
                     $c->saveMailWahl($f('system', 8), is_array($r->post['modul'] ?? null) ? array_map(fn($x) => is_string($x) ? $x : '', $r->post['modul']) : []);

@@ -194,10 +194,11 @@ final class MailSeite {
             $fid = (string)$f['id'];
             $kaputt = !empty($f['an']) && $this->kaputt('postfach:' . $fid);
             $o .= '<details class="fold" id="kim-' . V::h($fid) . '"' . ($kaputt || count($alle) === 1 || $offen === $fid ? ' open' : '') . '><summary><h3>' . V::h((string)$f['adresse'])
-                . ' <span class="tag ' . (empty($f['an']) ? '">aus' : ($kaputt ? 'err">Fehler' : 'ok">✓ Empfangen')) . '</span>' . ((int)($f['smtp_port'] ?? 0) > 0 ? ' <span class="tag ok">✓ Senden</span>' : '') . '</h3></summary>'
+                . ' <span class="tag ' . (empty($f['an']) ? '">aus' : ($kaputt ? 'err">Fehler' : 'ok">✓ Empfangen')) . '</span>' . ((int)($f['smtp_port'] ?? 0) > 0 ? ($this->kaputt('kimsenden:' . $fid) ? ' <span class="tag err">Senden: Fehler</span>' : ' <span class="tag ok">✓ Senden</span>') : '') . '</h3></summary>'
                 . '<div class="verb-block">' . $this->kimFormular($f) . '<div class="actions">' . $this->form('postfach-pruefen', ['id' => $fid], '<button>Verbindung prüfen</button>') . ' '
+                . ((int)($f['smtp_port'] ?? 0) > 0 ? $this->form('kim-testnachricht', ['id' => $fid], '<button title="Schickt eine Testnachricht an ' . V::h((string)$f['adresse']) . '">Testnachricht an mich selbst</button>') . ' ' : '')
                 . $this->form('postfach-entfernen', ['id' => $fid], '<button class="danger" data-loeschen="KIM-Konto entfernen?">Entfernen</button>') . '</div></div>'
-                . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . $this->zertifikat($f) . $this->weiter($fid) . '</details>';
+                . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . ((int)($f['smtp_port'] ?? 0) > 0 ? $this->pruefzeile('Senden', 'kimsenden:' . $fid) : '') . $this->zertifikat($f) . $this->weiter($fid) . '</details>';
         }
         return $o . '<details class="fold" id="kim-neu"' . (!$alle || $offen === 'neu' ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KIM-Adresse hinzufügen</h3></summary>' . $this->kimFormular(null) . '</details></section>';
     }
@@ -219,7 +220,7 @@ final class MailSeite {
             . '<details class="fold" id="kim-senden"' . ((int)$w('smtp_port', '0') > 0 ? ' open' : '') . '><summary><h4>Senden per KIM (freiwillig)</h4></summary><div class="form-zwei">'
             . V::input('smtp_port', 'SMTP-Port des Clientmoduls', 'number', (int)$w('smtp_port', '0') > 0 ? $w('smtp_port') : '', 'min="1" max="65535" placeholder="leer = nicht senden"')
             . $text('smtp_fachdienst', 'Mailserver des Anbieters für den Versand mit Port', 'Server:Port', 120, '') . '</div>'
-            . '<p class="muted">Mit beiden Angaben gibt es in Dokumente → Ausgang den Weg „Per KIM“. Der Versand ist noch nicht an einem echten Clientmodul geprüft – bitte zuerst an die eigene KIM-Adresse senden.</p></details>'
+            . '<p class="muted">Mit beiden Angaben gibt es in Dokumente → Ausgang den Weg „Per KIM“. Nach dem Speichern prüfen Sie das Senden mit „Testnachricht an mich selbst“. Sie erscheint im Telefon bei den Anliegen, ohne Telefon im KIM-Postfach.</p></details>'
             . V::checkbox('an', '1', 'Dieses KIM-Konto jede Minute abrufen', $f === null || !empty($f['an']))
             . (!empty($f['passwort_gesetzt']) ? V::checkbox('ohne_passwort', '1', 'Gespeichertes Passwort löschen (ohne Passwort abrufen)', false) : '')
             . ($f ? '' : V::checkbox('alles', '1', 'Auch Nachrichten holen, die jetzt schon im Postfach liegen', false));

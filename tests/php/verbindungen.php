@@ -398,6 +398,7 @@ function test_postfaecher(): void {
     check(str_contains($k, 'id="kim-01020304" open') && str_contains($k, 'AB:AB:AB') && str_contains($k, 'Diesem Zertifikat vertrauen') && str_contains($k, 'value="mail.kv.dox.kim.telematik:995"') && str_contains($k, 'name="ohne_passwort"')
         && str_contains($k, 'id="kim-neu"'), 'KIM-Konto mit Zertifikat zum Bestätigen');
     check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=kim"'), 'Kachel KIM');
+    check(!str_contains($k, 'kim-testnachricht'), 'ohne Angaben zum Senden keine Testnachricht');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'postfach-zertifikat', 'v' => 'kim', 'id' => '01020304', 'abdruck' => str_repeat('ab', 32)]);
     check($r->header('Location') === '/verwaltung/verbindungen?v=kim&a=01020304' && req_v($env) === ['action' => 'postfach-zertifikat', 'id' => '01020304', 'abdruck' => str_repeat('ab', 32)], 'Zertifikat bestätigen');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'kim', 'id' => '01020304', 'an' => '1', 'passwort' => ' x '] + array_intersect_key($kim, array_flip(['adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz'])));
@@ -414,6 +415,19 @@ function test_postfaecher(): void {
 }
 
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
+function test_kim_testnachricht(): void {
+    $kim = ['id' => '01020304', 'art' => 'kim', 'name' => 'KIM', 'an' => true, 'adresse' => 'praxis@beispiel.kim.telematik', 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => '', 'nutzer' => 'x',
+        'ordner' => 'INBOX', 'fachdienst' => 'mail.beispiel.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1', 'smtp_port' => 465, 'smtp_fachdienst' => 'mail.beispiel.kim.telematik:465', 'passwort_gesetzt' => true];
+    [$env, $c] = con_env(['postfaecher' => [$kim], 'tests' => ['kimsenden:01020304' => ['ok' => false, 'meldung' => 'Anmeldung abgelehnt', 'zeit' => 1764000000]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $k = $b->get('/verwaltung/verbindungen?v=kim')->body;
+    check(str_contains($k, 'Testnachricht an mich selbst</button>') && str_contains($k, 'Senden: Fehler') && str_contains($k, 'Anmeldung abgelehnt'), 'Knopf und letztes Ergebnis');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'kim-testnachricht', 'id' => '01020304']);
+    check(str_starts_with((string)$r->header('Location'), '/verwaltung/verbindungen?v=kim') && req_v($env) === ['action' => 'kim-testnachricht', 'id' => '01020304'], 'Auftrag ohne Adresse und ohne Text');
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'kim-testnachricht', 'id' => 'x'])->status === 422, 'falsche Kennung abgelehnt');
+}
+
 function test_versand_fehler(): void {
     [$env, $c] = con_env(['mail' => ['art' => 'gmail', 'client_id' => '1234567890-abc.apps.googleusercontent.com', 'absender' => 'praxis@gmail.example', 'secret_gesetzt' => true, 'verbunden' => true]]);
     check($c->versandFehler() === [], 'ohne Stand-Datei kein Fehler');

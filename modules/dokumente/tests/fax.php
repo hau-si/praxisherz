@@ -360,6 +360,54 @@ Speicher::pdo()->exec("UPDATE faxe SET status = 'gesendet', grund = '', auftrag_
 Speicher::pdo()->prepare("UPDATE faxe SET status = 'gesendet', auftrag_zeit = ?, kim = ? WHERE id = ?")->execute([time() - 50, json_encode(['an' => 'wb-1@heim.kim.telematik', 'kennung' => '<zwei@beispiel.kim.telematik>']), $kf2]);
 check(Kim::unzustellbar(['kennung' => '', 'an' => 'WB-1@heim.kim.telematik', 'code' => '5.2.2'], time()) === 2 && str_contains((string)Faxen::eins($kf2)['fehlertext'], 'nicht, welche es war') && Kim::kennungen() === [], 'mehrere möglich: alle rot');
 Kim::nochmal($kf2, 'Anna Muster');
+// ---- KIM-Nachricht nur mit Text: schreiben, senden, ins Verzeichnis, genau einmal ---------------------------------------
+$antworte = static function (string $py) use ($stub): void { file_put_contents($stub, "import json, sys, os\na = json.load(sys.stdin)\nopen(sys.argv[1], 'w').write(json.dumps(a))\n$py\n"); };
+$antworte("print(json.dumps({'ok': True, 'kennung': '<text@beispiel.kim.telematik>'}))");
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['kim' => 'neu'], $k);
+check(str_contains($seite, 'value="kim-neu"') && str_contains($seite, 'name="schluessel"') && str_contains($seite, 'name="buchname"') && str_contains($seite, 'name="text" rows="14"') && str_contains($seite, 'Per KIM senden</button>')
+    && !str_contains($seite, 'data-dk-stand=') && str_contains($seite, 'href="/dokumente/ausgang?kim=neu"'), 'Seite zum Schreiben, lädt sich nicht von selbst neu');
+$s1 = bin2hex(random_bytes(16));
+[$kt, $neu, $fehler] = Kim::neu(['an' => 'dr.neu@praxis.kim.telematik', 'betreff' => 'Kurze Frage', 'text' => "Guten Tag,\nbitte um Rückruf.", 'buchname' => 'Praxis Neu'], $s1, 'Anna Muster');
+check($neu && $fehler === '' && Faxen::eins($kt)['weg'] === 'kim' && Faxen::eins($kt)['name'] === 'Praxis Neu' && (int)Faxen::eins($kt)['seiten'] === 0, 'Textnachricht als Entwurf');
+check(array_slice(Kim::neu(['an' => 'x@y.kim.telematik', 'text' => 'zweimal'], $s1, 'Anna Muster'), 0, 2) === [$kt, false] && str_contains(Kim::daten(Faxen::eins($kt))['text'], 'Rückruf'), 'doppelter Klick: derselbe Eintrag, unverändert');
+check(str_contains(wirft(fn() => PraxisherzDokumente\Patientenpost::wegSetzen($kt, 'fax', 'Anna Muster'), 'Text per Fax'), 'nur per KIM'), 'ohne Dokument nie auf Fax');
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['id' => (string)$kt], $k);
+check(str_contains($seite, 'value="kim-senden"') && !str_contains($seite, 'name="weg"') && str_contains($seite, "Nur\u{a0}Text") && str_contains($seite, 'bitte um Rückruf.'), 'Entwurf: Formular ohne Umschalter');
+Kim::setzen($kt, ['an' => 'Praxis Neu', 'betreff' => 'Kurze Frage', 'text' => 'Bitte um Rückruf.'], 'Anna Muster');
+check(Kim::daten(Faxen::eins($kt))['an'] === 'dr.neu@praxis.kim.telematik', 'Name gilt schon, bevor das Verzeichnis den Eintrag hat');
+Kim::senden($kt, $k, $anna, 'Praxis Beispiel');
+$ka = json_decode((string)file_get_contents("$dir/kim-auftrag.json"), true);
+check($ka['datei'] === '' && $ka['an'] === 'dr.neu@praxis.kim.telematik' && $ka['betreff'] === 'Kurze Frage' && $ka['text'] === 'Bitte um Rückruf.' && Faxen::eins($kt)['status'] === 'gesendet', 'gesendet ohne Datei');
+check(str_contains(wirft(fn() => Kim::senden($kt, $k, $anna), 'noch einmal'), 'schon gesendet'), 'nie zweimal');
+check(str_contains(PraxisherzDokumente\FaxAnsicht::ausgang('', ['bereich' => 'gesendet', 'id' => (string)$kt], $k), 'Bitte um Rückruf.'), 'gesendeter Text bleibt lesbar');
+// Falsche Adresse: nichts Geschriebenes geht verloren; leerer Text wird nicht gesendet
+[$kx, , $fehler] = Kim::neu(['an' => 'heim@example.org', 'betreff' => '', 'text' => 'Langer Text'], bin2hex(random_bytes(16)), 'Anna Muster');
+check(str_contains($fehler, 'keine KIM-Adresse') && Kim::daten(Faxen::eins($kx))['text'] === 'Langer Text', 'Text bleibt als Entwurf');
+Kim::setzen($kx, ['an' => 'dr.neu@praxis.kim.telematik', 'text' => ''], 'Anna Muster');
+check(str_contains(wirft(fn() => Kim::senden($kx, $k, $anna), 'ohne Text'), 'Text schreiben') && Faxen::eins($kx)['status'] === 'entwurf', 'ohne Text kein Versand');
+// Ungeklärter Ausgang: eigener Stand, erneut nur mit Rückfrage; abgebrochener Versand ebenso
+Kim::setzen($kx, ['an' => 'dr.neu@praxis.kim.telematik', 'text' => 'Noch ein Text'], 'Anna Muster');
+$antworte("print(json.dumps({'ok': False, 'unklar': True, 'fehler': 'Ob sie hinausging, ist ungeklärt.'}))");
+wirft(fn() => Kim::senden($kx, $k, $anna), 'ungeklärt');
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['id' => (string)$kx], $k);
+check(Faxen::eins($kx)['grund'] === 'KIMUNKLAR' && str_contains($seite, 'Ausgang ungeklärt') && str_contains($seite, 'data-frage="Beim Empfänger nachgefragt?'), 'ungeklärt: Rückfrage vor dem zweiten Mal');
+Kim::nochmal($kx, 'Anna Muster');
+Speicher::pdo()->exec("UPDATE faxe SET status = 'wartet', stand = 'kim', auftrag_zeit = " . (time() - 60) . " WHERE id = $kx");
+Faxen::abgleichen();
+check(Faxen::eins($kx)['status'] === 'wartet' && str_contains(wirft(fn() => Faxen::loeschen($kx), 'löschen'), 'KIM-Nachricht wird gerade'), 'läuft noch');
+Faxen::abgleichen(time() + 700);
+check(Faxen::eins($kx)['grund'] === 'KIMUNKLAR', 'abgebrochener Versand: ungeklärt, nie von selbst wiederholt');
+// Verzeichnis: neue Adresse mit Namen wird gemeldet, bekannte oder namenlose nicht
+check(!Kim::insVerzeichnis('wb-1@heim.kim.telematik', 'Anderer Name') && !Kim::insVerzeichnis('dr.neu@praxis.kim.telematik', ' '), 'bekannte Adresse oder ohne Namen: keine Meldung');
+$altMeldungen = PraxisherzPatienten::$meldungen;
+@mkdir("$dir/kim-meldungen");
+PraxisherzPatienten::$meldungen = "$dir/kim-meldungen";
+check(Kim::insVerzeichnis('dr.neu@praxis.kim.telematik', 'Praxis Neu'), 'neue Adresse gemeldet');
+$fest = json_decode((string)file_get_contents((glob("$dir/kim-meldungen/*.json") ?: [''])[0]), true)['fest'] ?? [];
+check($fest === ['name' => 'Praxis Neu', 'kim' => 'dr.neu@praxis.kim.telematik'], 'Meldung: nur Name und KIM-Adresse');
+PraxisherzPatienten::$meldungen = $altMeldungen;
+foreach ([$kt, $kx] as $x) Faxen::loeschen($x);
 PraxisherzDokumente\Patientenpost::wegSetzen($kf2, 'fax', 'Anna Muster');
 check(Faxen::eins($kf2)['weg'] === 'fax', 'Weg zurück auf Fax');
 Post::$programm = null;

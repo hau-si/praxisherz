@@ -312,6 +312,7 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - KIM-Filter (`KimFilter`, `lib/kimfilter.py`, ab Werk aus): verbirgt vor T2med nur, was der Abruf übernimmt; im Zweifel bekommt T2med die Nachricht, außer bei Schadsoftware und nicht Entschlüsseltem. Abruf, Senden und Filter teilen sich die Sperre des KIM-Kontos.
   Übernommenes bleibt `KimFilter::BEHALTEN` liegen; beim Ausschalten erst löschen, dann T2med umstellen. „An T2med geben“ bleibt eine Ausnahme ganz unten in „Mehr“, nie ein sichtbarer Knopf.
 - KIM-Texte und Antworten (`KimAustausch`, im Telefon `Kim`): Der Empfänger steht nie im Auftrag, gesendet wird genau einmal. Nie per E-Mail oder SMS an den Absender, der Absender ist nie ein Patient.
+  Im Ausgang (`Kim`) steht ein Eintrag vor dem Senden auf „wartet“; Abgebrochenes ist „ungeklärt“ und geht nur nach Rückfrage noch einmal hinaus. Quelle `kimtext` hat keine Datei und 0 Seiten.
 - E-Mail: `Anliegen` übergibt ans Telefon, `Spamfilter` speichert nur Prüfwerte, `Virenscan` prüft alle Anhänge einer Nachricht zusammen, PDFs nur über `Verarbeitung::sauber` ausliefern. Nie eine Meldung verwerfen, nach der die andere Seite etwas löscht.
 - Zusammenfassung nur über `Dokumente::zusammenfassungSpeichern`; vor Änderungen von Hand `Ki::vorHand`.
 - Dateien in `dateien/`, `ausgang/`, `mailanhang/`, `anliegen/` nur ersetzen (neu schreiben, umbenennen), nie überschreiben. Neue Tabelle mit Verweis auf ein Dokument ⇒ Bedingung in `Dokumente::aufraeumen`.

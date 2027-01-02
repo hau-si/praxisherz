@@ -22,7 +22,7 @@ final class Faxen {
     public const VERLOREN_NACH = 900;              // Auftrag ist weder in der Warteschlange noch als Bericht da
     /** Vorwahlen hinter der 0, die nie angewählt werden (teure Sonderrufnummern, Auskunft). Gleiche Liste: FAX_GESPERRT in telefon/lib/anlage.py. */
     public const GESPERRT = ['900', '137', '138', '118', '19'];
-    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang',
+    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang', 'kimtext' => 'KIM-Nachricht',
         'patientordner' => 'Aus dem Ordner „Patienten-Ausgang“'];
     /** Ergebnis des Fax-Dienstes in Alltagssprache. */
     public const GRUND = ['OK' => 'gesendet', 'BUSY' => 'besetzt', 'BELEGT' => 'Leitung der Praxis belegt', 'NOANSWER' => 'niemand hat abgenommen', 'CONGESTION' => 'Netz überlastet oder Nummer nicht erreichbar',
@@ -739,7 +739,7 @@ final class Faxen {
     /** $nurGescheitert: Knopf „Fax verwerfen“ am Dokument. */
     public static function loeschen(int $id, bool $nurGescheitert = false): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if ($f['status'] === 'wartet') throw new \InvalidArgumentException($f['weg'] === 'mail' ? 'Die E-Mail wird gerade verschickt. Bitte kurz warten.' : 'Das Fax ist unterwegs. Bitte erst abbrechen.');
+        if ($f['status'] === 'wartet') throw new \InvalidArgumentException($f['weg'] === 'mail' ? 'Die E-Mail wird gerade verschickt. Bitte kurz warten.' : ($f['weg'] === 'kim' ? 'Die KIM-Nachricht wird gerade gesendet. Bitte kurz warten.' : 'Das Fax ist unterwegs. Bitte erst abbrechen.'));
         if ($nurGescheitert && !in_array($f['status'], ['fehler', 'abgebrochen'], true)) throw new \InvalidArgumentException('Dieses Fax ist inzwischen angekommen.');
         if (self::akteOffen($f)) throw new \InvalidArgumentException($f['akte_stand'] === 'hand' ? 'Diese Antwort ist noch nicht in der Akte. Bitte zuerst am Dokument „Antwort in die Akte“ oder „Nicht in die Akte“ wählen.'
             : 'Diese Antwort wird gerade in die Akte geschrieben. Bitte kurz warten.');
@@ -780,6 +780,7 @@ final class Faxen {
         if (!$sperre || !flock($sperre, LOCK_EX | LOCK_NB)) return 0;
         try {
             $n = self::abgleichenGesperrt($jetzt ?? time());
+            Kim::abgleichen($jetzt ?? time());
             self::nachholen();
             return $n;
         } finally { flock($sperre, LOCK_UN); fclose($sperre); }
