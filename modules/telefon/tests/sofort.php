@@ -551,7 +551,9 @@ check(!str_contains($o, 'vorgang-sofort') && str_contains($o, 'bei keinem zugeor
 
 // Keine Namen und Nummern in Adressen der Seite und in den Hinweisen für die Startseite
 $o = $web('/telefon/?bereich=neu', 'anna', 'vorgaenge,waehlen')[2];
-check(preg_match('/(href|action)="[^"]*(Mustermann|Probe|0170|1234567)/', $o) === 0, 'keine Patientendaten in Adressen');
+// Zufällige Kennungen (hex) können „0170“ enthalten: vorher herausnehmen; eine reine Ziffernfolge bleibt stehen
+$ohne = (string)preg_replace('/(?<![0-9a-z])(?=[0-9]*[a-f])[0-9a-f]{12,}(?![0-9a-z])/', 'x', $o);
+check(preg_match('/(href|action)="[^"]*(Mustermann|Probe|0170|1234567)/', $ohne) === 0, 'keine Patientendaten in Adressen');
 $o = $web('/telefon/hinweise?team=1', 'dra', 'ruecksprache,vorgaenge')[2];
 check(!preg_match('/Mustermann|Probe|1234567|7654321/', $o), 'keine Patientendaten auf der Startseite: ' . $o);
 
