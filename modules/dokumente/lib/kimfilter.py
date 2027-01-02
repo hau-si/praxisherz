@@ -3,8 +3,8 @@
 
 Die Praxissoftware holt ihre KIM-Nachrichten über den Port 11995 (POP3 mit TLS). Die Sitzung läuft live zum Clientmodul; was Praxisherz übernimmt
 (Arztbriefe, je nach Stufe auch freie KIM-Mails), ist für sie nicht vorhanden, alles andere geht unverändert durch. Gelöscht wird nur, was die
-Praxissoftware selbst löscht und mit QUIT abschließt. Port 11465 reicht den Versand (SMTP) Byte für Byte weiter, samt Verschlüsselung und Zertifikat des
-Clientmoduls.
+Praxissoftware selbst löscht und mit QUIT abschließt. Port 11465 reicht den Versand (SMTP) ungelesen weiter: bei TLS mit dem eigenen Zertifikat wie
+beim Abholen, sonst samt Verschlüsselung des Clientmoduls.
 
 Einstellung <daten>/kimfilter.json (schreibt KimFilter.php, ohne Passwörter): {"format":1,"modus":"durchreichen|briefe|alles","quellen":[IP …],
   "konten":[{"id","adresse","host","port","sicher":"tls|starttls|ohne","abdruck","smtp_port","sperre","rest","modus"}],"namen":[freiwillig: Namen und Adressen fürs Zertifikat]}.
@@ -202,6 +202,29 @@ def zertifikat(ordner: Path, namen: list) -> tuple[ssl.SSLContext, str]:
     return laden()
 
 
+def handschlag_grund(e: BaseException) -> str:
+    """Warum kam vor der Anmeldung keine verschlüsselte Verbindung zustande? Nur die Art, für die Oberfläche."""
+    if isinstance(e, TimeoutError):
+        return 'ohne_tls'                                    # wartet auf die Begrüßung im Klartext (keine Verschlüsselung oder STARTTLS)
+    grund = str(getattr(e, 'reason', '') or '').upper() if isinstance(e, ssl.SSLError) else ''
+    if 'ALERT' in grund and ('CERT' in grund or 'UNKNOWN_CA' in grund):
+        return 'zertifikat'
+    if any(w in grund for w in ('WRONG_VERSION_NUMBER', 'HTTP_REQUEST', 'UNKNOWN_PROTOCOL', 'PACKET_LENGTH', 'NOT_SSL')):
+        return 'ohne_tls'
+    if any(w in grund for w in ('PROTOCOL', 'CIPHER', 'HANDSHAKE_FAILURE', 'NO_SUITABLE')):
+        return 'version'
+    return 'abbruch'
+
+
+def tls_zum_clientmodul(sock, konto: dict) -> ssl.SSLSocket:
+    """Verschlüsseln und prüfen, dass es das Clientmodul ist, dem die Praxis unter Einrichtung → Verbindungen vertraut."""
+    neu = kontext(konto['abdruck']).wrap_socket(sock, server_hostname=konto['host'])
+    if konto['abdruck'] and not hmac.compare_digest(hashlib.sha256(neu.getpeercert(True)).hexdigest(), konto['abdruck']):
+        neu.close()
+        raise ServerWeg(ZERTIFIKAT)
+    return neu
+
+
 # ---- Leitungen ---------------------------------------------------------------------------------------------------------
 class Leitung:
     """Ein Socket mit eigenem, begrenztem Puffer."""
@@ -302,9 +325,7 @@ class Oben:
 
     def _tls(self, konto: dict) -> None:
         self.l.sock.settimeout(self.g['verbinden'])
-        self.l.sock = kontext(konto['abdruck']).wrap_socket(self.l.sock, server_hostname=konto['host'])
-        if konto['abdruck'] and not hmac.compare_digest(hashlib.sha256(self.l.sock.getpeercert(True)).hexdigest(), konto['abdruck']):
-            raise ServerWeg(ZERTIFIKAT)
+        self.l.sock = tls_zum_clientmodul(self.l.sock, konto)
 
     def _begruessung(self) -> None:
         if not self.antwort().startswith(b'+OK'):
@@ -428,10 +449,10 @@ class Stand:
 
     def __init__(self, datei: Path, abstand: float):
         self.datei, self.abstand, self.riegel, self.neu, self.zuletzt = datei, abstand, threading.Lock(), True, float('-inf')
-        self.d = {'laeuft_seit': int(time.time()), 'abdruck': '', 'zuletzt': {}, 'abgewiesen': None, 'unbekanntes_konto': 0, 'smtp': 0}
+        self.d = {'laeuft_seit': int(time.time()), 'abdruck': '', 'zuletzt': {}, 'abgewiesen': None, 'unbekanntes_konto': 0, 'smtp': 0, 'handschlag': None}
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
             alt = json.loads(datei.read_text(encoding='utf-8'))
-            self.d.update({k: alt[k] for k in ('zuletzt', 'abgewiesen', 'unbekanntes_konto', 'smtp') if k in alt and isinstance(alt.get('zuletzt'), dict)})
+            self.d.update({k: alt[k] for k in ('zuletzt', 'abgewiesen', 'unbekanntes_konto', 'smtp', 'handschlag') if k in alt and isinstance(alt.get('zuletzt'), dict)})
 
     def setzen(self, **werte) -> None:
         with self.riegel:
@@ -483,6 +504,7 @@ class Sitzung:
         self.oben: Oben | None = None
         self.sperre, self.konto = None, None
         self.zahlen: dict = {}
+        self.begonnen = False                                # T2med hat eine Zeile geschickt: Verschlüsselung und Zertifikat passen
         self.modus, self.rest, self.frei = self.e['modus'], set(), set()     # rest: nur beim Durchreichen verborgen; frei: an die Praxissoftware gegeben
 
     def sag(self, t: bytes) -> None:
@@ -497,6 +519,10 @@ class Sitzung:
         self.sag(b'+OK Praxisherz')
         for _ in range(20):
             z = self.v.zeile(self.g['zeile'], max(0.01, bis - time.monotonic()))
+            if not self.begonnen:
+                self.begonnen = True
+                if self.d.stand.d['handschlag']:
+                    self.d.stand.setzen(handschlag=None)
             k, _, a = z.partition(b' ')
             k = k.upper()
             if k == b'CAPA':
@@ -778,10 +804,14 @@ class Sitzung:
 
 
 def smtp_durchreichen(sock, ziel: dict, g: dict) -> None:
-    """Reine Bytes in beide Richtungen; verschlüsselt wird zwischen Praxissoftware und Clientmodul, hier liest niemand mit."""
-    with socket.create_connection((ziel['host'], ziel['smtp_port']), timeout=g['verbinden']) as oben:
+    """Bytes in beide Richtungen, ungelesen. Spricht das Clientmodul TLS, zeigt der KIM-Filter T2med schon sein eigenes Zertifikat (einer) und
+    verschlüsselt zum Clientmodul neu: T2med merkt sich nur einen Fingerprint für Abholen und Senden. Sonst reicht er die Verschlüsselung unberührt durch."""
+    with contextlib.ExitStack() as zu:
+        oben = zu.enter_context(socket.create_connection((ziel['host'], ziel['smtp_port']), timeout=g['verbinden']))
+        oben.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        if ziel['sicher'] == 'tls':
+            oben = zu.enter_context(tls_zum_clientmodul(oben, ziel))
         for s in (sock, oben):
-            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             s.settimeout(g['stille'])
         gegen = {sock: oben, oben: sock}
         offen = [sock, oben]
@@ -791,8 +821,12 @@ def smtp_durchreichen(sock, ziel: dict, g: dict) -> None:
                 return
             for s in da:
                 d = s.recv(BLOCK)
+                while d and isinstance(s, ssl.SSLSocket) and s.pending():        # schon entschlüsselt: Darauf weckt select nicht noch einmal
+                    d += s.recv(s.pending())
                 if d:
                     gegen[s].sendall(d)
+                elif isinstance(s, ssl.SSLSocket):
+                    return                                   # TLS kennt kein halbes Ende
                 else:
                     offen.remove(s)
                     with contextlib.suppress(OSError):
@@ -961,8 +995,8 @@ class Dienst:
         ip = ipaddress.ip_address(roh.split('%')[0])
         ip = getattr(ip, 'ipv4_mapped', None) or ip
         if ip not in self.e['quellen']:
-            sock.close()
             self.stand.setzen(abgewiesen={'adresse': str(ip), 'zeit': int(time.time())})
+            sock.close()
             return
         with self.riegel:
             darf = sum(self.offen.values()) < self.g['gesamt'] and self.offen.get(ip, 0) < self.g['je_adresse']
@@ -976,12 +1010,17 @@ class Dienst:
         threading.Thread(target=self.einer, args=(art, sock, ip), daemon=True).start()
 
     def einer(self, art: str, sock, ip) -> None:
-        sitzung = None
+        sitzung, unten = None, art == 'pop'                  # unten: Was jetzt scheitert, liegt zwischen T2med und hier
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)   # sonst 40 ms Pause je Antwort
             if art == 'smtp':
                 ziel = next((k for k in self.e['konten'] if k['smtp_port']), None)
                 if ziel:
+                    if ziel['sicher'] == 'tls':
+                        sock.settimeout(self.g['handschlag'])
+                        unten = True
+                        sock = self.ctx.wrap_socket(sock, server_side=True)
+                        unten = False
                     self.stand.setzen(smtp=int(time.time()))
                     smtp_durchreichen(sock, ziel, self.g)
                 return
@@ -989,8 +1028,9 @@ class Dienst:
             sock = self.ctx.wrap_socket(sock, server_side=True)
             sitzung = Sitzung(self, sock)
             sitzung.lauf()
-        except (Ende, OSError, ServerWeg):
-            pass
+        except (Ende, OSError, ServerWeg) as e:
+            if unten and not (sitzung and sitzung.begonnen) and not isinstance(e, ServerWeg):
+                self.stand.setzen(handschlag={'grund': handschlag_grund(e), 'zeit': int(time.time())})
         except Zulang:
             with contextlib.suppress(OSError):
                 sitzung.sag(b'-ERR Zeile zu lang')

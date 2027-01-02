@@ -172,7 +172,7 @@ final class KimFilter {
         return $o === '' ? '' : $o . '/' . basename(Speicher::$data) . '/kimfilter.json';
     }
 
-    /** @return array{laeuft_seit:int,abdruck:string,zuletzt:array<string,array>,abgewiesen:?array,unbekanntes_konto:int,smtp:int} */
+    /** @return array{laeuft_seit:int,abdruck:string,zuletzt:array<string,array>,abgewiesen:?array,unbekanntes_konto:int,smtp:int,handschlag:?array{grund:string,zeit:int}} */
     public static function stand(): array {
         $d = self::standDatei();
         $s = $d !== '' && is_file($d) ? json_decode((string)@file_get_contents($d, false, null, 0, 65536), true) : null;
@@ -184,7 +184,14 @@ final class KimFilter {
         $ab = is_array($s['abgewiesen'] ?? null) ? ['adresse' => self::ip($s['abgewiesen']['adresse'] ?? ''), 'zeit' => $zahl($s['abgewiesen']['zeit'] ?? 0)] : null;
         $abdruck = strtolower(str_replace(':', '', is_string($s['abdruck'] ?? null) ? $s['abdruck'] : ''));
         return ['laeuft_seit' => $zahl($s['laeuft_seit'] ?? 0), 'abdruck' => preg_match('/^[0-9a-f]{64}$/D', $abdruck) ? $abdruck : '', 'zuletzt' => $zuletzt,
-            'abgewiesen' => $ab && $ab['adresse'] !== '' ? $ab : null, 'unbekanntes_konto' => $zahl($s['unbekanntes_konto'] ?? 0), 'smtp' => $zahl($s['smtp'] ?? 0)];
+            'abgewiesen' => $ab && $ab['adresse'] !== '' ? $ab : null, 'unbekanntes_konto' => $zahl($s['unbekanntes_konto'] ?? 0), 'smtp' => $zahl($s['smtp'] ?? 0),
+            'handschlag' => is_array($h = $s['handschlag'] ?? null) && $zahl($h['zeit'] ?? 0) > 0 ? ['grund' => is_string($h['grund'] ?? null) ? $h['grund'] : '', 'zeit' => $zahl($h['zeit'])] : null];
+    }
+
+    /** Das eigene Zertifikat (ohne Schlüssel) zum Herunterladen; '' solange es keins gibt. */
+    public static function zertifikat(): string {
+        $roh = @file_get_contents(Speicher::$data . '/kimfilter/zert.pem', false, null, 0, 20000);
+        return is_string($roh) && preg_match('/-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----/', $roh, $m) ? $m[0] . "\n" : '';
     }
 
     /** @return array<string,int> Postfach → letzter gelungener Abruf durch T2med, der einen Neustart überlebt */

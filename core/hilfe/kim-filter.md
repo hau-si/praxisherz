@@ -90,6 +90,11 @@ Nehmen Sie die Werte von der Seite des KIM-Filters. Ändern Sie nur diese Angabe
 
 Der Benutzername ist oft lang und enthält Zeichen wie „#“ und die Adresse Ihres KIM-Anbieters. Das ist richtig so, ändern Sie daran nichts.
 
+#### Fingerprint in T2med erneuern {#fingerprint}
+T2med kann sich den Fingerprint des Clientmoduls merken. Dann lehnt es Praxisherz zunächst ab und meldet „Connection failed“. Verbinden Sie das Clientmodul in T2med mit den neuen Werten neu, damit T2med den Fingerprint neu einliest. Notieren Sie vorher Benutzername, Passwort und alte Werte.
+
+Gibt es in T2med nur einen Fingerprint für Abholen und Senden? Dann lassen Sie auch das Senden über Praxisherz laufen: Tragen Sie beim KIM-Filter den „SMTP-Port des Clientmoduls“ ein und in T2med bei SMTP den Praxisherz-Server mit Port `11465`. Beide Wege zeigen dann dasselbe Zertifikat.
+
 #### Zertifikat bestätigen
 Fragt T2med, ob es dem Server vertrauen soll, vergleichen Sie die lange Zeichenfolge („Abdruck“, SHA-256) mit der beim KIM-Filter. Ist sie gleich, bestätigen Sie. Das ist nur einmal nötig. Ist sie anders, bestätigen Sie nicht und prüfen die IP-Adresse.
 
@@ -144,6 +149,7 @@ Der Grund steht meist auf der Seite des KIM-Filters.
 |---|---|
 | „T2med war noch nie hier“ | IP-Adresse und Port 11995 in T2med vergleichen, dann die [Firewall prüfen](#firewall). |
 | „Abgewiesen“ und ein Rechner | Ist das Ihr T2med-Rechner? Dann klicken Sie auf [[Diesen Rechner zulassen]] und rufen in T2med noch einmal ab. |
+| „T2med hat … eine Verbindung begonnen, aber nicht zu Ende gebracht“ | Firewall und IP-Adresse stimmen. Der Satz dahinter nennt den Grund: das Zertifikat oder die Einstellung „TLS“ in T2med. |
 | „Das KIM-Clientmodul antwortet nicht“ | Ist der Rechner mit dem Clientmodul an? Steht beim KIM-Postfach darüber auch ein Fehler, liegt es nicht an T2med. |
 | „Das Zertifikat des KIM-Clientmoduls hat sich geändert“ | Unter **Einrichtung → Verbindungen → KIM** das Postfach prüfen und das neue Zertifikat bestätigen. |
 | „… hat die Anmeldung von T2med abgelehnt“ | Siehe [T2med kann sich nicht anmelden](#anmeldung). |
@@ -157,7 +163,8 @@ Der Grund steht meist auf der Seite des KIM-Filters.
 
 Meldet T2med selbst einen Fehler:
 
-- **Zertifikat oder Verschlüsselung:** Steht beim Abholen SSL/TLS? Nimmt T2med das Zertifikat von Praxisherz nicht an und fragt auch nicht danach, geht dieser Weg bei Ihnen nicht. Stellen Sie zurück.
+- **„Connection failed“ oder „keine Verbindung“:** Laden Sie die Seite des KIM-Filters neu. Steht dort weiter „T2med war noch nie hier“ und nichts von „Abgewiesen“, kommt T2med nicht bis zu Praxisherz: IP-Adresse, Port 11995 und [Firewall](#firewall) prüfen.
+- **Zertifikat oder Verschlüsselung:** Steht beim Abholen SSL/TLS? Nimmt T2med das Zertifikat von Praxisherz nicht an, [erneuern Sie den Fingerprint](#fingerprint). Hilft das nicht, klicken Sie beim KIM-Filter auf „Zertifikat herunterladen“ und fragen den T2med-Support, wo es einzutragen ist. Geht das nicht, stellen Sie [zurück](#zurueck).
 - **T2med kann nicht mehr senden:** In T2med steht beim Senden jetzt der Praxisherz-Server. Tragen Sie dort wieder das Clientmodul ein. Geht nur ein gemeinsamer Server, tragen Sie beim KIM-Filter den SMTP-Port ein und in T2med `11465`.
 
 ### T2med kann sich nicht anmelden {#anmeldung}

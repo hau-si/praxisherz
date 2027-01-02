@@ -111,9 +111,16 @@ final class PostAnsicht {
                     : ($t === 0 ? 'T2med war noch nie hier.' : 'T2med war zuletzt ' . dk_h(Ansicht::zeit($t)) . ' da'
                         . ($z === null ? '.' : ': ' . $z['gezeigt'] . ' durchgereicht, ' . $z['verborgen'] . ($z['probe'] ? ' wären zurückgehalten worden.' : ' zurückgehalten.')))) . '</p>';
         }
+        // T2med kam an, aber vor der Anmeldung war Schluss: sonst stünde hier nur „noch nie hier“
+        if ($h = $s['handschlag']) $o .= '<div class="dk-kf-warn"><strong>T2med hat ' . dk_h(Ansicht::zeit($h['zeit'])) . ' eine Verbindung begonnen, aber nicht zu Ende gebracht.</strong> ' . dk_h(match ($h['grund']) {
+            'zertifikat' => 'T2med lehnt das Zertifikat von Praxisherz ab. Meist hat es sich noch den Fingerprint des Clientmoduls gemerkt: In T2med mit den neuen Werten neu verbinden und den Fingerprint mit dem Wert unten vergleichen.',
+            'ohne_tls' => 'T2med sprach unverschlüsselt oder mit STARTTLS. Schalten Sie in T2med bei POP3 „TLS“ (SSL/TLS) ein.',
+            'version' => 'T2med und Praxisherz fanden keine gemeinsame Verschlüsselung. Praxisherz verlangt mindestens TLS 1.2.',
+            default => 'T2med legte ohne Begründung auf. Firewall und IP-Adresse stimmen also. Häufig hat sich T2med noch den Fingerprint des Clientmoduls gemerkt: In T2med mit den neuen Werten neu verbinden.',
+        }) . '</div>';
         if ($s['smtp'] > 0) $o .= '<p>Gesendet hat T2med über Praxisherz zuletzt ' . dk_h(Ansicht::zeit($s['smtp'])) . '.</p>';
         $ab = $s['abgewiesen'];
-        if ($ab && !in_array($ab['adresse'], $e['quellen'], true)) $o .= '<p>Abgewiesen ' . dk_h(Ansicht::zeit($ab['zeit'])) . ': Rechner <code>' . dk_h($ab['adresse']) . '</code>. Lassen Sie ihn nur zu, wenn es ein T2med-Rechner ist.</p>'
+        if ($ab && !in_array($ab['adresse'], $e['quellen'], true)) $o .= '<p>Abgewiesen ' . dk_h(Ansicht::zeit($ab['zeit'])) . ': Rechner <code>' . dk_h($ab['adresse']) . '</code>. T2med meldet dann „keine Verbindung“. Lassen Sie ihn nur zu, wenn es ein T2med-Rechner ist.</p>'
             . Ansicht::form('post-filter-rechner', 0, '<input type="hidden" name="adresse" value="' . dk_h($ab['adresse']) . '"><button class="button secondary" type="submit">Diesen Rechner zulassen</button>');
         elseif (!$e['quellen']) $o .= '<p>Noch kein Rechner zugelassen. Tragen Sie unten die IP-Adresse des T2med-Rechners ein, oder rufen Sie KIM dort einmal ab: Dann erscheint sie hier.</p>';
         if ($s['unbekanntes_konto'] > 0) $o .= '<p><span class="dk-post-fehler">T2med ruft ein KIM-Postfach ab, das Praxisherz nicht kennt</span> (zuletzt ' . dk_h(Ansicht::zeit($s['unbekanntes_konto'])) . '). Es läuft ungefiltert durch. Prüfen Sie, ob die KIM-Adresse in T2med und unter Einrichtung → Verbindungen gleich geschrieben ist.</p>';
@@ -140,7 +147,7 @@ final class PostAnsicht {
         $host = $alt($eins['host'] ?? '');
         $gleich = '<span class="muted">unverändert</span>';
         $zeilen = [['POP3-IP-Adresse', $host, $server], ['POP3-Port', $alt($eins['port'] ?? ''), '<code>' . KimFilter::PORT . '</code>'], ['TLS (POP3)', '–', 'an'],
-            ['SMTP-IP-Adresse', $host, $smtp ? $server : $gleich], ['SMTP-Port', $alt($smtp ? $e['smtp_port'] : ($eins['smtp_port'] ?? '')), $smtp ? '<code>' . KimFilter::PORT_SMTP . '</code>' : $gleich], ['TLS (SMTP)', '–', $gleich],
+            ['SMTP-IP-Adresse', $host, $smtp ? $server : $gleich], ['SMTP-Port', $alt($smtp ? $e['smtp_port'] : ($eins['smtp_port'] ?? '')), $smtp ? '<code>' . KimFilter::PORT_SMTP . '</code>' : $gleich], ['TLS (SMTP)', '–', $smtp && ($eins['sicher'] ?? '') === 'tls' ? 'an' : $gleich],
             ['Benutzer, Passwort', '–', $gleich]];
         $o = '';
         foreach ($zeilen as [$was, $bisher, $neu]) $o .= '<tr' . ($neu === $gleich ? '' : ' class="neu"') . '><th scope="row">' . dk_h($was) . '</th><td>' . $bisher . '</td><td>' . $neu . '</td></tr>';
@@ -161,7 +168,7 @@ final class PostAnsicht {
         }
         return '<h4>Das tragen Sie in T2med ein</h4>' . ($e['an'] ? '' : '<p>Erst eintragen, wenn der KIM-Filter eingeschaltet und gespeichert ist. Notieren Sie vorher die bisherigen Werte aus T2med.</p>') . $fw
             . '<div class="tabelle-rahmen"><table class="dk-kf-werte"><thead><tr><th scope="col">In T2med</th><th scope="col">Bisher</th><th scope="col">Neu</th></tr></thead><tbody>' . $o . '</tbody></table></div>'
-            . ($e['an'] ? '<p class="dk-klein">Fragt T2med nach dem Zertifikat (POP3): ' . ($s['abdruck'] !== '' ? 'SHA-256 <code>' . implode(':', str_split(strtoupper($s['abdruck']), 2)) . '</code>'
+            . ($e['an'] ? '<p class="dk-klein">Zertifikat (Fingerprint in T2med): ' . ($s['abdruck'] !== '' ? 'SHA-256 <code>' . implode(':', str_split(strtoupper($s['abdruck']), 2)) . '</code>' . (($kurz = (string)@openssl_x509_fingerprint(KimFilter::zertifikat(), 'sha1')) !== '' ? ', kurz (SHA-1) <code>' . implode(':', str_split(strtoupper($kurz), 2)) . '</code>' : '') . '. <a href="einstellungen/kim-filter.crt" download>Zertifikat herunterladen</a>'
                 : 'Der Prüfwert erscheint hier, sobald der KIM-Filter läuft. Laden Sie die Seite nach einer Minute neu.') . '</p>' : '');
     }
 
@@ -185,6 +192,7 @@ final class PostAnsicht {
             . '<p class="dk-klein">Der Rechner, auf dem T2med KIM abruft, meist der T2med-Server. Nicht das Clientmodul. Unbekannt? Dann leer lassen: Nach dem ersten Versuch von T2med erscheint die Adresse hier.</p>'
             . self::filterVerwechselt($e, $kim)
             . Ansicht::feld('SMTP-Port des Clientmoduls (freiwillig, nur wenn T2med auch über Praxisherz senden soll)', 'smtp_port', $e['smtp_port'] > 0 ? (string)$e['smtp_port'] : '', 'maxlength="5" inputmode="numeric" autocomplete="off" placeholder="' . ($port > 0 ? 'bei Praxisherz eingetragen: ' . $port : 'leer = T2med sendet weiter direkt') . '"')
+            . '<p class="dk-klein">Merkt sich T2med nur einen Fingerprint für das Clientmodul, tragen Sie den Port ein. Dann zeigt Praxisherz beim Abholen und Senden dasselbe Zertifikat.</p>'
             . '<button class="button primary">Speichern</button>');
         $vorher = '<h4>' . ($e['an'] ? 'Gut zu wissen' : 'Vor dem Einschalten lesen') . '</h4><ul>'
             . '<li>Der KIM-Filter ist noch nicht an einem echten Clientmodul geprüft. Lassen Sie ihn zuerst einige Tage auf „Nur durchreichen zum Testen“.</li>'

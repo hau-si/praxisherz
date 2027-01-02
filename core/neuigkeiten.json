@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.13",
+    "punkte": [
+      {
+        "titel": "KIM-Filter: Grund bei Fehlern",
+        "text": "Bekommt T2med keine Verbindung, steht beim KIM-Filter jetzt, woran es liegt.",
+        "link": "/dokumente/einstellungen?filter=1#post-kimfilter",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.12",
     "punkte": [
       {

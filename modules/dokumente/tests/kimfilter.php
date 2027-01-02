@@ -114,6 +114,15 @@ check(KimFilter::zuletzt($id) === 0 && str_contains(PostAnsicht::fold(''), 'Gelu
 Post::abgleichen();
 check(KimFilter::zuletzt($id) === 0, 'ein gescheiterter Besuch wird nicht als Besuch gemerkt');
 $stand([]);
+foreach (['zertifikat' => 'lehnt das Zertifikat', 'ohne_tls' => 'STARTTLS', 'version' => 'TLS 1.2', 'abbruch' => 'ohne Begründung', '<b>' => 'ohne Begründung'] as $grund => $satz) {
+    $stand(['zuletzt' => [], 'abdruck' => str_repeat('ab', 32), 'handschlag' => ['grund' => $grund, 'zeit' => $jetzt]]);
+    check(str_contains($s = PostAnsicht::fold(''), $satz) && str_contains($s, 'nicht zu Ende gebracht') && str_contains($s, 'href="einstellungen/kim-filter.crt"'), 'Handschlag: ' . $satz);
+}
+$stand(['zuletzt' => [], 'handschlag' => 'kaputt']);
+check(!str_contains(PostAnsicht::fold(''), 'nicht zu Ende gebracht'), 'ohne Angabe kein Hinweis');
+check(KimFilter::zertifikat() === '', 'noch kein Zertifikat');
+@mkdir("$dir/dokumente/kimfilter"); file_put_contents("$dir/dokumente/kimfilter/zert.pem", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n");
+check(KimFilter::zertifikat() === "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n", 'nur das Zertifikat, nie ein Schlüssel');
 // Firewall: nur was der Dienst der Basis meldet, Unbekanntes nie als frei
 $fw = static function (?array $s) use ($dir): string {
     PraxisherzModul::$firewallStand = "$dir/firewall.json";
@@ -137,7 +146,7 @@ dk_postfaecher($verb, [$kim]);
 $vorPort = KimFilter::laden();
 Speicher::setzen('kimfilter', (string)json_encode(['smtp_port' => 465] + $vorPort));
 $seite = PostAnsicht::fold('');
-check(str_contains($seite, 'Zertifikat (POP3)') && str_contains($seite, '<code>11465</code>') && str_contains($seite, 'Firewall, Port 11995:') && str_contains($seite, 'Firewall, Port 11465:') && preg_match('#TLS \(SMTP\)</th><td>–</td><td><span class="muted">unverändert#', $seite) === 1, 'POP3 und SMTP getrennt beschrieben');
+check(str_contains($seite, 'Zertifikat (Fingerprint in T2med)') && str_contains($seite, '<code>11465</code>') && str_contains($seite, 'Firewall, Port 11995:') && str_contains($seite, 'Firewall, Port 11465:') && preg_match('#TLS \(SMTP\)</th><td>–</td><td><span class="muted">unverändert#', $seite) === 1, 'POP3 und SMTP getrennt beschrieben');
 check(str_contains($seite, 'weiter in beiden Programmen ankommen'), 'Hinweis zu freien KIM-Mails');
 Speicher::setzen('kimfilter', (string)json_encode($vorPort));
 file_put_contents("$dir/run/dokumente/kimfilter.json", '{kaputt');

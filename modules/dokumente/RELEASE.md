@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.6
+
+- **KIM-Filter:** Scheitert die Verbindung von T2med vor der Anmeldung, nennt die Seite den Grund (Zertifikat, TLS nicht eingeschaltet, alte Verschlüsselung).
+- Sendet T2med auch über Praxisherz, zeigt der KIM-Filter dabei dasselbe Zertifikat wie beim Abholen. Das hilft, wenn T2med sich nur einen Fingerprint merkt.
+- Das Zertifikat des KIM-Filters lässt sich herunterladen, um es auf dem T2med-Server einzutragen.
+- Nur mit Tests geprüft, nicht an einem echten T2med.
+
 ## 0.1.2-beta.5
 
 - **KIM-Filter leichter einrichten:** Die Seite zeigt schon vor dem Einschalten, was in T2med bisher steht und was neu einzutragen ist, und ob die Firewall den Port freigibt.

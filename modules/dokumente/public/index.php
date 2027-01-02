@@ -900,6 +900,12 @@ try {
         }
     }
 
+    if ($rel === '/einstellungen/kim-filter.crt') {
+        if (!$r['admin']) $k->verweigern();
+        if (($zert = KimFilter::zertifikat()) === '') { http_response_code(404); echo 'Noch kein Zertifikat vorhanden.'; exit; }
+        header('Content-Type: application/x-x509-ca-cert'); header('Content-Disposition: attachment; filename="praxisherz-kim-filter.crt"'); header('Cache-Control: no-store');
+        echo $zert; exit;
+    }
     if (!in_array($rel, ['/', '/emails', '/ausgang', '/vidieren', '/aufgaben', '/einstellungen', '/foto', '/merkblaetter'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
     if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
     if ($rel === '/einstellungen' && !$r['admin']) $k->verweigern();

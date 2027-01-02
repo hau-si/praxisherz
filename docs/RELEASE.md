@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.13
+
+- Anleitung zum KIM-Filter: Hilfe, wenn T2med keine Verbindung bekommt.
+
 ## 0.22.4-beta.12
 
 - Schnittstelle 29: Module mit eigenem Port sehen, ob die Firewall ihn freigibt (`PraxisherzModul::firewallPort`).

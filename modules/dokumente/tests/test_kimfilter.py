@@ -149,6 +149,10 @@ class Basis(unittest.TestCase):
         self.w.stand.pflege(sofort=True)
         return json.loads((self.run_ / 'kimfilter.json').read_text())
 
+    def lage_ohne_warten(self) -> dict:
+        self.w.stand.pflege(sofort=True)
+        return json.loads((self.run_ / 'kimfilter.json').read_text())
+
     def zuletzt(self) -> dict:
         return self.lage()['zuletzt'][ID]
 
@@ -645,6 +649,36 @@ class Anmeldung(Basis):
         self.warte(lambda: self.w.e['quellen'])
         self.assertEqual(self.sicht(), ['e1'])
 
+    def test_handschlag_nennt_den_grund(self):
+        self.start(cm.Nachricht('e1', EAU), grenzen={'handschlag': 1, 'anmeldung': 1})
+        port = self.w.port('pop')
+
+        def grund() -> str:
+            self.warte(lambda: self.w.stand.d['handschlag'])
+            g = self.lage()['handschlag']
+            self.assertGreater(g['zeit'], 0)
+            self.w.stand.setzen(handschlag=None)
+            return g['grund']
+        for hoechste in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):        # bei 1.3 kommt die Absage erst nach dem Handschlag
+            streng = ssl.create_default_context()
+            streng.maximum_version = hoechste
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                poplib.POP3_SSL('127.0.0.1', port, timeout=5, context=streng)
+            self.assertIn(grund(), ('zertifikat', 'abbruch') if hoechste == ssl.TLSVersion.TLSv1_3 else ('zertifikat',))
+        with socket.create_connection(('127.0.0.1', port), 5) as s:
+            s.settimeout(5)
+            self.assertEqual(s.recv(10), b'')
+        self.assertEqual(grund(), 'ohne_tls')
+        with socket.create_connection(('127.0.0.1', port), 5) as s:
+            s.sendall(b'CAPA\r\n')
+            self.assertEqual(grund(), 'ohne_tls')
+        with socket.create_connection(('127.0.0.1', port), 5):
+            pass
+        self.assertEqual(grund(), 'abbruch')
+        self.w.stand.setzen(handschlag={'grund': 'zertifikat', 'zeit': 1})
+        self.assertEqual(self.sicht(), ['e1'])
+        self.assertIsNone(self.lage()['handschlag'], 'nach einer gelungenen Verbindung vergessen')
+
     def test_grenzen(self):
         self.start(cm.Nachricht('e1', EAU), grenzen={'je_adresse': 2, 'handschlag': 1, 'stille': 1, 'anmeldung': 1})
         zwei = [socket.create_connection(('127.0.0.1', self.w.port('pop'))) for _ in range(2)]     # kein TLS, nur offen halten
@@ -681,7 +715,10 @@ class Mail(socketserver.StreamRequestHandler):
     def handle(self):
         s = self.server.ctx.wrap_socket(self.request, server_side=True)
         f = s.makefile('rwb', 0)
-        f.write(b'220 Beispiel\r\n')
+        try:
+            f.write(b'220 Beispiel\r\n')
+        except OSError:                                      # der KIM-Filter hat das Zertifikat abgelehnt
+            return
         while z := f.readline():
             k = z[:4].upper().strip()
             f.write(b'354 los\r\n' if k == b'DATA' else b'250 gut\r\n' if k != b'QUIT' else b'221 Ende\r\n')
@@ -705,7 +742,7 @@ class Dienstlauf(Basis):
 
     def test_smtp(self):
         echo = self.server(Echo)
-        self.start(smtp=echo.server_address[1])
+        self.start(smtp=echo.server_address[1], sicher='ohne')
         self.warte(lambda: 'smtp' in self.w.hoerer)
         daten = bytes(range(256)) * 8000
         with socket.create_connection(('127.0.0.1', self.w.port('smtp')), 10) as s:
@@ -721,11 +758,27 @@ class Dienstlauf(Basis):
         mail.post = []
         mail.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         mail.ctx.load_cert_chain(self.z / 'z/zert.pem', self.z / 'z/schluessel.pem')
-        self.einstellen(smtp=mail.server_address[1])
+        self.einstellen(smtp=mail.server_address[1], sicher='starttls')       # Zertifikat des Clientmoduls bleibt
         self.warte(lambda: self.w.e['konten'][0]['smtp_port'] == mail.server_address[1])
         with smtplib.SMTP_SSL('127.0.0.1', self.w.port('smtp'), timeout=10, context=OFFEN) as v:
             v.sendmail('a@example.org', ['b@example.org'], b'Subject: Beispiel\r\n\r\nText\r\n')
         self.assertIn(b'Text\r\n', mail.post)
+        # Verlangt das Clientmodul TLS: beim Senden dasselbe Zertifikat wie beim Abholen, und zum Clientmodul nur mit dem bestätigten Abdruck
+        fremd = hashlib.sha256(ssl.PEM_cert_to_DER_cert((self.z / 'z/zert.pem').read_text())).hexdigest()
+        gross = b'Subject: Beispiel\r\n\r\n' + b'Zeile mit etwas Text darin\r\n' * 20000
+        for abdruck, geht in ((fremd, True), ('0' * 64, False)):
+            self.einstellen(smtp=mail.server_address[1], abdruck=abdruck)
+            self.warte(lambda a=abdruck: self.w.e['konten'][0]['abdruck'] == a)
+            mail.post = []
+            if geht:
+                with smtplib.SMTP_SSL('127.0.0.1', self.w.port('smtp'), timeout=10, context=OFFEN) as v:
+                    self.assertEqual(hashlib.sha256(v.sock.getpeercert(True)).hexdigest(), self.lage_ohne_warten()['abdruck'])
+                    v.sendmail('a@example.org', ['b@example.org'], gross)
+                self.assertEqual(len(mail.post), 20002)
+            else:
+                with self.assertRaises((OSError, smtplib.SMTPException)):
+                    smtplib.SMTP_SSL('127.0.0.1', self.w.port('smtp'), timeout=10, context=OFFEN)
+                self.assertEqual(mail.post, [])
         self.einstellen(smtp=0)
         self.warte(lambda: 'smtp' not in self.w.hoerer)
 
