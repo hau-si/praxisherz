@@ -243,8 +243,18 @@ class Filter(Basis):
         self.assertEqual(self.sicht(), ['e1'])
         self.assertEqual(self.frei_liste(), {})
 
+    def test_ohne_kennung_entscheidet_der_abruf(self):
+        """Ohne Dienstkennung: erst der Abruf weiß, ob ein Mensch geschrieben hat. Übernommenes bleibt verborgen, alles andere bekommt T2med."""
+        self.start(cm.Nachricht('text', None), cm.Nachricht('daten', None), cm.Nachricht('eau', EAU))
+        self.assertEqual(self.sicht(), ['eau'])
+        self.assertEqual(self.lage()['dienst']['name'], EAU)
+        self.stand('text', 'ok')
+        self.stand('daten', 'dienst')
+        self.assertEqual(self.sicht(), ['daten', 'eau'])
+        self.assertEqual(kf.kennung_lesbar(b'X-KIM-Dienstkennung: eAU;<b>"x"\r\n\r\n'), 'eAU;bx')
+
     def test_kennungen_im_zweifel_zeigen(self):
-        faelle = {'ohne': None, 'fremd': 'Neuer-Dienst;Lieferung;V9', 'zwei': [BRIEF, EAU], 'quittung': 'Arztbrief;Eingangsbestaetigung;V1.2',
+        faelle = {'fremd': 'Neuer-Dienst;Lieferung;V9', 'zwei': [BRIEF, EAU], 'quittung': 'Arztbrief;Eingangsbestaetigung;V1.2',
                   'abwesend': 'KIM-Mail;Abwesend;V1.0', 'aehnlich': 'Arztbriefe;VHitG-Versand;V1.2'}
         zu = {'gross': 'ARZTBRIEF;vhitg-versand;V1.2', 'platz': ' Arztbrief ; VHitG-Versand;V1.3', 'falte': 'KIM-Mail;\r\n Default;V1.0'}
         mehr = [cm.Nachricht('bericht', MAIL, kopf='Content-Type: multipart/report; report-type=delivery-status\r\n'),

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.16",
+    "punkte": [
+      {
+        "titel": "KIM-Nachrichten im Telefon",
+        "text": "Schreibt eine andere Praxis per KIM nur Text, steht das jetzt auch dann bei den Anliegen, wenn ihr Programm die Nachricht nicht kennzeichnet.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.14",
     "punkte": [
       {

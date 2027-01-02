@@ -118,6 +118,7 @@ final class PostAnsicht {
             'version' => 'T2med und Praxisherz fanden keine gemeinsame Verschlüsselung. Praxisherz verlangt mindestens TLS 1.2.',
             default => 'T2med legte ohne Begründung auf. Firewall und IP-Adresse stimmen also. Häufig hat sich T2med noch den Fingerprint des Clientmoduls gemerkt: In T2med unter „KIM-Schnittstelle konfigurieren“ die Verbindung löschen und mit den neuen Werten neu eintragen.',
         }) . '</div>';
+        if ($n = $s['dienst']) $o .= '<p>Zuletzt als Nachricht für T2med erkannt (' . dk_h(Ansicht::zeit($n['zeit'])) . '): ' . ($n['name'] !== '' ? 'KIM-Dienstkennung <code>' . dk_h($n['name']) . '</code>' : 'eine Meldung ohne KIM-Dienstkennung') . '.</p>';
         if ($s['smtp'] > 0) $o .= '<p>Gesendet hat T2med über Praxisherz zuletzt ' . dk_h(Ansicht::zeit($s['smtp'])) . '.</p>';
         $ab = $s['abgewiesen'];
         if ($ab && !in_array($ab['adresse'], $e['quellen'], true)) $o .= '<p>Abgewiesen ' . dk_h(Ansicht::zeit($ab['zeit'])) . ': Rechner <code>' . dk_h($ab['adresse']) . '</code>. T2med meldet dann „keine Verbindung“. Lassen Sie ihn nur zu, wenn es ein T2med-Rechner ist.</p>'
@@ -141,18 +142,17 @@ final class PostAnsicht {
         if (str_starts_with($server, '::ffff:')) $server = substr($server, 7);
         $server = $server === '' || $server === '::1' || str_starts_with($server, '127.') ? 'IP-Adresse des Praxisherz-Servers' : '<code>' . dk_h($server) . '</code>';
         // POP3 endet hier (eigenes Zertifikat), der Versand läuft nur durch: Dort gilt, was das Clientmodul verlangt
-        $smtp = $e['senden'];
         $eins = count($kim) === 1 ? $kim[0] : null;
         $alt = static fn(mixed $w): string => (string)$w !== '' && (string)$w !== '0' ? '<code>' . dk_h((string)$w) . '</code>' : '–';
         $host = $alt($eins['host'] ?? '');
         $gleich = '<span class="muted">wie bisher</span>';
         $zeilen = [['POP3-IP-Adresse', $host, $server], ['POP3-Port', $alt($eins['port'] ?? ''), '<code>' . KimFilter::PORT . '</code>'], ['TLS (POP3)', '–', 'an'],
-            ['SMTP-IP-Adresse', $host, $smtp ? $server : $gleich], ['SMTP-Port', $alt($eins['smtp_port'] ?? ''), $smtp ? '<code>' . KimFilter::PORT_SMTP . '</code>' : $gleich], ['TLS (SMTP)', '–', $smtp && ($eins['sicher'] ?? '') === 'tls' ? 'an' : $gleich],
+            ['SMTP-IP-Adresse', $host, $server], ['SMTP-Port', $alt($eins['smtp_port'] ?? ''), '<code>' . KimFilter::PORT_SMTP . '</code>'], ['TLS (SMTP)', '–', ($eins['sicher'] ?? '') === 'tls' ? 'an' : $gleich],
             ['Benutzer, Passwort', '–', $gleich]];
         $o = '';
         foreach ($zeilen as [$was, $bisher, $neu]) $o .= '<tr' . ($neu === $gleich ? '' : ' class="neu"') . '><th scope="row">' . dk_h($was) . '</th><td>' . $bisher . '</td><td>' . $neu . '</td></tr>';
         $fw = '';
-        foreach ($smtp ? [KimFilter::PORT, KimFilter::PORT_SMTP] : [KimFilter::PORT] as $port) {
+        foreach ([KimFilter::PORT, KimFilter::PORT_SMTP] as $port) {
             $netz = '';
             $lage = \PraxisherzModul::firewallPort($port);
             if ($lage === 'offen') foreach ($e['quellen'] as $ip) if (\PraxisherzModul::firewallPort($port, $ip) === 'netz') { $lage = 'netz'; $netz = $ip; break; }
@@ -186,18 +186,17 @@ final class PostAnsicht {
         $stufen = '';
         foreach (KimFilter::STUFEN as $id => $text) $stufen .= '<label class="check"><input type="radio" name="modus" value="' . $id . '"' . ($e['modus'] === $id ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
         $haken = static fn(string $n, string $text, bool $ja): string => '<label class="check"><input type="checkbox" name="' . $n . '" value="1"' . ($ja ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
-        $port = array_filter($an, static fn(array $p): bool => (int)$p['smtp_port'] > 0) !== [];
         $form = Ansicht::einstForm('post-filter', '<input type="hidden" name="marke" value="' . KimFilter::marke() . '">'
             . $haken('an', 'KIM-Filter einschalten', $e['an'])
             . '<fieldset class="kf-stufen"><legend>Was geschieht mit den Nachrichten?</legend>' . $stufen . '</fieldset>'
             . Ansicht::feld('IP-Adresse der T2med-Rechner', 'quellen', implode(', ', $e['quellen']), 'maxlength="600" spellcheck="false" autocomplete="off" placeholder="z. B. 192.0.2.20, mehrere mit Komma"')
             . '<p class="muted">Der Rechner, auf dem T2med KIM abruft, meist der T2med-Server. Nicht das Clientmodul. Unbekannt? Dann leer lassen: Nach dem ersten Versuch von T2med erscheint die Adresse hier.</p>'
             . self::filterVerwechselt($e, $kim)
-            . $haken('senden', 'T2med sendet auch über Praxisherz', KimFilter::gespeichert() ? $e['senden'] : $port)
-            . '<p class="muted">Empfohlen: T2med sieht dann beim Abholen und Senden dasselbe Zertifikat. ' . ($port ? 'Den SMTP-Port nimmt Praxisherz vom KIM-Konto oben.' : 'Dafür fehlt noch der SMTP-Port: oben beim KIM-Konto unter „Senden per KIM“ eintragen.') . '</p>'
+            . ($an && !KimFilter::sendet() ? '<p class="kf-warn"><strong>' . ($e['an'] ? 'T2med kann so nicht senden.' : 'Es fehlt noch der SMTP-Port.') . '</strong> ' . dk_h(KimFilter::OHNE_SENDEN) . '</p>'
+                : '<p class="muted">T2med holt und sendet KIM dann beides über Praxisherz. Stellen Sie in T2med immer beides zusammen um.</p>')
             . '<button>KIM-Filter speichern</button>');
         $vorher = '<h4>' . ($e['an'] ? 'Gut zu wissen' : 'Vor dem Einschalten lesen') . '</h4><ul>'
-            . '<li>Der KIM-Filter ist noch nicht an einem echten Clientmodul geprüft. Lassen Sie ihn zuerst einige Tage auf „Nur durchreichen zum Testen“.</li>'
+            . '<li>Der KIM-Filter ist erst in einer Praxis mit echtem Clientmodul erprobt. Lassen Sie ihn zuerst einige Tage auf „Nur durchreichen zum Testen“.</li>'
             . '<li>Ist der Praxisherz-Server aus, bekommt T2med keine KIM-Nachrichten. Sie bleiben beim Anbieter liegen, nichts geht verloren.</li>'
             . '<li>Zurückgehaltene Arztbriefe stehen nicht in T2med, bis jemand sie aus Praxisherz in die Akte legt. T2med setzt die Ziffer für den Empfang (GOP 86901) dann womöglich nicht von selbst. Klären Sie das vorher.</li>'
             . '<li>Im Alltag müssen Sie nichts an T2med weitergeben. Übernommenes bleibt ' . KimFilter::BEHALTEN . ' Tage im KIM-Postfach, T2med sieht es nicht; danach löscht Praxisherz es dort.</li>'

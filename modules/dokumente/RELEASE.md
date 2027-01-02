@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.8
+
+- **KIM-Textnachrichten anderer Praxen** landen auch dann als Anliegen im Telefon, wenn das Programm des Absenders keine KIM-Dienstkennung setzt oder die des Arztbriefs.
+- **KIM-Filter:** Nachrichten ohne Dienstkennung warten, bis Praxisherz sie angesehen hat. Was es nicht übernimmt, bekommt T2med danach wie bisher.
+- **KIM-Filter nur noch für Abholen und Senden zusammen:** T2med kennt nur eine KIM-Verbindung. Der Haken zum Senden entfällt; ohne SMTP-Port am KIM-Konto lässt sich der Filter nicht einschalten.
+- Die Seite nennt die KIM-Dienstkennung der letzten Nachricht, die der KIM-Filter für T2med erkannt hat.
+- Abholen, Senden und Textnachrichten sind in einer Praxis an einem echten Clientmodul erprobt, diese Änderung nur mit Tests.
+
 ## 0.1.2-beta.7
 
 - **KIM-Filter** wird jetzt unter Einrichtung → Verbindungen → KIM eingestellt; alte Links führen dorthin.

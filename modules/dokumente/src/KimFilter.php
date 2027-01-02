@@ -28,22 +28,23 @@ final class KimFilter {
     private const GESCHEITERT = 1800;       // so lange darf jede Sitzung von T2med scheitern, bevor ein Hinweis erscheint
     public const WARTEN_AB = 7;             // so viele Versuche (alle 10 Minuten) = länger als eine Stunde nicht entschlüsselt
     private const FEHLT_AB = 300;           // so lange darf der Dienst fehlen (Neustart, Update), bevor ein Hinweis erscheint
-    private const LEER = ['an' => false, 'modus' => 'durchreichen', 'quellen' => [], 'senden' => false];
+    public const OHNE_SENDEN = 'T2med holt und sendet KIM über dieselbe Verbindung. Tragen Sie zuerst oben beim KIM-Konto unter „Senden per KIM“ den SMTP-Port des Clientmoduls ein.';
+    private const LEER = ['an' => false, 'modus' => 'durchreichen', 'quellen' => []];
 
     /** Für Tests: Ordner der offenen Anschlüsse (sonst /proc/net). */
     public static string $proc = '/proc/net';
 
     // ---- Einstellung -----------------------------------------------------------------------------------------------
-    /** @return array{an:bool,modus:string,quellen:list<string>,senden:bool} */
+    /** @return array{an:bool,modus:string,quellen:list<string>} */
     public static function laden(): array {
         $w = json_decode(Speicher::wert('kimfilter', ''), true);
         if (!is_array($w)) return self::LEER;
         return ['an' => ($w['an'] ?? false) === true, 'modus' => isset(self::STUFEN[$w['modus'] ?? '']) ? $w['modus'] : 'durchreichen',
-            'quellen' => array_values(array_filter(array_map(self::ip(...), (array)($w['quellen'] ?? [])), 'strlen')), 'senden' => ($w['senden'] ?? (int)($w['smtp_port'] ?? 0) > 0) === true];
+            'quellen' => array_values(array_filter(array_map(self::ip(...), (array)($w['quellen'] ?? [])), 'strlen'))];
     }
 
-    /** Hat die Praxis den Filter schon einmal eingestellt? */
-    public static function gespeichert(): bool { return Speicher::wert('kimfilter', '') !== ''; }
+    /** Kann T2med über Praxisherz auch senden? T2med kennt nur eine Verbindung für Abholen und Senden, deshalb gibt es den Filter nur mit beidem. */
+    public static function sendet(): bool { return array_filter(self::konten(), static fn(array $p): bool => (int)$p['smtp_port'] > 0) !== []; }
 
     public static function an(): bool { return self::laden()['an']; }
 
@@ -77,17 +78,15 @@ final class KimFilter {
         }
         if (count($quellen) > self::QUELLEN_MAX) throw new \InvalidArgumentException('Höchstens ' . self::QUELLEN_MAX . ' T2med-Rechner.');
         $an = !empty($f['an']);
-        $senden = !empty($f['senden']);
-        if ($an && $senden && !array_filter(self::konten(), static fn(array $p): bool => (int)$p['smtp_port'] > 0)) throw new \InvalidArgumentException(
-            'Damit T2med über Praxisherz senden kann, tragen Sie zuerst oben beim KIM-Konto unter „Senden per KIM“ den SMTP-Port des Clientmoduls ein.');
         if ($an) self::pruefen($modus);
-        self::ablegen(['an' => $an, 'modus' => $modus, 'quellen' => array_values($quellen), 'senden' => $senden]);
+        self::ablegen(['an' => $an, 'modus' => $modus, 'quellen' => array_values($quellen)]);
     }
 
     /** Geht diese Stufe mit den Postfächern, wie sie jetzt eingestellt sind? */
     private static function pruefen(string $modus): void {
         $konten = self::konten();
         if (!$konten) throw new \InvalidArgumentException('Der KIM-Filter braucht ein eingeschaltetes KIM-Postfach (Einrichtung → Verbindungen → KIM).');
+        if (!self::sendet()) throw new \InvalidArgumentException(self::OHNE_SENDEN);
         if ($modus !== 'durchreichen' && array_filter($konten, static fn(array $p): bool => !$p['loeschen'])) throw new \InvalidArgumentException(
             'Für diese Stufe muss am KIM-Postfach „Befunde nach der Übernahme im KIM-Postfach löschen“ eingeschaltet sein. Sonst füllt sich das Postfach.');
     }
@@ -148,7 +147,7 @@ final class KimFilter {
             return;
         }
         $neu = (string)json_encode(['format' => 1, 'modus' => $raeumt ? 'durchreichen' : $e['modus'], 'quellen' => $e['quellen'], 'konten' => array_map(static fn(array $p): array => ['id' => $p['id'], 'adresse' => mb_strtolower(trim((string)$p['adresse'])),
-            'host' => (string)$p['host'], 'port' => (int)$p['port'], 'sicher' => (string)$p['sicher'], 'abdruck' => (string)$p['abdruck'], 'smtp_port' => $e['senden'] ? (int)$p['smtp_port'] : 0, 'sperre' => Post::sperrdatei((string)$p['adresse'])]
+            'host' => (string)$p['host'], 'port' => (int)$p['port'], 'sicher' => (string)$p['sicher'], 'abdruck' => (string)$p['abdruck'], 'smtp_port' => (int)$p['smtp_port'], 'sperre' => Post::sperrdatei((string)$p['adresse'])]
             + (($raeumt || !$p['an']) && self::rest($p['id']) > 0 ? ['rest' => true] : []) + ($p['an'] ? [] : ['modus' => 'durchreichen']), $konten)],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (is_file($datei) && @file_get_contents($datei) === $neu) return;
@@ -177,7 +176,7 @@ final class KimFilter {
         return $o === '' ? '' : $o . '/' . basename(Speicher::$data) . '/kimfilter.json';
     }
 
-    /** @return array{laeuft_seit:int,abdruck:string,zuletzt:array<string,array>,abgewiesen:?array,unbekanntes_konto:int,smtp:int,handschlag:?array{grund:string,zeit:int}} */
+    /** @return array{laeuft_seit:int,abdruck:string,zuletzt:array<string,array>,abgewiesen:?array,unbekanntes_konto:int,smtp:int,handschlag:?array{grund:string,zeit:int},dienst:?array{name:string,zeit:int}} */
     public static function stand(): array {
         $d = self::standDatei();
         $s = $d !== '' && is_file($d) ? json_decode((string)@file_get_contents($d, false, null, 0, 65536), true) : null;
@@ -190,7 +189,8 @@ final class KimFilter {
         $abdruck = strtolower(str_replace(':', '', is_string($s['abdruck'] ?? null) ? $s['abdruck'] : ''));
         return ['laeuft_seit' => $zahl($s['laeuft_seit'] ?? 0), 'abdruck' => preg_match('/^[0-9a-f]{64}$/D', $abdruck) ? $abdruck : '', 'zuletzt' => $zuletzt,
             'abgewiesen' => $ab && $ab['adresse'] !== '' ? $ab : null, 'unbekanntes_konto' => $zahl($s['unbekanntes_konto'] ?? 0), 'smtp' => $zahl($s['smtp'] ?? 0),
-            'handschlag' => is_array($h = $s['handschlag'] ?? null) && $zahl($h['zeit'] ?? 0) > 0 ? ['grund' => is_string($h['grund'] ?? null) ? $h['grund'] : '', 'zeit' => $zahl($h['zeit'])] : null];
+            'handschlag' => is_array($h = $s['handschlag'] ?? null) && $zahl($h['zeit'] ?? 0) > 0 ? ['grund' => is_string($h['grund'] ?? null) ? $h['grund'] : '', 'zeit' => $zahl($h['zeit'])] : null,
+            'dienst' => is_array($n = $s['dienst'] ?? null) && $zahl($n['zeit'] ?? 0) > 0 ? ['name' => is_string($n['name'] ?? null) ? mb_substr($n['name'], 0, 80) : '', 'zeit' => $zahl($n['zeit'])] : null];
     }
 
     /** Das eigene Zertifikat (ohne Schlüssel) zum Herunterladen; '' solange es keins gibt. */

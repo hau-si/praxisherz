@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.16
+
+- Anleitung zum KIM-Filter: Textnachrichten anderer Praxen landen im Telefon, auch ohne KIM-Dienstkennung. In T2med werden Abholen und Senden immer zusammen umgestellt.
+
 ## 0.22.4-beta.15
 
 - Anleitung zum KIM-Filter: Zuordnung zum Modul Dokumente ergänzt. Sonst wie 0.22.4-beta.14.

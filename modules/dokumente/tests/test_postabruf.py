@@ -846,7 +846,7 @@ class Abruf(unittest.TestCase):
         self.assertIn('ungeklärt', r['fehler'])
 
     def test_kim_nurtext(self) -> None:
-        """Nur eine freie KIM-Mail eines Menschen ohne Anhang gilt als reine Textnachricht; alles andere bleibt wie bisher liegen."""
+        """Nur Text eines Menschen ohne Anhang (freie KIM-Mail, ohne Kennung oder als Arztbrief gekennzeichnet) gilt als reine Textnachricht; alles andere bleibt liegen."""
         d = {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0', 'X-KIM-DecryptionResult': '00', 'X-KIM-IntegrityCheckResult': '01',
              'Message-ID': '<k1@x.example>', 'References': '<k0@x.example>'}
         innen = EmailMessage()
@@ -875,12 +875,16 @@ class Abruf(unittest.TestCase):
             'logo': bild.as_bytes(policy=email.policy.SMTP), 'leer': leer.as_bytes(policy=email.policy.SMTP),
             'pdf': nachricht('Befund', anlage, d), 'auto': nachricht('Abwesend', [], {**d, 'Auto-Submitted': 'auto-replied'}),
             'eau': nachricht('AU', [], {**d, 'X-KIM-Dienstkennung': 'eAU;Rueckmeldung;V1.0'}),
-            'brief': nachricht('Brief', [], {**d, 'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}), 'ohne': nachricht('Ohne Dienst', [], {'Message-ID': '<k2@x.example>'}),
+            'brief': nachricht('Brief', [], {**d, 'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}),
+            'ohne': nachricht('Ohne Dienst', [], {'Message-ID': '<k2@x.example>'}), 'ohnepdf': nachricht('Ohne Dienst', anlage, {}),
+            'ohneauto': nachricht('Abwesend', [], {'Auto-Submitted': 'auto-replied'}), 'fremd': nachricht('Fremd', [], {**d, 'X-KIM-Dienstkennung': 'Neu;Art;V1.0'}),
+            'zwei': nachricht('Zwei', [], {**d, 'X-KIM-Dienstkennung': 'KIM-Mail;Eingangsbestaetigung;V1.0'}),
             'sig': nachricht('Signatur', [], {**d, 'X-KIM-IntegrityCheckResult': '02'}), 'zu': nachricht('Zu', [], {**d, 'X-KIM-DecryptionResult': '04'}),
             'fehl': nachricht('Fehler', [], {**d, 'X-KIM-Fehlermeldung': '4003'}), 'lang': nachricht('B' * 300, [], d)})
         port = self.starten(Pop3, box)
         n = {x['kennung']: x for x in self.rufen(self.auftrag(port, kim=True, max=50))['nachrichten']}
-        self.assertEqual(sorted(k for k, x in n.items() if 'nurtext' in x), ['gut', 'lang', 'logo', 'weiter'], n)
+        self.assertEqual(sorted(k for k, x in n.items() if 'nurtext' in x), ['brief', 'gut', 'lang', 'logo', 'ohne', 'weiter'], n)
+        self.assertTrue(all('bleibt' not in n[k] for k in ('brief', 'ohne')))
         self.assertEqual((n['gut']['stand'], n['gut']['nurtext'], n['gut']['name'], n['gut']['antwort_id'], n['gut']['bezuege']),
                          ('leer', 'Sehr geehrte Damen und Herren,\nanbei der Bericht.', 'Dr. Erika Beispiel', '<k1@x.example>', '<k0@x.example>'))
         for teil in ('Siehe unten.', 'Weitergeleitete Nachricht', 'Von: Labor Beispiel', 'Betreff: Ursprung', 'Der ursprüngliche Text.'):

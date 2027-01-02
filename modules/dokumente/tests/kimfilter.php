@@ -48,30 +48,31 @@ $datei = "$dir/dokumente/kimfilter.json";
 $admin = static fn(): string => (string)json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => true], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
 // ---- Ab Werk aus, ohne KIM nicht zu sehen --------------------------------------------------------------------------
-check(KimFilter::laden() === ['an' => false, 'modus' => 'durchreichen', 'quellen' => [], 'senden' => false] && !str_contains(PostAnsicht::filter(), 'KIM-Filter'), 'ab Werk aus, ohne KIM-Postfach keine Zeile');
+check(KimFilter::laden() === ['an' => false, 'modus' => 'durchreichen', 'quellen' => []] && !str_contains(PostAnsicht::filter(), 'KIM-Filter'), 'ab Werk aus, ohne KIM-Postfach keine Zeile');
 wirft(fn() => KimFilter::speichern($form()), 'eingeschaltetes KIM-Postfach', 'ohne KIM-Postfach nicht einschaltbar');
 dk_postfaecher($verb, [$kim, ['id' => '11111111', 'art' => 'kim', 'an' => false, 'adresse' => 'aus@kv.dox.kim.telematik', 'host' => '192.0.2.9']]);
 Post::abgleichen();
 $seite = PostAnsicht::filter();
 check(str_contains($seite, 'id="kim-filter"') && str_contains($seite, 'name="aktion" value="post-filter"') && str_contains($seite, 'name="quellen"') && str_contains($seite, 'href="/hilfe/kim-filter"')
-    && str_contains($seite, 'noch nicht an einem echten Clientmodul') && str_contains($seite, '86901') && str_contains($seite, 'Das tragen Sie in T2med ein') && str_contains($seite, 'Erst eintragen, wenn der KIM-Filter eingeschaltet') && !is_file($datei), 'Zeile, Formular, Werte und Warnungen; kein Auftrag an den Dienst');
+    && str_contains($seite, 'erst in einer Praxis mit echtem Clientmodul') && str_contains($seite, '86901') && str_contains($seite, 'Das tragen Sie in T2med ein') && str_contains($seite, 'Erst eintragen, wenn der KIM-Filter eingeschaltet') && !is_file($datei), 'Zeile, Formular, Werte und Warnungen; kein Auftrag an den Dienst');
 
 // ---- Eingaben prüfen ------------------------------------------------------------------------------------------------
 wirft(fn() => KimFilter::speichern($form(['modus' => 'quatsch'])), 'Stufe', 'unbekannte Stufe');
 foreach (['192.0.2.0/24', 'server.example.org', '0.0.0.0', '127.0.0.1', '224.0.0.1', '::1', '::ffff:127.0.0.1', '192.0.2.300'] as $falsch) wirft(fn() => KimFilter::speichern($form(['quellen' => "192.0.2.20 $falsch"])), 'keine IP-Adresse', $falsch);
 wirft(fn() => KimFilter::speichern($form(['quellen' => implode(' ', array_map(fn($i) => "192.0.2.$i", range(1, 21)))])), 'Höchstens 20', 'zu viele Rechner');
-wirft(fn() => KimFilter::speichern($form(['senden' => '1'])), 'Senden per KIM', 'Senden ohne SMTP-Port am Konto');
+wirft(fn() => KimFilter::speichern($form()), 'Senden per KIM', 'ohne SMTP-Port am Konto nicht einschaltbar');
 wirft(fn() => KimFilter::speichern($form(['marke' => 'alt'])), 'inzwischen geändert', 'zweites Gerät');
 wirft(fn() => KimFilter::speichern($form(['quellen' => ['x'], 'modus' => ['y']])), 'Stufe', 'Listen statt Text');
 check(!is_file($datei) && !KimFilter::an(), 'nichts davon gespeichert');
 
-check(!str_contains(PostAnsicht::filter(), 'name="senden" value="1" checked'), 'ohne SMTP-Port nicht vorgewählt');
-dk_postfaecher($verb, [$kim + ['smtp_port' => 465, 'smtp_fachdienst' => 'smtp.example.org:465']]);
+check(str_contains(PostAnsicht::filter(), 'Es fehlt noch der SMTP-Port'), 'ohne SMTP-Port steht der Grund da');
+$kim += ['smtp_port' => 465, 'smtp_fachdienst' => 'smtp.example.org:465'];
+dk_postfaecher($verb, [$kim]);
 Post::abgleichen();
-check(str_contains(PostAnsicht::filter(), 'name="senden" value="1" checked') && str_contains(PostAnsicht::fold(''), 'verbindungen?v=kim#kim-filter') && !str_contains(PostAnsicht::fold(''), 'post-filter"'), 'mit SMTP-Port vorgewählt; im Modul nur der Weg zur Basis');
+check(!str_contains(PostAnsicht::filter(), 'SMTP-Port.</strong>') && !str_contains(PostAnsicht::filter(), 'name="senden"') && str_contains(PostAnsicht::fold(''), 'verbindungen?v=kim#kim-filter') && !str_contains(PostAnsicht::fold(''), 'post-filter"'), 'mit SMTP-Port keine Warnung und keine Wahl; im Modul nur der Weg zur Basis');
 
 // ---- Einschalten: Auftrag ohne Passwort ------------------------------------------------------------------------------
-KimFilter::speichern($form(['quellen' => "192.0.2.20, ::ffff:192.0.2.21\n192.0.2.20;2001:DB8::5", 'senden' => '1']));
+KimFilter::speichern($form(['quellen' => "192.0.2.20, ::ffff:192.0.2.21\n192.0.2.20;2001:DB8::5"]));
 $j = json_decode((string)file_get_contents($datei), true);
 check($j === ['format' => 1, 'modus' => 'durchreichen', 'quellen' => ['192.0.2.20', '192.0.2.21', '2001:db8::5'], 'konten' => [['id' => $id, 'adresse' => 'praxis.beispiel@kv.dox.kim.telematik', 'host' => '127.0.0.1',
     'port' => $port, 'sicher' => 'ohne', 'abdruck' => '', 'smtp_port' => 465, 'sperre' => Post::sperrdatei('praxis.beispiel@kv.dox.kim.telematik')]]], 'Auftrag: nur eingeschaltete Konten, Adressen einheitlich: ' . json_encode($j));
@@ -96,8 +97,8 @@ check(Post::eins($id)['loeschen'] === true, 'Löschen blieb an');
 
 // ---- Stand -------------------------------------------------------------------------------------------------------------
 $_SERVER['SERVER_ADDR'] = '192.0.2.10';
-check(str_contains(PostAnsicht::filter(), 'T2med war noch nie hier.') && str_contains(PostAnsicht::filter(), '<code>11995</code>') && str_contains(PostAnsicht::filter(), '<code>192.0.2.10</code>') && !str_contains(PostAnsicht::filter(), '11465')
-    && str_contains(PostAnsicht::filter(), 'sobald der KIM-Filter läuft'), 'Angaben für T2med; SMTP nur, wenn eingetragen');
+check(str_contains(PostAnsicht::filter(), 'T2med war noch nie hier.') && str_contains(PostAnsicht::filter(), '<code>11995</code>') && str_contains(PostAnsicht::filter(), '<code>192.0.2.10</code>') && str_contains(PostAnsicht::filter(), '<code>11465</code>')
+    && str_contains(PostAnsicht::filter(), 'sobald der KIM-Filter läuft'), 'Angaben für T2med, immer Abholen und Senden');
 $jetzt = time();
 $stand(['laeuft_seit' => $jetzt - 500, 'abdruck' => str_repeat('ab', 32), 'zuletzt' => [$id => ['zeit' => $jetzt, 'gezeigt' => 3, 'verborgen' => 2, 'ok' => true, 'meldung' => '']],
     'abgewiesen' => ['adresse' => '192.0.2.66', 'zeit' => $jetzt], 'unbekanntes_konto' => $jetzt, 'smtp' => 0]);
@@ -147,9 +148,10 @@ check(!str_contains(PostAnsicht::filter(), 'ist die Adresse des Clientmoduls'), 
 dk_postfaecher($verb, [['host' => '192.0.2.20'] + $kim]);
 check(str_contains(PostAnsicht::filter(), '<code>192.0.2.20</code> ist die Adresse des Clientmoduls'), 'Verwechslung wird genannt');
 dk_postfaecher($verb, [$kim]);
-// Eigener SMTP-Port: Der Abdruck gehört nur zu POP3
+// Früher ohne Senden gespeichert: gilt jetzt immer für beides
 $vorPort = KimFilter::laden();
-Speicher::setzen('kimfilter', (string)json_encode(['senden' => true] + $vorPort));
+Speicher::setzen('kimfilter', (string)json_encode(['senden' => false] + $vorPort));
+check(KimFilter::laden() === $vorPort, 'alte Wahl zählt nicht mehr');
 $seite = PostAnsicht::filter();
 check(str_contains($seite, 'Zertifikat (Fingerprint in T2med)') && str_contains($seite, '<code>11465</code>') && str_contains($seite, 'Firewall, Port 11995:') && str_contains($seite, 'Firewall, Port 11465:') && preg_match('#TLS \(SMTP\)</th><td>–</td><td><span class="muted">wie bisher#', $seite) === 1, 'POP3 und SMTP getrennt beschrieben');
 check(str_contains($seite, 'weiter in beiden Programmen ankommen'), 'Hinweis zu freien KIM-Mails');

@@ -45,7 +45,7 @@ class KimFilter(unittest.TestCase):
                 an = teil.get_by_label('KIM-Filter einschalten')
                 an.wait_for(state='visible')
                 self.assertEqual(an.is_checked(), n > 0)
-                self.assertTrue(teil.get_by_label('T2med sendet auch über Praxisherz').is_checked())
+                self.assertEqual(teil.locator('[name=senden]').count(), 0)        # Abholen und Senden gibt es nur zusammen
                 self.breit(pg)
                 if n == 0:
                     pg.get_by_label('Mandant').first.fill('Ungespeichert')

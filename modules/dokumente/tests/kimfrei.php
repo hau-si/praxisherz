@@ -34,7 +34,7 @@ register_shutdown_function(static function () use ($dir, $server, $rohr) { @fclo
 $sagen = static function (string $befehl) use ($rohr): array { fwrite($rohr[0], $befehl . "\n"); return explode(' ', trim((string)fgets($rohr[1]))); };
 $da = static fn(string $uid): bool => in_array($uid, $sagen('zahl'), true);
 $id = '0a0b0c0d';
-$kim = ['id' => $id, 'art' => 'kim', 'adresse' => 'praxis@beispiel.kim.example', 'fachdienst' => 'mail.example.org:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'P1', 'passwort' => 'geheim-nur-im-test', 'host' => '127.0.0.1', 'port' => $port, 'sicher' => 'ohne'];
+$kim = ['id' => $id, 'art' => 'kim', 'adresse' => 'praxis@beispiel.kim.example', 'fachdienst' => 'mail.example.org:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'P1', 'passwort' => 'geheim-nur-im-test', 'host' => '127.0.0.1', 'port' => $port, 'sicher' => 'ohne', 'smtp_port' => 465, 'smtp_fachdienst' => 'smtp.example.org:465'];
 file_put_contents("$dir/verbindungen/dokumente.json", '{}');
 $basis = static function (array $mehr = []) use ($dir, $kim): void { dk_postfaecher("$dir/verbindungen/dokumente.json", [$mehr + $kim]); Post::abgleichen(); };
 $basis();

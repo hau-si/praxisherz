@@ -386,20 +386,26 @@ class Oben:
 
 
 # ---- Urteil ------------------------------------------------------------------------------------------------------------
+def kennung_lesbar(kopf: bytes) -> str:
+    """Dienstkennung für die Oberfläche („eAU;Rueckmeldung;V1.0“); '' = keine. Nur Zeichen, aus denen Kennungen bestehen."""
+    m = email.parser.BytesHeaderParser(policy=email.policy.compat32).parsebytes(kopf)
+    return re.sub(r'[^A-Za-z0-9;._ -]', '', str(m.get('X-KIM-Dienstkennung') or ''))[:80].strip()
+
+
 def urteil(kopf: bytes) -> str:
     """Art einer Nachricht nach ihren Kopfzeilen, mit denselben Regeln wie der Abruf (postabruf.auswerten):
-    brief | mail | zu (nicht entschlüsselt, der Abruf wartet) | system (gehört der Praxissoftware, auch alles Unklare)."""
+    brief | mail (auch ohne Kennung: dann entscheidet der Abruf) | zu (nicht entschlüsselt, der Abruf wartet) | system (gehört der Praxissoftware, auch alles Unklare)."""
     m = email.parser.BytesHeaderParser(policy=email.policy.compat32).parsebytes(kopf)
     dienste = [dienst_normal(w) for w in m.get_all('X-KIM-Dienstkennung') or [] if dienst_normal(w)]
     arten = [ARTEN.get(';'.join(d.split(';')[:2]), 'system') for d in dienste]
     if 'system' not in arten and kim_kopf_schlecht(m, 'X-KIM-DecryptionResult', '00'):
         return 'zu'
     absender = email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0]
-    if len(arten) != 1 or m.get_all('X-KIM-Fehlermeldung') or absender in ('mailer-daemon', 'postmaster') \
+    if len(arten) > 1 or m.get_all('X-KIM-Fehlermeldung') or absender in ('mailer-daemon', 'postmaster') \
             or str(m.get('Content-Type', '')).lower().lstrip().startswith('multipart/report') \
             or str(m.get('Auto-Submitted', '')).strip().lower().startswith('auto-replied') or m.get('X-Autoreply') or m.get('X-Autorespond'):
         return 'system'
-    return arten[0]
+    return arten[0] if arten else 'mail'
 
 
 def zeigen(stand: str | None, was: str, frist_um: bool, halten: tuple) -> str:
@@ -449,10 +455,10 @@ class Stand:
 
     def __init__(self, datei: Path, abstand: float):
         self.datei, self.abstand, self.riegel, self.neu, self.zuletzt = datei, abstand, threading.Lock(), True, float('-inf')
-        self.d = {'laeuft_seit': int(time.time()), 'abdruck': '', 'zuletzt': {}, 'abgewiesen': None, 'unbekanntes_konto': 0, 'smtp': 0, 'handschlag': None}
+        self.d = {'laeuft_seit': int(time.time()), 'abdruck': '', 'zuletzt': {}, 'abgewiesen': None, 'unbekanntes_konto': 0, 'smtp': 0, 'handschlag': None, 'dienst': None}
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
             alt = json.loads(datei.read_text(encoding='utf-8'))
-            self.d.update({k: alt[k] for k in ('zuletzt', 'abgewiesen', 'unbekanntes_konto', 'smtp', 'handschlag') if k in alt and isinstance(alt.get('zuletzt'), dict)})
+            self.d.update({k: alt[k] for k in ('zuletzt', 'abgewiesen', 'unbekanntes_konto', 'smtp', 'handschlag', 'dienst') if k in alt and isinstance(alt.get('zuletzt'), dict)})
 
     def setzen(self, **werte) -> None:
         with self.riegel:
@@ -679,6 +685,8 @@ class Sitzung:
                     raise
                 fehler = fehler + 1 if kopf is None else 0
                 was = was if kopf is None else urteil(kopf)
+                if kopf is not None and was == 'system':
+                    self.d.stand.setzen(dienst={'name': kennung_lesbar(kopf), 'zeit': int(jetzt)})
             neu[u] = (seit, was, gegeben)
         aus, geben = self.entscheiden(uid, neu, zahl, stand, frei, halten, jetzt)
         if probe:

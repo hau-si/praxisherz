@@ -623,11 +623,15 @@ def worte(klar: str) -> set:
     return set(re.findall(r'\w+', klar.lower()))
 
 
+# Reiner Text mit diesen Kennungen (oder ganz ohne) hat ein Mensch geschrieben; manche Praxisprogramme setzen keine oder die des Arztbriefs
+TEXT_DIENSTE = ('kim-mail;default', 'arztbrief;vhitg', 'earztbrief;vhitg')
+
+
 def kim_nur_text(m, dienste: list, aus: dict) -> None:
     """Besteht die Nachricht ganz aus Text (freie KIM-Mail eines Menschen)? Dann steht er in aus['nurtext'], und das Modul darf sie als Anliegen ins Telefon geben.
 
     Aufgerufen nach kim_anhaenge(), ohne Dateien und ohne Grund zum Liegenlassen. Im Zweifel nicht: Dann bleibt sie im Postfach wie bisher. Der Stand bleibt „leer“."""
-    if len(dienste) != 1 or not dienste[0].startswith('kim-mail;default') or str(m.get('Auto-Submitted') or 'no').strip().lower() != 'no':
+    if len(dienste) > 1 or (dienste and not dienste[0].startswith(TEXT_DIENSTE)) or str(m.get('Auto-Submitted') or 'no').strip().lower() != 'no':
         return
     if email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0] in ('mailer-daemon', 'postmaster'):
         return
