@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.15
+
+- Anleitung zum KIM-Filter: Zuordnung zum Modul Dokumente ergänzt. Sonst wie 0.22.4-beta.14.
+
 ## 0.22.4-beta.14
 
 - **KIM-Filter für T2med** steht jetzt unter Einrichtung → Verbindungen → KIM, beim KIM-Konto. Braucht Dokumente ab 0.1.2-beta.7.

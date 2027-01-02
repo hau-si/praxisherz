@@ -5,6 +5,7 @@ gruppe: Für Admins: einrichten
 reihe: 167
 suche: kim filter kimfilter t2med umstellen doppelt fehlt verschwunden arztbrief earztbrief eau eeb clientmodul durchreichen zurückhalten abruf abrufintervall postfach server pop3 smtp port 11995 11465 ssl tls zertifikat abdruck gop 86901 an t2med geben rückweg
 programm: /verwaltung/verbindungen?v=kim#kim-filter
+seiten: /dokumente/einstellungen/kim-filter
 symbol: filter
 aufgaben: nein
 stand: 02.01.2027
