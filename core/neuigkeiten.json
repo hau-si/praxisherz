@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.4-beta.18",
+    "punkte": [
+      {
+        "titel": "Vidieren: Text zur Aufgabe",
+        "text": "Erst den Text schreiben, dann die Aufgabe anklicken. Die Anmeldung sieht beides zusammen, auch bei Punkten aus dem Brief.",
+        "link": "/dokumente/vidieren",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Fax per KIM beantworten",
+        "text": "Hat der Absender im Verzeichnis eine KIM-Adresse, steht am Fax auch „Per KIM antworten“. Das Fax geht als PDF mit.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.16",
     "punkte": [
       {

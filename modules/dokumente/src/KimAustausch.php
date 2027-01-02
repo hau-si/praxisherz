@@ -8,6 +8,7 @@ namespace PraxisherzDokumente;
  *
  *  - kim_nachrichten: die Nachricht hinter einem Dokument (dokumente.kim) oder Anliegen (anliegen): Postfach, Kennung, Absender, Betreff, Message-ID. Daraus und nie aus
  *    dem Auftrag kommt der Empfänger.
+ *    Bei der Antwort auf ein Fax kommt er aus dem Verzeichnis, über die Faxnummer des Absenders (faxKim).
  *  - kim_antworten: was gesendet werden soll oder wurde. Genau einmal: Vor dem Senden steht „sendet“ in der Datenbank. Bricht der Dienst danach ab, ist der Ausgang
  *    ungeklärt, und nichts geht von selbst noch einmal hinaus; ebenso, was länger als eine Stunde wartet (auch nach dem Zurückspielen einer Sicherung).
  * Im Austauschordner und im Protokoll stehen nie Text, Name oder Adresse im Klartext.
@@ -17,6 +18,7 @@ final class KimAustausch {
     /** So lange (Tage) bleibt die Nachricht hinter einem Anliegen bekannt, danach lässt sich darauf nicht mehr antworten. Hinter einem Dokument, bis es gelöscht ist. */
     public const BEZUG_TAGE = 180;
     private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_kim-[0-9a-f]{12}$/D';
+    private const FAX = 'fax-';               // Kennung statt einer Nachricht: Antwort auf ein Fax, mit der Nummer des Dokuments
     private const WARTEN_MAX = 3600;          // länger wird eine Antwort nicht von selbst gesendet
     private const AUFTRAG_MAX = 86400;
     private const TELEFON_STILL = 900;        // so lange (Sekunden) darf ein Anliegen ungelesen liegen, dann gilt das Telefon als angehalten
@@ -231,33 +233,67 @@ final class KimAustausch {
         return $p && Post::kimSendet($p) ? $p : Post::kimSendefach();
     }
 
-    /** Lässt sich auf dieses Dokument per KIM antworten? Liefert die Nachricht dahinter, sonst null. */
-    public static function antwortbar(array $d): ?array {
-        $q = $d['quelle'] === 'kim' && !in_array($d['status'], ['neu', 'papierkorb'], true) ? self::zumDokument($d) : null;
+    /**
+     * Lässt sich auf dieses Dokument per KIM antworten? Liefert die Nachricht dahinter, sonst null. Bei einem Fax gibt es keine: Dann steht der Empfänger im
+     * Verzeichnis (faxKim), id ist 0, und antworten() legt die Nachricht an. $an = gewählte Adresse, wenn es mehrere gibt.
+     */
+    public static function antwortbar(array $d, string $an = ''): ?array {
+        if (in_array($d['status'], ['neu', 'papierkorb'], true)) return null;
+        if ($d['quelle'] === 'fax') {
+            $wege = self::faxKim($d);
+            $fach = $wege ? Post::kimSendefach() : null;
+            if (!$fach) return null;
+            $w = $wege[$an] ?? reset($wege);
+            return ['id' => 0, 'postfach' => $fach['id'], 'kennung' => self::FAX . (int)$d['id'], 'von' => $w['kim'], 'name' => $w['name'], 'betreff' => 'Antwort auf Ihr Fax vom ' . date('d.m.Y', (int)$d['eingang']), 'zeit' => (int)$d['eingang']];
+        }
+        $q = $d['quelle'] === 'kim' ? self::zumDokument($d) : null;
         return $q && Kim::adresse((string)$q['von']) !== '' ? $q : null;
     }
 
     /**
-     * Antwort am KIM-Dokument: geht beim nächsten Durchgang des Dienstes hinaus, frühestens nach $warten Sekunden. $schluessel: ein doppelter Klick ist einer.
+     * KIM-Adressen zum Absender eines Faxes: nur über die übermittelte Faxnummer aus dem Verzeichnis, nie über den Namen im Brief. Steht beim Bereich mit dieser
+     * Nummer keine, gilt die der Einrichtung. @return array<string, array{kim:string,name:string}>
+     */
+    public static function faxKim(array $d): array {
+        $nr = Antwort::absender($d)['nummer'];
+        if ($nr === '') return [];
+        $wege = Faxen::zentralWege() ?? [];
+        $passt = array_filter($wege, static fn(array $w): bool => Faxen::nummer((string)($w['fax'] ?? '')) === $nr);
+        $haeuser = array_column($passt, 'rid');
+        foreach ([$passt, array_filter($wege, static fn(array $w): bool => (int)($w['pos'] ?? 0) === 0 && in_array($w['rid'], $haeuser, true))] as $stufe) {
+            $o = [];
+            foreach ($stufe as $w) if (($a = Kim::adresse((string)($w['kim'] ?? ''))) !== '') $o[$a] ??= ['kim' => $a, 'name' => Faxen::alsAbsender($w)['name']];
+            if ($o) return $o;
+        }
+        return [];
+    }
+
+    /** Geht das Fax als PDF mit? Zu große lehnt das Clientmodul ab, dann geht nur der Text. */
+    public static function faxGehtMit(array $d): bool { return (int)@filesize(Dokumente::pfad($d)) <= Kim::PDF_MAX; }
+
+    /**
+     * Antwort am KIM-Dokument oder Fax: geht beim nächsten Durchgang des Dienstes hinaus, frühestens nach $warten Sekunden. $schluessel: ein doppelter Klick ist einer.
      * $an = Empfänger, den das Formular gezeigt hat. Kam dieselbe Datei inzwischen von jemand anderem, geht nichts hinaus; der Text steht dann am Dokument.
      */
     public static function antworten(int $id, string $text, string $schluessel, array $wer, int $warten, string $an, string $signatur = ''): int {
         $d = Dokumente::eins($id);
-        $q = $d ? self::antwortbar($d) : null;
+        $q = $d ? self::antwortbar($d, $an) : null;
         if (!$q) throw new \InvalidArgumentException('Auf dieses Dokument lässt sich nicht per KIM antworten.');
         if (!preg_match('/^[0-9a-f]{32}$/D', $schluessel)) throw new \InvalidArgumentException('Bitte die Seite neu laden und noch einmal senden.');
         $text = self::text($text);
         if ($text !== '' && trim($signatur) !== '') $text .= "\n\n" . trim($signatur);
         if (($grund = self::hindernis($q, $text)) !== '') throw new \InvalidArgumentException($grund);
+        $fax = (int)$q['id'] === 0;
+        if ($fax) $q['id'] = self::merken(['id' => $q['postfach']], $q);
         $pdo = Speicher::pdo();
         $s = $pdo->prepare("INSERT OR IGNORE INTO kim_antworten (auftrag, nachricht, dokument, wer, login, text, an, stand, grund, ab, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $anders = $an !== $q['von'];
         $s->execute([$schluessel, (int)$q['id'], $id, self::zeile($wer['name'] ?? '', 80), (string)($wer['login'] ?? ''), $text, $q['von'], $anders ? 'fehler' : 'wartet',
-            $anders ? self::zeile('Inzwischen kam dieses Dokument von einem anderen Absender. „Noch einmal senden“ geht an ' . $q['von'] . '.', 300) : '', time() + $warten, time()]);
+            $anders ? self::zeile(($fax ? 'Im Verzeichnis steht inzwischen eine andere KIM-Adresse.' : 'Inzwischen kam dieses Dokument von einem anderen Absender.') . ' „Noch einmal senden“ geht an ' . $q['von'] . '.', 300) : '', time() + $warten, time()]);
         $neu = $s->rowCount() === 1;
         if ($anders) {
-            if ($neu) Dokumente::vermerken($id, (string)($wer['name'] ?? ''), 'Antwort per KIM nicht gesendet: inzwischen ein anderer Absender');
-            throw new \InvalidArgumentException('Nicht gesendet: Inzwischen kam dieses Dokument noch einmal von einem anderen Absender. Ihr Text steht am Dokument. Bitte den Empfänger prüfen.');
+            if ($neu) Dokumente::vermerken($id, (string)($wer['name'] ?? ''), 'Antwort per KIM nicht gesendet: ' . ($fax ? 'andere KIM-Adresse im Verzeichnis' : 'inzwischen ein anderer Absender'));
+            throw new \InvalidArgumentException('Nicht gesendet: ' . ($fax ? 'Im Verzeichnis steht inzwischen eine andere KIM-Adresse.' : 'Inzwischen kam dieses Dokument noch einmal von einem anderen Absender.') . ' Ihr Text steht am Dokument. Bitte den Empfänger prüfen.');
         }
         $s = $pdo->prepare('SELECT id FROM kim_antworten WHERE auftrag = ? AND dokument = ?');
         $s->execute([$schluessel, $id]);
@@ -305,6 +341,12 @@ final class KimAustausch {
         $grund = $q ? self::hindernis($q, (string)$a['text']) : 'Die Nachricht ist nicht mehr bekannt.';
         if ($q === null || $grund !== '') return self::fertig($a, 'fehler', $grund);
         $fach = self::sendefach($q);
+        $pdf = '';                                                              // Antwort auf ein Fax: das Fax geht mit, sonst weiß dort niemand, worum es geht
+        if (str_starts_with((string)$q['kennung'], self::FAX)) {
+            $d = Dokumente::eins((int)$a['dokument']);
+            if (!$d || !is_file(Dokumente::pfad($d))) return self::fertig($a, 'fehler', 'Das Fax ist nicht mehr gespeichert.');
+            if (self::faxGehtMit($d)) $pdf = Dokumente::pfad($d);
+        }
         // Die eigene Message-ID steht vor dem Senden fest: So gehört auch eine spätere Unzustellbar-Meldung sicher zu dieser Antwort
         $msgid = '<' . bin2hex(random_bytes(16)) . '@' . substr((string)strrchr((string)$fach['adresse'], '@'), 1) . '>';
         $s = Speicher::pdo()->prepare("UPDATE kim_antworten SET stand = 'sendet', msgid = ?, an = ?, zeit = ? WHERE id = ? AND stand = 'wartet'");
@@ -312,7 +354,7 @@ final class KimAustausch {
         if ($s->rowCount() !== 1) return 'wartet';                              // eben zurückgenommen
         $betreff = (string)$q['betreff'];
         try {
-            Post::kimSenden($fach, ['an' => $q['von'], 'betreff' => preg_match('/^(?:re|aw|antw)\s*:/iu', $betreff) ? $betreff : trim('Re: ' . $betreff), 'text' => (string)$a['text'], 'datei' => '',
+            Post::kimSenden($fach, ['an' => $q['von'], 'betreff' => str_starts_with((string)$q['kennung'], self::FAX) || preg_match('/^(?:re|aw|antw)\s*:/iu', $betreff) ? $betreff : trim('Re: ' . $betreff), 'text' => (string)$a['text'], 'datei' => $pdf, 'datei_name' => 'Fax.pdf',
                 'antwort_auf' => $q['msgid'], 'bezuege' => $q['bezuege'], 'kennung' => $msgid], $k);
         } catch (\InvalidArgumentException) {                                   // Konto belegt, nichts versucht
             Speicher::pdo()->prepare("UPDATE kim_antworten SET stand = 'wartet' WHERE id = ? AND stand = 'sendet'")->execute([(int)$a['id']]);

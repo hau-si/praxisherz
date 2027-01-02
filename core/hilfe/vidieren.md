@@ -22,7 +22,7 @@ Klicken Sie auf [[Lesen]] oder drücken Sie die Taste `L`. Das Dokument füllt d
 > Achtung: Die Zusammenfassung kann Fehler enthalten. Sie ersetzt nicht den Blick in das Dokument.
 
 #### Vermerk schreiben
-In das Feld „Vermerk für die Anmeldung“ schreiben Sie, was die Anmeldung wissen soll. Das Feld darf leer bleiben.
+In das Feld „Text zur Aufgabe oder Vermerk“ schreiben Sie, was die Anmeldung wissen soll. Das Feld darf leer bleiben.
 
 #### Gesehen anklicken
 Klicken Sie auf [[Gesehen]]. Damit ist das Dokument vidiert, mit Ihrem Namen und der Uhrzeit.
@@ -36,8 +36,11 @@ Klicken Sie auf [[Gesehen]]. Damit ist das Dokument vidiert, mit Ihrem Namen und
 #### Häufiges mit einem Klick
 Neben „Gesehen und Aufgabe“ stehen zum Beispiel [[Termin vereinbaren]] und [[Patient anrufen]]. Ein Klick vidiert das Dokument, gibt den Auftrag weiter und zeigt das nächste. Soll niemand etwas tun, klicken Sie auf [[Nur ablegen]].
 
+#### Text zur Aufgabe schreiben
+Schreiben Sie zuerst in das Feld darüber, zum Beispiel „Medikament halbieren“, und klicken Sie dann auf [[Medikamentenplan anpassen]]. Die Anmeldung sieht beides zusammen: „Medikamentenplan anpassen – Medikament halbieren“.
+
 #### Punkte aus dem Brief übernehmen
-In derselben Reihe stehen auch Punkte, die im Dokument gefunden wurden. Auch hier genügt ein Klick.
+In derselben Reihe stehen auch Punkte, die im Dokument gefunden wurden. Auch hier genügt ein Klick, und ein vorher geschriebener Text geht mit.
 
 #### Mehrere oder eigene Aufgaben geben
 Klicken Sie zuerst auf [[Aufgabe]], schreiben Sie, was zu tun ist, und klicken Sie auf [[Anlegen]]. Zum Schluss klicken Sie auf [[Gesehen]].

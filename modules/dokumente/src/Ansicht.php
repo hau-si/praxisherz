@@ -554,7 +554,7 @@ class Ansicht {
         $n = self::$nachbarn;
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-gesehen" id="dk-gesehen"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="id" value="' . (int)$d['id'] . '">'
             . '<input type="hidden" name="weiter" value="1"><input type="hidden" name="zurueck" value="' . dk_h($n['danach'] ?: ($n['davor'] ?: $n['ohne'])) . '">'
-            . '<input name="notiz" maxlength="400" data-dk-notizfeld aria-label="Vermerk für die Anmeldung" placeholder="Vermerk für die Anmeldung (freiwillig)"><button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::schnellKnoepfe($d) . self::listeKnopf() . '</form>';
+            . '<input name="notiz" maxlength="400" data-dk-notizfeld aria-label="Text zur Aufgabe oder Vermerk für die Anmeldung" title="Erst schreiben, zum Beispiel „Medikament halbieren“, dann unten die Aufgabe anklicken: Der Text steht dann in der Aufgabe. Mit „Gesehen“ ist er ein Vermerk für die Anmeldung." placeholder="Text zur Aufgabe oder Vermerk (freiwillig)"><button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::schnellKnoepfe($d) . self::listeKnopf() . '</form>';
     }
 
     /** Dieselben Knöpfe nach der letzten Seite: Wer den Brief gelesen hat, ist hier. Sie gehören zum Formular oben, ein getippter Vermerk geht mit. */
@@ -646,7 +646,7 @@ class Ansicht {
             $ziel = $n['danach'] !== '' ? $n['danach'] : ($n['davor'] !== '' ? $n['davor'] : $n['ohne']);
             $gesehen = '<form method="post" action="' . dk_h(self::u('/aktion')) . '" id="dk-gesehen-lesen"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="punkt" value="lesen">'
                 . '<input type="hidden" name="id" value="' . (int)$d['id'] . '"><input type="hidden" name="zurueck" value="' . dk_h($ziel) . '"><input type="hidden" name="weiter" value="1"><button class="button primary mit-icon" data-dk-gesehen>' . self::ico('haken') . 'Gesehen und weiter</button>'
-                . '<details class="dk-akt rechts dk-lk-vermerk"><summary class="dk-aktknopf" title="Vermerk für die Anmeldung">' . self::ico('bearbeiten') . 'Vermerk</summary><div class="dk-aktfeld"><label class="dk-feld"><span>Vermerk für die Anmeldung (geht mit jedem Knopf mit)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>' . self::vermerkHaken() . '</div></details></form>';
+                . '<details class="dk-akt rechts dk-lk-vermerk"><summary class="dk-aktknopf" title="Text zur Aufgabe oder Vermerk für die Anmeldung">' . self::ico('bearbeiten') . 'Vermerk</summary><div class="dk-aktfeld"><label class="dk-feld"><span>Text zur Aufgabe oder Vermerk (geht mit jedem Knopf mit)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>' . self::vermerkHaken() . '</div></details></form>';
         }
         return '<div class="dk-lesekopf" data-dk-lesekopf><div class="dk-lk-wer"><strong>' . dk_h($name !== '' ? $name : 'Ohne Patient') . '</strong>'
             . '<small>' . dk_h(implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']))) . '</small>'
@@ -873,7 +873,7 @@ class Ansicht {
         $istMail = $d['quelle'] === 'mail';
         $pdf = '<a href="' . dk_h(self::u('/datei/' . $id)) . '" title="' . dk_h(Dokumente::dateiname($d)) . '">' . self::ico('herunter') . 'Als PDF herunterladen</a>';
         if ($stellen) $pdf = '<button type="button" data-dk-stellen aria-pressed="true" title="Gelb = Patient, blau = Datum des Schreibens, grün = Diagnose und Medikation">' . self::ico('suche') . '<span data-dk-stellentext>Fundstellen ausblenden</span></button>' . $pdf;
-        $antworten = $d['quelle'] === 'kim' ? KimAnsicht::knopf($d, $k) : AntwortAnsicht::knopf($d);
+        $antworten = AntwortAnsicht::knopf($d) . KimAnsicht::knopf($d, $k);          // am Fax beides, wenn der Absender im Verzeichnis eine KIM-Adresse hat
         $senden = AntwortAnsicht::senden($d);
         $technik = array_filter([$pdf, self::verlaufZeile($d)]);
         // Im Menü „Mehr“: was Angaben braucht, klappt an Ort und Stelle auf

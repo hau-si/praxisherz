@@ -25,6 +25,9 @@ Jeder Anhang ist ein eigenes Dokument. Den Patienten wählen Sie nur einmal, er 
 #### Nachricht per KIM
 Was der Absender dazu geschrieben hat, steht an jedem Dokument der Nachricht, lange Texte zum Aufklappen. Mit [[Antworten]] schreiben Sie ihm per KIM zurück. Kam nur Text ohne Anhang, steht die Nachricht als Anliegen unter [[Telefon]]. Dort heißt der Knopf [[Per KIM antworten]].
 
+#### Ein Fax per KIM beantworten
+Steht der Absender mit Faxnummer und KIM-Adresse unter **Praxis → Verzeichnis** bei „Feste Nummern“, zeigt das Fax neben [[Antworten]] auch [[Per KIM antworten]]. Schreiben Sie den Text und klicken Sie auf [[Per KIM senden]]. Das Fax geht als PDF mit. In die Akte schreibt Praxisherz diese Antwort nicht.
+
 #### Muss ein Arzt es sehen?
 Dann klicken Sie auf [[An Arzt]], wählen die Person und klicken auf [[Vorlegen]]. Das Dokument steht danach unter „Beim Arzt“ und kommt mit dem Vermerk zurück.
 

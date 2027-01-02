@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.10
+
+- **Vidieren:** Das Feld heißt jetzt „Text zur Aufgabe oder Vermerk“. Erst schreiben, dann die Aufgabe anklicken: „Medikamentenplan anpassen – Medikament halbieren“.
+- Der Text steht jetzt auch bei Punkten aus dem Brief in der Aufgabe, bisher nur als Vermerk am Dokument.
+- **Auf ein Fax per KIM antworten:** Hat der Absender im Verzeichnis eine KIM-Adresse, steht neben „Antworten“ auch „Per KIM antworten“. Das Fax geht als PDF mit, in die Akte wird diese Antwort nicht geschrieben.
+- Das Antworten per KIM ist mit einem nachgebauten Clientmodul geprüft.
+
 ## 0.1.2-beta.9
 
 - **KIM:** Lese- und Empfangsbestätigungen anderer Praxen gehen auch dann an T2med, wenn sie nur aus Text bestehen; sie werden kein Anliegen im Telefon.

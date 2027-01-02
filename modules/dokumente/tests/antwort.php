@@ -497,6 +497,15 @@ Dokumente::anArzt($v, 'erika', '', $anna, $personen);
 check(str_contains(wirft(fn() => Dokumente::vidierenMitAufgaben($v, '', [], true, $erika, $personen), 'Haken ohne Vermerk'), 'Vermerk') && Dokumente::eins($v)['status'] === 'arzt', 'Haken ohne Vermerk: nichts geschieht');
 check(count(Dokumente::vidierenMitAufgaben($v, 'Angehörige anrufen', ['1', '9', 'x'], true, $erika, $personen)) === 2, 'ein Punkt und der Vermerk');
 check(array_column(Dokumente::aufgaben($v), 'text') === ['Labor kontrollieren', 'Angehörige anrufen'] && Dokumente::aufgaben($v)[0]['von'] === 'Dr. med. Erika Beispiel' && Dokumente::eins($v)['status'] === 'vidiert', 'Aufgaben für alle, Dokument bei der Anmeldung');
+// Ein Punkt aus dem Brief und ein getippter Text: eine Aufgabe mit beidem; zu lang bleibt der Text Vermerk am Dokument
+foreach ([['lang' => false, 'text' => 'Wert mit Vorwert vergleichen'], ['lang' => true, 'text' => str_repeat('Text ', 50)]] as $n => $fall) {
+    $w = $fax(dk_text_pdf([$heim, ['vid' . $n]]), '0305550177', ['dringend' => 1, 'kern' => (string)json_encode(Dokumente::kernPruefen(['zu_tun' => ['Hausbesuch planen', 'Labor kontrollieren']]), JSON_UNESCAPED_UNICODE)]);
+    Dokumente::anArzt($w, 'erika', '', $anna, $personen);
+    Dokumente::vidierenMitAufgaben($w, $fall['text'], ['1'], false, $erika, $personen);
+    $soll = $fall['lang'] ? 'Labor kontrollieren' : 'Labor kontrollieren – ' . $fall['text'];
+    check(array_column(Dokumente::aufgaben($w), 'text') === [$soll] && Dokumente::eins($w)['vidiert_notiz'] === ($fall['lang'] ? trim($fall['text']) : $soll), 'Text zum Punkt: ' . json_encode(Dokumente::aufgaben($w), JSON_UNESCAPED_UNICODE));
+    check(Dokumente::aufgabeGibtEs($w, 'Labor kontrollieren') && !Dokumente::aufgabeGibtEs($w, 'Labor') && !Dokumente::aufgabeGibtEs($w, 'Hausbesuch planen'), 'Punkt gilt als vergeben');
+}
 $offen = [];
 check(Dokumente::stapel([$v, $kd], 'erledigen', 'Anna Muster', $offen) === 1 && $offen === [$v] && Dokumente::eins($v)['status'] === 'vidiert', 'Mehrere erledigen: offene Aufgabe bleibt liegen');
 echo "dokumente: Antworten auf Faxe ok\n";

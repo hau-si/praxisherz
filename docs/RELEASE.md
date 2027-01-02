@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.18
+
+- Anleitung „Vidieren“: einen Text zur Aufgabe mitgeben.
+- Anleitung „Dokumente“: ein Fax per KIM beantworten.
+
 ## 0.22.4-beta.17
 
 - Anleitung zum KIM-Filter: Lese- und Empfangsbestätigungen bekommt T2med.

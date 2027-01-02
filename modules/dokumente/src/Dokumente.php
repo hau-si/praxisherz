@@ -13,6 +13,7 @@ final class Dokumente {
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
     public const MAX_PDF = 30 * 1024 * 1024;
     public const AUFGABE_MAX = 200;
+    private const ZUSATZ = ' – ';          // zwischen Aufgabe und getipptem Text
     public const BETREFF_MAX = 120;
 
     public static function eins(int $id): ?array {
@@ -475,12 +476,18 @@ final class Dokumente {
         if ($knopf !== '') {
             $b = Vidierknoepfe::eins($knopf) ?? throw new \InvalidArgumentException('Diesen Knopf gibt es nicht mehr. Bitte noch einmal wählen.');
             $text = Vidierknoepfe::nachricht($b['art']);
-            if ($text === '' || !$nachricht) $notiz = ($text !== '' ? 'Patient anrufen: ' . Mitteilen::TEXTE[$text] : $b['text']) . ($notiz !== '' ? ' – ' . $notiz : '');
+            if ($text === '' || !$nachricht) $notiz = ($text !== '' ? 'Patient anrufen: ' . Mitteilen::TEXTE[$text] : $b['text']) . ($notiz !== '' ? self::ZUSATZ . $notiz : '');
             $vermerkAlsAufgabe = $vermerkAlsAufgabe || $b['art'] === 'aufgabe' || ($text !== '' && !$nachricht);
             $bis = Vidierknoepfe::bis($b);
         }
         $texte = [];
         foreach (self::kern($d)['zu_tun'] as $nr => $text) if (in_array((string)$nr, array_map(static fn($p) => is_scalar($p) ? (string)$p : '', $punkte), true)) $texte[$text] = '';
+        // Ein Punkt aus dem Brief und ein getippter Text gehören zusammen, wie bei den Knöpfen der Praxis. Zu lang für eine Aufgabe: Der Text bleibt Vermerk am Dokument.
+        if (count($texte) === 1 && $notiz !== '' && !$vermerkAlsAufgabe && $knopf === '') {
+            $punkt = (string)array_key_first($texte);
+            $beides = $punkt . self::ZUSATZ . $notiz;
+            if (mb_strlen($beides) <= self::AUFGABE_MAX && !self::aufgabeGibtEs($id, $punkt)) [$notiz, $texte] = [$beides, [$beides => '']];
+        }
         if ($vermerkAlsAufgabe) {
             if ($notiz === '') throw new \InvalidArgumentException('Bitte zuerst den Vermerk schreiben, der zur Aufgabe werden soll.');
             if (mb_strlen($notiz) > self::AUFGABE_MAX) throw new \InvalidArgumentException('Für eine Aufgabe ist der Vermerk zu lang (höchstens ' . self::AUFGABE_MAX . ' Zeichen).');
@@ -549,8 +556,9 @@ final class Dokumente {
 
     /** Gibt es zu dem Dokument schon eine Aufgabe mit diesem Text (aus „Zu tun“)? */
     public static function aufgabeGibtEs(int $id, string $text): bool {
-        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND text = ? AND weg = 0');
-        $s->execute([$id, self::zeile($text, self::AUFGABE_MAX)]);
+        $text = self::zeile($text, self::AUFGABE_MAX);
+        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND (text = ? OR substr(text, 1, length(?)) = ?) AND weg = 0');
+        $s->execute([$id, $text, $text . self::ZUSATZ, $text . self::ZUSATZ]);      // auch mit angehängtem Text
         return (bool)$s->fetchColumn();
     }
 

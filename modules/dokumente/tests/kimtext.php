@@ -267,10 +267,46 @@ check(count(KimAustausch::liste($id)) === 2, 'neu geladen: keine zweite Antwort'
 $nr = (int)$m[2];
 if ($k->rueckWarten() > 0) check(str_contains($seite($m[1], 'eingang,fax'), 'value="kim-antwort-zurueck"'), '„Rückgängig“ steht oben');
 check(str_contains($seite('/dokumente/aktion', 'eingang,fax', ['aktion' => 'kim-antwort-zurueck', 'id' => (string)$nr, 'zurueck' => "/dokumente/?id=$id"]), 'ok=kim-antwort-zurueck') && count(KimAustausch::liste($id)) === 1, '„Rückgängig“ über die Seite');
+// Auf ein Fax per KIM: nur über die Faxnummer des Absenders im Verzeichnis; das Fax geht als PDF mit
+dk_verzeichnis("$dir/patienten", [['name' => 'Urologie Beispiel', 'fax' => '030 5550188', 'kim' => 'uro@anbieter.kim.telematik'], ['name' => 'Ohne KIM', 'fax' => '030 5550189']]);
+$faxDok = static function (string $nr, string $absender) use ($pdo): array {
+    $x = Dokumente::anlegen('fax', dk_text_pdf([["Fax $nr $absender"]]), $nr);
+    Dokumente::setzen($x, ['absender' => $absender, 'status' => 'offen']);
+    return Dokumente::eins($x);
+};
+$f = $faxDok('0305550188', 'Ein anderer Name');
+check(array_keys(KimAustausch::faxKim($f)) === ['uro@anbieter.kim.telematik'] && str_contains($h = KimAnsicht::knopf($f, $k), '>Per KIM antworten<') && str_contains($h, 'Urologie Beispiel') && str_contains($h, 'Das Fax geht als PDF mit'), 'Fax: Knopf mit dem Eintrag aus dem Verzeichnis');
+check(KimAnsicht::knopf($faxDok('0305550189', 'Ohne KIM'), $k) === '' && KimAnsicht::knopf($faxDok('0305550177', 'Urologie Beispiel'), $k) === '', 'ohne KIM-Adresse und allein über den Namen: kein Knopf');
+$uro = 'uro@anbieter.kim.telematik';
+$davor = $sagen('gesendet')[0];
+$nr = KimAustausch::antworten((int)$f['id'], 'Termin passt.', md5('fax7'), $wer, 0, $uro, 'Praxis Beispiel');
+check(KimAustausch::antworten((int)$f['id'], 'Termin passt.', md5('fax7'), $wer, 0, $uro, 'Praxis Beispiel') === $nr, 'Fax: Doppelklick ist eine Antwort');
+$holen();
+[$jetzt, , $roh] = $sagen('gesendet');
+check($jetzt === $davor + 1 && KimAustausch::eine($nr)['stand'] === 'gesendet' && str_contains($roh, 'Antwort auf Ihr Fax vom') && !str_contains($roh, 'Re: ') && str_contains($roh, 'Fax.pdf') && str_contains($roh, 'application/pdf') && !str_contains($roh, 'In-Reply-To'), 'Fax: gesendet, mit dem Fax als PDF: ' . substr($roh, 0, 900));
+check(str_contains(KimAnsicht::stand(Dokumente::eins((int)$f['id'])), 'Termin passt.'), 'Fax: Antwort steht am Dokument');
+$holen();
+check($sagen('gesendet')[0] === $jetzt, 'nicht noch einmal');
+wirft(fn() => KimAustausch::antworten((int)$f['id'], 'Nur für die Urologie.', md5('fax8'), $wer, 0, 'falsch@anbieter.kim.telematik'), 'andere KIM-Adresse');
+$holen();
+check($sagen('gesendet')[0] === $jetzt && str_contains(KimAnsicht::stand(Dokumente::eins((int)$f['id'])), 'Nur für die Urologie.'), 'andere Adresse: nichts gesendet, Text bleibt');
+$nr = KimAustausch::antworten((int)$f['id'], 'Ohne Datei.', md5('fax9'), $wer, 0, $uro);
+rename(Dokumente::pfad($f), Dokumente::pfad($f) . '.weg');
+$holen();
+check($sagen('gesendet')[0] === $jetzt && KimAustausch::eine($nr)['stand'] === 'fehler', 'Fax fehlt: Fehler statt stillem Versand ohne Anhang');
+rename(Dokumente::pfad($f) . '.weg', Dokumente::pfad($f));
+// Bereich ohne eigene KIM-Adresse: die der Einrichtung; zwei Einträge mit derselben Nummer: Auswahl
+$weg = static fn(int $rid, int $bid, string $fax, string $kim): array => ['rid' => $rid, 'bid' => $rid * 10 + $bid, 'pos' => $bid, 'name' => "Haus $rid", 'bereich' => $bid ? "Bereich $bid" : '', 'fax' => $fax, 'kim' => $kim];
+Faxen::$wege = static fn(): array => [$weg(1, 0, '', $uro), $weg(1, 2, '0305550188', ''), $weg(2, 0, '030999', 'fremd@anbieter.kim.telematik')];
+check(KimAustausch::faxKim($f) === [$uro => ['kim' => $uro, 'name' => 'Haus 1']], 'Bereich: Adresse der Einrichtung');
+Faxen::$wege = static fn(): array => [$weg(1, 0, '0305550188', $uro), $weg(2, 0, '0305550188', 'zwei@anbieter.kim.telematik')];
+check(substr_count(KimAnsicht::knopf($f, $k), '<option ') === 2 && KimAustausch::antwortbar($f, 'zwei@anbieter.kim.telematik')['von'] === 'zwei@anbieter.kim.telematik', 'mehrere Adressen: wählen');
+Faxen::$wege = null;
 // Ohne Versand: Hinweis mit Weg
 $einrichten(false);
 check(str_contains(KimAnsicht::knopf(Dokumente::eins($id), $k), 'Einrichtung → Verbindungen → KIM') && !str_contains(KimAnsicht::knopf(Dokumente::eins($id), $k), '<textarea'), 'Senden nicht eingerichtet: Hinweis mit Weg');
 wirft(fn() => KimAustausch::antworten($id, 'x', $n('f'), $wer, 0, $heim), 'nicht eingerichtet');
+check(KimAnsicht::knopf($f, $k) === '', 'Fax: ohne eingerichteten Versand kein zusätzlicher Knopf');
 
 // ---- Kein Klartext im Austausch, Aufräumen ------------------------------------------------------------------------------------
 $alles = (string)shell_exec('grep -rlaE "Zimmer|Anna|Heim|telematik|Bitte" ' . escapeshellarg("$dir/tel") . ' --include="*" --exclude="*.pem"');

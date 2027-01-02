@@ -86,6 +86,34 @@ class KimNachricht(unittest.TestCase):
                 fest = [json.loads(m.read_text()).get('fest') for m in meldungen.glob('*.json')]
                 self.assertIn({'name': f'Praxis Beispiel {n}', 'kim': f'praxis{n}@beispiel.kim.telematik'}, fest)
 
+    def test_fax_beantworten(self):
+        """Absender eines Faxes mit KIM-Adresse im Verzeichnis: „Per KIM antworten“ am Fax, das Fax geht als PDF mit."""
+        self.module()
+        box = self.clientmodul()
+        ordner = next(pathlib.Path(self.tmp, 'module').glob('**/patienten.sqlite'))
+        with contextlib.closing(sqlite3.connect(ordner)) as db, db:
+            self.assertEqual(db.execute("UPDATE bereiche SET kim = 'heim@beispiel.kim.telematik' WHERE fax LIKE '%5550177'").rowcount, 1)
+        with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/dokumente/dokumente.db')) as db:
+            nr = db.execute("SELECT id FROM dokumente WHERE quelle = 'fax' AND herkunft = '0305550177' AND status = 'offen' ORDER BY id DESC LIMIT 1").fetchone()[0]
+        for n, breite in enumerate((1400, 820, 390), 1):
+            with self.subTest(breite=breite):
+                pg = self.seite(f'/dokumente/?id={nr}', breite)
+                pg.set_default_timeout(12000)
+                feld = pg.locator('.dk-kimfeld')
+                feld.locator('summary').wait_for()
+                self.bild(pg, 'fax-knopf', breite)
+                feld.locator('summary').click()
+                feld.get_by_text('Das Fax geht als PDF mit.').wait_for()
+                feld.locator('textarea').fill(f'Wird erledigt, {n}.')
+                self.breit(pg)
+                self.bild(pg, 'fax-antwort', breite)
+                feld.get_by_role('button', name='Per KIM senden').click()
+                pg.get_by_text('Die Antwort geht gleich per KIM hinaus.').first.wait_for()
+                with contextlib.closing(sqlite3.connect(f'{self.tmp}/module/dokumente/dokumente.db')) as db, db:
+                    self.assertEqual(db.execute('SELECT an, stand FROM kim_antworten ORDER BY id DESC LIMIT 1').fetchone(), ('heim@beispiel.kim.telematik', 'wartet'))
+                    db.execute('DELETE FROM kim_antworten')
+        self.assertEqual(box.get('zahl', 0), 0)            # gesendet wird erst vom Dienst
+
 
 if __name__ == '__main__':
     unittest.main()
