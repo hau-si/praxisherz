@@ -176,7 +176,7 @@
     if (taste === 'e') {
       // Klick statt Absenden: die Rückfrage bei dringenden, noch nicht gesehenen Dokumenten gilt auch für die Taste.
       var f = document.querySelector('[data-dk-erledigt]');
-      if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); f.click(); }
+      if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); var mehr = f.closest('.dk-mehr'); if (mehr) mehr.open = true; f.click(); }
     }
   });
 

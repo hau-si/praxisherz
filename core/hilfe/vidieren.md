@@ -27,20 +27,20 @@ In das Feld „Vermerk für die Anmeldung“ schreiben Sie, was die Anmeldung wi
 #### Gesehen anklicken
 Klicken Sie auf [[Gesehen]]. Damit ist das Dokument vidiert, mit Ihrem Namen und der Uhrzeit.
 
-![Knopf „Gesehen“, Vermerk und die Reihe „Gesehen und gleich“](vidieren.png "Ein Klick auf „Gesehen“ genügt. Die Knöpfe darunter geben zusätzlich eine Aufgabe weiter.")
+![Knopf „Gesehen“, Vermerk und die Reihen „Gesehen und Aufgabe“ und „Gesehen ohne Aufgabe“](vidieren.png "Ein Klick auf „Gesehen“ genügt. Die Knöpfe darunter geben zusätzlich eine Aufgabe weiter.")
 
 > Danach: Das Dokument verschwindet aus Ihrer Liste. Im Posteingang der Anmeldung steht es unter „Vom Arzt zurück“ mit der Marke „Vidiert“ und Ihrem Vermerk.
 
 ## Der Anmeldung gleich sagen, was zu tun ist {#aufgabe}
 
 #### Häufiges mit einem Klick
-Unter „Gesehen und gleich:“ stehen zum Beispiel [[Termin vereinbaren]], [[Patient anrufen]] und [[Nur ablegen]]. Ein Klick vidiert das Dokument und gibt den Auftrag weiter.
+Neben „Gesehen und Aufgabe“ stehen zum Beispiel [[Termin vereinbaren]] und [[Patient anrufen]]. Ein Klick vidiert das Dokument, gibt den Auftrag weiter und zeigt das nächste. Soll niemand etwas tun, klicken Sie auf [[Nur ablegen]].
 
 #### Punkte aus dem Brief übernehmen
-Unter „Als Aufgabe geben“ stehen Punkte, die im Dokument gefunden wurden. Tippen Sie an, was jemand erledigen soll. Mit dem Haken „Vermerk als Aufgabe“ wird auch Ihr Vermerk eine Aufgabe.
+In derselben Reihe stehen auch Punkte, die im Dokument gefunden wurden. Auch hier genügt ein Klick.
 
-#### Gesehen anklicken
-Klicken Sie auf [[Gesehen]]. Die Aufgaben gehen jetzt mit.
+#### Mehrere oder eigene Aufgaben geben
+Klicken Sie zuerst auf [[Aufgabe]], schreiben Sie, was zu tun ist, und klicken Sie auf [[Anlegen]]. Zum Schluss klicken Sie auf [[Gesehen]].
 
 > Danach: Die Aufgaben stehen in **Dokumente** unter „Aufgaben“, direkt mit dem Dokument verbunden.
 

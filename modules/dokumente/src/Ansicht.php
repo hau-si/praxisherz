@@ -554,7 +554,7 @@ class Ansicht {
         $n = self::$nachbarn;
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-gesehen" id="dk-gesehen"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="id" value="' . (int)$d['id'] . '">'
             . '<input type="hidden" name="weiter" value="1"><input type="hidden" name="zurueck" value="' . dk_h($n['danach'] ?: ($n['davor'] ?: $n['ohne'])) . '">'
-            . '<input name="notiz" maxlength="400" data-dk-notizfeld aria-label="Vermerk für die Anmeldung" placeholder="Vermerk für die Anmeldung (freiwillig)"><button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::schnellKnoepfe($d) . self::aufgabenWahl($d) . self::listeKnopf() . '</form>';
+            . '<input name="notiz" maxlength="400" data-dk-notizfeld aria-label="Vermerk für die Anmeldung" placeholder="Vermerk für die Anmeldung (freiwillig)"><button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::schnellKnoepfe($d) . self::listeKnopf() . '</form>';
     }
 
     /** Dieselben Knöpfe nach der letzten Seite: Wer den Brief gelesen hat, ist hier. Sie gehören zum Formular oben, ein getippter Vermerk geht mit. */
@@ -570,27 +570,36 @@ class Ansicht {
     }
 
     /**
-     * Knöpfe der Praxis (Vidierknoepfe): ein Tipp = gesehen, Aufgabe oder Vermerk, nächster Brief. Im Formular immer hinter „Gesehen“, damit Enter im
+     * Knöpfe der Praxis (Vidierknoepfe) in Reihen (Entscheidung des Nutzers 2.1.2027, Entwurf A): ein Tipp = gesehen, Aufgabe, Nachricht oder Vermerk, nächster Brief. Im Formular immer hinter „Gesehen“, damit Enter im
      * Vermerkfeld „Gesehen“ auslöst.
      */
     private static function schnellKnoepfe(array $d, string $form = ''): string {
-        $o = $mt = '';
+        $attr = $form !== '' ? ' form="' . $form . '"' : '';
+        $reihen = ['Aufgabe' => '', 'Nachricht' => '', 'ohne' => ''];
+        $statt = '';                                                            // Aufgabe, weil keine Nachricht hinausgehen darf: ans Ende der Reihe
         foreach (Vidierknoepfe::alle() as $b) {
-            if (Vidierknoepfe::nachricht($b['art']) !== '') { $mt .= MitteilenAnsicht::vidierKnopf($d, $b, $form !== '' ? ' form="' . $form . '"' : ''); continue; }
+            if (Vidierknoepfe::nachricht($b['art']) !== '') {
+                $knopf = MitteilenAnsicht::vidierKnopf($d, $b, $attr, $aufgabe);
+                if ($aufgabe) $statt .= $knopf; else $reihen['Nachricht'] .= $knopf;
+                continue;
+            }
             $frist = Vidierknoepfe::fristText($b);
-            $o .= '<button class="button secondary mit-icon" name="knopf" value="' . dk_h($b['id']) . '"' . ($form !== '' ? ' form="' . $form . '"' : '') . ' title="' . ($b['art'] === 'aufgabe' ? 'Gesehen, als Aufgabe an die Anmeldung' . ($frist !== '' ? ', Frist ' . $frist : '') : 'Gesehen, mit diesem Vermerk') . '">'
+            $reihen[$b['art'] === 'aufgabe' ? 'Aufgabe' : 'ohne'] .= '<button class="button secondary mit-icon" name="knopf" value="' . dk_h($b['id']) . '"' . $attr . ' title="' . ($b['art'] === 'aufgabe' ? 'Gesehen, als Aufgabe an die Anmeldung' . ($frist !== '' ? ', Frist ' . $frist : '') : 'Gesehen, mit diesem Vermerk') . '">'
                 . self::ico($b['art'] === 'aufgabe' ? 'checkliste' : 'notiz') . dk_h($b['text']) . ($frist !== '' ? ' <small>' . dk_h($frist) . '</small>' : '') . '</button>';
         }
-        if ($mt !== '') $o .= '<span class="dk-mtreihe">' . $mt . '</span>';
-        return $o === '' ? '' : '<div class="dk-schnell" role="group" aria-label="Gesehen und gleich"><span class="dk-klein">Gesehen und gleich:</span>' . $o . '</div>';
+        // Punkte aus „Zu tun“ des Briefs: ebenfalls ein Klick
+        foreach (Dokumente::kern($d)['zu_tun'] as $nr => $t) if (!Dokumente::aufgabeGibtEs((int)$d['id'], $t))
+            $reihen['Aufgabe'] .= '<button class="button secondary mit-icon" name="tun[]" value="' . (int)$nr . '"' . $attr . ' title="Gesehen, als Aufgabe an die Anmeldung (aus dem Brief)">' . self::ico('checkliste') . '<span>' . dk_h($t) . '</span></button>';
+        $reihen['Aufgabe'] .= $statt;
+        $o = '';
+        foreach (['Aufgabe' => 'Gesehen und Aufgabe', 'Nachricht' => 'Gesehen und Nachricht', 'ohne' => 'Gesehen ohne Aufgabe'] as $art => $titel) if ($reihen[$art] !== '')
+            $o .= '<div class="dk-sreihe" role="group" aria-label="' . $titel . '"><span class="dk-klein">' . $titel . '</span><div class="dk-sk' . ($art === 'Nachricht' ? ' dk-mtreihe' : '') . '">' . $reihen[$art] . '</div></div>';
+        return $o === '' ? '' : '<div class="dk-schnell">' . $o . '</div>';
     }
 
-    /** Beim Vidieren gleich eine Aufgabe geben (Entscheidung des Nutzers 21.12.2026): Punkte aus „Zu tun“ antippen, eigener Vermerk per Haken. Nichts ist vorgewählt. */
-    private static function aufgabenWahl(array $d): string {
-        $chips = '';
-        foreach (Dokumente::kern($d)['zu_tun'] as $nr => $t) if (!Dokumente::aufgabeGibtEs((int)$d['id'], $t)) $chips .= '<label class="dk-chipwahl"><input type="checkbox" name="tun[]" value="' . (int)$nr . '" data-dk-tun> ' . dk_h($t) . '</label>';
-        return '<div class="dk-tun">' . ($chips !== '' ? '<span class="dk-klein">Als Aufgabe geben:</span><div class="vg-chips">' . $chips . '</div>' : '')
-            . '<label class="dk-haken" title="Der Vermerk wird eine Aufgabe für alle an der Anmeldung"><input type="checkbox" name="vermerk_aufgabe" value="1" data-dk-tun> Vermerk als Aufgabe</label></div>';
+    /** Lesemodus und Übersicht haben den Knopf „Aufgabe“ nicht: Dort wird der eigene Vermerk mit diesem Haken zur Aufgabe. */
+    private static function vermerkHaken(): string {
+        return '<div class="dk-tun"><label class="dk-haken" title="Der Vermerk wird eine Aufgabe für alle an der Anmeldung"><input type="checkbox" name="vermerk_aufgabe" value="1"> Vermerk als Aufgabe</label></div>';
     }
 
     /**
@@ -637,7 +646,7 @@ class Ansicht {
             $ziel = $n['danach'] !== '' ? $n['danach'] : ($n['davor'] !== '' ? $n['davor'] : $n['ohne']);
             $gesehen = '<form method="post" action="' . dk_h(self::u('/aktion')) . '" id="dk-gesehen-lesen"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="vidieren"><input type="hidden" name="punkt" value="lesen">'
                 . '<input type="hidden" name="id" value="' . (int)$d['id'] . '"><input type="hidden" name="zurueck" value="' . dk_h($ziel) . '"><input type="hidden" name="weiter" value="1"><button class="button primary mit-icon" data-dk-gesehen>' . self::ico('haken') . 'Gesehen und weiter</button>'
-                . '<details class="dk-akt rechts dk-lk-vermerk"><summary class="dk-aktknopf" title="Vermerk für die Anmeldung">' . self::ico('bearbeiten') . 'Vermerk</summary><div class="dk-aktfeld"><label class="dk-feld"><span>Vermerk für die Anmeldung (geht mit jedem Knopf mit)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>' . self::aufgabenWahl($d) . '</div></details></form>';
+                . '<details class="dk-akt rechts dk-lk-vermerk"><summary class="dk-aktknopf" title="Vermerk für die Anmeldung">' . self::ico('bearbeiten') . 'Vermerk</summary><div class="dk-aktfeld"><label class="dk-feld"><span>Vermerk für die Anmeldung (geht mit jedem Knopf mit)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>' . self::vermerkHaken() . '</div></details></form>';
         }
         return '<div class="dk-lesekopf" data-dk-lesekopf><div class="dk-lk-wer"><strong>' . dk_h($name !== '' ? $name : 'Ohne Patient') . '</strong>'
             . '<small>' . dk_h(implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']))) . '</small>'
@@ -896,7 +905,7 @@ class Ansicht {
                 $o .= '<button form="dk-akte-form" class="button ' . ($geht && !$antwortFehlt && !self::vidierbar($d) ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . (($uf = Akte::unklar($d)) !== null ? ' data-frage="In T2med nachgesehen?"' : ($geht && $istMail && Akte::zweifel($d) === Wissen::KURZE_MAIL ? ' name="trotzdem" value="1" data-frage="E-Mail gehört zum Patienten?" title="' . dk_h(Wissen::KURZE_MAIL) . '"' : '')) . '>' . self::ico('ordner') . ($uf !== null ? \PraxisherzMarke::NEIN : ((int)$d['dok_ok'] ? 'Eintrag in die Akte' : 'In die Akte')) . '</button>';
                 if ($fehlt !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
                 elseif (!$geht) $grund = Dokumente::patientName($d) === '' || $d['p_geb'] === '' ? 'Zum Ablegen fehlt noch der Patient. <button type="button" class="dk-link" data-dk-pkauf>Patient eintragen</button>'
-                    : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Anderer Patient</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));
+                    : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Anderer Patient</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Für die Akte bitte oben den richtigen Patienten wählen.' : 'Für die Akte bitte oben „Patient stimmt“ drücken.'));
             } elseif (($fehlt = Akte::hinweis($k)) !== null) { $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']); $leise = ' leise'; }       // in Praxen ohne Freischaltung an jedem Dokument
             $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
             $liste = Dokumente::aerzte($personen);
@@ -905,7 +914,10 @@ class Ansicht {
                 . '<label class="dk-feld"><span>Frage oder Hinweis (freiwillig)</span><input name="frage" maxlength="300" placeholder="z. B. Termin vorziehen?"></label><button class="button primary">Vorlegen</button>'));
             $erledigtFrage = Dokumente::dringendOffen($d) ? 'Noch nicht ärztlich gesehen. Trotzdem?' : (Dokumente::aufgabeOffen($id) ? 'Aufgabe noch offen. Trotzdem?' : (Frist::laeuft($d) ? 'Anfrage beantwortet?' : ''));
             $o .= $mitteilen; $mitteilen = '';
-            $o .= self::form('erledigen', $id, '<button class="button secondary mit-icon" data-dk-erledigt title="' . (Akte::an() && !(int)$d['abgelegt'] ? 'Erledigt, ohne es in die Akte zu legen (Taste E)' : 'Taste E') . '"' . ($erledigtFrage !== '' ? ' data-frage="' . $erledigtFrage . '"' : '') . '>' . self::ico('haken') . 'Erledigt</button>', 'inline');
+            // Wer vidiert, schließt mit „Gesehen“ ab: dann steht „Erledigt“ unter „Mehr“
+            $beimArzt = self::vidierbar($d);
+            $erledigt = self::form('erledigen', $id, '<button' . ($beimArzt ? '' : ' class="button secondary mit-icon"') . ' data-dk-erledigt title="' . (Akte::an() && !(int)$d['abgelegt'] ? 'Erledigt, ohne es in die Akte zu legen (Taste E)' : 'Taste E') . '"' . ($erledigtFrage !== '' ? ' data-frage="' . $erledigtFrage . '"' : '') . '>' . self::ico('haken') . 'Erledigt</button>', 'inline');
+            if ($beimArzt) $merken[] = $erledigt; else $o .= $erledigt;
             if (($d['wieder'] ?? '') === '') $merken[] = $unter('kalender', 'Wieder vorlegen', self::form('wiedervorlage', $id, '<label class="dk-feld"><span>Wieder vorlegen am</span><input type="date" name="wieder" required min="' . date('Y-m-d', time() + 86400) . '"></label>'
                 . '<label class="dk-feld"><span>Warum (freiwillig)</span><input name="wieder_notiz" maxlength="200" placeholder="z. B. Befund nachfragen"></label><p class="dk-klein">Bis dahin steht ' . ($istMail ? 'die E-Mail im Ordner mit dem Datum.' : 'das Dokument unter „Später“, am Tag selbst wieder oben im Posteingang.') . '</p><button class="button secondary">Wieder vorlegen</button>'));
         }
@@ -1103,7 +1115,7 @@ class Ansicht {
                 . '<div class="dk-uetext">' . ($d['arzt_frage'] !== '' ? '<p class="dk-hin dk-uefrage">' . dk_h($d['arzt_von']) . ': „' . dk_h($d['arzt_frage']) . '“</p>' : '')
                 . ($d['zusammenfassung'] !== '' ? '<p class="dk-zus">' . dk_h((string)$d['zusammenfassung']) . '</p>' : '<p class="muted">Keine Zusammenfassung.</p>') . self::kernKarte($d, false) . ErinnernAnsicht::liste($d) . '</div>'
                 . '<div class="dk-ueknoepfe">' . self::form('vidieren', $id, '<input type="hidden" name="weiter" value="1"><input type="hidden" name="danach" value="' . (int)($liste[$nr + 1]['id'] ?? ($liste[$nr - 1]['id'] ?? 0)) . '"><label class="dk-feld"><span>Vermerk (freiwillig)</span><input name="notiz" maxlength="400" data-dk-notizfeld></label>'
-                    . '<button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::schnellKnoepfe($d) . self::aufgabenWahl($d))
+                    . '<button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>' . self::vermerkHaken() . self::schnellKnoepfe($d))
                 . '<a class="button secondary mit-icon" href="' . dk_h(self::u('/vidieren', ['id' => $id])) . '">' . self::ico('oeffnen') . 'Dokument öffnen</a></div></li>';
         }
         return $o . '</ol></section></main>';

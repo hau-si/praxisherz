@@ -675,7 +675,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-faxschritte { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .dk-faxschritte form { margin: 0; }
 .dk-tun { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex-basis: 100%; }
-.dk-gesehen .dk-tun .vg-chips { flex-basis: auto; }
 .dk-tun .dk-haken { margin: 0; }
 .dk-lk-vermerk .dk-aktfeld { width: 360px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .dk-lk-knoepfe form { display: flex; gap: 8px; align-items: center; position: relative; }
@@ -907,3 +906,34 @@ html.dk-lesen .zieh-meldung { z-index: 950; }
 .dk-kf-werte dd { margin: 0; overflow-wrap: anywhere; }
 .dk-kimneu { max-width: 860px; }
 .dk-kimneu textarea { width: 100%; box-sizing: border-box; }
+
+/* Knöpfe beim Vidieren in Reihen: links, was der Klick bewirkt */
+.dk-schnell { display: grid; gap: 10px; }
+.dk-sreihe { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 8px 12px; align-items: start; }
+.dk-sreihe > .dk-klein { margin: 0; padding-top: 10px; font-size: 14px; font-weight: 600; }
+.dk-sk { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk .dk-sk .button { white-space: normal; text-align: left; }
+.dk-sk.dk-mtreihe { display: grid; }
+.dk-sreihe .dk-sk > .button:not(.dk-mtknopf) > svg { display: none; }
+.dk-gesehen.unten .dk-schnell { flex-basis: 100%; }
+.dk-gesehen > .dk-nk > .dk-klein { width: 172px; margin-right: 4px; font-size: 14px; font-weight: 600; }
+.dk-gesehen + .dk-aktionen :is(.button.secondary, .dk-aktknopf) { border-color: transparent; background: none; font-weight: 500; }
+.dk-gesehen + .dk-aktionen :is(.button.secondary, .dk-aktknopf):is(:hover, :focus-visible) { background: #eef4f1; }
+@container (max-width: 640px) { .dk-sreihe { grid-template-columns: minmax(0, 1fr); gap: 6px; } .dk-sreihe > .dk-klein { padding-top: 2px; } .dk-gesehen > .dk-nk > .dk-klein { width: 100%; } }
+.dk-uezeile .dk-sreihe > .dk-klein { padding-top: 2px; }
+.dk-uezeile .dk-sreihe { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.dk-uezeile .dk-schnell { grid-template-columns: minmax(0, 1fr); }
+.dk-uezeile .dk-sk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dk-lesekopf > .dk-schnell { display: flex; gap: 8px; }
+.dk-lesekopf > .dk-schnell :is(.dk-sreihe, .dk-sk) { display: contents; }
+.dk-lesekopf > .dk-schnell .dk-klein { display: none; }
+.dk-lesekopf .dk-sk > .button:not(.dk-mtknopf) > svg { display: inline; }
+@media (max-width: 1100px) { html.dk-lesen .dk-lesekopf > .dk-schnell :is(.dk-mtreihe, .dk-mtauf) { display: none; } }
+@media (max-width: 760px) {
+  .dk-schnell { grid-template-columns: minmax(0, 1fr); }
+  .dk-sreihe { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .dk-sk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-sreihe > .dk-klein { padding-top: 2px; }
+  .dk-sk .dk-mtknopf { grid-column: 1 / -1; }
+  .dk-gesehen > .dk-nk > .dk-klein { width: 100%; }
+}

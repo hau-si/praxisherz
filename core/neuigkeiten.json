@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.4-beta.12",
+    "punkte": [
+      {
+        "titel": "Vidieren übersichtlicher",
+        "text": "Links steht, was ein Klick bewirkt: gesehen mit Aufgabe, mit Nachricht oder ohne. „Erledigt“ finden Sie beim Vidieren unter „Mehr“.",
+        "link": "/dokumente/vidieren",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.11",
     "punkte": [
       {

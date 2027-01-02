@@ -46,9 +46,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Fax ans Pflegeheim vorgewählt:** Wohnt der Patient des Dokuments laut Verzeichnis in einem Heim, steht dessen Faxnummer schon als Empfänger da
   (Wohnbereich vor Heim, „Heim des Patienten“). Gibt es einen Absender oder haben Sie selbst gewählt, geht das vor, und das Heim ist ein Klick daneben. Gesendet wird nie von selbst;
   wechselt der Patient, wechselt die Vorwahl mit. Ohne sichere Zuordnung wird nichts vorgewählt.
-- **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ antippen, den eigenen Vermerk per Haken zur Aufgabe machen, dann „Gesehen“ –
-  auch in der Übersicht und im Lesemodus. „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
-- **Vidieren mit einem Tipp:** Unter dem Brief stehen „Termin vereinbaren“, „Patient anrufen“, „Medikamentenplan anpassen“ und „Nur ablegen“. Ein Tipp vermerkt den Brief
+- **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ stehen als Knöpfe neben „Gesehen und Aufgabe“, ein Tipp genügt –
+  auch in der Übersicht und im Lesemodus (dort wird auch der eigene Vermerk per Haken zur Aufgabe). „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
+- **Vidieren mit einem Tipp:** Unter dem Brief stehen „Termin vereinbaren“, „Patient anrufen“, „Medikamentenplan anpassen“ und „Nur ablegen“, geordnet nach „Gesehen und Aufgabe“, „… und Nachricht“, „… ohne Aufgabe“. Ein Tipp vermerkt den Brief
   als gesehen, gibt der Anmeldung die Aufgabe (oder nur den Vermerk) und öffnet den nächsten Brief; ein getippter Vermerk geht mit. Welche Knöpfe dastehen, in welcher Reihenfolge
   und mit welcher Frist, legt die Praxis unter Einstellungen → Arzt und Akte fest. Die Knöpfe gibt es auch in „Neu für Sie“ und im Lesemodus.
 - **Rückgängig:** Nach „Gesehen“, „Erledigt“, Papierkorb und „Mehrere erledigen“ steht oben ein Satz („Erledigt: Max Mustermann, …“) mit „Rückgängig“, so lange wie unter

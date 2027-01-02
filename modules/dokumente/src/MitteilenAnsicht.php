@@ -67,14 +67,17 @@ final class MitteilenAnsicht {
     }
 
     /** Knopf beim Vidieren, der dem Patienten schreibt; ohne offenen Weg wird daraus eine Aufgabe – und das steht auf dem Knopf. '' = passt nicht zu diesem Dokument. */
-    public static function vidierKnopf(array $d, array $b, string $attr): string {
+    public static function vidierKnopf(array $d, array $b, string $attr, ?bool &$aufgabe = null): string {
+        $aufgabe = false;
         $text = Vidierknoepfe::nachricht($b['art']);
         if (!Mitteilen::passt($d) || Mitteilen::heikel($d, $text) || Mitteilen::schon($d, $text)) return '';
         $k = dk_modul();
         $m = Mitteilen::beimVidieren($k, $d, $b['art']);
+        $aufgabe = $m === null;
+        if ($aufgabe && !Mitteilen::lage($k, $d)['sicher']) return '';                        // erst den Patienten prüfen; „Patient anrufen“ steht ohnehin da
         [$symbol, $wort, $klein, $tipp] = $m !== null
             ? [$m['weg'], $b['text'], Mitteilen::WEGE[$m['weg']] . ': „' . Mitteilen::text($k, $text) . '“', 'Gesehen, und diese Nachricht geht sofort an den Patienten']
-            : ['checkliste', 'Patient anrufen: ' . Mitteilen::TEXTE[$text], 'Als Aufgabe. ' . Mitteilen::hindernis($k, $d), 'Gesehen, als Aufgabe an die Anmeldung'];
-        return '<button class="button secondary mit-icon dk-mtknopf" name="knopf" value="' . dk_h($b['id'] . '|' . ($m['weg'] ?? '') . '|' . Mitteilen::marke($d)) . '"' . $attr . ' title="' . dk_h($tipp) . '">' . Ansicht::ico($symbol) . '<span>' . dk_h($wort) . '<small>' . dk_h($klein) . '</small></span></button>';
+            : ['checkliste', 'Patient anrufen: ' . Mitteilen::TEXTE[$text], '', 'Gesehen, als Aufgabe an die Anmeldung. Keine Nachricht: ' . Mitteilen::hindernis($k, $d)];
+        return '<button class="button secondary mit-icon' . ($aufgabe ? ' dk-mtauf' : ' dk-mtknopf') . '" name="knopf" value="' . dk_h($b['id'] . '|' . ($m['weg'] ?? '') . '|' . Mitteilen::marke($d)) . '"' . $attr . ' title="' . dk_h($tipp) . '">' . Ansicht::ico($symbol) . '<span>' . dk_h($wort) . '' . ($klein !== '' ? '<small>' . dk_h($klein) . '</small>' : '') . '</span></button>';
     }
 }

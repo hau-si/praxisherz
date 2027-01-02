@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.5
+
+- **Vidieren übersichtlicher:** Die Knöpfe stehen in Reihen „Gesehen und Aufgabe“, „Gesehen und Nachricht“ und „Gesehen ohne Aufgabe“. Ein Klick genügt weiterhin.
+- Punkte aus dem Brief („Zu tun“) sind jetzt Knöpfe in derselben Reihe. Mehrere oder eigene Aufgaben gehen über „Aufgabe“.
+- Nachrichten an den Patienten erscheinen erst, wenn der Patient sicher zugeordnet ist.
+- Beim Vidieren steht „Erledigt“ unter „Mehr“; die Taste E geht wie bisher.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.2-beta.4
 
 - **KIM-Nachricht nur mit Text schreiben:** im Ausgang über den Stift neben dem „+“, sobald ein KIM-Postfach eingerichtet ist. Zum Senden braucht es dort den SMTP-Port und den Mailserver für den Versand.

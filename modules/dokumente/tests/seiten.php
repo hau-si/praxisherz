@@ -699,8 +699,10 @@ check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin', null, $menu
 // Vidieren mit Aufgabe, Mehrere erledigen nennt, was liegen bleibt
 $db->exec("INSERT OR REPLACE INTO werte (schluessel, wert) VALUES ('dringend_arzt', '1')");
 $vk = $anlegen('scan', '', 'zwei', ", dringend = 1, kern = '{\"zu_tun\":[\"Labor kontrollieren\"]}'");
-foreach (["/dokumente/vidieren?id=$vk", '/dokumente/vidieren?ansicht=uebersicht'] as $u) check(str_contains($s = aufruf($dir, $u, 'erika'), 'name="tun[]" value="0"') && str_contains($s, 'name="vermerk_aufgabe"'), "Aufgabe beim Vidieren: $u");
-check(substr_count(aufruf($dir, "/dokumente/vidieren?id=$vk", 'erika'), 'name="tun[]"') === 2, 'auch im Lesemodus');
+foreach (["/dokumente/vidieren?id=$vk", '/dokumente/vidieren?ansicht=uebersicht'] as $u) check(str_contains(aufruf($dir, $u, 'erika'), 'name="tun[]" value="0"'), "Aufgabe beim Vidieren: $u");
+$s = aufruf($dir, "/dokumente/?id=$vk", 'admin');
+check(!str_contains($s, 'id="dk-gesehen"') || preg_match('#dk-mehr">.*data-dk-erledigt#s', $s) === 1, 'wer vidiert: „Erledigt“ unter „Mehr“');
+check(substr_count(aufruf($dir, "/dokumente/vidieren?id=$vk", 'erika'), 'name="tun[]"') === 3, 'oben, unter dem Brief und im Lesemodus');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$vk, 'notiz' => 'Patient anrufen', 'tun' => ['0'], 'vermerk_aufgabe' => '1'])), 'rg=') && (int)$db->query("SELECT COUNT(*) FROM aufgaben WHERE dokument = $vk")->fetchColumn() === 2, 'mit „vidieren“ allein lassen sich Aufgaben geben');
 check(str_contains(aufruf($dir, "/dokumente/?id=$vk", 'anna'), 'data-frage="Aufgabe noch offen. Trotzdem?"'), '„Erledigt“ fragt nach');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [(string)$vk]]));
@@ -964,8 +966,9 @@ $rg = static fn(string $ort): string => preg_match('/[?&]rg=(\d+)/', $ort, $m) ?
 foreach ([$r1, $r2] as $x) aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => (string)$x, 'arzt' => 'erika', 'frage' => '']);
 $s = aufruf($dir, "/dokumente/vidieren?id=$r1", 'erika');
 preg_match('/<form[^>]*id="dk-gesehen">.*?<\/form>/s', $s, $mf);
-check(preg_match_all('/<button(?! type="button")/', $mf[0]) === 7 && strpos($mf[0], 'Gesehen</button>') < strpos($mf[0], 'name="knopf"') && preg_match_all('/name="knopf" value="(\w+)" form="dk-gesehen"/', $s, $mk) === 4 && $mk[1] === ['termin', 'anrufen', 'plan', 'ablegen']
-    && substr_count($s, 'form="dk-gesehen-lesen"') === 8 && strpos($s, 'class="dk-gesehen unten"') > strpos($s, 'class="dk-seite"'), 'vier Knöpfe und zwei Nachrichten: im Formular hinter „Gesehen“ (Enter), unter dem Brief und im Lesemodus (dort die Nachrichten auch nach der letzten Seite, fürs Handy)');
+check(preg_match_all('/<button(?! type="button")/', $mf[0]) === 5 && strpos($mf[0], 'Gesehen</button>') < strpos($mf[0], 'name="knopf"') && preg_match_all('/name="knopf" value="(\w+)" form="dk-gesehen"/', $s, $mk) === 4 && $mk[1] === ['termin', 'anrufen', 'plan', 'ablegen']
+    && substr_count($s, 'form="dk-gesehen-lesen"') === 4 && strpos($s, 'class="dk-gesehen unten"') > strpos($s, 'class="dk-seite"'), 'vier Knöpfe: im Formular hinter „Gesehen“ (Enter), unter dem Brief und im Lesemodus; Nachrichten erst, wenn der Patient sicher ist');
+check(preg_match('#aria-label="Gesehen und Aufgabe">.*?Termin vereinbaren.*?aria-label="Gesehen ohne Aufgabe">.*?Nur ablegen#s', $mf[0]) === 1 && !str_contains($mf[0], 'dk-mtknopf') && !str_contains($mf[0], 'vermerk_aufgabe'), 'Reihen nennen, was der Klick bewirkt');
 $o = ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$r1, 'knopf' => 'anrufen', 'notiz' => 'bitte heute', 'weiter' => '1', 'zurueck' => "/dokumente/vidieren?id=$r2"]));
 check(str_starts_with($o, "/dokumente/vidieren?id=$r2&rg=") && !preg_match('/R%C3%BCckweg|anrufen|Rita/', $o), 'ein Tipp: nächster Brief, in der Adresse nur Nummern: ' . $o);
 $auf = $db->query("SELECT text, fuer, von_login FROM aufgaben WHERE dokument = $r1")->fetchAll(PDO::FETCH_NUM);
@@ -1085,7 +1088,7 @@ $offen = static fn(string $s): int => preg_match_all('/data-dk-aufliste="' . $li
 $s = aufruf($dir, "/dokumente/vidieren?id=$li", 'erika');
 check($liste($s) === ['text' => 'Kalium kontrollieren', 'woher' => 'Facharztbrief, Kardiologie', 'dringend' => true, 'aendern' => true, 'auswahl' => ['Kalium kontrollieren', 'EKG schreiben'], 'eigener' => true], 'Vorschlag an der Patientenkarte: ' . json_encode($liste($s)));
 check(substr_count($s, 'data-dk-nk hidden') === 3 && $offen($s) === 0 && !str_contains($s, 'data-dk-listefremd'), 'beim Vidieren oben, im Lesemodus und unter dem Brief; noch keine Marke');
-check(preg_match('#Vermerk als Aufgabe</label></div><div class="dk-nk" data-dk-nk hidden><span class="dk-klein">Beim nächsten Kontakt:</span>#', $s) === 1, 'eigene Zeile, nicht unter „Als Aufgabe geben“');
+check(preg_match('#</div></div></div><div class="dk-nk" data-dk-nk hidden><span class="dk-klein">Beim nächsten Kontakt:</span>#', $s) === 1, 'eigene Zeile unter den Knöpfen');
 file_put_contents("$spool/kontaktliste.json", json_encode(['format' => 1, 'vorgaenge' => [(string)$li => ['stand' => 'offen', 'marke' => '1.1', 'zeit' => time(), 'wer' => '']]]));
 $s = aufruf($dir, "/dokumente/vidieren?id=$li", 'erika');
 check($offen($s) === 3 && preg_match('/data-dk-listefremd hidden/', $s) === 1, 'Marke in Zeile, Kopf und Lesemodus: ' . $offen($s));

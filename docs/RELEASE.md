@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.12
+
+- Anleitung „Dokumente vidieren“ an die neuen Reihen angepasst, mit neuem Bild.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.11
 
 - **KIM:** Knopf „Testnachricht an mich selbst“ unter Einrichtung → Verbindungen → KIM. Er schickt einen festen Text an die eigene KIM-Adresse und zeigt das Ergebnis neben „Empfangen“ an.
