@@ -431,6 +431,33 @@ final class PraxisherzModul {
         return is_array($data[$art] ?? null) ? $data[$art] : null;
     }
 
+    /** Für Tests: Stand des Firewall-Dienstes der Basis. */
+    public static string $firewallStand = '/var/lib/praxisherz/firewall/status.json';
+
+    /**
+     * Lässt die Firewall des Servers diesen Port durch (core_api 29)? Nur für Module mit [[firewall]] in module.toml.
+     * 'offen', 'zu', 'netz' = offen, aber $ip liegt in keinem freigegebenen Netz, 'aus' = Firewall nicht eingeschaltet, '' = unbekannt. Unbekannt nie als offen zeigen.
+     */
+    public static function firewallPort(int $port, string $ip = '', string $proto = 'tcp'): string {
+        $s = @json_decode((string)@file_get_contents(self::$firewallStand), true);
+        if (!is_array($s) || !is_string($s['state'] ?? null)) return '';
+        if (in_array($s['state'], ['off', 'reverted', 'failed'], true)) return 'aus';
+        if (!in_array($s['state'], ['active', 'pending'], true) || !is_array($s['modul_ports'] ?? null)) return '';
+        $art = null;
+        foreach ($s['modul_ports'] as $p) if (is_string($p) && preg_match('/^(tcp|udp):(\d+)-(\d+):(nets|any)$/D', $p, $m) && $m[1] === $proto && $port >= (int)$m[2] && $port <= (int)$m[3]) $art = $art === 'any' ? 'any' : $m[4];
+        foreach (is_array($s['custom'] ?? null) ? $s['custom'] : [] as $p) if (is_string($p) && preg_match('/^(tcp|udp) (\d+)(?:-(\d+))?$/D', $p, $m) && $m[1] === $proto && $port >= (int)$m[2] && $port <= (int)($m[3] ?? $m[2])) $art ??= 'nets';
+        if ($art === null) return ($s['strict'] ?? true) === false ? 'offen' : 'zu';
+        if ($art === 'any' || $ip === '' || ($b = @inet_pton($ip)) === false) return 'offen';
+        foreach (is_array($s['networks'] ?? null) ? $s['networks'] : [] as $netz) {
+            [$n, $lang] = is_string($netz) ? explode('/', $netz, 2) + [1 => ''] : ['', ''];
+            $n = @inet_pton($n);
+            if ($n === false || strlen($n) !== strlen($b) || !ctype_digit($lang) || (int)$lang > 8 * strlen($b)) continue;
+            $ganz = intdiv((int)$lang, 8); $rest = (int)$lang % 8;
+            if (substr($n, 0, $ganz) === substr($b, 0, $ganz) && ($rest === 0 || (ord($n[$ganz]) ^ ord($b[$ganz])) >> (8 - $rest) === 0)) return 'offen';
+        }
+        return 'netz';
+    }
+
     /**
      * Löschfristen dieses Moduls (core_api 28): $k->fristen()->grenze('termine') liefert den Zeitpunkt, vor dem gelöscht wird, oder null = nichts löschen.
      * Jeder Aufruf liest neu (Dauerdienste bekommen Änderungen so von selbst mit); in Schleifen das Ergebnis merken. $beschreibung: Pfad der fristen.json, nur für Tests.

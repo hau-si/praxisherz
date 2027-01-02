@@ -79,5 +79,9 @@ Laborauftrag::speichern($k, $id, $form(['pakete' => ['leber-niere', 'vitamin-d']
 // Absage: Der Auftrag gilt nicht mehr
 Kalenderspeicher::tun("UPDATE termine SET stand = 'gebucht' WHERE id = ?", [$id]); Termine::absagen($k, $id, 'Carla'); $lage();
 $gleich([$app->state($v, ['csrf' => 'x'])['labor']['gilt'], is_file("$aus/kalender/wunsch/$kennung.json")], [false, false], 'abgesagt');
-foreach (glob("$aus/kalender/{stand,wunsch}/*", GLOB_BRACE) ?: [] as $f) pruefe(!preg_match('/Muster|Zink|leber|4711/i', (string)file_get_contents($f)), 'Klartext im Austausch');
+foreach (glob("$aus/kalender/{stand,wunsch}/*", GLOB_BRACE) ?: [] as $f) {
+    // Verschlüsseltes erst zurück in Bytes wandeln: In den Buchstaben von Base64 und in Zeitstempeln stünde „Zink“ oder „4711“ sonst ab und zu durch Zufall
+    $roh = (string)preg_replace_callback('~[A-Za-z0-9+/_-]{24,}={0,2}~', static fn(array $m): string => (string)base64_decode(strtr($m[0], '-_', '+/')), str_replace('\\/', '/', (string)file_get_contents($f)));
+    pruefe(!preg_match('/Muster|Zink|leber|(?<!\d)4711(?!\d)/i', $roh), 'Klartext im Austausch');
+}
 echo "Zusatzwerte zur Blutabnahme: Kalender, Kasse und Signatur zusammen in Ordnung.\n";

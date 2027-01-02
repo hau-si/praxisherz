@@ -667,7 +667,8 @@ def fpm_conf(m: dict) -> str:
                 f'/var/spool/praxisherz/google/{mid}/', f'/etc/praxisherz/verbindungen/google/{mid}.json',
                 '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/',
                 *patienten_ordner[1:],
-                *LIZENZ_ORDNER.get(mid, ()), *STIFT_DATEI.get(mid, ())]
+                *LIZENZ_ORDNER.get(mid, ()), *STIFT_DATEI.get(mid, ()),
+                *(['/var/lib/praxisherz/firewall/status.json'] if m.get('firewall') else [])]
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ph-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
         '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = warning', 'daemonize = no', '',

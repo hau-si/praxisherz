@@ -54,7 +54,7 @@ dk_postfaecher($verb, [$kim, ['id' => '11111111', 'art' => 'kim', 'an' => false,
 Post::abgleichen();
 $seite = PostAnsicht::fold('');
 check(str_contains($seite, 'id="post-kimfilter"') && str_contains($seite, 'name="aktion" value="post-filter"') && str_contains($seite, 'name="quellen"') && str_contains($seite, 'href="/hilfe/kim-filter"')
-    && str_contains($seite, 'noch nicht an einem echten Clientmodul') && str_contains($seite, '86901') && !str_contains($seite, 'Das tragen Sie in T2med ein') && !is_file($datei), 'Zeile, Formular und Warnungen; kein Auftrag an den Dienst');
+    && str_contains($seite, 'noch nicht an einem echten Clientmodul') && str_contains($seite, '86901') && str_contains($seite, 'Das tragen Sie in T2med ein') && str_contains($seite, 'Erst eintragen, wenn der KIM-Filter eingeschaltet') && !is_file($datei), 'Zeile, Formular, Werte und Warnungen; kein Auftrag an den Dienst');
 
 // ---- Eingaben prüfen ------------------------------------------------------------------------------------------------
 wirft(fn() => KimFilter::speichern($form(['modus' => 'quatsch'])), 'Stufe', 'unbekannte Stufe');
@@ -110,16 +110,34 @@ check(str_contains(PostAnsicht::fold(''), 'Das &lt;b&gt;Clientmodul'), 'Fehler, 
 $stand(['zuletzt' => [$id => ['zeit' => $jetzt, 'gut' => $jetzt - 7200, 'seit' => $jetzt - 1700, 'ok' => false, 'meldung' => 'Fehler X.']]]);
 check(KimFilter::zuletzt($id) === $jetzt - 7200 && str_contains(PostAnsicht::fold(''), 'Fehler X.</span> Zuletzt gelungen: ') && !str_contains($admin(), 'bekommt keine KIM-Nachrichten'), 'letzter Versuch und letzter Erfolg getrennt');
 $stand(['zuletzt' => [$id => ['zeit' => $jetzt, 'gut' => 0, 'seit' => $jetzt - 1900, 'ok' => false, 'meldung' => 'Fehler X.']]]);
-check(KimFilter::zuletzt($id) === 0 && str_contains(PostAnsicht::fold(''), 'Gelungen ist noch kein Abruf.') && str_contains($admin(), 'T2med bekommt keine KIM-Nachrichten') && !str_contains(PostAnsicht::fold(''), 'geben Sie den Port'), 'scheitert seit über einer halben Stunde: Hinweis');
+check(KimFilter::zuletzt($id) === 0 && str_contains(PostAnsicht::fold(''), 'Gelungen ist noch kein Abruf.') && str_contains($admin(), 'T2med bekommt keine KIM-Nachrichten'), 'scheitert seit über einer halben Stunde: Hinweis');
 Post::abgleichen();
 check(KimFilter::zuletzt($id) === 0, 'ein gescheiterter Besuch wird nicht als Besuch gemerkt');
 $stand([]);
-check(str_contains(PostAnsicht::fold(''), 'geben Sie den Port 11995 frei: <a href="/verwaltung/sicherheit?bereich=firewall">Einrichtung → Sicherheit → Firewall</a>'), 'noch nie hier: Weg zur Firewall');
+// Firewall: nur was der Dienst der Basis meldet, Unbekanntes nie als frei
+$fw = static function (?array $s) use ($dir): string {
+    PraxisherzModul::$firewallStand = "$dir/firewall.json";
+    if ($s === null) @unlink("$dir/firewall.json"); else file_put_contents("$dir/firewall.json", json_encode($s));
+    return preg_match('/data-fw="(\w*)"/', PostAnsicht::fold(''), $m) ? $m[1] : 'fehlt';
+};
+$frei = ['state' => 'active', 'networks' => ['192.0.2.0/25', 'fd00::/8'], 'strict' => true, 'custom' => [], 'modul_ports' => ['dokumente/1' => 'tcp:11995-11995:nets']];
+check($fw(null) === '' && str_contains(PostAnsicht::fold(''), 'unbekannt</span>') && $fw(['state' => 'active']) === '' && $fw(['state' => 'requested']) === '', 'Firewall unbekannt: nie als frei gezeigt');
+check($fw($frei) === 'offen' && $fw(['state' => 'off']) === 'aus' && $fw(['modul_ports' => []] + $frei) === 'zu' && str_contains(PostAnsicht::fold(''), 'href="/verwaltung/sicherheit?bereich=firewall"'), 'frei, aus, gesperrt mit Weg zur Firewall');
+check($fw(['networks' => ['192.0.2.128/25']] + $frei) === 'netz' && $fw(['networks' => ['198.51.100.0/24']] + $frei) === 'netz' && $fw(['networks' => []] + $frei) === 'netz' && $fw(['modul_ports' => ['x/1' => 'tcp:11995-11995:any'], 'networks' => []] + $frei) === 'offen', 'Rechner außerhalb der freigegebenen Netze');
+check($fw(['modul_ports' => [], 'custom' => ['tcp 11000-12000']] + $frei) === 'offen' && $fw(['modul_ports' => [], 'custom' => ['udp 11995']] + $frei) === 'zu' && $fw(['modul_ports' => [], 'strict' => false] + $frei) === 'offen', 'eigene Ports und „nur die genannten Ports“');
+check(PraxisherzModul::firewallPort(11995, 'fd00::5') === 'offen' && PraxisherzModul::firewallPort(11995, '2001:db8::1') === 'offen', 'ohne Sperre gilt das für jede Adresse');
+$fw($frei); check(PraxisherzModul::firewallPort(11995, 'fd00::5') === 'offen' && PraxisherzModul::firewallPort(11995, '2001:db8::1') === 'netz' && PraxisherzModul::firewallPort(11465) === 'zu', 'IPv6-Netz und der andere Port');
+// Adresse des Clientmoduls statt des T2med-Rechners
+$vorher = KimFilter::laden();
+check(!str_contains(PostAnsicht::fold(''), 'ist die Adresse des Clientmoduls'), 'richtige Adresse: keine Warnung');
+dk_postfaecher($verb, [['host' => '192.0.2.20'] + $kim]);
+check(str_contains(PostAnsicht::fold(''), '<code>192.0.2.20</code> ist die Adresse des Clientmoduls'), 'Verwechslung wird genannt');
+dk_postfaecher($verb, [$kim]);
 // Eigener SMTP-Port: Der Abdruck gehört nur zu POP3
 $vorPort = KimFilter::laden();
 Speicher::setzen('kimfilter', (string)json_encode(['smtp_port' => 465] + $vorPort));
 $seite = PostAnsicht::fold('');
-check(str_contains($seite, 'Zertifikat (POP3)') && str_contains($seite, 'Verschlüsselung und Zertifikat (SMTP)') && str_contains($seite, 'wie bisher beim Clientmodul') && str_contains($seite, 'die Ports 11995 und 11465 frei'), 'POP3 und SMTP getrennt beschrieben');
+check(str_contains($seite, 'Zertifikat (POP3)') && str_contains($seite, '<code>11465</code>') && str_contains($seite, 'Firewall, Port 11995:') && str_contains($seite, 'Firewall, Port 11465:') && preg_match('#TLS \(SMTP\)</th><td>–</td><td><span class="muted">unverändert#', $seite) === 1, 'POP3 und SMTP getrennt beschrieben');
 check(str_contains($seite, 'weiter in beiden Programmen ankommen'), 'Hinweis zu freien KIM-Mails');
 Speicher::setzen('kimfilter', (string)json_encode($vorPort));
 file_put_contents("$dir/run/dokumente/kimfilter.json", '{kaputt');

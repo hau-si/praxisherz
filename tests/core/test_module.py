@@ -96,6 +96,7 @@ class Modulverwaltung(unittest.TestCase):
                        '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/',
                        *(x['path'] + '/' for x in m.get('exchange', [])),
                        *(['/var/lib/praxisherz/patienten/', '/var/spool/praxisherz/patienten/'] if self.mo.braucht_patienten(m) else []),
+                       *(['/var/lib/praxisherz/firewall/status.json'] if m.get('firewall') else []),      # nur Module mit eigenem Port sehen, ob er offen ist
                        *{'auswertung': ['/var/lib/praxisherz/lizenz/regelpakete/', '/var/lib/praxisherz/lizenz/regelpakete-bestand/'],
                          'fragebogen': ['/var/lib/praxisherz/lizenz/zusatz/fragebogen/', '/var/lib/praxisherz/lizenz/zusatz-bestand/fragebogen/',
                                         '/var/lib/praxisherz/sicherung/stiftdaten.json'],

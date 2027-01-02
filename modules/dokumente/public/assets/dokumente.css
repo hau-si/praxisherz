@@ -901,9 +901,14 @@ html.dk-lesen .zieh-meldung { z-index: 950; }
 /* KIM-Filter: Stufen und die Angaben für T2med */
 .dk-kf-stufen { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dk-kf-stufen > legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.dk-kf-werte { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0 0 12px; }
-.dk-kf-werte dt { color: #5c6e69; }
-.dk-kf-werte dd { margin: 0; overflow-wrap: anywhere; }
+.dk-kf-werte { width: auto; max-width: 100%; margin: 0 0 12px; border-collapse: collapse; font-size: 14px; }
+.dk-kf-werte :is(th, td) { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; font-weight: 400; white-space: normal; min-width: 0; }
+.dk-kf-werte thead th { color: #5c6e69; font-size: 13px; }
+.dk-kf-werte .neu :is(th, td:last-child) { font-weight: 700; }
+.dk-kf-werte code { white-space: nowrap; }
+@media (max-width: 700px) { .dk-kf-werte :is(th, td) { padding-right: 8px; font-size: 13px; } }
+.dk-kf-fw { margin: 0 0 10px; }
+.dk-kf-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--gelb-1); }
 .dk-kimneu { max-width: 860px; }
 .dk-kimneu textarea { width: 100%; box-sizing: border-box; }
 

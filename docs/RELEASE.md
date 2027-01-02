@@ -2,6 +2,7 @@
 
 ## 0.22.4-beta.12
 
+- Schnittstelle 29: Module mit eigenem Port sehen, ob die Firewall ihn freigibt (`PraxisherzModul::firewallPort`).
 - Anleitung „Dokumente vidieren“ an die neuen Reihen angepasst, mit neuem Bild.
 - Nur mit Tests geprüft, nicht auf der VM.
 

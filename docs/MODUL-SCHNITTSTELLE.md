@@ -136,6 +136,12 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
 ```
 
+## Firewall: Ist mein Port offen? (ab `core_api = "29"`)
+
+`PraxisherzModul::firewallPort(int $port, string $ip = '', string $proto = 'tcp')` liest `/var/lib/praxisherz/firewall/status.json` (nur lesbar für Module mit `[[firewall]]`) und antwortet
+`offen`, `zu`, `netz` (offen, aber `$ip` liegt in keinem freigegebenen Netz), `aus` (Firewall nicht eingeschaltet) oder `''` (unbekannt, nie als offen zeigen). Öffnen kann ein Modul nichts; es verlinkt auf
+`/verwaltung/sicherheit?bereich=firewall`.
+
 ## Löschfristen (Einrichtung → Übersichten, ab `core_api = "28"`)
 
 Fristen stellt ein Basis-Admin nur in der Basis ein. Module beschreiben sie, fragen sie ab und löschen danach. **Oberste Regel: Ohne Zutun der Praxis ändert sich keine Frist, und im

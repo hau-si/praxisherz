@@ -7,6 +7,12 @@
         "text": "Links steht, was ein Klick bewirkt: gesehen mit Aufgabe, mit Nachricht oder ohne. „Erledigt“ finden Sie beim Vidieren unter „Mehr“.",
         "link": "/dokumente/vidieren",
         "modul": "dokumente"
+      },
+      {
+        "titel": "KIM-Filter leichter einrichten",
+        "text": "Die Einstellung zeigt bisherige und neue Werte für T2med nebeneinander und ob die Firewall den Port freigibt.",
+        "link": "/dokumente/einstellungen?filter=1#post-kimfilter",
+        "modul": "dokumente"
       }
     ]
   },

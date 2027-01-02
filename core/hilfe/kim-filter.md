@@ -61,9 +61,9 @@ Am besten geht es, wenn gerade niemand eine eAU oder einen Arztbrief verschickt.
 Setzen Sie den Haken bei „KIM-Filter einschalten“. Wählen Sie „Nur durchreichen zum Testen“. T2med bekommt dann weiter alles.
 
 #### T2med-Rechner eintragen
-Tragen Sie die IP-Adresse des Rechners ein, auf dem T2med KIM abruft. Meist ist das der T2med-Server. Kennen Sie die Adresse nicht, lassen Sie das Feld leer: Praxisherz zeigt sie Ihnen nach dem ersten Versuch. Klicken Sie auf [[Speichern]].
+Tragen Sie die IP-Adresse des Rechners ein, auf dem T2med KIM abruft. Meist ist das der T2med-Server, nicht das Clientmodul. Kennen Sie die Adresse nicht, lassen Sie das Feld leer: Praxisherz zeigt sie Ihnen nach dem ersten Versuch. Klicken Sie auf [[Speichern]].
 
-> Danach: Auf der Seite steht „Das tragen Sie in T2med ein“.
+> Danach: Unter „Das tragen Sie in T2med ein“ stehen der bisherige und der neue Wert nebeneinander.
 
 #### Nur ein Server in T2med?
 Kann man in T2med für Abholen und Senden zwei verschiedene Server eintragen? Dann ändern Sie nur das Abholen und machen mit dem nächsten Schritt weiter.
@@ -71,7 +71,9 @@ Kann man in T2med für Abholen und Senden zwei verschiedene Server eintragen? Da
 Gibt es nur ein Feld für beides, läuft auch das Senden über Praxisherz. Tragen Sie dafür beim KIM-Filter den „SMTP-Port des Clientmoduls“ ein und klicken Sie auf [[Speichern]]. Es ist der SMTP-Port, der bisher in T2med steht.
 
 #### Firewall prüfen {#firewall}
-Öffnen Sie **Einrichtung → Sicherheit → Firewall**. Bei „Ports der Module“ muss der Haken bei Dokumente mit Port 11995 gesetzt sein, für das Senden auch bei 11465. Oft ist das schon so. Fehlt ein Haken, setzen Sie ihn, klicken auf [[Firewall laden]] und dann auf [[Firewall bestätigen]].
+Beim KIM-Filter steht, ob die Firewall den Port freigibt. Steht dort „frei“, ist nichts zu tun.
+
+Sonst öffnen Sie **Einrichtung → Sicherheit → Firewall**. Bei „Ports der Module“ muss der Haken bei Dokumente mit Port 11995 gesetzt sein, für das Senden auch bei 11465. Oft ist das schon so. Fehlt ein Haken, setzen Sie ihn, klicken auf [[Firewall laden]] und dann auf [[Firewall bestätigen]].
 
 #### In T2med die neuen Werte eintragen {#werte}
 Nehmen Sie die Werte von der Seite des KIM-Filters. Ändern Sie nur diese Angaben, der neue Wert steht hier fett:

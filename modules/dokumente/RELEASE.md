@@ -2,6 +2,8 @@
 
 ## 0.1.2-beta.5
 
+- **KIM-Filter leichter einrichten:** Die Seite zeigt schon vor dem Einschalten, was in T2med bisher steht und was neu einzutragen ist, und ob die Firewall den Port freigibt.
+- Steht bei den T2med-Rechnern die Adresse des Clientmoduls, weist die Seite darauf hin. Braucht die Basis ab 0.22.4-beta.12.
 - **Vidieren übersichtlicher:** Die Knöpfe stehen in Reihen „Gesehen und Aufgabe“, „Gesehen und Nachricht“ und „Gesehen ohne Aufgabe“. Ein Klick genügt weiterhin.
 - Punkte aus dem Brief („Zu tun“) sind jetzt Knöpfe in derselben Reihe. Mehrere oder eigene Aufgaben gehen über „Aufgabe“.
 - Nachrichten an den Patienten erscheinen erst, wenn der Patient sicher zugeordnet ist.
