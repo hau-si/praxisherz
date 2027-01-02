@@ -654,6 +654,8 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 .tf-mehr .tf-wv-mehr > summary { position: absolute; top: 0; right: 0; border-radius: 10px; border: 0; }
 .tf-aktionen .tf-mehr .tf-wv-pop { position: static; width: 100%; max-width: none; margin: 6px 0; padding: 4px 10px 12px; border: 0; border-bottom: 1px solid #e3ebe8; border-radius: 0; box-shadow: none; }
 .tf-mehr button.danger { background: none; border: 0; color: #b42318; }
+/* KIM: Ausnahme „an T2med geben“, bewusst unauffällig */
+.tf-mehr .tf-auf-pop > form > button.tf-ausnahme { color: var(--grau-9); font-weight: 400; font-size: 13px; text-align: left; }
 .tf-schritte { border-top: 1px solid #e3ebe8; margin-top: 4px; padding-top: 8px; font-size: 13px; color: #5c6e69; }
 .tf-schritte ul { margin: 6px 0 0; padding-left: 18px; }
 .tf-schreiben { margin: 0 0 12px; }

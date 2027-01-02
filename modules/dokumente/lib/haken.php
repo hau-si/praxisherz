@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, aufbereiten, ki, akte, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Anliegen, Besuchsdruck, Dokumente, Faxen, Foto, Ki, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Anliegen, Besuchsdruck, Dokumente, Faxen, Foto, Ki, KimAustausch, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -53,6 +53,10 @@ try {
         // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
         Post::abgleichen();
         \PraxisherzDokumente\Anliegen::wiederAnbieten();       // ganze Anliegen aus dem Telefon annehmen
+        // KIM-Anliegen: dem Telefon sagen, ob Antworten und „An T2med geben“ gerade gehen; ohne Abruf werden Aufträge abgelehnt statt vergessen
+        KimAustausch::anbieten();
+        if (!is_file(Post::marke())) KimAustausch::ablehnen();
+        KimAustausch::aufraeumen();
         // Per GDT Übergebenes: Rückmeldung vom PC übernehmen; nicht Angekommenes steht danach wieder offen
         [$da, $nicht] = \PraxisherzDokumente\Uebergabe::abgleichen(dk_modul());
         \PraxisherzDokumente\Uebergabe::aufraeumen(dk_modul());
@@ -111,19 +115,37 @@ try {
         [$neu, $fehler] = Post::lauf(dk_modul());
         // eArztbriefe: Patient aus dem Brief gleich in T2med suchen (nach der Aufbereitung, die ohne Netz läuft).
         $brief = Akte::briefeZuordnen(dk_modul());
+        if (Post::$geantwortet || Post::$gescheitert) echo 'Antworten per KIM: ' . Post::$geantwortet . ' gesendet, ' . Post::$gescheitert . " nicht ausgeführt.\n";
         if ($neu || $fehler) echo "Postfächer: $neu neue Dokumente" . ($fehler ? ", $fehler mit Fehler" : '') . ".\n";
         if ($brief) echo "Arztbriefe: $brief Patienten in T2med gefunden.\n";
         exit(0);
     }
-    if ($haken === 'remove') exit(0);   // Daten bleiben erhalten
+    if ($haken === 'remove') {
+        // Daten bleiben erhalten; der KIM-Filter ist ohne diese Datei aus (die Oberfläche schreibt sie aus der Einstellung neu)
+        @unlink(Speicher::$data . '/kimfilter.json');
+        exit(0);
+    }
+    if ($haken === 'busy') {
+        // T2med holt oder sendet gerade über den KIM-Filter: Der Dienst hält dafür diese Sperre
+        $f = @fopen(dk_modul()::fluechtig(Speicher::$data) . '/kimfilter.lock', 'r');
+        if ($f && !flock($f, LOCK_EX | LOCK_NB)) exit(75);
+    }
     if ($haken === 'busy') exit(is_file(Speicher::$data . '/.verarbeiten.lock') && !Verarbeitung::frei() ? 75 : 0);   // kein Update mitten in der Aufbereitung
     if ($haken === 'health') {
+        // KIM-Filter: Programm und Bibliotheken müssen sich laden lassen, sonst bekäme T2med nach dem Update keine KIM-Nachrichten
+        if (is_file(Speicher::$data . '/kimfilter.json')) {
+            $p = @proc_open(['/usr/bin/python3', '-B', __DIR__ . '/kimfilter.py', '--pruefen'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre);
+            if (is_resource($p)) foreach ($rohre as $r) stream_get_contents($r);
+            if (!is_resource($p) || proc_close($p) !== 0 || !is_executable('/usr/bin/openssl')) { echo "Der KIM-Filter lässt sich nicht starten.\n"; exit(1); }
+        }
         foreach (['pdo_sqlite', 'mbstring', 'gd', 'curl', 'sodium'] as $ext) {
             if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
         }
         foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext', '/usr/bin/tesseract'] as $prog) {
             if (!is_executable($prog)) { echo "Programm fehlt: $prog\n"; exit(1); }
         }
+        // Für TIFF-Anhänge von KIM-Nachrichten (lib/umwandeln.py)
+        if (Verarbeitung::programm(['/usr/bin/python3', '-I', '-B', '-c', 'import PIL.Image'])[0] !== 0) { echo "Paket fehlt: python3-pil\n"; exit(1); }
         Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
         exit(0);
     }

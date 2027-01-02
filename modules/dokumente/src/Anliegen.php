@@ -139,20 +139,29 @@ final class Anliegen {
     }
 
     /** Anliegen verschlüsselt für das Telefon hinlegen: wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“). */
-    private static function ablegen(\OpenSSLAsymmetricKey $pub, string $kennung, array $p, int $zeit): bool {
+    private static function ablegen(\OpenSSLAsymmetricKey $pub, string $kennung, array $p, int $zeit, string $typ = 'email'): bool {
         $sk = random_bytes(32); $iv = random_bytes(12); $tag = '';
-        $ct = openssl_encrypt((string)json_encode(['typ' => 'email', 'received_at' => date('c', $zeit), 'payload' => $p], JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+        $ct = openssl_encrypt((string)json_encode(['typ' => $typ, 'received_at' => date('c', $zeit), 'payload' => $p], JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
         if ($ct === false || !openssl_public_encrypt($sk, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) return false;
         $inhalt = (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]);
         return self::hinlegen('anfragen', $kennung . '.json.enc', $inhalt);
     }
 
-    /** Datei in einen Unterordner des Austauschs mit dem Telefon legen (erst fertig geschrieben sichtbar). */
-    private static function hinlegen(string $unter, string $name, string $inhalt): bool {
+    /** Dasselbe für andere Quellen (KimAustausch). false = das Telefon ist gerade nicht erreichbar. */
+    public static function anfrage(string $typ, string $kennung, array $p, int $zeit): bool {
+        $pub = self::schluessel();
+        return $pub !== null && self::ablegen($pub, $kennung, $p, $zeit, $typ);
+    }
+
+    /** Datei in einen Unterordner des Austauschs mit dem Telefon legen: erst fertig geschrieben sichtbar und sicher auf der Platte, denn danach wird die Nachricht im Postfach gelöscht. */
+    public static function hinlegen(string $unter, string $name, string $inhalt): bool {
         $ordner = self::ax() . '/' . $unter;
         if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return false; @chmod($ordner, 0770); }
         $tmp = $ordner . '/.' . $name . '.' . bin2hex(random_bytes(4));
-        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return false; }
+        $f = @fopen($tmp, 'wb');
+        $ok = $f && @fwrite($f, $inhalt) === strlen($inhalt) && fflush($f) && fsync($f);
+        if ($f) fclose($f);
+        if (!$ok) { @unlink($tmp); return false; }
         @chmod($tmp, 0660);
         return @rename($tmp, "$ordner/$name");
     }

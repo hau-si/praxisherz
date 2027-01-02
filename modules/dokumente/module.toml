@@ -5,13 +5,13 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.2-beta.2"
+version = "0.1.2-beta.3"
 core_api = "28"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "php-zip", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
-services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-aufbereiten.service", "praxisherz-dokumente-aufbereiten.path", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer", "praxisherz-dokumente-akte.service", "praxisherz-dokumente-akte.timer"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "php-zip", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3", "openssl", "python3-pil"]
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-aufbereiten.service", "praxisherz-dokumente-aufbereiten.path", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer", "praxisherz-dokumente-akte.service", "praxisherz-dokumente-akte.timer", "praxisherz-dokumente-kimfilter.service", "praxisherz-dokumente-kimfilter.path"]
 user = "ph-dokumente"
 data = "/var/lib/praxisherz/dokumente"
 
@@ -48,6 +48,17 @@ id = "patientenablage"
 name = "Patienten-Ausgang"
 label = "Dokumente für Patienten (PDF) – erscheinen unter „Ausgang“ als E-Mail"
 path = "patientenablage"
+
+# KIM-Filter (ab Werk aus): T2med holt und sendet KIM über Praxisherz. Zugelassen sind nur die eingetragenen Rechner; ausgeschaltet hört niemand zu.
+[[firewall]]
+name = "Dokumente: KIM-Filter, T2med holt Nachrichten ab (POP3 mit TLS)"
+port = 11995
+proto = "tcp"
+
+[[firewall]]
+name = "Dokumente: KIM-Filter, T2med sendet Nachrichten (SMTP)"
+port = 11465
+proto = "tcp"
 
 [[rights]]
 id = "eingang"

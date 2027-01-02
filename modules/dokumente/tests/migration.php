@@ -19,7 +19,10 @@ check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar',
 // Was Fassung 26 dazubrachte: per GDT unterwegs
 // Was Fassung 27 dazubrachte: Annahme durch T2med bestätigt
 // Was Fassung 28 dazubrachte: Verzeichnisse für Zähler und Hinweise
-$nach27 = 'DROP INDEX dokumente_frist; DROP INDEX dokumente_dringend; DROP INDEX dokumente_pid; DROP INDEX dokumente_zahlen; CREATE INDEX dokumente_zahlen ON dokumente (mail_ordner, status, wieder, dringend);';
+// Was Fassung 30 dazubrachte: mehrere Anhänge einer Nachricht, Beilagen, KIM-Filter, KIM-Nachricht hinter dem Dokument und Antworten
+$nach29 = 'DROP TABLE beilagen; DROP TABLE kim_frei; DROP INDEX dokumente_nachricht; ALTER TABLE dokumente DROP COLUMN nachricht; '
+    . 'DROP TABLE IF EXISTS kim_dokumente; DROP TABLE kim_antworten; DROP TABLE kim_nachrichten; DROP INDEX dokumente_kim; ALTER TABLE dokumente DROP COLUMN kim; ';
+$nach27 = $nach29 . 'DROP INDEX dokumente_frist; DROP INDEX dokumente_dringend; DROP INDEX dokumente_pid; DROP INDEX dokumente_zahlen; CREATE INDEX dokumente_zahlen ON dokumente (mail_ordner, status, wieder, dringend);';
 $nach25 = $nach27 . ' DROP TABLE uebergaben; ALTER TABLE dokumente DROP COLUMN dok_bestaetigt;';
 $nach24 = $nach25 . ' ' . implode(' ', array_map(static fn(string $s): string => "ALTER TABLE dokumente DROP COLUMN $s;", ['frist', 'frist_ki', 'frist_von', 'frist_zeit', 'beantwortet', 'beantwortet_von'])) . ' DROP TABLE mitteilungen; DROP TABLE merkblatt_favoriten; DROP TABLE merkblatt_versand; DROP TABLE merkblaetter;';
 $nach23 = $nach24 . ' DROP TABLE rueck; ALTER TABLE aufgaben DROP COLUMN von_login; ALTER TABLE aufgaben DROP COLUMN bis; ALTER TABLE aufgaben DROP COLUMN weg;';

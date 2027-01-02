@@ -47,8 +47,9 @@ final class Akte {
     /** Patienten des Dokuments in T2med suchen und den Stand merken. Liefert den neuen Stand (gefunden | mehrdeutig | unbekannt). */
     public static function zuordnen(\PraxisherzModul $k, int $id, string $wer = ''): string {
         // Patientennummer aus dem Telefonbuch, wenn Name und Geburtsdatum eindeutig passen (für GDT nötig, bei FHIR engt sie die Suche ein).
+        $vor = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         Telefonbuch::ergaenzen($id);
-        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $d = Dokumente::eins($id) ?? $vor;
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_nachname'] === '' || $d['p_geb'] === '') throw new \InvalidArgumentException('Für die Suche in T2med braucht es Nachname und Geburtsdatum.');
@@ -63,6 +64,7 @@ final class Akte {
             if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Per GDT braucht es die Patientennummer aus T2med (Patient aus dem Verzeichnis wählen oder Nummer eintragen).');
             Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_treffer' => '']);
             Dokumente::vermerken($id, $wer, 'Für T2med übernommen (GDT, Patientennummer ' . $d['p_nummer'] . ')');
+            Geschwister::gesucht($vor, $id, $wer);
             return 'gefunden';
         }
         // Ist eine Patientennummer eingetragen, zählt nur der Treffer mit dieser Nummer.
@@ -79,6 +81,7 @@ final class Akte {
             $stand = 'unbekannt';
         }
         Dokumente::vermerken($id, $wer, 'Patient in T2med gesucht: ' . ['gefunden' => 'gefunden', 'mehrdeutig' => 'mehrere Treffer', 'unbekannt' => 'kein Treffer'][$stand]);
+        Geschwister::gesucht($vor, $id, $wer);
         return $stand;
     }
 
@@ -97,7 +100,9 @@ final class Akte {
         $s->execute([time() - self::BRIEF_TAGE * 86400]);
         $n = 0;
         foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) {
-            $v = json_decode((string)(Dokumente::eins((int)$id)['vorgabe'] ?? ''), true);
+            $d = Dokumente::eins((int)$id);
+            if (!$d || $d['p_stand'] !== 'ki') continue;       // inzwischen von einem anderen Anhang derselben Nachricht übernommen
+            $v = json_decode((string)$d['vorgabe'], true);
             if (!is_array($v) || (string)($v['patient']['nachname'] ?? '') === '') continue;   // Patient kam nicht aus dem Brief
             try {
                 if (self::zuordnen($k, (int)$id) === 'gefunden') $n++;
@@ -121,6 +126,7 @@ final class Akte {
                 self::uebernehmen($id, $p);
                 Dokumente::vermerken($id, $wer, 'Patient aus den Treffern gewählt');
                 Dokumente::setzen($id, ['p_bestaetigt' => self::patientMarke(Dokumente::eins($id) ?? $d)]);      // von Hand gewählt = bestätigt
+                Geschwister::gewaehlt($d, $id, $wer);
                 return;
             }
         }
@@ -225,7 +231,7 @@ final class Akte {
 
     /** Passt der Patient nicht zum Text oder war der kaum lesbar? '' = passt, schon einmal für genau diesen Patienten bestätigt oder mit ihm abgelegt. Überall diese Prüfung nehmen. */
     public static function zweifel(array $d): string {
-        return (int)$d['dok_ok'] || ($d['p_bestaetigt'] !== '' && $d['p_bestaetigt'] === self::patientMarke($d)) ? '' : Wissen::patientPasst($d);
+        return (int)$d['dok_ok'] || ($d['p_bestaetigt'] !== '' && $d['p_bestaetigt'] === self::patientMarke($d)) ? '' : Geschwister::zweifel($d, Wissen::patientPasst($d));
     }
 
     /**
@@ -236,10 +242,12 @@ final class Akte {
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if ($gesehen !== null && $gesehen !== self::patientMarke($d)) throw new \InvalidArgumentException('Der Patient wurde inzwischen geändert. Bitte noch einmal prüfen.');
         $offen = in_array('patient', Dokumente::unsicher($d), true);
-        if ($d['p_nachname'] === '' || (self::zweifel($d) === '' && !$offen)) return;
+        if ($d['p_nachname'] === '') return;
+        if (self::zweifel($d) === '' && !$offen) { Geschwister::gewaehlt($d, $id, $wer); return; }
         // Vorschlag der KI von Hand bestätigt: ab jetzt wie von Hand eingetragen (die KI ändert ihn nicht mehr, kein „bitte prüfen“)
         Dokumente::setzen($id, ['p_bestaetigt' => self::patientMarke($d)] + ($d['p_stand'] === 'ki' ? ['p_stand' => 'hand'] : []));
         Dokumente::vermerken($id, $wer, 'Patient bestätigt');
+        Geschwister::gewaehlt($d, $id, $wer);
     }
 
     /** Knopf „Patient stimmt“ an der Karte: in T2med suchen; ist es derselbe Mensch wie angezeigt, ist er damit auch bestätigt. */

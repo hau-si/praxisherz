@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Ki, Kim, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Beilagen, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Geschwister, Ki, Kim, KimAnsicht, KimAustausch, KimFilter, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -219,7 +219,7 @@ try {
     }
 
     // Seiten und PDFs der Dokumente: nur wer den Posteingang oder „Zu vidieren“ sieht (wer nur faxt, hat dafür den Ausgang).
-    if (preg_match('#^/(seite|datei)/#', $rel) && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    if (preg_match('#^/(seite|datei|original)/#', $rel) && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
     if (preg_match('#^/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         $d = Dokumente::eins((int)$m[1]);
@@ -239,6 +239,19 @@ try {
         header('Content-Disposition: attachment; filename="' . Dokumente::dateiname($d) . '"');
         header('Content-Length: ' . filesize(Dokumente::pfad($d)));
         readfile(Dokumente::pfad($d));
+        exit;
+    }
+    if (preg_match('#^/original/([0-9]{1,9})$#D', $rel, $m)) {
+        // Unverändertes Original eines KIM-Anhangs: nur herunterladen, nie im Browser anzeigen.
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $b = Beilagen::eine((int)$m[1]);
+        if (!$b || !is_file(Beilagen::pfad($b))) { http_response_code(404); echo 'Datei nicht gefunden.'; exit; }
+        header('Content-Type: application/octet-stream');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="' . Beilagen::ladename($b) . '"');
+        header('Content-Length: ' . filesize(Beilagen::pfad($b)));
+        readfile(Beilagen::pfad($b));
         exit;
     }
     if ($rel === '/titel') {
@@ -399,14 +412,14 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck', 'rueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person; zurücknehmen darf nur, wer geklickt hat (Rueck)
             'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-bon', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'post-filter', 'post-filter-rechner', 'post-filter-geben', 'regel-speichern', 'regel-loeschen', 'lernen', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg', 'frist', 'frist-ohne', 'frist-beantwortet', 'mitteilen', 'mitteilen-zurueck', 'mitteilen-bogen', 'mitteilen-geklaert' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'kim-antwort', 'kim-antwort-zurueck', 'kim-antwort-nochmal', 'kim-antwort-weg', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
         // Ein Dokument in den Ausgang kopieren darf nur, wer es auch sehen darf.
-        if (in_array($aktion, ['fax-entwurf', 'dok-senden', 'dok-fax-erneut', 'dok-fax-weg'], true) && !$r['eingang'] && !$r['vidieren']) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
+        if (in_array($aktion, ['fax-entwurf', 'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'kim-antwort', 'kim-antwort-nochmal', 'kim-antwort-weg'], true) && !$r['eingang'] && !$r['vidieren']) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
         // Von der Seite „E-Mails“ aus führen die Aktionen dorthin zurück (ohne die gerade bearbeitete Nachricht), nicht in den Posteingang
         $ausMail = str_starts_with($zurueck, $base . '/emails');
         $heim = static fn(string $sonst): string => $ausMail ? rtrim((string)preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck), '?&') : $sonst;
@@ -425,6 +438,13 @@ try {
             $ziel = rtrim((string)preg_replace('/(?<=[?&])(rg|ok|fehler|s)=[^&]*(&|$)/', '', $ziel), '?&');
             if ($rg > 0) $ziel .= (str_contains($ziel, '?') ? '&' : '?') . 'rg=' . $rg;
             dk_weiter($ziel . ($anker !== '' ? '#' . $anker : ''));
+        };
+        // Patient an einem von mehreren Anhängen einer Nachricht: Der Satz sagt, für wie viele es gilt, „Rückgängig“ nimmt alle zurück (Geschwister)
+        $vorPatient = in_array($aktion, ['patient', 'patient-suchen', 'patient-stimmt', 'patient-waehlen', 'nachricht-loesen'], true) ? Geschwister::stand($id) : [];
+        $zugeordnet = static function (string $ok) use (&$vorPatient, $id, $wer, $zurueck, $weiterMitRueck): never {
+            $rg = $vorPatient ? Rueck::merken('patient', $vorPatient, $wer, $zurueck, [], trim((Ansicht::MELDUNGEN[$ok] ?? '') . ' ' . Geschwister::satz($id))) : 0;
+            if ($rg > 0) $weiterMitRueck($zurueck, $rg);
+            dk_weiter($zurueck, $ok);
         };
         try {
             switch ($aktion) {
@@ -503,16 +523,19 @@ try {
                     $d = Dokumente::eins($id);
                     // „kaum“ = der Hinweis auf den kaum lesbaren Text stand an der Suche: Die Wahl von Hand ist dann die eine Bestätigung
                     if ($d && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && Akte::an() && Akte::hindernis($k) === '')
-                        dk_weiter($zurueck, $text('kaum') === '1' && Wissen::kaumLesbar($d) !== '' ? Akte::stimmt($k, $id, $wer['name'], Akte::patientMarke($d)) : Akte::zuordnen($k, $id, $wer['name']));
-                    dk_weiter($zurueck, 'gespeichert');
+                        $zugeordnet($text('kaum') === '1' && Wissen::kaumLesbar($d) !== '' ? Akte::stimmt($k, $id, $wer['name'], Akte::patientMarke($d)) : Akte::zuordnen($k, $id, $wer['name']));
+                    $zugeordnet('gespeichert');
                 case 'patient-suchen':
-                    dk_weiter($zurueck, isset($_POST['gesehen']) ? Akte::stimmt($k, $id, $wer['name'], $text('gesehen')) : Akte::zuordnen($k, $id, $wer['name']));
+                    $zugeordnet(isset($_POST['gesehen']) ? Akte::stimmt($k, $id, $wer['name'], $text('gesehen')) : Akte::zuordnen($k, $id, $wer['name']));
                 case 'patient-stimmt':
                     Akte::bestaetigen($id, $wer['name'], $text('gesehen'));
-                    dk_weiter($zurueck, 'patient-stimmt');
+                    $zugeordnet('patient-stimmt');
                 case 'patient-waehlen':
                     Akte::waehlen($id, $text('pid'), $wer['name']);
-                    dk_weiter($zurueck, 'gewaehlt');
+                    $zugeordnet('gewaehlt');
+                case 'nachricht-loesen':
+                    Geschwister::loesen($id, $wer['name']);
+                    $zugeordnet('nachricht-geloest');
                 case 'ablegen':
                     // Text des Akteneintrags steht rechts am Dokument und lässt sich dort ändern; „Text speichern“ legt noch nicht ab.
                     if (isset($_POST['akte_text'])) Dokumente::akteTextSpeichern($id, $text('akte_text'), $wer['name']);
@@ -634,6 +657,20 @@ try {
                 case 'rueck':
                     $z = Rueck::zurueck($id, $wer);
                     dk_weiter(str_starts_with($z['ziel'], $base . '/') ? $z['ziel'] : $zurueck, $z['rest'] > 0 ? 'rueck-teil' : 'rueck');
+                case 'an-t2med':
+                    // Ganze KIM-Nachricht doch an T2med (KIM-Filter); ein zweiter Klick bewirkt nichts
+                    $m = KimFilter::amDokument(Dokumente::eins($id) ?? []) ?? throw new InvalidArgumentException(KimFilter::haelt() ? KimFilter::WEG : 'Der KIM-Filter hält gerade nichts zurück.');
+                    $vorher = Rueck::stand(array_column(KimFilter::dokumente($m['postfach'], $m['kennung']), 'id'));
+                    $stand = KimFilter::freigeben($m['postfach'], $m['kennung'], $wer['name']);
+                    if ($stand === 'weg') throw new InvalidArgumentException(KimFilter::WEG);
+                    $rg = $stand === 'frei' ? Rueck::merken('t2med', $vorher, $wer, $zurueck, kim: [$m['postfach'], $m['kennung']]) : 0;
+                    if ($rg > 0) $weiterMitRueck($heim($base . '/'), $rg);
+                    dk_weiter($zurueck, $stand === 'frei' ? 't2med-frei' : 't2med-geholt');
+                case 'an-t2med-zurueck':
+                    $m = KimFilter::amDokument(Dokumente::eins($id) ?? []) ?? throw new InvalidArgumentException('Die Nachricht liegt nicht mehr im KIM-Postfach, vermutlich hat T2med sie abgeholt.');
+                    $stand = KimFilter::zurueck($m['postfach'], $m['kennung'], $wer['name']);
+                    if ($stand !== 'zurueck') throw new InvalidArgumentException($stand === 'abgeholt' ? KimFilter::GEHOLT : KimFilter::WEG);
+                    dk_weiter($mitId($base . '/'), 't2med-zurueck');
                 case 'wiederherstellen':
                     Dokumente::wiederherstellen($id, $wer['name']);
                     if ($istMail($id)) Mailarchiv::telefonDoch($id);
@@ -730,6 +767,20 @@ try {
                 case 'kim-nochmal':
                     Kim::nochmal($id, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
+                case 'kim-antwort':
+                case 'kim-antwort-nochmal':
+                case 'kim-antwort-weg':
+                    if (!($d = Dokumente::eins($id)) || !KimAnsicht::antwortErlaubt($d)) throw new InvalidArgumentException('Auf dieses Dokument können Sie nicht per KIM antworten.');
+                    if ($aktion !== 'kim-antwort') {
+                        KimAustausch::entscheiden((int)$text('nr'), $id, $aktion === 'kim-antwort-nochmal', $wer);
+                        dk_weiter($zurueck, $aktion);
+                    }
+                    $nr = KimAustausch::antworten($id, $text('text'), $text('schluessel'), $wer, $warten, $text('an'), $k->signatur());
+                    $zurueck = rtrim((string)preg_replace('/(?<=[?&])ka=[0-9]*(&|$)/', '', $zurueck), '?&');
+                    dk_weiter($zurueck . (str_contains($zurueck, '?') ? '&' : '?') . 'ka=' . $nr, 'kim-antwort');
+                case 'kim-antwort-zurueck':
+                    KimAustausch::zurueck($id, $wer);
+                    dk_weiter($zurueck, 'kim-antwort-zurueck');
                 case 'pp-weg':
                     Patientenpost::wegSetzen($id, $text('weg'), $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
@@ -800,6 +851,15 @@ try {
                 case 'post-teil':
                     Post::unvollstaendigErledigt($text('post'));
                     dk_weiter($base . '/einstellungen#post', 'post-teil');
+                case 'post-filter':
+                    KimFilter::speichern($_POST);
+                    dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', KimFilter::raeumt() ? 'filter-raeumt' : (KimFilter::an() ? 'filter-an' : 'filter-aus'));
+                case 'post-filter-rechner':
+                    KimFilter::zulassen($text('adresse'));
+                    dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', 'filter-rechner');
+                case 'post-filter-geben':
+                    $n = KimFilter::geben($text('post'), (int)$text('zahl'));
+                    dk_weiter($base . '/einstellungen#post', $n > 0 ? 'filter-geben' : 'filter-nichts');
                 case 'benennung':
                     PraxisherzDokumente\Benennung::speichern($_POST);
                     dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
@@ -825,6 +885,7 @@ try {
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
+            if (in_array($aktion, ['post-filter', 'post-filter-rechner'], true)) dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
             if ($aktion === 'merkblatt-speichern') dk_weiter($zurueck . '?m=' . $id . '#m' . $id, '', $e->getMessage());
             dk_weiter($teil !== '' ? $base . '/einstellungen#' . $teil : (string)$dieser, '', $e->getMessage());

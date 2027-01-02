@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'sms' => 'SMS', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'kim' => 'KIM', 'sms' => 'SMS', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -26,15 +26,16 @@ final class Vorgaenge {
     /** Austauschordner mit dem Modul Dokumente: E-Mails von Patienten als Anliegen (anfragen/), Wunsch „Anhang in den Posteingang“ (uebernehmen/). */
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
 
-    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | hand | aufgelegt | anruf. */
+    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | kim | homepage | hand | aufgelegt | anruf. */
     /** Antworten von Patienten per SMS (eigenes Gerät mit SIM-Karte, core/lib/praxisherz/sms_geraet.py der Basis). */
     public static string $eingangSms = '/var/spool/praxisherz/nachrichten/telefon/eingang';
 
     public static function herkunft(string $id): string {
         if (preg_match('/_sms-[0-9a-f]{12}$/D', $id)) return 'sms';
+        if (preg_match('/_kim-[0-9a-f]{12}$/D', $id)) return 'kim';
         return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : (preg_match('/_hand-[0-9a-f]{12}$/D', $id) ? 'hand' : (preg_match('/_auf-[0-9a-f]{12}$/D', $id) ? 'aufgelegt' : 'anruf')));
     }
-    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'sms' => 'SMS', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'kim' => 'KIM', 'homepage' => 'Online-Anfragen', 'sms' => 'SMS', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
 
     /**
      * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
@@ -214,7 +215,7 @@ final class Vorgaenge {
         Kurzbogen::einsammeln();
         Kalenderlink::einsammeln();
         Kalendertermin::einsammeln();
-        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); $n += self::wiederDa(self::$austauschDokumente); }
+        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); $n += self::wiederDa(self::$austauschDokumente); self::kimStand(); }
         return $n;
     }
 
@@ -259,6 +260,7 @@ final class Vorgaenge {
     private static function einsammelnAus(string $ax, string $unter = '/anfragen'): int {
         if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne das andere Modul fehlt der Ordner (und steht dann nicht in open_basedir)
         if (!self::schluesselBereitstellen($ax, true, $unter === '' ? 0644 : 0660)) return 0;
+        if ($ax === self::$austauschDokumente) Kim::bereitMelden();
         $n = 0;
         foreach (@glob($ax . $unter . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
@@ -620,6 +622,8 @@ final class Vorgaenge {
             'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
             // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
             'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null,
+            // KIM: Antworten und „an T2med geben“ mit ihrem Stand (Kim) – nie Text oder Adresse
+            'kim' => is_array($d['kim'] ?? null) ? $d['kim'] : null,
             // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs, rueckruf = Zeit des Anrufs mit zugesagtem Rückruf; selbst = von selbst erledigt oder zusammengelegt
             'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0), 'rueckruf' => (int)($d['anrufe']['rueckruf'] ?? 0), 'vielleicht' => (int)($d['anrufe']['vielleicht'] ?? 0)] : null,
             'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null,
@@ -803,14 +807,15 @@ final class Vorgaenge {
             $r = $s['rueck'];
             $alt = Sms::schonZurueck($k, $job, $id);
             if ($alt !== null) return $alt + ['geoeffnet' => false, 'schon' => true];
-            if ($r === null || $r['job'] !== $job || ($r['von'] ?? '') !== $k->benutzer() || !method_exists($k, 'nachrichtZurueck') || !$k->nachrichtZurueck($job)) {
-                throw new \InvalidArgumentException('Zu spät: Die ' . (($r['job'] ?? '') === $job ? ($r['art'] === 'mail' ? 'E-Mail' : 'SMS') : 'Nachricht') . ' ist schon unterwegs.');
+            if ($r === null || $r['job'] !== $job || ($r['von'] ?? '') !== $k->benutzer() || !($r['art'] === 'kim' ? Kim::wegnehmen($job) : method_exists($k, 'nachrichtZurueck') && $k->nachrichtZurueck($job))) {
+                throw new \InvalidArgumentException('Zu spät: Die ' . (($r['job'] ?? '') === $job ? Sms::wort((string)$r['art']) : 'Nachricht') . ' ist schon unterwegs.');
             }
             // Ab hier geht nichts mehr hinaus: alles, was vom Versand gemerkt wurde, zurücknehmen
             $mail = $r['art'] === 'mail';
+            $kim = $r['art'] === 'kim';
             $zeit = (int)$r['zeit'];
             $akte = (int)($s['akte']['zeit'] ?? 0) >= $zeit;
-            Sms::zurueckMerken($k, $job, $id, $mail ? 'mail' : 'sms', $akte);
+            Sms::zurueckMerken($k, $job, $id, $mail ? 'mail' : ($kim ? 'kim' : 'sms'), $akte);
             $vor = is_array($r['vor'] ?? null) ? $r['vor'] : null;
             if ($mail) {
                 $m = (array)($s['mail'] ?? []);
@@ -824,6 +829,8 @@ final class Vorgaenge {
                 self::schreiben(self::markenDatei(), (string)json_encode($marken ?: new \stdClass()), 0600);
                 $abgeholt = false;
                 foreach ((array)($r['meldungen'] ?? []) as $f) if (is_string($f) && preg_match('/^[0-9A-Za-z_-]+\.json$/D', $f) && !@unlink(self::$austauschDokumente . '/mail-stand/' . $f)) $abgeholt = true;
+            } elseif ($kim) {
+                $s['kim'] = array_values(array_filter(Kim::auftraege($s), static fn(array $x): bool => $x['job'] !== $job)) ?: null;
             } else {
                 $liste = self::smsListe();
                 $liste[$id] = array_values(array_filter((array)($liste[$id] ?? []), static fn($x) => ($x['job'] ?? '') !== $job));
@@ -839,7 +846,7 @@ final class Vorgaenge {
                     return;
                 }
             };
-            $mail ? $weg('mail', '') : $weg('tat', 'hat eine SMS geschickt: ');
+            $mail || $kim ? $weg($mail ? 'mail' : 'kim', '') : $weg('tat', 'hat eine SMS geschickt: ');
             $s['rueck'] = null;
             // „Karte fehlt“ und „Nicht erreicht“ haben mit der Nachricht auch den Tag gesetzt: der gehört zu diesem Klick und geht mit zurück
             if (is_array($r['dazu'] ?? null) && $ort === 'offen' && ($s['wv']['seit'] ?? 0) === ($r['dazu']['seit'] ?? -1)) {
@@ -871,9 +878,9 @@ final class Vorgaenge {
                 if (is_bool($wertung)) self::spamMelden($id, $wertung);
                 else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json');
             }
-            return ['art' => $mail ? 'mail' : 'sms', 'geoeffnet' => $auf && $vor['ort'] === 'offen', 'akte' => $akte, 'schon' => false];
+            return ['art' => $mail ? 'mail' : ($kim ? 'kim' : 'sms'), 'geoeffnet' => $auf && $vor['ort'] === 'offen', 'akte' => $akte, 'schon' => false];
         });
-        if (!$aus['schon']) self::tat($k, $id, $aus['art'] === 'mail' ? 'hat die E-Mail zurückgenommen, nicht verschickt' : 'hat die SMS zurückgenommen, nicht verschickt');
+        if (!$aus['schon']) self::tat($k, $id, 'hat die ' . Sms::wort($aus['art']) . ' zurückgenommen, nicht verschickt');
         return $aus;
     }
 
@@ -933,6 +940,8 @@ final class Vorgaenge {
                 Wiedervorlage::melden();
                 return ['schon' => false, 'akte' => false, 'sms' => false];
             }
+            $t2med = isset($a['t2med']) && ($x = Kim::beiT2med($s)) !== null && $x['stand'] !== 'holt';
+            if ($t2med) $s = self::kimHolen($k, $id, $s);        // „Ausnahme: an T2med geben“: erst die Freigabe zurücknehmen
             $tat = $a['art'] === 'erledigt' ? 'hat das Anliegen erledigt' : 'hat das Anliegen in den Papierkorb gelegt';
             for ($i = count($verlauf) - 1; $i >= 0; $i--) if (($verlauf[$i]['art'] ?? '') === 'tat' && ($verlauf[$i]['von'] ?? '') === $k->benutzer() && $verlauf[$i]['text'] === $tat) { array_splice($verlauf, $i, 1); break; }
             self::kommentareSchreiben($k, $id, $ort, $verlauf);
@@ -945,8 +954,9 @@ final class Vorgaenge {
             if ((int)$vor['datei'] > 0) @touch(self::pfad($id, (string)$vor['ort']), (int)$vor['datei']);
             if ($vor['wv'] !== null) Wiedervorlage::melden();
             if ($gelesen) self::mailMelden($id, (string)$vor['ort'], $k->name() ?: $k->benutzer());
+            if ($t2med) self::tat($k, $id, self::T2MED_ZURUECK);
             if ($mail) { if (is_bool($vor['spam'] ?? null)) self::spamMelden($id, $vor['spam']); else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'); }
-            return ['schon' => false, 'akte' => is_array($s['akte']), 'sms' => (self::smsListe()[$id] ?? []) !== [] || (array)($s['mail']['antworten'] ?? []) !== []];
+            return ['schon' => false, 'akte' => is_array($s['akte']), 'sms' => (self::smsListe()[$id] ?? []) !== [] || (array)($s['mail']['antworten'] ?? []) !== [] || array_filter(Kim::auftraege($s, 'antwort'), static fn(array $x): bool => $x['stand'] !== 'fehler') !== []];
         });
     }
 
@@ -1566,6 +1576,8 @@ final class Vorgaenge {
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
+        if ($kf = self::kimFehlerOffen()) $out[] = ['titel' => count($kf) === 1 ? '1 Antwort per KIM ging nicht sicher hinaus' : count($kf) . ' Antworten per KIM gingen nicht sicher hinaus',
+            'text' => 'Bitte am Anliegen ansehen', 'marke' => 'KIM', 'stufe' => 'err', 'zahl' => count($kf), 'link' => $base . '/' . (count($kf) === 1 ? '?id=' . $kf[0] : '')];
         // Antworten auf Kurzfragebögen, die noch niemand angesehen hat; Warnzeichen zuerst und in Rot
         $kurz = ['warn' => [], 'da' => [], 'pruefen' => [], 'fehler' => []];
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) if (($was = Kurzbogen::neu(self::stand($x = substr(basename($f), 0, -strlen('.json.enc')), 'offen'))) !== '') $kurz[$was][] = $x;
@@ -1936,7 +1948,7 @@ final class Vorgaenge {
     public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = [], ?int $schon = null): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
-        if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
+        if ($text === '' || mb_strlen($text) > ($art === 'kim' ? Kim::TEXT_MAX + 1000 : 2000)) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
         self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien, $schon): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
@@ -1945,7 +1957,7 @@ final class Vorgaenge {
                 if (count($gleiche) > $schon || array_filter($gleiche, static fn($c): bool => !empty($c['geaendert']))) return;
             }
             if (count(array_filter($liste, fn($x) => ($x['art'] ?? '') !== 'tat')) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'mail', ...self::TECHNISCH], true) ? ['art' => $art] : [])
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'mail', 'kim', ...self::TECHNISCH], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
             self::kommentareSchreiben($k, $id, $ort, $liste);
         });
@@ -2053,7 +2065,7 @@ final class Vorgaenge {
      * Überweisung von der Homepage, kurzen Texten (ein, zwei Sätze), Terminwünschen mit fertigen Angaben und selbst Aufgeschriebenem.
      */
     public static function lohntZusammenfassung(array $v): bool {
-        if (in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true)) return false;
+        if (in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt', 'kim'], true)) return false;
         $t = self::freierText($v);
         if ($t === '') {
             $s = 0.0;
@@ -2066,7 +2078,7 @@ final class Vorgaenge {
     }
 
     /** Kurze Texte bekommen keine Zusammenfassung; auf Dringlichkeit prüft die KI sie trotzdem (nicht bei fertigen Angaben ohne freien Text). */
-    public static function dringlichkeitPruefen(array $v): bool { return !in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true) && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
+    public static function dringlichkeitPruefen(array $v): bool { return !in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt', 'kim'], true) && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
 
     /** Eigenes Anliegen verschlüsselt ablegen (Format 2 wie die Online-Anfragen); $stand kommt zuerst, damit niemand es ohne ihn sieht. */
     private static function ablegen(?\PraxisherzModul $k, string $id, array $daten, array $stand = []): void {
@@ -2405,6 +2417,7 @@ final class Vorgaenge {
     /** $warten: so viele Sekunden lässt sich die SMS noch zurücknehmen (zuruecknehmen). Liefert die Kennung des Auftrags. */
     public static function smsSenden(\PraxisherzModul $k, string $id, string $an, string $text, int $warten = 0): string {
         self::ortOderFehler($id);
+        if (self::herkunft($id) === 'kim') throw new \InvalidArgumentException('Auf eine KIM-Nachricht geht keine SMS. Bitte per KIM antworten.');
         $an = Sms::handy($an);
         if ($an === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
         $zeit = time();
@@ -2634,5 +2647,185 @@ final class Vorgaenge {
             self::standSchreiben($id, $ort, ['mail' => ['uebernommen' => ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]] + (array)($s['mail'] ?? [])] + $s);
         });
         return count($anhaenge);
+    }
+
+    // ---- KIM-Nachrichten (Ordner und Aufträge: Kim): Antwort per KIM, Ausnahme „an T2med geben“ ----------------------------------------
+    private const T2MED_ZURUECK = 'hat die Weitergabe an T2med zurückgenommen';
+
+    /** Seit wann ein Anliegen hier liegt (die Zeit in der Kennung ist die der Nachricht). 0 = unbekannt. */
+    public static function eingang(string $id, string $ort): int { return (int)@filemtime(self::pfad($id, $ort)); }
+
+    private static function kimName(\PraxisherzModul $k): string { return $k->name() ?: $k->benutzer(); }
+
+    /**
+     * Antwort auf ein KIM-Anliegen: immer an den Absender der Nachricht (ihn kennt nur Dokumente), nie per E-Mail oder SMS. $job = Nummer aus dem Formular: Dasselbe
+     * Formular schickt nie zweimal. $gesehen = so viele Antworten zeigte die Seite; kam inzwischen eine dazu, wird gefragt statt doppelt geantwortet.
+     * @return bool false = diese Antwort gab es schon, nichts getan
+     */
+    public static function kimSenden(\PraxisherzModul $k, string $id, string $text, string $job, int $gesehen, int $warten = 0): bool {
+        if (self::herkunft($id) !== 'kim') throw new \InvalidArgumentException('Das ist keine KIM-Nachricht.');
+        if (!Kim::auftragsnummer($job)) throw new \InvalidArgumentException('Bitte die Seite neu laden. Es wurde nichts verschickt.');
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+        if ($text === '' || mb_strlen($text) > Kim::TEXT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . Kim::TEXT_MAX . ' Zeichen.');
+        return self::gesperrt(static function () use ($k, $id, $text, $job, $gesehen, $warten): bool {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $alle = Kim::auftraege($s);
+            if (in_array($job, array_column($alle, 'job'), true)) return false;
+            if (Sms::schonZurueck($k, $job, $id) !== null) throw new \InvalidArgumentException('Diese Antwort haben Sie zurückgenommen, sie wurde nicht verschickt. Bitte die Seite neu laden und dann senden.');
+            $antworten = Kim::auftraege($s, 'antwort');
+            if (count($antworten) > $gesehen) throw new \InvalidArgumentException('Inzwischen hat ' . ($antworten[count($antworten) - 1]['name'] ?? 'jemand') . ' schon geantwortet (siehe „Bearbeitung“). Es wurde nichts verschickt. Soll Ihre Antwort trotzdem hinaus, bitte noch einmal senden.');
+            if (!Kim::kann()['senden']) throw new \InvalidArgumentException('Das Senden per KIM ist noch nicht eingerichtet. Es wurde nichts verschickt.');
+            $zeit = time();
+            $vorher = self::kommentare($k, $id, $ort);
+            self::kommentieren($k, $id, "Antwort per KIM:\n" . $text, 'kim');
+            self::standSchreiben($id, $ort, ['kim' => [...$alle, ['job' => $job, 'art' => 'antwort', 'zeit' => $zeit, 'name' => self::kimName($k), 'stand' => 'wartet']]] + $s);
+            try { Kim::ablegen($job, 'antwort', $id, $zeit + $warten, ['text' => trim($text . "\n\n" . Antworttexte::signatur()), 'wer' => self::kimName($k)]); }
+            catch (\Throwable $e) {             // nichts ging hinaus: Verlauf und Stand wie zuvor
+                self::kommentareSchreiben($k, $id, $ort, $vorher);
+                self::standSchreiben($id, $ort, $s);
+                throw $e;
+            }
+            self::rueckMerken($k, $id, $job, 'kim', $zeit, $warten);
+            return true;
+        });
+    }
+
+    /**
+     * Ausnahme „an T2med geben“: Dokumente gibt die ganze Nachricht im KIM-Postfach für T2med frei, das Anliegen ist damit erledigt. Liefert die Kennung für
+     * „Rückgängig“ wie abschliessen(); ein zweiter Klick ändert nichts.
+     */
+    public static function kimT2med(\PraxisherzModul $k, string $id, int $sekunden, int $warten): string {
+        return self::gesperrt(static function () use ($k, $id, $sekunden, $warten): string {
+            $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Das Anliegen gibt es nicht mehr.');
+            if (Kim::beiT2med($v['stand']) === null) {
+                if (!Kim::t2medGeht($v)) throw new \InvalidArgumentException('Diese Nachricht lässt sich nicht mehr an T2med geben. Es wurde nichts geändert.');
+                $job = bin2hex(random_bytes(16));
+                $zeit = time();
+                self::standSchreiben($id, $v['ort'], ['kim' => [...Kim::auftraege($v['stand']), ['job' => $job, 'art' => 't2med', 'zeit' => $zeit, 'name' => self::kimName($k), 'stand' => 'wartet']]] + $v['stand']);
+                try { Kim::ablegen($job, 't2med', $id, $zeit + $warten, ['wer' => self::kimName($k)]); }
+                catch (\Throwable $e) { self::standSchreiben($id, $v['ort'], $v['stand']); throw $e; }
+                self::tat($k, $id, 'hat die Nachricht an T2med gegeben');
+            }
+            $kennung = self::abschliessen($k, $id, 'erledigt', $sekunden);
+            if ($kennung !== '') {
+                $s = self::stand($id, 'erledigt');
+                self::standSchreiben($id, 'erledigt', ['abschluss' => ['t2med' => true] + (array)$s['abschluss']] + $s);
+            }
+            return $kennung;
+        });
+    }
+
+    /** Freigabe für T2med zurücknehmen: liegt der Auftrag noch hier, geschieht gar nichts; sonst bekommt Dokumente den Gegenauftrag. Liefert den neuen Stand (ungespeichert). */
+    private static function kimHolen(\PraxisherzModul $k, string $id, array $s): array {
+        $x = Kim::beiT2med($s);
+        if ($x === null || $x['stand'] === 'holt') return $s;
+        $neu = ['stand' => 'zurueck'];
+        if (!Kim::wegnehmen($x['job'])) {
+            $neu = ['stand' => 'holt', 'zurueck' => bin2hex(random_bytes(16))];
+            Kim::ablegen($neu['zurueck'], 't2med-zurueck', $id, time(), ['wer' => self::kimName($k)]);
+        }
+        $s['kim'] = array_map(static fn(array $y): array => $y['job'] === $x['job'] ? $neu + $y : $y, Kim::auftraege($s));
+        return $s;
+    }
+
+    /** „Doch nicht an T2med geben“ nach dem „Rückgängig“-Knopf: das Anliegen ist wieder offen. */
+    public static function kimT2medZurueck(\PraxisherzModul $k, string $id): void {
+        $getan = self::gesperrt(static function () use ($k, $id): bool {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $x = Kim::beiT2med($s);
+            if ($x === null) throw new \InvalidArgumentException('Zu spät: Die Nachricht liegt nicht mehr für T2med bereit.');
+            if ($x['stand'] === 'holt') return false;
+            self::standSchreiben($id, $ort, self::kimHolen($k, $id, $s));
+            if ($ort !== 'offen') self::verschieben($id, 'offen');
+            return true;
+        });
+        if ($getan) self::tat($k, $id, self::T2MED_ZURUECK);
+    }
+
+    /** Stand der Aufträge aus Dokumente am Anliegen vermerken; was nicht oder nicht sicher geklappt hat, liegt wieder unter „Neu“. */
+    private static function kimStand(): void {
+        Kim::staende(static function (string $job, array $m): void {
+            self::gesperrt(static function () use ($job, $m): void {
+                $ort = self::ort($m['kennung']);
+                if ($ort === null) return;
+                $s = self::stand($m['kennung'], $ort);
+                $alle = Kim::auftraege($s);
+                $i = null;
+                foreach ($alle as $n => $x) if ($x['job'] === $job || ($x['zurueck'] ?? '') === $job) $i = $n;
+                if ($i === null) return;
+                $antwort = $alle[$i]['art'] === 'antwort';
+                $stand = $m['stand'];
+                if ($antwort) $stand = match ($stand) { 'gesendet', 'ungeklaert' => $stand, 'zurueck' => 'unzustellbar', default => 'fehler' };
+                if (!$antwort && ($alle[$i]['zurueck'] ?? '') === $job && $stand !== 'zurueck') $stand = in_array($stand, ['weg', 'abgeholt'], true) ? 'abgeholt' : 'frei';      // ließ sich nicht zurücknehmen
+                elseif (!$antwort && $stand === 'frei' && $alle[$i]['stand'] !== 'wartet') return;              // die Rücknahme ist schon unterwegs oder fertig
+                elseif (!$antwort && in_array($stand, ['gesendet', 'ungeklaert'], true)) $stand = 'fehler';
+                $alle[$i] = ['stand' => $stand, 'grund' => $m['grund'], 'da' => time(), 'gesehen' => false] + $alle[$i];
+                $s['kim'] = $alle;
+                self::standSchreiben($m['kennung'], $ort, $s);
+                if (in_array($stand, $antwort ? ['fehler', 'ungeklaert', 'unzustellbar'] : ['fehler', 'weg'], true)) self::wiederNeu($m['kennung']);
+            });
+        });
+        foreach (Kim::liegenGeblieben(time()) as $job => $id) self::gesperrt(static function () use ($job, $id): void {
+            if (($ort = self::ort($id)) === null) return;
+            $s = self::stand($id, $ort);
+            $alle = Kim::auftraege($s);
+            foreach ($alle as $n => $x) if ($x['job'] === (string)$job && $x['stand'] === 'wartet') {
+                $alle[$n] = ['stand' => 'stockt', 'da' => time(), 'gesehen' => false] + $x;
+                self::standSchreiben($id, $ort, ['kim' => $alle] + $s);
+                self::wiederNeu($id);
+            }
+        });
+    }
+
+    /**
+     * Antworten, die Dokumente abgeholt, aber nie gemeldet hat (Sicherung zurückgespielt, Modul entfernt): Ausgang ungeklärt, nie von selbst noch einmal.
+     * Kommt der Stand doch noch, ersetzt er das. Dienst anrufliste, jede Minute.
+     */
+    public static function kimVerschollen(?int $jetzt = null): void {
+        $jetzt ??= time();
+        $fehlt = static fn(array $x): bool => in_array($x['stand'] ?? '', ['wartet', 'stockt'], true) && max((int)($x['zeit'] ?? 0), (int)($x['da'] ?? 0)) < $jetzt - Kim::VERSCHOLLEN && !Kim::liegt($x['job']);
+        foreach (self::ORTE as $ort => $unter) foreach (glob(self::ordner() . $unter . '/*_kim-*.stand.json') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            if (!Kim::kennung($id) || !array_filter(Kim::auftraege(self::stand($id, $ort), 'antwort'), $fehlt)) continue;
+            self::gesperrt(static function () use ($id, $fehlt): void {
+                if (($ort = self::ort($id)) === null) return;
+                $s = self::stand($id, $ort);
+                $n = 0;
+                $alle = array_map(static function (array $x) use ($fehlt, &$n): array {
+                    if ($x['art'] !== 'antwort' || !$fehlt($x)) return $x;
+                    $n++;
+                    return ['stand' => 'ungeklaert', 'grund' => 'Das Modul Dokumente hat den Ausgang nicht gemeldet.', 'da' => time(), 'gesehen' => false] + $x;
+                }, Kim::auftraege($s));
+                if ($n === 0) return;
+                self::standSchreiben($id, $ort, ['kim' => $alle] + $s);
+                self::wiederNeu($id);
+            });
+        }
+    }
+
+    private static function wiederNeu(string $id): void {
+        $ort = self::ortOderFehler($id);
+        if ($ort !== 'offen') self::verschieben($id, 'offen');
+        $s = self::stand($id, 'offen');
+        if ($s['status'] !== 'ruecksprache') self::standSchreiben($id, 'offen', ['status' => 'neu'] + $s);
+    }
+
+    /** „Gesehen“ an einer Antwort, die nicht sicher hinausging: der Hinweis verschwindet, der Satz am Anliegen bleibt. */
+    public static function kimGesehen(string $id): void {
+        self::gesperrt(static function () use ($id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            if (Kim::fehler($s) === null) return;
+            self::standSchreiben($id, $ort, ['kim' => array_map(static fn(array $x): array => ['gesehen' => true] + $x, Kim::auftraege($s))] + $s);
+        });
+    }
+
+    /** Offene Anliegen mit einer Antwort per KIM, die nicht sicher hinausging und die noch niemand gesehen hat. @return list<string> */
+    private static function kimFehlerOffen(): array {
+        $aus = [];
+        foreach (glob(self::ordner() . '/*_kim-*.stand.json') ?: [] as $f) if (Kim::fehler(self::stand($id = substr(basename($f), 0, -strlen('.stand.json')), 'offen')) !== null) $aus[] = $id;
+        return $aus;
     }
 }

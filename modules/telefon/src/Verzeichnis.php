@@ -265,6 +265,7 @@ final class Verzeichnis {
 
     /** Treffer zu einem Anliegen (Rückruf- und Anrufernummer, Name, Geburtsdatum). */
     public static function zumAnliegen(array $d, int $max = self::VORSCHLAEGE + 1): array {
+        if (($d['quelle'] ?? '') === 'kim') return [];       // der Absender ist ein Kollege, kein Patient; zugeordnet wird nur von Hand
         $w = static fn(string $f): string => is_scalar($d[$f] ?? null) && !in_array(trim((string)$d[$f]), ['unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$f]) : '';
         $mail = ($d['quelle'] ?? '') === 'email' ? $w('email') : '';
         return self::passende($mail !== '' ? [] : [$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max, $mail);

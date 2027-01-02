@@ -1760,6 +1760,42 @@ Auftragsfelder `antwort_auf` und `marke`). Die Basis setzt `In-Reply-To`/`Refere
 
 Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente nie; nach 30 Tagen ohne Übernahme werden sie gelöscht.
 
+### KIM-Anliegen und Antworten per KIM (Dokumente ↔ Telefon, ab Dokumente 0.1.2-beta.3 und Telefon 0.1.3-beta.3)
+
+Im selben Austauschordner `dokumente_telefon`, Unterordner `kim/`. Eine KIM-Nachricht, die nur aus Text besteht, wird ein Anliegen im Telefon. Im Ordner
+steht nie ein Text, ein Name oder eine Adresse im Klartext. Alle Dateien entstehen fertig (erst `.…` schreiben, dann umbenennen), Rechte 0660.
+
+- `kim/bereit` (Telefon, leer): Das Telefon versteht KIM-Anliegen. Nur dann übergibt Dokumente Textnachrichten; sonst bleiben sie im KIM-Postfach.
+  Beim Entfernen nimmt das Telefon die Datei weg. Liegt ein KIM-Anliegen länger als 15 Minuten in `anfragen/`, gilt das Telefon als angehalten: Dokumente übergibt nichts mehr, zeigt
+  Admins einen Hinweis und übernimmt die Nachrichten, sobald das Telefon wieder abholt.
+- `anfragen/<JJJJMMTT_HHMMSS>_kim-<12 Hex>.json.enc` (Dokumente → Telefon): verschlüsselt wie ein E-Mail-Anliegen. Inhalt `{typ: "kim", received_at, payload}` mit `payload` =
+  `quelle: "kim"`, `kim` (KIM-Adresse des Absenders), `absender` (Name aus dem Verzeichnis, sonst der Anzeigename, sonst `''`), `betreff`, `anliegen` (Text, höchstens 20000
+  Zeichen), `kim_kennung` (= Dateiname ohne Endung), `echt: ""`. Der Absender ist eine Praxis oder Einrichtung, nie der Patient: kein Patient vorbelegt, keine Bewertung als Spam,
+  nie eine Antwort per E-Mail. Übergeben wird nur `KIM-Mail;Default` ohne Anhang, entschlüsselt und mit gültiger Signatur; keine Fehlermeldung, kein Bericht, keine automatische Antwort.
+- `kim/dokumente.json` (Dokumente, nur bei Änderung): `{"format": 1, "pub": "<Base64>", "senden": bool, "t2med": bool}`. `pub` = öffentlicher Schlüssel (`crypto_box`) für die
+  Aufträge, der private liegt nur im Datenordner von Dokumente. `senden` = Senden per KIM ist eingerichtet, `t2med` = der KIM-Filter hält gerade Nachrichten für T2med zurück.
+  Fehlt die Datei, geht beides nicht.
+- `kim/auftraege/<32 Hex>.json` (Telefon → Dokumente): `{"format": 1, "art": "antwort" | "t2med" | "t2med-zurueck", "kennung": "<Kennung des Anliegens>", "ab": <Unixzeit>,
+  "box": "<Base64>"}`. `box` = `sodium_crypto_box_seal` über das JSON `{text, wer}` (bei `t2med…` nur `{wer}`), Text höchstens 20000 Zeichen. **Der Empfänger steht nie im
+  Auftrag:** Dokumente antwortet nur an den Absender der gemerkten Nachricht. Bis `ab` nimmt das Telefon den Auftrag zurück, indem es die Datei löscht; danach nimmt ihn Dokumente durch
+  Umbenennen in `.<32 Hex>.json` in Besitz und sendet genau einmal. Dieselben 32 Hex ein zweites Mal bewirken nichts. Was mehr als einen Tag liegt, wird nicht mehr ausgeführt.
+- `kim/stand/<32 Hex>.json` (Dokumente → Telefon, Name = Auftrag): `{"format": 1, "kennung", "art", "stand", "grund", "zeit"}`. `grund` ist ein fester Satz ohne Namen. Das Telefon
+  merkt den Stand am Anliegen und löscht die Datei; zu einem Auftrag kann später ein weiterer Stand kommen. Ist eine Antwort abgeholt und nach zwei Stunden ohne Stand, zeigt das Telefon
+  sie als ungeklärt.
+
+| `stand` | bei `art` | Bedeutung |
+|---|---|---|
+| `gesendet` | `antwort` | an das KIM-Clientmodul übergeben (nicht: gelesen) |
+| `fehler` | alle | sicher nicht ausgeführt; darf ein Mensch noch einmal auslösen (neuer Auftrag) |
+| `ungeklaert` | `antwort` | vielleicht gesendet; nie von selbst noch einmal |
+| `zurueck` | `antwort` | kam als unzustellbar zurück, auch Tage nach `gesendet` |
+| `zurueck` | `t2med-zurueck` | die Freigabe ist zurückgenommen, T2med bekommt die Nachricht nicht |
+| `frei` | `t2med` | T2med bekommt die Nachricht beim nächsten Abruf |
+| `weg` | `t2med`, `t2med-zurueck` | die Nachricht liegt nicht mehr im KIM-Postfach |
+| `abgeholt` | `t2med` | nach der Freigabe nicht mehr im KIM-Postfach, vermutlich von T2med abgeholt |
+
+Aufträge bearbeitet der Dienst `praxisherz-dokumente-post` (jede Minute). Ist kein Postfach eingeschaltet, meldet `praxisherz-dokumente-verarbeiten` sie als `fehler`.
+
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
 
 Praxis → Verzeichnis ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von

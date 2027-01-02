@@ -7,7 +7,7 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
 require_once dirname(__DIR__, 3) . '/tests/fristen_attrappe.php';
 fristen_attrappe();      // Löschfristen: nichts eingestellt, es gelten die Vorgaben
-use PraxisherzDokumente\{Dokumente, Faxen, Messdaten, Post, PostAnsicht, Speicher};
+use PraxisherzDokumente\{Beilagen, Dokumente, Faxen, Messdaten, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -94,10 +94,10 @@ check(Post::lauf($k) === [1, 0] && count(Dokumente::liste('offen')) === 3, 'nach
 $v = json_decode((string)Speicher::pdo()->query("SELECT vorgabe FROM dokumente WHERE vorgabe != '' ORDER BY id DESC LIMIT 1")->fetchColumn(), true);
 check(is_array($v) && $v['absender'] === 'Neurologische Praxis Beispielstadt' && $v['datum'] === '2026-12-10' && $v['patient'] === ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01'], 'eArztbrief: Angaben aus der beiliegenden Datei gemerkt: ' . json_encode($v));
 
-// ---- Zu viele Anhänge: übernommen, was geht, Nachricht nie löschen, Hinweis --------------------------------------------
+// ---- Ein Anhang fehlt: übernommen, was geht, Nachricht nie löschen, Hinweis --------------------------------------------
 $sagen('viele');
 $stellen();
-check(Post::lauf($k) === [10, 0] && count(Dokumente::liste('offen')) === 13, 'die ersten zehn Anhänge sind übernommen');
+check(Post::lauf($k) === [10, 0] && count(Dokumente::liste('offen')) === 13, 'zehn von elf Anhängen sind übernommen');
 check((string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'n5'")->fetchColumn() === 'teil' && Post::unvollstaendig() === [$id => 1], 'Nachricht als „teilweise übernommen“ gemerkt');
 check(str_contains(PostAnsicht::fold(''), '1 Nachricht nicht vollständig übernommen') && str_contains(PostAnsicht::fold(''), 'post-teil'), 'Einstellungen zeigen es mit „Erledigt“');
 check(str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => true], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'nicht vollständig übernommen'), 'Hinweis für Admins');
@@ -160,7 +160,7 @@ check(array_diff(['r1', 'r2', 'r3', 'r4', 'r5', 'r6'], $sagen('zahl')) === [] &&
 $r3 = $vDok('Signatur');
 $r4 = $vDok('eEB');
 check(str_contains($r3['vorgabe'], 'nicht bestätigt') && !str_contains($r3['vorgabe'], 'Mustermann'), 'ungültige Signatur: Warnung am Dokument, Patient nicht aus der Datei');
-check(str_contains($r4['alles'], 'bleibt im Postfach (nicht übernommen: „eeb.xml“)') && str_contains(json_decode($r4['vorgabe'], true)['text'], 'anbei der Bericht'), 'nicht übernommener Anhang und Text der Nachricht stehen am Dokument: ' . $r4['alles']);
+check(str_contains($r4['alles'], 'bleibt im Postfach (sie enthält Daten für T2med)') && array_column(Beilagen::liste((int)$r4['id']), 'name') === ['eeb.xml'] && str_contains(json_decode($r4['vorgabe'], true)['text'], 'anbei der Bericht'), 'Daten für T2med: Nachricht bleibt, XML liegt als Beilage dabei, Text der Nachricht steht am Dokument: ' . $r4['alles']);
 PraxisherzDokumente\Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'admin' => true, 'fax' => false];
 PraxisherzDokumente\Wissen::anwenden((int)$r4['id']);
 check(!str_contains(implode('|', array_column(Dokumente::verlauf((int)$r4['id']), 'text')), 'eArztbrief'), 'Text allein ist kein eArztbrief');
@@ -253,10 +253,23 @@ check(str_contains(PostAnsicht::fold(''), 'tag err'), 'Fehler steht in den Einst
 file_put_contents($verb, '{}');
 Post::abgleichen();
 check(str_contains(Speicher::wert('post'), $id) && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() > 0, 'ohne Verteilung wird nichts vergessen');
-// Anderer Server: Merkliste gilt nicht mehr
-dk_postfaecher($verb, [['host' => '127.0.0.2', 'sicher' => 'tls'] + $kim]);
+// Dasselbe KIM-Konto über eine neue Adresse des Clientmoduls: Urteile über Schadsoftware und Freigaben bleiben, neue Post wird nicht als alt gemerkt
+$sagen('umzug');
+$gesehen = static fn(): int => (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn();
+Speicher::pdo()->exec("UPDATE post_gesehen SET stand = 'virus' WHERE kennung = 'r1'");
+Speicher::pdo()->exec("INSERT INTO kim_frei (postfach, kennung, grund, zeit) VALUES ('$id', 'f1', 'test', " . time() . ')');
+[$vorher, $da] = [$gesehen(), $anzahl()];
+dk_postfaecher($verb, [['host' => 'localhost'] + $kim]);
 Post::abgleichen();
-check(Post::eins($id)['erst'] === true && Post::eins($id)['stand'] === [] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 0, 'neuer Server beginnt neu');
+check(Post::eins($id)['erst'] === true && Post::eins($id)['stand'] === [] && $gesehen() === $vorher && Post::lauf($k) === [0, 0], 'neue Adresse: erst nur die Liste');
+check(Post::eins($id)['erst'] === false && $gesehen() === $vorher && str_starts_with($merk('r1'), 'virus') && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM kim_frei')->fetchColumn() === 1, 'Kennungen stimmen noch: nichts überschrieben');
+$stellen();
+check(Post::lauf($k)[0] === 1 && $anzahl() === $da + 1, 'was inzwischen kam, ist neue Post');
+Speicher::pdo()->exec('DELETE FROM dokumente WHERE id = (SELECT MAX(id) FROM dokumente)');
+// Anderes KIM-Konto: Merkliste gilt nicht mehr
+dk_postfaecher($verb, [['adresse' => 'zweit.beispiel@kv.dox.kim.telematik'] + $kim]);
+Post::abgleichen();
+check(Post::eins($id)['erst'] === true && Post::eins($id)['stand'] === [] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 0, 'neues Konto beginnt neu');
 
 // ---- E-Mail-Postfach, Entfernen ------------------------------------------------------------------------------------
 $mail = ['id' => '11112222', 'art' => 'email', 'adresse' => 'eingang@example.org', 'host' => 'imap.example.org', 'passwort' => 'x', 'an' => false];

@@ -239,6 +239,8 @@ final class Ki {
     public static function teile(array $v, string $ton): array {
         $d = $v['daten'] ?? [];
         $out = [];
+        // KIM: Kollegen schreiben über Patienten mit Namen und Befund – davon geht nichts an eine KI
+        if (($d['quelle'] ?? '') === 'kim') return [];
         if ($ton === 'anbieter') {
             foreach (self::aufnahmen($v) as $a) $out[] = ['art' => 'ton'] + $a;
             if ($out) return $out;
@@ -257,6 +259,7 @@ final class Ki {
     private static function vorgang(\PraxisherzModul $k, string $id): array {
         Vorgaenge::einsammeln();
         $v = preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $id) ? Vorgaenge::eins($k, $id) : null;
+        if ($v !== null && ($v['daten']['quelle'] ?? '') === 'kim') throw new \InvalidArgumentException('KIM-Nachrichten gehen nicht an die KI.');
         if ($v !== null && !isset($v['fehler']) && !($v['ort'] === 'offen' && Vorgaenge::istSpam($id, $v['stand']))) return $v;
         throw new \InvalidArgumentException('Anliegen nicht gefunden.');
     }

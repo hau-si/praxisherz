@@ -308,6 +308,10 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 - Befund mitteilen (`Mitteilen`): nur feste Texte ohne Name, Wert oder Art des Befunds. Frist (`Frist`): Texterkennung und KI schlagen nur vor. `Erinnern::vormerken` hat genau einen Aufrufer, den Klick.
 - Betreff, Text, Datei- und ZIP-Name an Patienten nie mit Titel oder Inhalt. ZIP-Namen sind auch im verschlüsselten Archiv lesbar.
 - Abruf (`Post`, `lib/postabruf.py`): Im Postfach gelöscht wird nur Stand „ok“ = vollständig übernommen; fehlt etwas oder ist die Art unbekannt, bleibt die Nachricht liegen und das Dokument nennt den Grund.
+  Aus KIM wird jeder Anhang ein Dokument (`lib/umwandeln.py`), Beiwerk und Originale sind `Beilagen`. Patient einmal für alle Dokumente einer Nachricht nur über `Geschwister`; wer im Text erkennbar jemand anderen nennt, wird nie mitgezogen.
+- KIM-Filter (`KimFilter`, `lib/kimfilter.py`, ab Werk aus): verbirgt vor T2med nur, was der Abruf übernimmt; im Zweifel bekommt T2med die Nachricht, außer bei Schadsoftware und nicht Entschlüsseltem. Abruf, Senden und Filter teilen sich die Sperre des KIM-Kontos.
+  Übernommenes bleibt `KimFilter::BEHALTEN` liegen; beim Ausschalten erst löschen, dann T2med umstellen. „An T2med geben“ bleibt eine Ausnahme ganz unten in „Mehr“, nie ein sichtbarer Knopf.
+- KIM-Texte und Antworten (`KimAustausch`, im Telefon `Kim`): Der Empfänger steht nie im Auftrag, gesendet wird genau einmal. Nie per E-Mail oder SMS an den Absender, der Absender ist nie ein Patient.
 - E-Mail: `Anliegen` übergibt ans Telefon, `Spamfilter` speichert nur Prüfwerte, `Virenscan` prüft alle Anhänge einer Nachricht zusammen, PDFs nur über `Verarbeitung::sauber` ausliefern. Nie eine Meldung verwerfen, nach der die andere Seite etwas löscht.
 - Zusammenfassung nur über `Dokumente::zusammenfassungSpeichern`; vor Änderungen von Hand `Ki::vorHand`.
 - Dateien in `dateien/`, `ausgang/`, `mailanhang/`, `anliegen/` nur ersetzen (neu schreiben, umbenennen), nie überschreiben. Neue Tabelle mit Verweis auf ein Dokument ⇒ Bedingung in `Dokumente::aufraeumen`.

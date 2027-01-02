@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.22.4-beta.10",
+    "punkte": [
+      {
+        "titel": "KIM: alle Anhänge, ein Patient",
+        "text": "Jeder Anhang einer KIM-Nachricht wird ein eigenes Dokument. Den Patienten ordnen Sie einmal zu, das gilt für alle.",
+        "link": "/hilfe/dokumente",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "KIM-Texte als Anliegen",
+        "text": "KIM-Nachrichten ohne Dokument stehen jetzt im Telefon. Dort antworten Sie gleich per KIM.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "KIM-Filter für T2med",
+        "text": "Arztbriefe landen auf Wunsch nur noch in Praxisherz, alles andere in T2med. Ab Werk aus; die Anleitung zeigt, was Sie in T2med umstellen.",
+        "link": "/hilfe/kim-filter",
+        "modul": "dokumente",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.9",
     "punkte": [
       {

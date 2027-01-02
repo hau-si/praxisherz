@@ -5,7 +5,7 @@ namespace PraxisherzDokumente;
 /**
  * Postfächer als Eingang: E-Mail (IMAP oder POP3) und KIM (POP3 über das KIM-Clientmodul im Praxisnetz). Der Dienst
  * praxisherz-dokumente-post ruft jede Minute ab (lib/postabruf.py, nur Python-Bordmittel) und legt PDF- und Bildanhänge in den
- * Posteingang. Gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist – und dann nur, was vollständig übernommen ist (Stand
+ * Posteingang, bei KIM jeden Anhang (Beilagen). Gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist – und dann nur, was vollständig übernommen ist (Stand
  * „ok“). Alles andere bleibt liegen; was jemand ansehen muss, zählt ansehen(). Im Zweifel nie löschen.
  *
  * Den Zugang (Server, Anmeldung, Zertifikat) hält seit 21.12.2026 die Basis: Einrichtung → Verbindungen → E-Mail bzw. KIM, Verbindung
@@ -38,16 +38,20 @@ final class Post {
     /** Nur diese dürfen nach der Übernahme gelöscht werden; eine unbekannte Art wird übernommen und bleibt zugleich im Postfach. */
     public const SICHERE_DIENSTE = ['Arztbrief;VHitG', 'eArztbrief;VHitG', 'KIM-Mail;Default'];
     /** Nachrichten, die ein Mensch ansehen soll; sie bleiben im Postfach. */
-    private const ANSEHEN = "(stand IN ('teil', 'gross', 'fehler', 'defekt') OR (stand = 'warten' AND versuche >= " . self::WARTEN_MAX . ") OR (stand = 'versuch' AND versuche >= " . self::VERSUCHE_MAX . '))';
+    private const ANSEHEN = "(stand IN ('teil', 'gross', 'fehler', 'defekt') OR (stand = 'virus' AND versuche > 0) OR (stand = 'warten' AND versuche >= " . self::WARTEN_MAX . ") OR (stand = 'versuch' AND versuche >= " . self::VERSUCHE_MAX . '))';
 
     /** Für Tests: anderes Abrufprogramm (Liste wie für proc_open). */
     public static ?array $programm = null;
+
+    /** Antworten per KIM im letzten Durchgang (Zahlen fürs Protokoll). */
+    public static int $geantwortet = 0;
+    public static int $gescheitert = 0;
 
     public static function marke(): string { return Speicher::$data . '/post.an'; }
 
     /** Was die Basis je Postfach liefert (Zugang) und was dieses Modul dazu speichert (Umgang und Stand). */
     private const ZUGANG = ['name', 'an', 'protokoll', 'host', 'port', 'sicher', 'abdruck', 'nutzer', 'passwort', 'ordner', 'adresse', 'fachdienst', 'mandant', 'client', 'platz', 'smtp_port', 'smtp_fachdienst'];
-    private const UMGANG = ['loeschen', 'erst', 'stand', 'anliegen', 'spam_abruf', 'spam_lernen', 'spam_ordner', 'spam_ort', 'spam_meldung', 'zugang'];
+    private const UMGANG = ['loeschen', 'erst', 'stand', 'anliegen', 'kimtext', 'spam_abruf', 'spam_lernen', 'spam_ordner', 'spam_ort', 'spam_meldung', 'zugang', 'konto'];
 
     /** @return ?list<array> Postfächer der Basis; null = die Basis hat (noch) nichts verteilt, dann bleibt alles, wie es ist. */
     private static function basis(): ?array {
@@ -69,6 +73,9 @@ final class Post {
         return substr(hash('sha256', json_encode([$p['host'], (int)$p['port'], $p['art'] === 'kim' ? $p['adresse'] : $p['nutzer'], $p['protokoll'], $p['ordner']])), 0, 16);
     }
 
+    /** Prüfwert des KIM-Kontos: Ein neuer Server oder Port des Clientmoduls ändert es nicht. */
+    private static function kontowert(array $p): string { return $p['art'] === 'kim' ? substr(hash('sha256', mb_strtolower(trim((string)$p['adresse']))), 0, 16) : ''; }
+
     /** @return list<array> alle Postfächer: Zugang aus der Basis, Umgang und Stand von hier */
     public static function alle(): array {
         $eigene = self::eigene();
@@ -80,6 +87,7 @@ final class Post {
             if ($e) $p = array_merge($p, array_intersect_key($e, array_flip(self::UMGANG)));
             else $p['erst'] = empty($b['alles']);           // neu: vorhandene Nachrichten nur merken, außer es ist in der Basis anders gewählt
             if ($p['zugang'] === '') $p['zugang'] = self::zugangswert($p);
+            if ($p['konto'] === '' && $p['zugang'] === self::zugangswert($p)) $p['konto'] = self::kontowert($p);
             $aus[] = $p;
         }
         return $aus;
@@ -88,8 +96,8 @@ final class Post {
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
             'sicher' => 'tls', 'abdruck' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
-            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [], 'zugang' => '',
-            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false, 'spam_abruf' => false, 'spam_lernen' => false, 'spam_ordner' => '', 'spam_ort' => '', 'spam_meldung' => ''];
+            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [], 'zugang' => '', 'konto' => '',
+            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false, 'kimtext' => $art === 'kim', 'spam_abruf' => false, 'spam_lernen' => false, 'spam_ordner' => '', 'spam_ort' => '', 'spam_meldung' => ''];
     }
 
     /** Adresse des Zugangs in der Basis (Einrichtung → Verbindungen), direkt beim Postfach. */
@@ -112,11 +120,14 @@ final class Post {
         foreach ($alle as &$p) {
             $wert = self::zugangswert($p);
             if ($p['zugang'] === $wert) continue;
-            self::vergessen($p['id']);
-            $p = ['zugang' => $wert, 'erst' => true, 'stand' => [], 'spam_ort' => $p['spam_ordner'], 'spam_meldung' => ''] + $p;
+            // Dasselbe KIM-Konto über eine neue Adresse des Clientmoduls: Urteile behalten, sonst bekäme T2med Schadsoftware und nicht Entschlüsseltes
+            $konto = self::kontowert($p);
+            if ($konto === '' || $p['konto'] !== $konto) self::vergessen($p['id']);
+            $p = ['zugang' => $wert, 'konto' => $konto, 'erst' => true, 'stand' => [], 'spam_ort' => $p['spam_ordner'], 'spam_meldung' => ''] + $p;
         }
         unset($p);
         self::schreiben($alle);
+        KimFilter::abgleichen();
         Messdaten::stand();
     }
 
@@ -166,7 +177,7 @@ final class Post {
     }
 
     private static function vergessen(string $id): void {
-        Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$id]);
+        foreach (['post_gesehen', 'kim_frei', 'kim_dokumente'] as $t) Speicher::pdo()->prepare("DELETE FROM $t WHERE postfach = ?")->execute([$id]);
         self::spamVergessen($id);
     }
 
@@ -193,6 +204,9 @@ final class Post {
     public static function umgangSpeichern(string $id, array $f): void {
         $p = self::eins($id) ?? throw new \InvalidArgumentException('Das Postfach gibt es nicht mehr.');
         $p['loeschen'] = !empty($f['loeschen']);
+        if (!$p['loeschen'] && $p['art'] === 'kim' && $p['an'] && KimFilter::haelt()) throw new \InvalidArgumentException('Der KIM-Filter hält Nachrichten für T2med zurück, die Praxisherz übernommen hat. Ohne Löschen blieben sie für immer im Postfach. Stellen Sie ihn zuerst auf „Nur durchreichen“ oder schalten Sie ihn aus.');
+        if (!$p['loeschen'] && $p['art'] === 'kim' && KimFilter::raeumt()) throw new \InvalidArgumentException('Praxisherz löscht gerade noch, was der KIM-Filter zurückgehalten hat. Bitte in einigen Minuten noch einmal versuchen.');
+        if ($p['art'] === 'kim') $p['kimtext'] = !empty($f['kimtext']);
         if ($p['art'] === 'email') {
             // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang). Spamordner des Postfachs (nur IMAP, nur mit
             // Anliegen): mit abrufen (E-Mail-Archiv unter „Spam“) und/oder eigene Spam-Entscheidungen auf dem Server nachziehen, damit der
@@ -230,7 +244,7 @@ final class Post {
      */
     private static function sperre(array $p, int $sekunden) {
         if ($p['art'] !== 'kim') return true;
-        $f = @fopen(Speicher::$data . '/.kim-' . substr(hash('sha256', strtolower((string)$p['adresse'])), 0, 12) . '.lock', 'c');
+        $f = @fopen(self::sperrdatei((string)$p['adresse']), 'c');
         if (!$f) return null;
         $ende = microtime(true) + $sekunden;
         while (!flock($f, LOCK_EX | LOCK_NB)) {
@@ -240,32 +254,50 @@ final class Post {
         return $f;
     }
 
+    /** Sperrdatei eines KIM-Kontos; der KIM-Filter nimmt dieselbe (kimfilter.json). */
+    public static function sperrdatei(string $adresse): string { return Speicher::$data . '/.kim-' . substr(hash('sha256', strtolower($adresse)), 0, 12) . '.lock'; }
+
     private static function entsperren(mixed $f): void {
         if (!is_resource($f)) return;
         flock($f, LOCK_UN);
         fclose($f);
     }
 
+    /** So lange (Sekunden) wartet unterSperre(): Der Dienst hat mehr Zeit als jemand am Knopf. */
+    public static int $warten = PHP_SAPI === 'cli' ? 20 : 4;
+
+    /** $f ausführen, während weder der Abruf noch T2med (KIM-Filter) am Postfach ist. */
+    public static function unterSperre(string $id, callable $f): mixed {
+        $p = self::eins($id);
+        if (!$p || $p['art'] !== 'kim' || !$p['an']) throw new \InvalidArgumentException('Das KIM-Postfach ist nicht mehr eingeschaltet.');
+        $sperre = self::sperre($p, self::$warten) ?? throw new \InvalidArgumentException('Das KIM-Postfach ist gerade belegt, weil Praxisherz oder T2med es abruft. Bitte in einer Minute noch einmal versuchen.');
+        try { return $f(); } finally { self::entsperren($sperre); }
+    }
+
     /** KIM-Postfach, über das gesendet werden kann (eingeschaltet, mit SMTP-Port), sonst null. */
     public static function kimSendefach(): ?array {
-        foreach (self::alle() as $p) if ($p['art'] === 'kim' && $p['an'] && (int)$p['smtp_port'] > 0 && $p['smtp_fachdienst'] !== '') return $p;
+        foreach (self::alle() as $p) if (self::kimSendet($p)) return $p;
         return null;
     }
+
+    public static function kimSendet(array $p): bool { return $p['art'] === 'kim' && $p['an'] && (int)$p['smtp_port'] > 0 && $p['smtp_fachdienst'] !== ''; }
 
     /** Dienstkennung für freie Nachrichten mit Anhang (kein eArztbrief). Aus der Spezifikation, nicht an einem echten Clientmodul geprüft. */
     public const KIM_DIENST = 'KIM-Mail;Default;V1.0';
 
     /**
-     * Eine PDF per KIM senden: geht per SMTP an das Clientmodul, das signiert und verschlüsselt. $n = [an, betreff, text, datei, datei_name].
-     * Liefert die Message-ID; wirft RuntimeException mit dem Grund, InvalidArgumentException, wenn das Konto gerade belegt ist (nichts versucht, der
+     * Eine Nachricht per KIM senden, mit PDF oder nur Text: geht per SMTP an das Clientmodul, das signiert und verschlüsselt.
+     * $n = [an, betreff, text, datei ('' = nur Text), datei_name, antwort_auf, bezuege, kennung (eigene Message-ID)].
+     * Liefert die Message-ID; wirft RuntimeException mit dem Grund, PraxisherzUnklar, wenn sie vielleicht doch hinausging (nie von selbst wiederholen), InvalidArgumentException, wenn das Konto gerade belegt ist (nichts versucht, der
      * Entwurf bleibt). Nie Inhalte ins Protokoll.
      */
     public static function kimSenden(array $p, array $n, \PraxisherzModul $k): string {
         $a = ['modus' => 'senden', 'host' => $p['host'], 'port' => (int)$p['smtp_port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
             'nutzer' => $p['adresse'] . '#' . $p['smtp_fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'],
             'passwort' => (string)$p['passwort'], 'von' => $p['adresse'], 'dienst' => self::KIM_DIENST] + $n;
-        $sperre = self::sperre($p, self::SPERRE_SENDEN) ?? throw new \InvalidArgumentException('Das KIM-Postfach ist gerade belegt, weil Praxisherz es abruft. Es wurde nichts gesendet. Bitte in einer Minute noch einmal senden.');
+        $sperre = self::sperre($p, self::SPERRE_SENDEN) ?? throw new \InvalidArgumentException('Das KIM-Postfach ist gerade belegt, weil ' . (KimFilter::an() ? 'Praxisherz oder T2med' : 'Praxisherz') . ' es abruft. Es wurde nichts gesendet. Bitte in einer Minute noch einmal senden.');
         try { $r = self::rufen($a, 120); } finally { self::entsperren($sperre); }
+        if (!empty($r['unklar'])) throw new \PraxisherzUnklar(isset($r['abbruch']) ? 'Das KIM-Clientmodul hat beim Senden nicht rechtzeitig geantwortet. Ob die Nachricht hinausging, ist ungeklärt. Bitte beim Empfänger nachfragen, bevor Sie sie noch einmal senden.' : (string)$r['fehler']);
         if (!($r['ok'] ?? false)) throw new \RuntimeException((string)($r['fehler'] ?? 'Senden gescheitert.'));
         return (string)($r['kennung'] ?? '');
     }
@@ -307,7 +339,7 @@ final class Post {
             elseif (is_string($j['beginnt'] ?? null)) $offen[$j['beginnt']] = $j['beginnt'];
             elseif (is_array($j['nachricht'] ?? null)) { $nachrichten[] = $j['nachricht']; unset($offen[(string)($j['nachricht']['kennung'] ?? '')]); }
         }
-        $ende ??= ['ok' => false, 'fehler' => $fehler];
+        $ende ??= ['ok' => false, 'fehler' => $fehler, 'unklar' => true, 'abbruch' => true];      // wer sendet, weiß dann nicht, ob es geklappt hat
         $ende['nachrichten'] = array_merge($nachrichten, array_values((array)($ende['nachrichten'] ?? [])));
         $ende['offen'] = array_values($offen);
         return $ende;
@@ -334,16 +366,18 @@ final class Post {
 
     /**
      * Merkliste eines Postfachs: [nicht noch einmal holen, zuletzt holen, vollständig übernommen]. Nicht entschlüsselte KIM-Nachrichten kommen später noch
-     * einmal dran; woran der Abruf scheiterte, nach allen anderen; was schon gemeldet ist, nur noch stündlich.
+     * einmal dran; woran der Abruf scheiterte, nach allen anderen; was schon gemeldet ist, nur noch stündlich. „telefon“ = Textnachricht, die das Telefon
+     * gerade nicht abholt: wieder, sobald es läuft.
      * @return array{0:list<string>,1:list<string>,2:list<string>}
      */
     private static function bekannt(string $schluessel): array {
         $s = Speicher::pdo()->prepare('SELECT kennung, stand, versuche, zeit FROM post_gesehen WHERE postfach = ?');
         $s->execute([$schluessel]);
         $kennt = $zuletzt = $ok = [];
+        $telefon = null;
         foreach ($s->fetchAll(\PDO::FETCH_ASSOC) as $z) {
             $n = (int)$z['versuche'];
-            $pause = match ($z['stand']) { 'warten' => $n < self::WARTEN_MAX ? self::WARTEN_PAUSE : self::SPAET_PAUSE, 'versuch' => $n < self::VERSUCHE_MAX ? 0 : self::SPAET_PAUSE, 'fehler' => self::SPAET_PAUSE, default => null };
+            $pause = match ($z['stand']) { 'warten' => $n < self::WARTEN_MAX ? self::WARTEN_PAUSE : self::SPAET_PAUSE, 'versuch' => $n < self::VERSUCHE_MAX ? 0 : self::SPAET_PAUSE, 'fehler' => self::SPAET_PAUSE, 'telefon' => $telefon ??= KimAustausch::bereit() ? 0 : PHP_INT_MAX, default => null };
             if ($pause !== null && $n < self::SPAET_MAX && time() - (int)$z['zeit'] >= $pause) {
                 if ($z['stand'] === 'versuch') $zuletzt[] = $z['kennung'];
                 continue;
@@ -357,7 +391,7 @@ final class Post {
     /** Ein Postfach abrufen. Liefert die Zahl neuer Dokumente. */
     public static function abruf(array $p, \PraxisherzModul $k): int {
         $sperre = self::sperre($p, self::SPERRE_ABRUF);
-        if ($sperre === null) { self::stand($p['id'], false, 'Das Postfach ist gerade belegt: Über dieses KIM-Konto wird gesendet.', belegt: true); return 0; }
+        if ($sperre === null) { self::stand($p['id'], false, KimFilter::an() ? 'Das Postfach ist gerade belegt: T2med ruft es ab, oder es wird darüber gesendet.' : 'Das Postfach ist gerade belegt: Über dieses KIM-Konto wird gesendet.', belegt: true); return 0; }
         try { return self::abrufen($p, $k); } finally { self::entsperren($sperre); }
     }
 
@@ -370,14 +404,23 @@ final class Post {
             if ($p['erst']) {
                 $a = self::rufen(self::auftrag($p, 'liste'), 60);
                 if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200), belegt: !empty($a['belegt'])); return 0; }
-                $pdo->beginTransaction();
-                foreach ((array)($a['alle'] ?? []) as $kennung) if (is_string($kennung) && $kennung !== '') self::merken($p['id'], $kennung, 'alt');
-                $pdo->commit();
+                $liste = array_filter((array)($a['alle'] ?? []), static fn($x): bool => is_string($x) && $x !== '');
+                // Nur der Weg zum selben KIM-Konto ist neu und die Kennungen stimmen noch: weitermachen, Unbekanntes ist neue Post
+                $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ? UNION SELECT kennung FROM kim_frei WHERE postfach = ?');
+                $s->execute([$p['id'], $p['id']]);
+                if (!array_intersect($liste, $s->fetchAll(\PDO::FETCH_COLUMN))) {
+                    $pdo->beginTransaction();
+                    foreach ($liste as $kennung) self::merken($p['id'], $kennung, 'alt');
+                    $pdo->commit();
+                }
                 self::stand($p['id'], true, '', 0, count((array)($a['alle'] ?? [])), ['erst' => false]);
                 return 0;
             }
+            // KIM-Filter: Was T2med schon bekommen hat, gehört T2med – nicht übernehmen und nicht löschen
+            $frei = $p['art'] === 'kim' ? KimFilter::freieMerken($p['id']) : [];
             [$kennt, $zuletzt, $ok] = self::bekannt($p['id']);
-            $weg = $p['loeschen'] ? $ok : [];
+            if ($frei) [$kennt, $zuletzt, $ok] = [array_values(array_unique(array_merge($kennt, $frei))), array_values(array_diff($zuletzt, $frei)), array_values(array_diff($ok, $frei))];
+            $weg = !$p['loeschen'] ? [] : ($p['art'] === 'kim' ? KimFilter::faellig($p['id'], $ok) : $ok);
             // Postfach für Anliegen: mit Text und Bewertung abrufen und an das Telefon geben (nur, solange das Telefon seinen Schlüssel bereitstellt)
             $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
             // Messgeräte der Kühlschränke (nur E-Mail, nur vom Modul QM genannte Absender): CSV und PDF gehen dorthin
@@ -401,11 +444,13 @@ final class Post {
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200), $neu, belegt: !empty($a['belegt'])); return $neu; }
             // Löschen gleich nach dem Ablegen (Meldung des Nutzers 21.12.2026: KIM-Nachrichten kamen trotz „Löschen“ in T2med an, weil erst der
             // nächste Abruf eine Minute später löschte und T2med dazwischen abholte). Nur, was jetzt vollständig im Posteingang liegt (Stand ok).
-            if ($p['loeschen']) {
+            // Mit KIM-Filter sieht T2med es nicht: Dann bleibt es noch liegen, falls jemand „An T2med geben“ wählt.
+            if ($p['loeschen'] && !($p['art'] === 'kim' && KimFilter::behaelt($p['id']))) {
                 $jetzt = array_values(array_filter(array_map(fn($n) => is_array($n) && is_string($n['kennung'] ?? null) ? $n['kennung'] : '', $a['nachrichten']), 'strlen'));
                 $ok = [];
                 if ($jetzt) {
-                    $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ? AND stand = ? AND kennung IN (' . implode(',', array_fill(0, count($jetzt), '?')) . ')');
+                    $s = $pdo->prepare('SELECT kennung FROM post_gesehen g WHERE postfach = ? AND stand = ? AND kennung IN (' . implode(',', array_fill(0, count($jetzt), '?'))
+                        . ') AND NOT EXISTS (SELECT 1 FROM kim_frei f WHERE f.postfach = g.postfach AND f.kennung = g.kennung)');
                     $s->execute([$p['id'], 'ok', ...$jetzt]);
                     $ok = $s->fetchAll(\PDO::FETCH_COLUMN);
                 }
@@ -418,13 +463,16 @@ final class Post {
             // Was es auf dem Server nicht mehr gibt, braucht keinen Merker mehr.
             $alle = array_flip(array_filter((array)($a['alle'] ?? []), 'is_string'));
             foreach ((array)($a['geloescht'] ?? []) as $g) if (is_string($g)) unset($alle[$g]);
-            $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ?');
-            $s->execute([$p['id']]);
+            $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ? UNION SELECT kennung FROM kim_frei WHERE postfach = ?');
+            $s->execute([$p['id'], $p['id']]);
             $fort = array_filter($s->fetchAll(\PDO::FETCH_COLUMN), fn($kennung) => !isset($alle[$kennung]));
             if ($fort) {
                 $pdo->beginTransaction();
-                $l = $pdo->prepare('DELETE FROM post_gesehen WHERE postfach = ? AND kennung = ?');
-                foreach ($fort as $kennung) $l->execute([$p['id'], $kennung]);
+                if ($p['art'] === 'kim') KimFilter::verschwunden($p['id'], array_map('strval', array_values($fort)));
+                foreach (['post_gesehen', 'kim_frei', 'kim_dokumente'] as $t) {
+                    $l = $pdo->prepare("DELETE FROM $t WHERE postfach = ? AND kennung = ?");
+                    foreach ($fort as $kennung) $l->execute([$p['id'], $kennung]);
+                }
                 $pdo->commit();
             }
             self::stand($p['id'], true, '', $neu, count($alle));
@@ -464,45 +512,73 @@ final class Post {
         if ($anliegen && in_array($stand, ['ok', 'teil', 'leer'], true) && (trim((string)($n['text'] ?? '')) !== '' || !empty($n['dateien']))) {
             return self::alsAnliegen($p, $p['id'], (string)$p['ordner'], $n, $stand, $ziel);
         }
+        // Freie KIM-Mail ohne Anhang: Anliegen im Telefon. Nimmt das Telefon keine an, bleibt sie wie bisher im Postfach (Stand „leer“).
+        $frei = $kim && $stand === 'leer' && is_string($n['nurtext'] ?? null) && !empty($p['kimtext']);
+        if ($frei && KimAustausch::telefonStill()) { self::merken($p['id'], $n['kennung'], 'telefon'); return 0; }        // holt nichts ab: liegen lassen, bis es wieder läuft
+        if ($frei && KimAustausch::bereit()) {
+            if (!KimAustausch::uebergeben($p, $n)) return 0;                  // kommt beim nächsten Abruf wieder
+            self::merken($p['id'], $n['kennung'], empty($n['bleibt']) ? 'ok' : 'gesehen');
+            return 1;
+        }
         $neu = 0;
         if (($stand === 'ok' || $stand === 'teil') && !empty($n['dateien'])) {
             $fehlt = 0;
-            $original = false;
+            $rechnung = false;
             $zeit = (int)($n['zeit'] ?? 0);
             if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
             $von = self::zeile($n['von'] ?? '', 120);
             $betreff = self::zeile($n['betreff'] ?? '', 150);
             $vorgabe = self::beigabe($n, $kim);
             $bleibt = self::bleibtText($n);
-            $fertig = [];
+            $fertig = $neue = $beiwerk = $gesehen = [];
+            $virus = false;
+            $muster = $kim ? '/^[0-9a-f]{16}\.(pdf|jpg|png|bin)$/D' : '/^[0-9a-f]{16}\.(pdf|jpg|png)$/D';
+            // Gemeinsame Kennung aller Dokumente dieser Nachricht; aus ihr selbst berechnet, damit ein zweiter Versuch nach einem Abbruch dieselbe ergibt
+            $gruppe = substr(hash('sha256', $p['id'] . '|' . $n['kennung'] . '|' . $von . '|' . (int)($n['zeit'] ?? 0)), 0, 16);
+            $ende = microtime(true) + Beilagen::ZEIT_NACHRICHT;
+            $verweis = $kim ? KimAustausch::merken($p, $n) : 0;          // wohin eine Antwort geht
             // Virenprüfung (nur mit ClamAV auf dem Server): erst alle Anhänge, dann ablegen. Gelingt sie gerade nicht, kommt die ganze Nachricht später wieder.
-            $geprueft = Virenscan::alle(array_map(static fn($d): string => is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '', array_values((array)$n['dateien'])));
+            $geprueft = Virenscan::alle(array_map(static fn($d): string => is_array($d) && preg_match($muster, (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '', array_values((array)$n['dateien'])));
             if (in_array('spaeter', $geprueft, true)) return 0;
             foreach ((array)$n['dateien'] as $d) {
-                $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
+                $datei = is_array($d) && preg_match($muster, (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
                 if ($datei === '' || !is_file($datei) || is_link($datei)) { $fehlt++; continue; }
                 // Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
-                if (($geprueft[$datei] ?? '') === 'virus') { @unlink($datei); $fehlt++; continue; }
+                if (($geprueft[$datei] ?? '') === 'virus') { @unlink($datei); $virus = true; continue; }
+                $ungeprueft = ($geprueft[$datei] ?? '') === 'ungeprueft';
+                $anhang = self::zeile($d['name'] ?? '', 120);
+                if ($kim && !empty($d['beiwerk'])) { $beiwerk[] = [$datei, $anhang, $ungeprueft]; continue; }
+                // Dieselbe Datei zweimal angehängt: ein Dokument
+                $wert = (string)hash_file('sha256', $datei);
+                if (isset($gesehen[$wert])) { @unlink($datei); continue; }
+                $gesehen[$wert] = true;
                 try {
-                    $pdf = Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1));
+                    $original = null;
+                    if (str_ends_with($datei, '.pdf') || !$kim) $pdf = Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1));
+                    else {
+                        [$pdf, $wie] = Beilagen::umwandeln($datei, $anhang, self::zeile($d['typ'] ?? '', 100), (int)ceil($ende - microtime(true)));
+                        if (str_ends_with($datei, '.bin') || $wie === 'deckblatt') $original = (string)file_get_contents($datei);
+                    }
                     // E-Mail: ohne Skripte und eingebettete Dateien neu schreiben (KIM kommt geprüft und unterschrieben, bleibt also unverändert)
                     $sauber = !$kim && str_ends_with($datei, '.pdf') ? Verarbeitung::sauber($pdf) : ['pdf' => $pdf, 'rechnung' => false];
-                    if ($sauber['rechnung'] ?? false) $original = true;           // E-Rechnung: das Original mit den Rechnungsdaten bleibt im Postfach
+                    if ($sauber['rechnung'] ?? false) $rechnung = true;           // E-Rechnung: das Original mit den Rechnungsdaten bleibt im Postfach
                     $pdf = $sauber['pdf'] ?? $pdf;
                     $dok = Dokumente::anlegen($p['art'], $pdf, $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                     if ($dok > 0) {
                         $neu++;
+                        $neue[] = $dok;
                         // KIM-Arztbrief: Absender, Datum, Titel und Patient stehen in der beiliegenden Datei und gelten vor der KI.
-                        if ($vorgabe) Dokumente::setzen($dok, ['vorgabe' => (string)json_encode($vorgabe, JSON_UNESCAPED_UNICODE)]);
-                        if (($geprueft[$datei] ?? '') === 'ungeprueft') Dokumente::vermerken($dok, '', 'Nicht auf Viren geprüft: Der Virenschutz des Servers antwortete nicht. Bitte nur öffnen, wenn Sie den Absender kennen');
+                        Dokumente::setzen($dok, ['nachricht' => $gruppe, 'kim' => $verweis] + ($vorgabe ? ['vorgabe' => (string)json_encode($vorgabe, JSON_UNESCAPED_UNICODE)] : []));
+                        if ($ungeprueft) Dokumente::vermerken($dok, '', 'Nicht auf Viren geprüft: Der Virenschutz des Servers antwortete nicht. Bitte nur öffnen, wenn Sie den Absender kennen');
                         if ($sauber === null) Dokumente::vermerken($dok, '', 'Die PDF ließ sich nicht bereinigen (zum Beispiel mit Kennwort geschützt)');
                         elseif ($sauber['rechnung']) Dokumente::vermerken($dok, '', 'E-Rechnung: Das Original mit den Rechnungsdaten bleibt im Postfach');
-                        $anhang = self::zeile($d['name'] ?? '', 120);
                         Dokumente::vermerken($dok, '', ($betreff !== '' ? 'Betreff der Nachricht: „' . $betreff . '“' : 'Nachricht ohne Betreff') . ($anhang !== '' ? ', Anhang „' . $anhang . '“' : ''));
                     } else {
                         $dok = Dokumente::nochmalEingegangen($pdf, $p['art'], $fertig, $vorgabe);
                         if ($dok === 0) { $fehlt++; continue; }                // gerade gelöscht: nicht übernommen, also nie vom Server löschen
+                        if ($verweis > 0) Dokumente::setzen($dok, ['kim' => $verweis]);      // geantwortet wird auf die jüngste Nachricht
                     }
+                    if ($original !== null) Beilagen::hinzufuegen($dok, $anhang, $original, 'original' . ($ungeprueft ? ' ungeprueft' : ''));
                     if ($bleibt !== '' && !in_array($dok, $fertig, true)) Dokumente::vermerken($dok, '', $bleibt);
                     $fertig[] = $dok;
                 } catch (\InvalidArgumentException) {
@@ -511,8 +587,23 @@ final class Post {
                 }
                 @unlink($datei);
             }
-            if ($fehlt > 0) $stand = 'teil';
-            elseif ($stand === 'ok' && ($original || !empty($n['bleibt']))) $stand = 'gesehen';
+            // Beiwerk (XML des Arztbriefs, Signatur …) ans erste Dokument der Nachricht, damit nichts fehlt, wenn sie im Postfach gelöscht wird
+            $erstes = $neue[0] ?? $fertig[0] ?? 0;
+            foreach ($beiwerk as [$datei, $anhang, $ungeprueft]) {
+                if ($erstes > 0) Beilagen::hinzufuegen($erstes, $anhang, (string)file_get_contents($datei), 'beiwerk' . ($ungeprueft ? ' ungeprueft' : ''));
+                else $fehlt++;
+                @unlink($datei);
+            }
+            // Ein einzelnes Dokument braucht keine gemeinsame Kennung (beim zweiten Versuch zählen die vom ersten mit)
+            $pdo = Speicher::pdo();
+            $s = $pdo->prepare('SELECT COUNT(*) FROM dokumente WHERE nachricht = ?');
+            $s->execute([$gruppe]);
+            if ((int)$s->fetchColumn() === 1) $pdo->prepare("UPDATE dokumente SET nachricht = '' WHERE nachricht = ?")->execute([$gruppe]);
+            if ($virus) foreach (array_unique($fertig) as $dok) Dokumente::vermerken($dok, '', 'Ein weiterer Anhang dieser Nachricht enthielt Schadsoftware und wurde nicht übernommen. Die Nachricht bleibt im Postfach');
+            if ($virus) $stand = 'virus';
+            elseif ($fehlt > 0) $stand = 'teil';
+            elseif ($stand === 'ok' && ($rechnung || !empty($n['bleibt']))) $stand = 'gesehen';
+            if ($kim && $fertig) KimFilter::verweisen($p['id'], $n['kennung'], $fertig);
         } elseif ($stand === 'ok') $stand = 'leer';
         self::merken($p['id'], $n['kennung'], $stand);
         return $neu;
@@ -534,7 +625,7 @@ final class Post {
         $rest = array_map(static fn($r): string => '„' . self::zeile($r, 60) . '“', array_slice(array_filter((array)($n['rest'] ?? []), 'is_string'), 0, 3));
         $mehr = count((array)($n['rest'] ?? [])) - count($rest);
         if ($rest) $gruende[] = 'nicht übernommen: ' . implode(', ', $rest) . ($mehr > 0 ? " und $mehr weitere" : '');
-        foreach (['signatur' => 'Signatur nicht gültig', 'dienst' => 'unbekannte Art der Nachricht', 'antwort' => 'automatische Antwort', 'text' => 'ihr Text steht hier nicht vollständig'] as $g => $wort)
+        foreach (['signatur' => 'Signatur nicht gültig', 'dienst' => 'unbekannte Art der Nachricht', 'antwort' => 'automatische Antwort', 'text' => 'ihr Text steht hier nicht vollständig', 'daten' => 'sie enthält Daten für T2med'] as $g => $wort)
             if (in_array($g, (array)($n['bleibt'] ?? []), true)) $gruende[] = $wort;
         return $gruende ? 'Die Nachricht bleibt im Postfach (' . implode('; ', $gruende) . ')' : '';
     }
@@ -698,6 +789,12 @@ final class Post {
         $neu = 0; $fehler = 0;
         try {
             self::abgleichen();
+            KimFilter::dienstPruefen();
+            // Antworten per KIM zuerst: Darauf wartet jemand. Ein Fehler hier hält den Abruf nie auf.
+            try { [self::$geantwortet, self::$gescheitert] = KimAustausch::lauf($k); } catch (\Throwable $e) {
+                if (Speicher::pdo()->inTransaction()) Speicher::pdo()->rollBack();
+                error_log('dokumente: Antworten per KIM gescheitert: ' . get_class($e));
+            }
             foreach (self::alle() as $p) {
                 if (!$p['an']) continue;
                 $st = $p['stand'];
@@ -720,21 +817,24 @@ final class Post {
         return [$neu, $fehler];
     }
 
-    private const GRUENDE = ['teil' => 'teil', 'gross' => 'teil', 'fehler' => 'fehler', 'warten' => 'warten', 'versuch' => 'defekt', 'defekt' => 'defekt'];
+    private const GRUENDE = ['teil' => 'teil', 'gross' => 'teil', 'virus' => 'virus', 'fehler' => 'fehler', 'warten' => 'warten', 'versuch' => 'defekt', 'defekt' => 'defekt'];
     /** Worum es geht: [eine, mehrere] */
     private const GRUND_TEXT = ['teil' => ['1 Nachricht nicht vollständig übernommen (zu viele, zu große oder andere Anhänge)', '%d Nachrichten nicht vollständig übernommen (zu viele, zu große oder andere Anhänge)'],
+        'virus' => ['1 Nachricht mit Schadsoftware im Anhang', '%d Nachrichten mit Schadsoftware im Anhang'],
         'fehler' => ['1 Fehlermeldung zu einer gesendeten oder empfangenen Nachricht', '%d Fehlermeldungen zu gesendeten oder empfangenen Nachrichten'],
         'warten' => ['1 Nachricht konnte das KIM-Clientmodul nicht entschlüsseln', '%d Nachrichten konnte das KIM-Clientmodul nicht entschlüsseln'],
         'defekt' => ['1 Nachricht ließ sich nicht abrufen oder nicht lesen', '%d Nachrichten ließen sich nicht abrufen oder nicht lesen']];
 
     /**
-     * Nachrichten, die jemand im Postfach ansehen soll: unvollständig, zu groß, Fehlermeldung, nicht entschlüsselt, nicht abrufbar. Sie werden nie
+     * Nachrichten, die jemand im Postfach ansehen soll: unvollständig, zu groß, Schadsoftware, Fehlermeldung, nicht entschlüsselt, nicht abrufbar. Sie werden nie
      * gelöscht; der Hinweis bleibt, bis die Nachricht doch noch ankommt, vom Server verschwindet oder ein Admin „Erledigt“ wählt.
      * @return array<string, array<string, int>> Postfach → Grund → Zahl
      */
     public static function ansehen(): array {
         $out = [];
-        foreach (Speicher::pdo()->query('SELECT postfach, stand, COUNT(*) n FROM post_gesehen WHERE ' . self::ANSEHEN . ' GROUP BY postfach, stand')->fetchAll(\PDO::FETCH_ASSOC) as $z) {
+        // Hält der KIM-Filter zurück, sieht auch T2med nicht Entschlüsseltes nicht: schon nach einer Stunde melden
+        $auch = KimFilter::haelt() ? " OR (stand = 'warten' AND versuche >= " . KimFilter::WARTEN_AB . ')' : '';
+        foreach (Speicher::pdo()->query('SELECT postfach, stand, COUNT(*) n FROM post_gesehen WHERE ' . self::ANSEHEN . $auch . ' GROUP BY postfach, stand')->fetchAll(\PDO::FETCH_ASSOC) as $z) {
             $id = substr((string)$z['postfach'], 0, 8);   // Spamordner („<id>-s“) zählt zum Postfach
             $grund = self::GRUENDE[$z['stand']];
             $out[$id][$grund] = ($out[$id][$grund] ?? 0) + (int)$z['n'];
@@ -755,7 +855,10 @@ final class Post {
     /** „Erledigt“ für diese Nachrichten eines Postfachs (von Hand nachgesehen); gelöscht werden sie weiterhin nie. */
     public static function unvollstaendigErledigt(string $id): void {
         if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new \RuntimeException('Postfach nicht gefunden.');
-        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = 'gesehen' WHERE postfach IN (?, ?) AND " . self::ANSEHEN)->execute([$id, $id . '-s']);
+        // Hält der KIM-Filter zurück, entscheidet über Ungelesenes nur „An T2med geben“: „gesehen“ zeigte es T2med nebenbei
+        $ohne = KimFilter::haelt() ? " AND stand NOT IN ('warten', 'versuch')" : '';
+        // Schadsoftware bleibt „virus“ (versuche 0 = erledigt): Der KIM-Filter gibt sie nie an T2med
+        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = CASE stand WHEN 'virus' THEN 'virus' ELSE 'gesehen' END, versuche = CASE stand WHEN 'virus' THEN 0 ELSE versuche END WHERE postfach IN (?, ?) AND " . self::ANSEHEN . $ohne)->execute([$id, $id . '-s']);
     }
 
     /** Postfächer, deren Abruf seit längerem scheitert (für den Hinweis an Admins). */

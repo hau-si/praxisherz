@@ -96,6 +96,7 @@ final class Kalendertermin {
         if (isset($v['fehler']) || ($v['ort'] ?? '') !== 'offen' || Vorgaenge::systemfehler($v) || $v['stand']['status'] === 'ruecksprache' || Vorgaenge::istSpam((string)$v['id'], $v['stand'])
             || self::gilt($v['stand']) !== null || Akut::ohneNamen($v) || self::pfad($k) === '' || !self::da()) return null;
         $p = Sofort::patient($k, $v);
+        if ($p === null && ($v['daten']['quelle'] ?? '') === 'kim') return null;      // vom Kollegen: erst wenn jemand den Patienten zugeordnet hat
         if ($p === null || trim((string)($p['nachname'] ?? '')) === '' || (ltrim((string)($p['nummer'] ?? ''), '0') === '' && (string)($p['geburt'] ?? '') === '')) return ['patient' => null, 'marke' => '', 'weg' => '', 'an' => '', 'grund' => ''];
         $weg = self::weg($v, $p);
         return ['patient' => ['nummer' => ltrim((string)($p['nummer'] ?? ''), '0'), 'vorname' => (string)($p['vorname'] ?? ''), 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)($p['geburt'] ?? '')], 'marke' => self::marke($p, $weg)] + $weg;

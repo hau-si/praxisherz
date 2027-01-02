@@ -8,6 +8,7 @@ $haken = (string)($argv[1] ?? '');
 date_default_timezone_set('Europe/Berlin');   // wie im Webdienst: Uhrzeiten, Praxistage und Kennungen gelten in der Zeit der Praxis
 try {
     if ($haken === 'install' || $haken === 'update') {
+        PraxisherzTelefon\Kim::anmelden();
         Anlage::python('status', null);   // prüft, dass python3 und der Generator laufen
         // Nach einem Update die Asterisk-Dateien aus den gespeicherten Einstellungen neu erzeugen (Vorlagen können sich ändern).
         if (Anlage::eingerichtet()) Anlage::anwenden(tf_modul());
@@ -52,12 +53,13 @@ try {
             'Ansagen' => static fn() => PraxisherzTelefon\Ansagenstand::melden(PraxisherzTelefon\Wiedervorlage::paket($k), PraxisherzTelefon\Anrufe::basisOrdner()),     // zu Urlaub und Schließungen: Stand für die Basis
             'Telefonmenü' => static fn() => PraxisherzTelefon\Akut::melden($k, PraxisherzTelefon\Stoerung::ausgefallen(Anlage::laden(), Anlage::status())),     // Akuttermin: Zustand für den Kalender, fehlende Ansagen anstoßen
             'Anruf vor dem Termin' => static fn() => PraxisherzTelefon\Terminanruf::lauf(),       // Zustand für den Kalender, fehlende Ansagen, fälligen Anruf beginnen
+            'Antworten per KIM' => static fn() => PraxisherzTelefon\Vorgaenge::kimVerschollen(),      // abgeholt, aber nie ein Stand gemeldet
             'Antworttexte' => static fn() => PraxisherzTelefon\Antworttexte::aufraeumen(),
             'Verlauf' => static fn() => PraxisherzTelefon\Kurzverlauf::lauf($k),       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         ] as $was => $schritt) try { $schritt(); } catch (Throwable $e) { $scheitert = true; echo $was . ': ' . $e->getMessage() . "\n"; }
         exit($scheitert ? 1 : 0);
     }
-    if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner
+    if ($haken === 'remove') { PraxisherzTelefon\Kim::abmelden(); exit(0); }   // Einstellungen bleiben im Datenordner
     if ($haken === 'busy') {
         // Kein Update während eines Gesprächs oder eines Faxversands.
         $s = Anlage::status();

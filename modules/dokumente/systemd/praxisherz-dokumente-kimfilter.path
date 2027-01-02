@@ -1,0 +1,10 @@
+# Praxisherz, Modul dokumente: KIM-Filter starten, sobald er eingeschaltet ist (kimfilter.json schreibt die Oberfläche).
+[Unit]
+Description=Praxisherz Modul dokumente (KIM-Filter eingeschaltet)
+
+[Path]
+PathExists=/var/lib/praxisherz/dokumente/kimfilter.json
+Unit=praxisherz-dokumente-kimfilter.service
+
+[Install]
+WantedBy=multi-user.target

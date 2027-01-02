@@ -585,8 +585,11 @@ class Modulverwaltung(unittest.TestCase):
             self.assertNotRegex(text, r'copy\([^;]*,\s*Dokumente::pfad\(', n)
             if n != 'Dokumente.php':
                 self.assertNotIn("ordner('dateien')", text, n)
-        self.assertIn("file_put_contents($ziel . '.neu', $pdf)", teile['Dokumente.php'])
-        self.assertIn("rename($ziel . '.neu', $ziel)", teile['Dokumente.php'])
+        self.assertIn('Beilagen::schreiben($ziel, $pdf)', teile['Dokumente.php'])
+        # Die eine Schreibstelle: in „.neu“ schreiben, dann umbenennen; $ziel selbst wird nie geöffnet
+        schreiben = teile['Beilagen.php'].split('function schreiben(', 1)[1].split('\n    }', 1)[0]
+        self.assertRegex(schreiben, r"(?s)\$neu = \$ziel \. '\.neu';.*fopen\(\$neu, 'wb'\).*rename\(\$neu, \$ziel\)")
+        self.assertNotRegex(schreiben, r'(?:file_put_contents|fopen|touch|chmod)\(\$ziel\b')
         self.assertRegex(teile['Verarbeitung.php'], r'function ersetzen\(string \$pdf, string \$neu\): bool \{[^}]*return rename\(\$neu, \$pdf\);')
         self.assertNotRegex(teile['Verarbeitung.php'], r'(?:file_put_contents|fopen|touch|chmod)\(\$pdf\b')
         self.assertNotRegex(teile['Verarbeitung.php'], r'copy\([^;]*,\s*\$pdf\)|--replace-input')

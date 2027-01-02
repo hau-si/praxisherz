@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.3-beta.3
+
+- **KIM-Nachrichten nur mit Text** kommen als Anliegen an, mit der Marke „KIM“ und dem Absender. Der Absender gilt nie als Patient; Spamfilter und KI fassen sie nicht an.
+- **Per KIM antworten** am Anliegen, mit „Rückgängig“. Geht eine Antwort nicht hinaus, kommt zurück oder bleibt der Ausgang unklar, liegt das Anliegen wieder unter „Neu“. Gesendet wird nie von selbst ein zweites Mal.
+- Dafür muss beim KIM-Postfach das Senden eingerichtet sein (Einrichtung → Verbindungen → KIM).
+- Braucht Dokumente ab 0.1.2-beta.3.
+- Nur mit Tests und nachgebauten KIM-Servern geprüft, nicht an einem echten KIM-Clientmodul, nicht mit T2med und nicht auf der VM.
+
 ## 0.1.3-beta.2
 
 - **Löschfristen** für erledigte Anliegen, Papierkorb, Aufnahmen, Wahlprotokoll, Statistik und kurzen Verlauf stellen Sie jetzt unter Einrichtung → Übersichten → Löschfristen ein, fast alle auch „unbegrenzt“, mit Platzbedarf. Ohne Ihr Zutun bleiben die bisherigen Fristen.

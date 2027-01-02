@@ -321,6 +321,7 @@ final class View {
             ['Regeln für Dokumente und gelernte Absender', 'einstellungen#regeln', 'dokumente regel regeln lernen gelernt absender zuordnung automatisch werbung newsletter papierkorb vorlegen ohne ki einrichtung verzeichnis scan'],
             ['Auswertung der Dokumente', 'einstellungen#auswertung', 'dokumente auswertung statistik liegezeit dauer zahlen eingang erledigt dringend'],
             ['E-Mail und KIM: was mit Eingegangenem geschieht', 'einstellungen#post', 'dokumente email e-mail mail postfach imap pop3 efax fax kim clientmodul kv.dox konnektor arztbrief earztbrief eingang abrufen anhang'],
+            ['KIM-Filter für T2med', 'einstellungen?filter=1#post-kimfilter', 'kim filter kimfilter t2med doppelt arztbrief earztbrief durchreichen zurückhalten abruf clientmodul pop3 11995'],
             ['Benennung der Dokumente', 'einstellungen#benennung', 'dokumente benennung benennungsregeln name titel schema muster kürzel abkürzung fa kh aph pd facharzt krankenhaus pflegeheim pflegedienst'],
             ['KI: Anbieter und Anweisung (Prompt)', 'einstellungen#ki', 'dokumente ki prompt anweisung anbieter modell zusammenfassung betreff erfassen'],
             ['Fax: Ausland, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax ausland sperren sonderrufnummer e-mail benachrichtigung faxeingang'], ['Faxdrucker und Ordner „Fax-Ausgang“', 'einstellungen#faxdrucker', 'fax faxdrucker vfax drucker netzwerkordner fax-ausgang'],

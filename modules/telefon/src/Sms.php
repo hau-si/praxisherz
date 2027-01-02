@@ -106,9 +106,12 @@ final class Sms {
 
     /** Meldung nach dem Zurücknehmen; $schon = es war schon zurückgenommen – nie „zu spät“, denn verschickt wurde nichts. */
     public static function zurueckMeldung(string $art, bool $schon): string {
-        $was = $art === 'mail' ? 'E-Mail' : 'SMS';
+        $was = self::wort($art);
         return $schon ? 'Schon zurückgenommen: Diese ' . $was . ' wurde nicht verschickt.' : 'Zurückgenommen: Die ' . $was . ' wurde nicht verschickt.';
     }
+
+    /** „E-Mail“, „KIM-Nachricht“ oder „SMS“ zur Art eines Auftrags. */
+    public static function wort(string $art): string { return ['mail' => 'E-Mail', 'kim' => 'KIM-Nachricht'][$art] ?? 'SMS'; }
 
     private const SPERRE = 'smszurueck';
     private static function zurueckDatei(): string { return Anlage::$data . '/senden-zurueck.json'; }

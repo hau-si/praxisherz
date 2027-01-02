@@ -687,7 +687,7 @@ document.addEventListener('click', (e) => {
     const fertig = box.querySelector('input[name="erledigt"]');
     const text = box.querySelector('[data-senden-text]');
     if (!fertig || !text) return;
-    const ohne = box.classList.contains('tf-mail') ? 'E-Mail senden' : 'SMS senden';
+    const ohne = text.dataset.sendenText || (box.classList.contains('tf-mail') ? 'E-Mail senden' : 'SMS senden');
     const zeigen = () => { text.textContent = fertig.checked ? 'Senden und erledigt' : ohne; };
     fertig.addEventListener('change', zeigen);
     zeigen();

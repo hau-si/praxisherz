@@ -9,7 +9,7 @@ symbol: telefon
 seiten: /telefon/anlage#leitung-weg /telefon/anrufe#warteschlange /telefon/einstellungen?b=telefone#neues-telefon /telefon/sprachmenue#ansage /verwaltung/texte#texte /telefon/einstellungen?b=ausfall#ausfall /telefon/sms#sms /telefon/statistik#statistik
 stand: 01.01.2027
 ---
-Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen und E-Mails von Patienten. Die Liste öffnen Sie links mit [[Telefon]].
+Anrufer sprechen auf, was sie brauchen. Jede Aufnahme steht als Anliegen in der Liste, dazu die Online-Anfragen, E-Mails von Patienten und KIM-Nachrichten anderer Praxen, die nur aus Text bestehen. Die Liste öffnen Sie links mit [[Telefon]].
 
 ## Anliegen bearbeiten {#anliegen}
 
@@ -43,6 +43,24 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 > Tipp: Gehört eine E-Mail gar nicht ins Telefon, zum Beispiel ein Arztbrief? Klicken Sie auf [[Mehr]] und auf [[Nach Dokumente geben]]. Patient und Notizen gehen mit.
 
 > Klappt nicht: Fehlt [[SMS schreiben]], steht am Anliegen keine Handynummer. An Festnetznummern verschickt Praxisherz keine SMS.
+
+## Einer Praxis per KIM antworten {#kim}
+Schreibt eine andere Praxis per KIM nur Text, steht die Nachricht bei den Anliegen und trägt die Marke „KIM“. Im Alltag müssen Sie nichts an T2med weitergeben.
+
+#### Nachricht öffnen
+Klicken Sie das Anliegen an. Sie sehen Absender, Betreff und Text.
+
+#### Patienten zuordnen
+Geht es um einen Patienten, suchen Sie ihn oben. Praxisherz schlägt hier niemanden vor, denn geschrieben hat eine Praxis.
+
+#### Antworten
+Klicken Sie auf [[Per KIM antworten]], schreiben Sie den Text und klicken Sie auf [[Senden und erledigt]]. Die Antwort geht immer an den Absender. Ihre Signatur kommt von selbst darunter.
+
+> Danach: Mit [[Rückgängig]] halten Sie die Antwort einige Sekunden lang auf. Ihr Text steht am Anliegen unter „Bearbeitung“.
+
+> Klappt nicht: Fehlt [[Per KIM antworten]], ist das Senden per KIM nicht eingerichtet. Antworten Sie dann in T2med. Der Admin richtet es unter **Einrichtung → Verbindungen → KIM** ein.
+
+> Achtung: Steht „Nicht verschickt“, „Unzustellbar“ oder „Bitte prüfen“ am Anliegen, kam die Antwort vielleicht nicht an. Rufen Sie die Praxis an und klicken Sie dann auf [[Gesehen]]. Praxisherz schickt nichts von selbst noch einmal.
 
 ## Patienten zurückrufen {#rueckruf}
 
@@ -215,3 +233,6 @@ Die neue Ansage wird jetzt erzeugt. Das kann einige Minuten dauern. Rufen Sie da
 > Tipp: Urlaub und Vertretung sagt das Telefon von selbst an. Tragen Sie sie nur unter **Praxis → Öffnungszeiten** ein: [So geht es](/hilfe/oeffnungszeiten).
 
 > Klappt nicht: Steht dort „Ansagen fehlen noch“, hören Anrufer bis dahin das ausführliche Menü statt des einfachen. Bleibt es dabei, prüfen Sie unter [[Stimme]], ob eine Stimme eingerichtet ist.
+
+## Ausnahme: KIM-Nachricht an T2med geben {#kim-ausnahme}
+Das brauchen Sie fast nie, nur wenn eine Nachricht für T2med bestimmt war, etwa eine Rückmeldung zur eAU. Klicken Sie am Anliegen auf [[Mehr]] und ganz unten auf [[Ausnahme: an T2med geben …]]. T2med holt die Nachricht beim nächsten Abruf. Fehlt die Zeile, geht es bei dieser Nachricht nicht.

@@ -34,9 +34,7 @@ final class Dokumente {
         if ($s->fetchColumn() !== false) return 0;
         $name = date('Ymd-His', $zeit ?? time()) . '-' . bin2hex(random_bytes(6)) . '.pdf';
         $ziel = Speicher::ordner('dateien') . '/' . $name;
-        if (file_put_contents($ziel . '.neu', $pdf) !== strlen($pdf)) { @unlink($ziel . '.neu'); throw new \RuntimeException('Dokument ließ sich nicht speichern (Speicherplatz?).'); }
-        chmod($ziel . '.neu', 0600);
-        rename($ziel . '.neu', $ziel);
+        Beilagen::schreiben($ziel, $pdf);
         $herkunft = mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', $herkunft), 0, 120);
         try {
             $pdo->prepare('INSERT INTO dokumente (quelle, herkunft, eingang, datei, pruef, groesse, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -163,14 +161,14 @@ final class Dokumente {
     /**
      * Bereich: offen (alles, was die Anmeldung noch bearbeitet, auch was gerade gelesen wird), arzt (liegt bei Ärztin/Arzt), erledigt, papierkorb, alle;
      * vidieren = was $login vidieren soll (vorgelegt an diese Person oder an alle, dazu Dringendes, das noch niemand ärztlich gesehen hat).
-     * Dringendes steht oben, sonst das Neueste zuerst. $suche: jedes Wort muss in Name, Absender, Betreff, Zusammenfassung oder Text vorkommen.
+     * Dringendes steht oben, sonst das Neueste zuerst. $suche: jedes Wort muss in Name, Absender, Betreff, Zusammenfassung, Text oder Text der Nachricht vorkommen.
      */
     public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300, array $filter = [], bool $alt = false): array {
         // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
         if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'frist', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = self::bedingung($bereich, $login);
         foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6) as $wort) {
-            $wo .= " AND (p_nachname || ' ' || p_vorname || ' ' || absender || ' ' || betreff || ' ' || titel_hand || ' ' || zusammenfassung || ' ' || p_nummer || ' ' || text) LIKE ? ESCAPE '\\'";
+            $wo .= " AND (p_nachname || ' ' || p_vorname || ' ' || absender || ' ' || betreff || ' ' || titel_hand || ' ' || zusammenfassung || ' ' || p_nummer || ' ' || text || ' ' || CASE WHEN json_valid(vorgabe) THEN COALESCE(json_extract(vorgabe, '$.text'), '') ELSE '' END) LIKE ? ESCAPE '\\'";
             $werte[] = '%' . addcslashes(mb_substr($wort, 0, 60), '%_\\') . '%';
         }
         if (isset(self::ARTEN[$filter['art'] ?? ''])) { $wo .= ' AND art = ?'; $werte[] = $filter['art']; }
@@ -182,7 +180,8 @@ final class Dokumente {
             . ($bereich === 'offen' ? ' WHEN ' . self::vomArztSql() . ' THEN 1' : '') . ' ELSE 2 END, eingang DESC';
         // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
         if ($alt && $bereich !== 'frist') $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
-        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . ' AS vom_arzt, ' . Uebergabe::sql() . " AS unterwegs FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
+        $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . ' AS vom_arzt, ' . Uebergabe::sql() . " AS unterwegs,
+            EXISTS (SELECT 1 FROM kim_antworten k WHERE k.dokument = dokumente.id AND k.stand IN ('fehler', 'zurueck', 'ungeklaert')) AS kim_fehler FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
@@ -322,6 +321,7 @@ final class Dokumente {
         if (!$leer && !$buch && $nummer === '') Telefonbuch::ergaenzen($id);
         // von Hand mit Patientennummer: fehlt er im Verzeichnis, gleich übernehmen
         elseif (!$leer && !$buch) \PraxisherzPatienten::neu(['nummer' => $nummer, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => self::datum($geb)], $wer, true);
+        Geschwister::gewaehlt($d, $id, $wer);      // mehrere Anhänge einer Nachricht: einmal zuordnen genügt
     }
 
     public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }
@@ -654,6 +654,7 @@ final class Dokumente {
 
     private static function entfernen(array $d): void {
         @unlink(self::pfad($d));
+        Beilagen::loeschen((int)$d['id']);
         if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
         Verarbeitung::vorschauWeg((string)(int)$d['id']);
         Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
@@ -692,13 +693,14 @@ final class Dokumente {
         foreach (['akte', 'erledigt'] as $name) {
             if (($grenze = $f->grenze($name, $bisher, $jetzt)) !== null) $loeschen('erledigt < CAST(? AS INTEGER) AND ' . self::erledigtSql($name), [$grenze, Speicher::wert('dringend_arzt')]);
         }
+        Beilagen::aufraeumen($jetzt);
         return $n;
     }
 
     /** Was je Frist liegt, für den Platzbedarf in den Übersichten: [Zeit, Bytes, Anzahl] je Tag. $name = papierkorb | akte | erledigt */
     public static function posten(string $name): iterable {
         $zeit = $name === 'papierkorb' ? 'geaendert' : 'erledigt';
-        $s = Speicher::pdo()->prepare("SELECT MIN($zeit), SUM(groesse + LENGTH(CAST(text AS BLOB)) + 1000), COUNT(*) FROM dokumente WHERE " . ($name === 'papierkorb' ? "status = 'papierkorb'" : self::erledigtSql($name)) . " GROUP BY $zeit / 86400");
+        $s = Speicher::pdo()->prepare("SELECT MIN($zeit), SUM(groesse + LENGTH(CAST(text AS BLOB)) + 1000 + (SELECT COALESCE(SUM(b.groesse), 0) FROM beilagen b WHERE b.dokument = dokumente.id)), COUNT(*) FROM dokumente WHERE " . ($name === 'papierkorb' ? "status = 'papierkorb'" : self::erledigtSql($name)) . " GROUP BY $zeit / 86400");
         $s->execute($name === 'papierkorb' ? [] : [Speicher::wert('dringend_arzt')]);
         $s->setFetchMode(\PDO::FETCH_NUM);
         return $s;
@@ -930,6 +932,9 @@ final class Dokumente {
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($r['vidieren'] ? '/vidieren' : '/')];
         }
         if ($r['admin'] ?? false) {
+            array_push($h, ...KimFilter::hinweise($base));
+            if (($n = KimAustausch::ungelesen()) > 0) $h[] = ['titel' => $n === 1 ? '1 KIM-Nachricht kommt nicht im Telefon an' : $n . ' KIM-Nachrichten kommen nicht im Telefon an',
+                'text' => 'Das Modul Telefon holt sie nicht ab. Neue Textnachrichten bleiben so lange im KIM-Postfach', 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
             $gestoert = Post::gestoert();
             if ($gestoert > 0) $h[] = ['titel' => $gestoert === 1 ? 'Ein Postfach wird nicht abgerufen' : $gestoert . ' Postfächer werden nicht abgerufen', 'text' => 'E-Mail oder KIM: Der Abruf scheitert seit mehr als 30 Minuten',
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];

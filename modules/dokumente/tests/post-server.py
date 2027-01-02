@@ -30,6 +30,8 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
     elif befehl == 'brief2':
         box.nachrichten['n6'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n6', 'application/pdf')])
+    elif befehl == 'umzug':
+        box.nachrichten['u1'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%u1', 'application/pdf')])
     elif befehl == 'brief3':
         box.nachrichten['n7'] = t.nachricht('Befund', [('befund.pdf', pdf + b'%n7', 'application/pdf')])
     elif befehl == 'rand':
@@ -39,13 +41,16 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['r2'] = t.nachricht('Ohne Entschlüsselung', [('r2.pdf', pdf + b'%r2', 'application/pdf')], {**d, 'X-KIM-DecryptionResult': '04'})
         box.nachrichten['r3'] = t.nachricht('Signatur', [('r3.pdf', pdf + b'%r3', 'application/pdf'), ('r3.xml', CDA, 'application/xml')],
                                            {**d, 'X-KIM-IntegrityCheckResult': '02'})
-        box.nachrichten['r4'] = t.nachricht('eEB', [('r4.pdf', pdf + b'%r4', 'application/pdf'), ('eeb.xml', b'<Bundle/>', 'application/xml')], d)
-        box.nachrichten['r5'] = t.nachricht('Word', [('r5.pdf', pdf + b'%r5', 'application/pdf'), ('mehr.docx', b'PK\x03\x04xx', 'application/octet-stream')], d)
+        box.nachrichten['r4'] = t.nachricht('eEB', [('r4.pdf', pdf + b'%r4', 'application/pdf'), ('eeb.xml', b'<Bundle xmlns="http://hl7.org/fhir"/>', 'application/xml')], d)
+        box.nachrichten['r5'] = t.nachricht('Verschlossen', [('r5.pdf', pdf + b'%r5', 'application/pdf'), ('mehr.p7m', b'0\x82xx', 'application/pkcs7-mime')], d)
         box.nachrichten['r6'] = t.nachricht('Eingang', [('r6.pdf', pdf + b'%r6', 'application/pdf')], {'X-KIM-Dienstkennung': 'Arztbrief;Eingangsbestaetigung;V1.2'})
         box.nachrichten['r7'] = t.nachricht('Gut', [('r7.pdf', pdf + b'%r7', 'application/pdf')], {**d, 'X-KIM-DecryptionResult': '00', 'X-KIM-IntegrityCheckResult': '01'})
     elif befehl.startswith('pdf '):     # pdf <Kennung> <Inhalt>: gute Nachricht mit einer PDF
         _, uid, marke = befehl.split(' ')
         box.nachrichten[uid] = t.nachricht('Befund', [('befund.pdf', pdf + b'%' + marke.encode(), 'application/pdf')], {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'})
+    elif befehl.startswith('eml '):     # eml <Kennung> <Datei>: fertige Nachricht (tests/anhaenge.php)
+        _, uid, pfad = befehl.split(' ', 2)
+        box.nachrichten[uid] = Path(pfad).read_bytes()
     elif befehl.startswith('stoerung'):  # stoerung [feld=wert …]; ohne Angabe ist alles wieder in Ordnung
         box.belegt, box.quit_fehler, box.verweigert, box.abbruch = '', False, set(), set()
         for teil in befehl.split()[1:]:
@@ -59,6 +64,7 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['w2'] = t.nachricht('Fremd', [('werte.csv', csv, 'text/csv'), ('befund.pdf', pdf + b'%w2', 'application/pdf')])
         box.nachrichten['w3'] = geraet(t.nachricht('Warnung', []))
     elif befehl == 'viele':
-        # Mehr Anhänge, als das Abrufprogramm je Nachricht übernimmt (MAX_DATEIEN): teilweise übernommen, nie löschen
-        box.nachrichten['n5'] = t.nachricht('Befundpaket', [(f'teil{i}.pdf', pdf + b'%teil' + str(i).encode(), 'application/pdf') for i in range(t.MAX_DATEIEN_TEST + 1)])
+        # Ein Anhang lässt sich nicht öffnen (verschlüsselt): teilweise übernommen, nie löschen
+        box.nachrichten['n5'] = t.nachricht('Befundpaket', [(f'teil{i}.pdf', pdf + b'%teil' + str(i).encode(), 'application/pdf') for i in range(10)]
+                                           + [('rest.p7m', b'0\x82xx', 'application/pkcs7-mime')])
     print(' '.join(sorted(box.nachrichten)), flush=True)

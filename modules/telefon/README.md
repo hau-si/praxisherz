@@ -48,6 +48,12 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
   einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten. Unter „Mehr“ geht auch das ganze Anliegen „Nach Dokumente“
   (mit Patient und Notizen); dort steht unter „Mehr“ der Rückweg „Als Anliegen ins Telefon geben“.
+- **KIM-Nachrichten anderer Praxen als Anliegen:** Reine Textnachrichten aus KIM, die das Modul Dokumente abruft, stehen hier mit der Marke „KIM“ (eigene Blase).
+  Der Absender ist eine Praxis: kein Patient wird vorgeschlagen, nichts gilt als Spam, nichts geht an die KI, und geantwortet wird nie per SMS oder E-Mail. Einen Patienten ordnen Sie von Hand zu.
+  „Per KIM antworten“ gibt den Text verschlüsselt an Dokumente; gesendet wird nur an den Absender, mit Signatur und „Rückgängig“. Ist das Senden per KIM nicht eingerichtet, steht der Weg am Anliegen.
+  Ging die Antwort nicht oder nicht sicher hinaus oder kam sie als unzustellbar zurück, liegt das Anliegen wieder unter „Neu“, mit Hinweis auf der Startseite; von selbst wird nichts noch einmal geschickt.
+  Im Alltag muss niemand etwas an T2med weitergeben. Nur für den Ausnahmefall steht bei laufendem KIM-Filter ganz unten in „Mehr“ die Zeile „Ausnahme: an T2med geben …“.
+  Mit einem echten KIM-Clientmodul ist das noch nicht geprüft. Format: `docs/MODUL-SCHNITTSTELLE.md`.
 - **Telefonbuch:** steht in der Basis unter **Praxis → Verzeichnis** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
   Patientensuche von T2med, Ortsvorwahl). Das Telefon liest es: Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche oben; klingelt das
   Telefon am Arbeitsplatz, bietet der PC die Akte an.

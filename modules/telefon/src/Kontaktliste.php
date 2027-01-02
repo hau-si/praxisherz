@@ -122,7 +122,7 @@ final class Kontaktliste {
 
     /** Darf das Abhaken in der Liste das Anliegen nicht schließen? Frage beim Arzt, ungelesene Antwort, E-Mail kam nicht an: Davon weiß dort niemand, es bleibt vorn. */
     private static function nochOffen(array $s): bool {
-        return ($s['status'] ?? '') === 'ruecksprache' || (is_array($s['antwort'] ?? null) && empty($s['antwort']['gesehen'])) || (is_array($s['mail']['fehler'] ?? null) && empty($s['mail']['fehler']['gesehen']));
+        return ($s['status'] ?? '') === 'ruecksprache' || (is_array($s['antwort'] ?? null) && empty($s['antwort']['gesehen'])) || (is_array($s['mail']['fehler'] ?? null) && empty($s['mail']['fehler']['gesehen'])) || Kim::fehler($s) !== null;
     }
 
     // ---- Wo das Anliegen steht ----------------------------------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ final class Kontaktliste {
 
     /**
      * Wartet es auf den nächsten Kontakt, steht es unter „Später“. Neues holt es nach vorn wie bei der Wiedervorlage: Antwort vom Arzt, unzustellbare E-Mail,
-     * vergeblicher Anruf, eine inzwischen fällige Wiedervorlage, „dringend“. Eine offene Frage bleibt beim Arzt.
+     * vergeblicher Anruf, eine Antwort per KIM, die nicht hinausging, eine inzwischen fällige Wiedervorlage, „dringend“. Eine offene Frage bleibt beim Arzt.
      */
     public static function wartet(array $stand): bool {
         if (!self::drauf($stand) || !$stand['liste']['an'] || ($stand['status'] ?? '') === 'ruecksprache') return false;
@@ -140,7 +140,7 @@ final class Kontaktliste {
         if ((($stand['dringend'] ?? false) && !$l['dringend']) || Wiedervorlage::faellig($stand)) return false;
         $k = (array)($stand['anrufe']['k'] ?? []);
         $anruf = $k ? max($k) : 0;
-        return max((int)($stand['antwort']['zeit'] ?? 0), (int)($stand['mail']['fehler']['da'] ?? 0), $anruf > (int)($stand['anrufe']['gespraech'] ?? 0) ? $anruf : 0) <= $l['seit'];
+        return max((int)($stand['antwort']['zeit'] ?? 0), (int)($stand['mail']['fehler']['da'] ?? 0), (int)(Kim::fehler($stand)['da'] ?? 0), $anruf > (int)($stand['anrufe']['gespraech'] ?? 0) ? $anruf : 0) <= $l['seit'];
     }
 
     /** Nach vorn holen, ohne den Punkt anzufassen (den entfernt nur die Basis): „Übernehmen“, „Wieder öffnen“, „Zurückholen“ ohne Patientenkarte. */

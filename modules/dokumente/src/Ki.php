@@ -292,14 +292,17 @@ final class Ki {
         $a = self::auswerten($antwort);
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $hand = self::vonHand($d);
+        // Anhang einer Nachricht: Ein nur mitgezogener Patient weicht, wenn hier sicher jemand anderes steht; ein bloßer Vorschlag weicht dem eigenen Lesen
+        $anders = Geschwister::kiAnders($d, $a['patient']);
+        if ($anders || ($d['nachricht'] !== '' && $d['p_stand'] === 'ki')) $hand = array_filter($hand, static fn(string $f): bool => !str_starts_with($f, 'p_'), ARRAY_FILTER_USE_KEY);
         if (isset($hand['absender'])) $a['kern']['sicher']['absender'] = '';
         if (isset($hand['datum'])) $a['kern']['sicher']['datum'] = '';
         if (isset($hand['p_stand'])) $a['kern']['sicher']['patient'] = '';
         $felder = $a['angaben'] + ['kern' => (string)json_encode($a['kern'], JSON_UNESCAPED_UNICODE), 'ki_stand' => 'ok', 'ki_fehler' => '', 'ki_zeit' => time(), 'ki_versuche' => (int)$d['ki_versuche'] + 1];
         // Ein von Hand eingetragener oder in T2med gefundener Patient bleibt.
-        if (!in_array($d['p_stand'], ['hand', 'telefonbuch', 'gefunden'], true)) {
+        if ($anders || !in_array($d['p_stand'], ['hand', 'telefonbuch', 'gefunden'], true)) {
             $p = $a['patient'];
-            $felder += ['p_vorname' => $p['vorname'], 'p_nachname' => $p['nachname'], 'p_geb' => $p['geburtsdatum'], 'p_nummer' => '', 'p_pid' => '', 'p_treffer' => '',
+            $felder += ($anders ? ['p_bestaetigt' => ''] : []) + ['p_vorname' => $p['vorname'], 'p_nachname' => $p['nachname'], 'p_geb' => $p['geburtsdatum'], 'p_nummer' => '', 'p_pid' => '', 'p_treffer' => '',
                 'p_stand' => $p['nachname'] !== '' || $p['vorname'] !== '' ? 'ki' : ''];
         }
         if ($d['status'] === 'lesen') $felder['status'] = 'offen';

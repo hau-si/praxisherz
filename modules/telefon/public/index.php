@@ -726,7 +726,7 @@ try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'vorgang-akte-da', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-dokumente', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck'];
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck', 'vorgang-kim', 'vorgang-kim-gesehen', 'vorgang-kim-t2med', 'vorgang-kim-zurueck'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -778,7 +778,7 @@ try {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rueckrufliste', 'kurzverlauf', 'pc-favoriten', 'rufgruppe-schalten', 'rufgruppe-zulassen', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'akte-einst', 'rueckfragen-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-angaben', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-nummer', 'vorgang-email', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-dokumente', 'vorgang-zustell-gesehen', 'vorgang-spam',
-                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck' => null,
+                'vorgang-neu', 'vorgang-zurueck-weg', 'vorgang-alle-uebernehmen', 'vorgang-zusammen', 'vorgang-senden-zurueck', 'vorgang-sofort', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-selbst', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-liste-bleibt', 'vorgang-kurz', 'vorgang-neutral', 'vorgang-termin-vergeben', 'vorgang-termin-zurueck', 'vorgang-link', 'vorgang-link-zurueck', 'vorgang-kim', 'vorgang-kim-gesehen', 'vorgang-kim-t2med', 'vorgang-kim-zurueck' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'akut-speichern' => Akut::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
@@ -1063,6 +1063,17 @@ try {
                         if (is_string($_POST['an'] ?? null) && strcasecmp(trim($_POST['an']), (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')) !== 0) Sofort::hinweisPruefen($k, $id, trim($_POST['an']), $_POST['fremd'] ?? '');
                         Sofort::freiPruefen($k, $id, trim(is_string($_POST['an'] ?? null) && trim($_POST['an']) !== '' ? $_POST['an'] : (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')), (string)($_POST['text'] ?? ''), $_POST);
                         $auftrag = Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null, $warten); return $warten > 0 ? 'E-Mail wird gleich verschickt.' : 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
+                    // KIM-Anliegen: Antwort nur per KIM und nur an den Absender (Dokumente verschickt); erledigt wird hier gleich mit, damit ein zweites Absenden nichts mehr tut
+                    'vorgang-kim' => (function () use ($k, $id, $warten, &$auftrag) {
+                        $job = is_string($_POST['auftrag'] ?? null) ? $_POST['auftrag'] : '';
+                        if (!Vorgaenge::kimSenden($k, $id, is_string($_POST['text'] ?? null) ? $_POST['text'] : '', $job, (int)($_POST['stand'] ?? 0), $warten)) return 'Diese Antwort wurde schon aufgegeben, sie geht nicht noch einmal hinaus.';
+                        $auftrag = $job;
+                        if (!empty($_POST['erledigt'])) Vorgaenge::erledigen($k, $id, $job);
+                        return ($warten > 0 ? 'KIM-Nachricht wird gleich verschickt.' : 'KIM-Nachricht wird verschickt (innerhalb einer Minute).') . (!empty($_POST['erledigt']) ? ' Anliegen als erledigt markiert.' : '');
+                    })(),
+                    'vorgang-kim-gesehen' => (function () use ($id) { Vorgaenge::kimGesehen($id); return 'Als gesehen vermerkt.'; })(),
+                    'vorgang-kim-t2med' => (function () use ($k, $id, $sekunden, $warten, &$abKennung) { $abKennung = Vorgaenge::kimT2med($k, $id, $sekunden, $warten); return 'T2med holt die Nachricht beim nächsten Abruf. Anliegen erledigt.'; })(),
+                    'vorgang-kim-zurueck' => (function () use ($k, $id) { Vorgaenge::kimT2medZurueck($k, $id); return 'Zurückgenommen. Das Anliegen ist wieder offen.'; })(),
                     'vorgang-dokumente' => (function () use ($k, $id) {
                         $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
                         $p = Vorgaenge::gewaehlt($k, $v);
@@ -1090,7 +1101,7 @@ try {
                 if ($aktion === 'vorgang-neu') { $_GET['id'] = (string)$neueId; unset($_GET['neu']); }
                 if ($aktion === 'vorgang-alle-uebernehmen') unset($_GET['id']);
                 if ($aktion === 'vorgang-zurueck') $rueckgaengig = $id;
-                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-termin-zurueck', 'vorgang-link-zurueck'], true) || ($aktion === 'vorgang-termin-vergeben' && Vorgaenge::ort($id) !== 'erledigt') || ($aktion === 'vorgang-link' && !Wiedervorlage::spaeter(Vorgaenge::stand($id)))) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
+                if (in_array($aktion, ['vorgang-senden-zurueck', 'vorgang-abschluss-zurueck', 'vorgang-liste-zurueck', 'vorgang-termin-zurueck', 'vorgang-link-zurueck', 'vorgang-kim-zurueck'], true) || ($aktion === 'vorgang-termin-vergeben' && Vorgaenge::ort($id) !== 'erledigt') || ($aktion === 'vorgang-link' && !Wiedervorlage::spaeter(Vorgaenge::stand($id)))) { $_GET['id'] = $id; unset($_GET['bereich']); }   // zurück zum Anliegen in seinem Reiter
                 if ($aktion === 'vorgang-mail' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id, $auftrag); $meldung .= ' Anliegen als erledigt markiert.'; }
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
                     Vorgaenge::erledigen($k, $id, $auftrag);
@@ -1279,8 +1290,8 @@ try {
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
         // Hat die Aktion das Anliegen abgeschlossen oder weitergegeben? Dann folgt das nächste der Liste.
         $getan = $fehler === null && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? (string)($_POST['aktion'] ?? '') : '';
-        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-dokumente', 'vorgang-offen'], true)
-            || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-akte'], true) && !empty($_POST['erledigt']))
+        $abgeschlossen = in_array($getan, ['vorgang-sofort', 'vorgang-kurz', 'vorgang-karte', 'vorgang-termin', 'vorgang-nicht', 'vorgang-erledigt', 'vorgang-loeschen', 'vorgang-zurueck', 'vorgang-ruecksprache', 'vorgang-wv', 'vorgang-liste-bleibt', 'vorgang-spam', 'vorgang-dokumente', 'vorgang-offen', 'vorgang-kim-t2med'], true)
+            || (in_array($getan, ['vorgang-sms', 'vorgang-mail', 'vorgang-kim', 'vorgang-akte'], true) && !empty($_POST['erledigt']))
             || ($getan === 'vorgang-termin-vergeben' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'erledigt')
             || ($getan === 'vorgang-link' && Vorgaenge::ort((string)($_POST['id'] ?? '')) === 'offen' && Wiedervorlage::spaeter(Vorgaenge::stand((string)$_POST['id'])));
         $gid = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
@@ -1382,7 +1393,7 @@ try {
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $nameVon($mein), 'inzwischen' => $inzwischen, 'hinweis_oben' => $hinweisOben,
             'marke' => $marke, 'gerade' => Gerade::anzeige($k->benutzer()), 'rueckrufe' => $darfRuecksprache ? tf_rueckrufe($k) : [], 'abschluss' => $abschluss, 'termin_rueck' => $terminRueck ?? null, 'link_rueck' => $linkRueck ?? null, 'kalender' => $darfVorgaenge ? Kalendertermin::pfad($k) : '', 'kasten' => $darfVorgaenge && $auswahl !== null ? Kalendertermin::kasten($k, $auswahl) : null, 'misslungen' => (string)$fehler, 'zuletzt_arzt' => Rueckfragen::zuletzt($k->benutzer()),
             'fertig' => $darfVorgaenge && $auswahl !== null ? Sofort::angebote($k, $auswahl) : [],
-            'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' || ($fehler !== null && in_array($_POST['aktion'] ?? '', ['vorgang-sms', 'vorgang-mail'], true)) ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
+            'senden' => $gesendet !== null ? ['rest' => Sms::knopfRest($k, $gesendet)] + $gesendet : null, 'entwurf' => $getan === 'vorgang-senden-zurueck' || ($fehler !== null && in_array($_POST['aktion'] ?? '', ['vorgang-sms', 'vorgang-mail', 'vorgang-kim'], true)) ? ['id' => (string)($_POST['id'] ?? '')] + $eingaben() : null,
             'meldung_ort' => $getan === 'vorgang-zurueck' || $gesendet !== null || $abschluss !== null || ($terminRueck ?? $linkRueck ?? null) !== null ? 'oben' : ($getan === 'vorgang-alle-uebernehmen' ? 'liste' : ($naechstes && $auswahl !== null ? 'danach' : '')), 'offen' => $gewollt || $naechstes, 'selbst' => $naechstes, 'angeklickt' => $angeklickt, 'status' => $status, 'aufschreiben' => $aufschreiben,
             'abwesend' => Rueckfragen::abwesend(), 'verwaist' => $darfVorgaenge ? Vorgaenge::verwaist($k->benutzer()) : [], 'rueckgaengig' => $rueckgaengig, 'kurz' => Rueckfragen::kurz(),
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),

@@ -2,7 +2,7 @@
 """Praxisherz, Modul dokumente: ein Postfach abrufen (E-Mail per IMAP oder POP3, KIM über das KIM-Clientmodul per POP3).
 
 Der Auftrag kommt als JSON über die Standardeingabe (mit Passwort – nie als Argument, nie ins Protokoll), das Ergebnis geht als JSON
-auf die Standardausgabe. Anhänge (PDF, JPEG, PNG) legt das Programm in den Ordner „ziel“; alles Weitere (Posteingang, Merkliste)
+auf die Standardausgabe. Anhänge (E-Mail: PDF, JPEG, PNG; KIM: alle) legt das Programm in den Ordner „ziel“; alles Weitere (Posteingang, Merkliste)
 macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“ nennt.
 
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
@@ -17,16 +17,22 @@ Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls
 Spamordner (nur IMAP): Auftrag mit spam_suchen = true und leerem „ordner“ nimmt den Ordner mit der Markierung \\Junk (sonst einen
           üblichen Namen wie „Spam“ oder „Junk“); das Ergebnis nennt ihn in „ordner“.
 Verschieben (nur IMAP, damit der Spamfilter des Anbieters mitlernt): {modus: verschieben, …Zugang, auftraege: [{id, msgid, kennung, von, nach, nach_spam}]}
-          → {ok, erledigt: [id …], fehlt: [id …], ziel: {id: Ordner}}. Leeres „nach“ mit nach_spam = Spamordner suchen. Gesucht wird über die Message-ID im Ordner „von“, sonst über die Kennung (UIDVALIDITY.UID).
+          → {ok, erledigt: [id …], fehlt: [id …], ziel: {id: Ordner}}. Leeres „nach“ mit nach_spam = Spamordner suchen. Gesucht wird über die Message-ID im Ordner „von“,
+          sonst über die Kennung (UIDVALIDITY.UID).
 Senden (KIM über das Clientmodul, das signiert und verschlüsselt): {modus: senden, host, port (SMTP des Clientmoduls), sicher, abdruck,
-          nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF), datei_name, dienst (X-KIM-Dienstkennung)} → {ok, kennung}
+          nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF; leer = nur Text), datei_name, dienst (X-KIM-Dienstkennung),
+          antwort_auf, bezuege, kennung (Message-IDs)} → {ok, kennung}; unklar = true: vielleicht gesendet, nie von selbst noch einmal
 Ergebnis: {ok, fehler, belegt, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
            geloescht: [kennung …]}
+           Bei KIM trägt eine Datei zusätzlich „typ“ (MIME-Typ) und „beiwerk“ (true = gehört zu einem anderen Anhang: XML des Arztbriefs, Signatur …); was weder
+           PDF noch JPEG noch PNG ist, endet auf .bin.
 Stand einer Nachricht: ok | teil (Anhänge fehlen) | leer (nichts für den Posteingang) | gross | dienst (gehört der Praxissoftware) | warten (nicht entschlüsselt) |
            fehler (Fehlermeldung des Clientmoduls oder Mailservers) | defekt (nicht lesbar). „bleibt“ = Gründe, warum sie trotz „ok“ nicht gelöscht werden darf
-           (rest, dienst, antwort, signatur, text); „rest“ = Namen nicht übernommener Anhänge; „nachricht“ = Text der Nachricht zu den Dateien.
+           (rest, dienst, antwort, signatur, text, daten); „rest“ = Namen nicht übernommener Anhänge; „nachricht“ = Text der Nachricht zu den Dateien.
+           KIM: „nurtext“ = die ganze Nachricht ist dieser Text (Stand „leer“, siehe kim_nur_text); „name“, „antwort_id“, „bezuege“ für eine Antwort.
 """
 import email
+import email.errors
 import email.policy
 import email.message
 import email.utils
@@ -46,12 +52,14 @@ import socket
 import ssl
 import sys
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 ZEIT = 25                        # Sekunden je Netzschritt
 MAX_NACHRICHT = 45 * 1024 * 1024
 MAX_DATEI = 30 * 1024 * 1024
 MAX_DATEIEN = 10
+MAX_DATEIEN_KIM = 40
 BILD_MIN = 30 * 1024             # kleinere Bilder sind Logos und Signaturen
 MAX_JE_LAUF = 50
 MESSDATEN_MAX = 7000000          # je Anhang (gleich halten mit Messdaten::MAX)
@@ -249,6 +257,8 @@ class _OhneTags(html.parser.HTMLParser):
         self.links = 0
 
     def handle_starttag(self, tag, attrs) -> None:
+        if tag == 'body':
+            self.aus = 0                               # Kopf ohne </head>: gültig, und der Text beginnt hier
         if tag in ('script', 'style', 'head', 'title'):
             self.aus += 1
         elif tag in ('br', 'p', 'div', 'tr', 'li', 'h1', 'h2', 'h3'):
@@ -501,15 +511,232 @@ def messdaten_lesen(m, ziel: str) -> dict:
         if len(inhalt) > MESSDATEN_MAX or len(aus['dateien']) >= MAX_DATEIEN:
             aus['zu_gross'].append(name or 'Anhang')
             continue
-        datei = secrets.token_hex(8) + '.' + art
-        with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
-            f.write(inhalt)
-        aus['dateien'].append({'datei': datei, 'name': name})
+        aus['dateien'].append({'datei': ablegen(ziel, inhalt, art), 'name': name})
     return aus
 
 
 # Beiwerk: XML, Signaturen, Kalender- und Visitenkarten – der Befund selbst ist ohne sie vollständig zu lesen.
-BEIWERK = re.compile(r'\.(?:xml|p7s|ics|vcf|asc|sig)$|^(?:application|text)/(?:\S*xml|(?:x-)?pkcs7-signature|pgp-signature|calendar)$', re.I)
+BEIWERK_NAME = re.compile(r'\.(?:xml|xslt?|p7s|ics|vcf|asc|sig)$', re.I)
+BEIWERK_TYP = re.compile(r'^(?:application|text)/(?:xml|xslt\+xml|(?:x-)?pkcs7-signature|pgp-signature|calendar|(?:x-)?vcard)$', re.I)
+SIGNATUR = re.compile(r'\.(?:p7s|asc|sig|xslt?)$|signature$', re.I)
+SIGNATUR_MAX = 30 * 1024         # größer: vielleicht steckt das unterschriebene Dokument selbst darin
+# Verschlüsselt oder nur ein Verweis: Damit kann hier niemand etwas anfangen, die Nachricht bleibt im Postfach
+VERSCHLOSSEN = re.compile(r'^(?:application/(?:x-)?pkcs7-mime|application/pgp-encrypted|message/(?:external-body|partial)|multipart/encrypted)$', re.I)
+# Datensatz für die Praxissoftware (zum Beispiel elektronische Ersatzbescheinigung), auch wenn die Dienstkennung ihn nicht nennt
+FHIR = re.compile(rb'<(?:\w+:)?Bundle\b[^>]{0,500}hl7\.org/fhir')
+ENDUNGEN = {'text/plain': '.txt', 'text/html': '.html', 'text/csv': '.csv', 'text/rtf': '.rtf', 'application/rtf': '.rtf', 'text/xml': '.xml', 'application/xml': '.xml',
+            'text/calendar': '.ics', 'text/vcard': '.vcf', 'image/tiff': '.tif', 'application/pkcs7-signature': '.p7s', 'application/zip': '.zip', 'application/msword': '.doc'}
+
+
+def ablegen(ziel: str, inhalt: bytes, endung: str) -> str:
+    datei = secrets.token_hex(8) + '.' + endung
+    with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+        f.write(inhalt)
+    return datei
+
+
+def beschaedigt(teil) -> bool:
+    """Kam der Inhalt verstümmelt an (Base64 abgeschnitten oder mit fremden Zeichen)? Nach get_payload(decode=True) fragen."""
+    for d in teil.defects:
+        if isinstance(d, (email.errors.InvalidBase64PaddingDefect, email.errors.InvalidBase64LengthDefect)):
+            return True
+        if isinstance(d, email.errors.InvalidBase64CharactersDefect) and re.search(r'[^A-Za-z0-9+/=\s]', str(teil.get_payload())):
+            return True                                # Leerzeichen am Zeilenende schaden nicht
+    return False
+
+
+def teil_text(teil) -> tuple[str, bool]:
+    """(Text, vollständig lesbar). Ohne oder mit falscher Angabe des Zeichensatzes: UTF-8, sonst Windows-1252."""
+    try:
+        roh = teil.get_payload(decode=True)
+    except (ValueError, TypeError):
+        roh = None
+    if not isinstance(roh, bytes):
+        return '', False
+    gut = not beschaedigt(teil)
+    angabe = str(teil.get_param('charset') or '').strip().lower()
+    if not angabe and teil.get_content_type() == 'text/html':
+        im_kopf = re.search(rb'charset\s*=\s*["\']?\s*([A-Za-z0-9_-]{1,30})', roh[:4000])
+        angabe = im_kopf[1].decode().lower() if im_kopf else ''
+    for satz in dict.fromkeys(['cp1252' if angabe in ('iso-8859-1', 'latin-1', 'latin1') else angabe, 'utf-8', 'cp1252', angabe]):
+        if satz:
+            try:
+                return roh.decode(satz), gut
+            except (LookupError, ValueError):
+                pass
+    return roh.decode('utf-8', 'replace'), False
+
+
+def ist_text(teil) -> bool:
+    """Gehört zum Text der Nachricht (kein Anhang)."""
+    return teil.get_content_type() in ('text/plain', 'text/html') and teil.get_content_disposition() != 'attachment' and not teil.get_filename()
+
+
+def kim_text(m, koepfe: bool = False) -> tuple[str, set, bool]:
+    """(ganzer Text der Nachricht, im HTML gezeigte Bilder als Content-ID, ob etwas davon fehlt). Anders als reiner_text() nimmt es jeden Textteil, auch aus
+    weitergeleiteten Nachrichten, denn danach wird die KIM-Nachricht gelöscht. HTML zählt nicht, wenn derselbe Text daneben schon ohne Formatierung steht.
+    koepfe: vor einer weitergeleiteten Nachricht steht, von wem und wann sie war (sonst liegt sie als Beilage daneben)."""
+    stuecke: list[str] = []
+    bilder: set[str] = set()
+    fehlt = False
+
+    def gehe(teil, daneben: set) -> None:
+        nonlocal fehlt
+        if teil.is_multipart():
+            kinder = teil.get_payload()
+            if teil.get_content_type() == 'multipart/alternative':
+                daneben = {w for k in kinder if not k.is_multipart() and k.get_content_type() == 'text/plain' and ist_text(k) for w in worte(teil_text(k)[0])}
+            elif teil.get_content_type() == 'message/rfc822':
+                daneben = set()
+                if koepfe and kinder:
+                    angaben = [(wort, text(kinder[0].get(kopf), 300)) for kopf, wort in (('From', 'Von'), ('Date', 'Datum'), ('Subject', 'Betreff'))]
+                    stuecke.append('\n'.join(['Weitergeleitete Nachricht', *(f'{wort}: {wert}' for wort, wert in angaben if wert)]))
+            for k in kinder:
+                gehe(k, daneben)
+            return
+        if not ist_text(teil):
+            return
+        klar, gut = teil_text(teil)
+        fehlt = fehlt or not gut
+        if teil.get_content_type() == 'text/html':
+            bilder.update(urllib.parse.unquote(html.unescape(c)) for c in re.findall(r'cid:([^"\'\s>)]{1,200})', klar, re.I))
+            p = _OhneTags()
+            p.feed(klar)
+            p.close()
+            seite, klar = klar, ''.join(p.teile)
+            # Nichts Lesbares gefunden, obwohl zwischen den Tags etwas steht: nicht so tun, als wäre die Nachricht leer
+            if not worte(klar) and worte(re.sub(r'<(style|script|title)\b.*?</\1\s*>|<!--.*?-->|<[^>]*>|&nbsp;', ' ', seite[:200000], flags=re.I | re.S)):
+                fehlt = True
+            alle = worte(klar)
+            mehr = len(alle - daneben)
+            if daneben and mehr < 3 and mehr * 10 <= len(alle):
+                return                                 # steht schon da; ein Platzhalter („kann kein HTML anzeigen“) zählt nicht als derselbe Text
+        klar = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', klar.replace('\r\n', '\n').replace('\r', '\n'))
+        klar = re.sub(r'\n{3,}', '\n\n', re.sub(r' *\n *', '\n', re.sub(r'[ \t\xa0]+', ' ', klar))).strip()
+        if klar and klar not in stuecke:
+            stuecke.append(klar)
+    gehe(m, set())
+    return '\n\n'.join(stuecke), bilder, fehlt
+
+
+def worte(klar: str) -> set:
+    return set(re.findall(r'\w+', klar.lower()))
+
+
+def kim_nur_text(m, dienste: list, aus: dict) -> None:
+    """Besteht die Nachricht ganz aus Text (freie KIM-Mail eines Menschen)? Dann steht er in aus['nurtext'], und das Modul darf sie als Anliegen ins Telefon geben.
+
+    Aufgerufen nach kim_anhaenge(), ohne Dateien und ohne Grund zum Liegenlassen. Im Zweifel nicht: Dann bleibt sie im Postfach wie bisher. Der Stand bleibt „leer“."""
+    if len(dienste) != 1 or not dienste[0].startswith('kim-mail;default') or str(m.get('Auto-Submitted') or 'no').strip().lower() != 'no':
+        return
+    if email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0] in ('mailer-daemon', 'postmaster'):
+        return
+    klar, gezeigt, luecke = kim_text(m, koepfe=True)
+    if luecke or not worte(kim_text(m)[0]):
+        return
+    betreff = text(m.get('Subject', ''), 1000)
+    if len(betreff) > 150:
+        klar = f'Betreff: {betreff}\n\n{klar}'             # am Anliegen steht er gekürzt
+    bilder = any(art_von(t.get_payload(decode=True) or b'') for t in m.walk() if not t.is_multipart() and not ist_text(t))
+    if bilder:
+        klar += '\n\n[Diese Nachricht zeigt im Text ein kleines Bild. Es steht hier nicht, die Nachricht bleibt deshalb im KIM-Postfach.]'
+    if len(klar) <= MAX_TEXT:
+        aus['nurtext'] = klar
+        if bilder:
+            aus['bleibt'] = ['bild']
+
+
+def kim_anhaenge(m, ziel: str, aus: dict) -> None:
+    """Jeden Anhang einer KIM-Nachricht als Datei weitergeben und dateien, brief, nachricht, rest, ausgelassen und stand setzen.
+
+    Vollständig („ok“) ist sie nur, wenn wirklich alles in „ziel“ liegt oder im Text steht; sonst „teil“, dann bleibt sie im Postfach."""
+    rest: list[str] = []
+    ausgelassen = 0
+    fhir = False
+    liste: list[dict] = []                             # {inhalt, name, typ, art, beiwerk, cda}
+    klar, gezeigt, luecke = kim_text(m)
+    for teil in m.walk():
+        typ = teil.get_content_type().lower()
+        if any(isinstance(d, email.errors.CloseBoundaryNotFoundDefect) for d in teil.defects):
+            rest.append('Ende der Nachricht')          # abgeschnitten angekommen: Was danach kam, weiß niemand
+        name = text(teil.get_filename() or '', 120)
+        if VERSCHLOSSEN.match(typ) or name.lower().endswith('.p7m'):
+            rest.append(name or typ)
+            continue
+        if typ == 'message/rfc822':
+            # Weitergeleitete Nachricht: Text und Anhänge werden einzeln übernommen, das Ganze (mit Absender und Datum) als Beilage
+            try:
+                inhalt = teil.get_payload(0).as_bytes()
+            except Exception:                          # Kopfzeilen, die sich nicht wieder zusammensetzen lassen
+                rest.append(name or 'weitergeleitete Nachricht')
+                continue
+            liste.append({'inhalt': inhalt, 'name': name or 'Weitergeleitete Nachricht.eml', 'typ': typ, 'art': '', 'beiwerk': True, 'cda': None, 'eml': True})
+            continue
+        if teil.is_multipart() or ist_text(teil):
+            continue
+        try:
+            inhalt = teil.get_payload(decode=True)
+        except (ValueError, TypeError):
+            inhalt = None
+        if not isinstance(inhalt, bytes):
+            rest.append(name or typ)
+            continue
+        kaputt = beschaedigt(teil)
+        if kaputt or (not inhalt and (name or teil.get_content_disposition() == 'attachment' or not typ.startswith('text/'))):
+            rest.append(name or typ)                   # leer oder verstümmelt angekommen: nie so tun, als wäre nichts gewesen
+        if not inhalt:
+            continue
+        art = art_von(inhalt)
+        if art in ('jpg', 'png') and len(inhalt) < BILD_MIN and str(teil.get('Content-ID', '')).strip().strip('<>') in gezeigt:
+            continue                                   # Logo im Text der Nachricht
+        if not name and not art:
+            name = 'Anhang' + ENDUNGEN.get(typ, '')
+        if FHIR.search(inhalt[:2000]):
+            fhir = True
+        cda = None
+        if inhalt.lstrip(b'\xef\xbb\xbf \t\r\n')[:1] == b'<' and b'ClinicalDocument' in inhalt[:4000]:
+            cda = brief_lesen(inhalt) or {}
+        beiwerk = not art and bool(BEIWERK_NAME.search(name) if '.' in name else BEIWERK_TYP.match(typ))
+        liste.append({'inhalt': inhalt, 'name': name, 'typ': typ[:100], 'art': art, 'beiwerk': beiwerk or cda is not None, 'cda': cda, 'eml': False})
+    zu_viel = [x for x in liste if len(x['inhalt']) > MAX_DATEI]
+    liste = [x for x in liste if len(x['inhalt']) <= MAX_DATEI]
+    ausgelassen = len(zu_viel) + max(0, len(liste) - MAX_DATEIEN_KIM)
+    liste = liste[:MAX_DATEIEN_KIM]
+    # Arztbrief (XML) gehört zur PDF gleichen Namens; sonst gilt er als deren Beiwerk, solange es für jeden Arztbrief eine PDF gibt
+    stamm = [x['name'].rsplit('.', 1)[0].lower() for x in liste if x['art'] == 'pdf']
+    briefe = [x for x in liste if x['cda'] is not None]
+    if len(briefe) > len(stamm):
+        for x in briefe:
+            x['beiwerk'] = x['name'].rsplit('.', 1)[0].lower() in stamm
+    # Nur Beiwerk: Das Erste mit eigenem Inhalt wird ein Dokument. Unterschriften allein sind keines; dann zählt die Nachricht als ohne Anhang.
+    if not any(not x['beiwerk'] for x in liste):
+        erstes = next((x for x in liste if not x['eml'] and (not SIGNATUR.search(x['name'] + ' ' + x['typ']) or len(x['inhalt']) > SIGNATUR_MAX)), None)
+        if erstes:
+            erstes['beiwerk'] = False
+        else:
+            liste = []
+    angaben = [x['cda'] for x in briefe if x['cda']]
+    if angaben and all(a['patient'] == angaben[0]['patient'] for a in angaben) and len(angaben) == len(briefe):
+        aus['brief'] = angaben[0]                      # Briefe zu verschiedenen Patienten: Welcher zu welcher PDF gehört, steht nirgends sicher
+    if liste and len(klar) > MAX_TEXT and len(liste) < MAX_DATEIEN_KIM:
+        liste.append({'inhalt': klar.encode('utf-8'), 'name': 'Text der Nachricht.txt', 'typ': 'text/plain', 'art': '', 'beiwerk': False})
+    elif liste and len(klar) > MAX_TEXT:
+        ausgelassen += 1
+    for x in liste:
+        aus['dateien'].append({'datei': ablegen(ziel, x['inhalt'], x['art'] or 'bin'), 'name': x['name'], 'typ': x['typ'], 'beiwerk': x['beiwerk']})
+    if klar and liste:
+        aus['nachricht'] = klar[:MAX_TEXT]
+    if rest:
+        aus['rest'] = [r[:80] for r in rest[:10]]
+    if fhir and liste:
+        aus['daten'] = True
+    if luecke and liste:
+        aus['luecke'] = True
+    if ausgelassen or rest:
+        aus['stand'] = 'teil'
+        aus['ausgelassen'] = ausgelassen
+    elif liste:
+        aus['stand'] = 'ok'
 
 
 def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False,
@@ -550,6 +777,21 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
             bleibt.append('dienst')
         if str(m.get('Auto-Submitted', '')).strip().lower().startswith('auto-replied') or m.get('X-Autoreply') or m.get('X-Autorespond'):
             bleibt.append('antwort')                   # Abwesenheitsnotiz oder Eingangsbestätigung ohne eigene Dienstkennung
+        kim_anhaenge(m, ziel, aus)
+        # Für eine Antwort per KIM: Anzeigename und die Kennungen, mit denen sie im selben Verlauf landet
+        aus.update({'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 300),
+                    'bezuege': text(m.get('References') or m.get('In-Reply-To'), 2000)})
+        if aus.get('rest'):
+            bleibt.append('rest')
+        if aus.pop('daten', False):
+            bleibt.append('daten')
+        if aus.pop('luecke', False):
+            bleibt.append('text')
+        if bleibt:
+            aus['bleibt'] = bleibt
+        elif aus['stand'] == 'leer':
+            kim_nur_text(m, dienste, aus)
+        return aus
     if von and von.lower() in [str(x).lower() for x in (messdaten or [])]:
         werte = messdaten_lesen(m, ziel)
         if werte['dateien'] or werte['zu_gross'] or werte['andere']:
@@ -587,11 +829,6 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
             else:
                 rest.append(teil.get_content_type())
             continue
-        if mit_brief and 'brief' not in aus and inhalt.lstrip()[:1] == b'<':
-            brief = brief_lesen(inhalt)
-            if brief:
-                aus['brief'] = brief
-                continue
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
             if art:
@@ -608,10 +845,7 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         if len(aus['dateien']) >= MAX_DATEIEN:
             ausgelassen += 1
             continue
-        datei = secrets.token_hex(8) + '.' + art
-        with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
-            f.write(inhalt)
-        aus['dateien'].append({'datei': datei, 'name': name})
+        aus['dateien'].append({'datei': ablegen(ziel, inhalt, art), 'name': name})
     if rest or bildchen:
         bleibt.append('rest')
         aus['rest'] = [r[:80] for r in (rest + bildchen)[:10]]
@@ -629,8 +863,8 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
             return aus
     elif klar:
         aus['nachricht'] = klar
-    # KIM: Ein weiterer Anhang mit eigenem Inhalt (Word, TIFF …) fehlt im Posteingang, das soll jemand sehen. Bei E-Mails steht es nur am Dokument.
-    if ausgelassen or (mit_brief and any(not BEIWERK.search(r) for r in rest)):
+    # Ein weiterer Anhang mit eigenem Inhalt (Word, TIFF …) fehlt im Posteingang; bei E-Mails steht das nur am Dokument.
+    if ausgelassen:
         aus['stand'] = 'teil'
         aus['ausgelassen'] = ausgelassen
     elif aus['dateien']:
@@ -901,33 +1135,54 @@ MAX_SENDEN = 15 * 1024 * 1024    # ganze Nachricht; ältere Clientmodule nehmen 
 ADRESSE = re.compile(r'^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{3,190}$')
 
 
+MSGID = re.compile(r'<[^<>\s@]{1,250}@[^<>\s@]{1,250}>')
+UNKLAR = 'Die Verbindung zum KIM-Clientmodul brach beim Senden ab. Ob die Nachricht hinausging, ist ungeklärt. Bitte beim Empfänger nachfragen, bevor Sie sie noch einmal senden.'
+
+
+class Unklar(Fehler):
+    """Die Nachricht war schon unterwegs, die Bestätigung fehlt: nie von selbst noch einmal senden."""
+
+
 def senden(a: dict) -> dict:
-    """Eine Nachricht mit einer PDF per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung)."""
+    """Eine Nachricht (mit oder ohne PDF) per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung).
+
+    antwort_auf, bezuege: Message-ID der beantworteten Nachricht und ihre Vorgänger; kennung: eigene Message-ID, sonst entsteht eine."""
     host, port, sicher, abdruck = str(a.get('host') or ''), int(a.get('port') or 0), a.get('sicher'), str(a.get('abdruck') or '')
     von, an = str(a.get('von') or ''), str(a.get('an') or '')
     if not host or not 1 <= port <= 65535 or sicher not in ('tls', 'starttls', 'ohne') or not ADRESSE.match(von) or not ADRESSE.match(an):
         raise Fehler('Auftrag unvollständig.')
     pfad = str(a.get('datei') or '')
-    try:
-        with open(pfad, 'rb') as f:
-            pdf = f.read(MAX_SENDEN + 1)
-    except OSError as e:
-        raise Fehler('Das Dokument ließ sich nicht lesen.') from e
-    if not pdf.startswith(b'%PDF-'):
-        raise Fehler('Das Dokument ist keine PDF-Datei.')
+    pdf = b''
+    if pfad:
+        try:
+            with open(pfad, 'rb') as f:
+                pdf = f.read(MAX_SENDEN + 1)
+        except OSError as e:
+            raise Fehler('Das Dokument ließ sich nicht lesen.') from e
+        if not pdf.startswith(b'%PDF-'):
+            raise Fehler('Das Dokument ist keine PDF-Datei.')
+    elif not str(a.get('text') or '').strip():
+        raise Fehler('Die Nachricht hat keinen Text.')
     m = email.message.EmailMessage(policy=email.policy.SMTP)
     m['From'], m['To'] = von, an
-    m['Subject'] = text(a.get('betreff'), 200) or 'Dokument'
+    m['Subject'] = text(a.get('betreff'), 200) or ('Dokument' if pdf else 'Nachricht')
     m['Date'] = email.utils.formatdate(localtime=True)
-    kennung = email.utils.make_msgid(domain=von.split('@', 1)[1])
+    kennung = str(a.get('kennung') or '')
+    if not MSGID.fullmatch(kennung):
+        kennung = email.utils.make_msgid(domain=von.split('@', 1)[1])
     m['Message-ID'] = kennung
+    auf = MSGID.findall(str(a.get('antwort_auf') or ''))[:1]
+    if auf:
+        m['In-Reply-To'] = auf[0]
+        m['References'] = ' '.join([k for k in MSGID.findall(str(a.get('bezuege') or '')) if k != auf[0]][-10:] + auf)
     dienst = text(a.get('dienst'), 80)
     if dienst:
         m['X-KIM-Dienstkennung'] = dienst
     m.set_content(str(a.get('text') or '')[:20000] or ' ')
-    name = re.sub(r'[^A-Za-z0-9._-]', '_', text(a.get('datei_name'), 80)) or 'Dokument.pdf'
-    m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name if name.lower().endswith('.pdf') else name + '.pdf')
-    roh = m.as_bytes()
+    if pdf:
+        name = re.sub(r'[^A-Za-z0-9._-]', '_', text(a.get('datei_name'), 80)) or 'Dokument.pdf'
+        m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name if name.lower().endswith('.pdf') else name + '.pdf')
+    roh = m.as_bytes(policy=email.policy.SMTP.clone(max_line_length=900))      # lange Message-IDs nie umbrechen: Python würde sie dabei kodieren
     if len(roh) > MAX_SENDEN:
         raise Fehler('Das Dokument ist für KIM zu groß (höchstens etwa 10 MB als PDF).')
     if sicher == 'ohne':
@@ -952,14 +1207,22 @@ def senden(a: dict) -> dict:
         except smtplib.SMTPAuthenticationError as e:
             raise Fehler('Die Anmeldung zum Senden wurde abgelehnt (Mailserver des Anbieters für den Versand, Mandant, Client und Arbeitsplatz prüfen).') from e
         try:
-            abgelehnt = v.sendmail(von, [an], roh)
-        except smtplib.SMTPRecipientsRefused as e:
-            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen; sie muss im Verzeichnis der Telematik stehen).') from e
+            abgelehnt = v.mail(von)
+            if abgelehnt[0] != 250:
+                raise smtplib.SMTPResponseException(*abgelehnt)
+            if v.rcpt(an)[0] not in (250, 251):
+                raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen; sie muss im Verzeichnis der Telematik stehen).')
+            try:
+                antwort = v.data(roh)                  # ab hier kann sie hinaus sein, auch wenn keine Antwort kommt
+            except smtplib.SMTPResponseException:
+                raise
+            except (OSError, smtplib.SMTPException) as e:
+                raise Unklar(UNKLAR) from e
+            if antwort[0] != 250:
+                raise smtplib.SMTPResponseException(*antwort)
         except smtplib.SMTPResponseException as e:
             grund = (e.smtp_error.decode('utf-8', 'replace') if isinstance(e.smtp_error, bytes) else str(e.smtp_error))[:200]
             raise Fehler(f'Das KIM-Clientmodul hat die Nachricht abgelehnt ({e.smtp_code}): {grund}') from e
-        if abgelehnt:
-            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen).')
     except (OSError, smtplib.SMTPServerDisconnected) as e:
         raise Fehler('Die Verbindung zum KIM-Clientmodul brach beim Senden ab.') from e
     finally:
@@ -986,6 +1249,8 @@ def main() -> int:
         print(json.dumps({'ok': False, 'zertifikat': str(e.args[0]), 'fehler': 'Das Zertifikat des Servers ist nicht öffentlich beglaubigt oder hat sich geändert.'}))
     except Belegt as e:
         print(json.dumps({'ok': False, 'belegt': True, 'fehler': str(e)}))
+    except Unklar as e:
+        print(json.dumps({'ok': False, 'unklar': True, 'fehler': str(e)}))
     except Fehler as e:
         print(json.dumps({'ok': False, 'fehler': str(e)}))
     return 1

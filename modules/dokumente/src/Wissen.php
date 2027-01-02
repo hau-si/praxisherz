@@ -370,9 +370,11 @@ final class Wissen {
             if ((int)($r['papierkorb'] ?? 0) > 0) $felder['weg_ab'] = (int)$d['eingang'] + (int)$r['papierkorb'] * 86400;
             if (($r['arzt'] ?? '') !== '' && in_array($d['status'], ['neu', 'lesen', 'offen'], true)) $felder['regel_arzt'] = $r['id'];
         }
-        if (!$felder) return;
-        Dokumente::setzen($id, $felder);
-        if (!$nachKi) Dokumente::vermerken($id, '', 'Angaben übernommen: ' . implode(', ', $woher));
+        if ($felder) {
+            Dokumente::setzen($id, $felder);
+            if (!$nachKi) Dokumente::vermerken($id, '', 'Angaben übernommen: ' . implode(', ', $woher));
+        }
+        Geschwister::abgleichen($id);
     }
 
     /** Regel „immer vorlegen“: sobald das Dokument an der Anmeldung liegt (also nach der KI), geht es zur Ansicht an Ärztin oder Arzt. Liefert die Anzahl. */

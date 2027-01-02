@@ -457,6 +457,9 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-hin.dk-vertretung { background: #f1f5f4; color: #5c6e69; }
 .dk .dk-hin button.dk-link { min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dk .dk-hin button.dk-link.rot { color: #993d2b; }
+/* Mehrere Anhänge einer Nachricht: am Handy steht „Nur dieses Dokument“ unter den Links */
+.dk .dk-anhaenge { flex-wrap: wrap; }
+.dk .dk-anhaenge > span { flex: 1 1 220px; }
 .dk-innen { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
 .dk-innen > .dk-rechts { gap: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 @container (min-width: 860px) { .dk-innen { grid-template-columns: minmax(0, 1fr) 300px; } }
@@ -892,3 +895,13 @@ html.dk-lesen .zieh-meldung { z-index: 950; }
 @media (max-width: 760px) { .dk .dk-nk .button { min-height: 44px; } .dk .dk-nkfeld .dk-nktext { min-height: 44px; font-size: 16px; } .dk .dk-nkfeld .button { width: 100%; justify-content: center; } }
 /* Leere Patientenkarte: Die Felder „Von Hand“ klappt das Skript ein; bis dahin (nur wenn der Browser Skripte ausführt) nicht erst zeigen, sonst rutscht die Seite beim Laden */
 @media (scripting: enabled) { html:not(.ph-da) .ph-wahl ~ .dk-pkform { display: none; } }
+/* Originale der KIM-Anhänge */
+.dk-originale ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.dk-originale li { overflow-wrap: anywhere; }
+.dk-originale a { display: inline-block; padding: 4px 0; }
+/* KIM-Filter: Stufen und die Angaben für T2med */
+.dk-kf-stufen { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dk-kf-stufen > legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.dk-kf-werte { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0 0 12px; }
+.dk-kf-werte dt { color: #5c6e69; }
+.dk-kf-werte dd { margin: 0; overflow-wrap: anywhere; }

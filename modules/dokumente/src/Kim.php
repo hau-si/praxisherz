@@ -120,7 +120,7 @@ final class Kim {
     public static function kennungen(): array {
         $s = Speicher::pdo()->prepare("SELECT kim FROM faxe WHERE weg = 'kim' AND status = 'gesendet' AND auftrag_zeit > ? ORDER BY auftrag_zeit DESC LIMIT 200");
         $s->execute([time() - self::RUECK_TAGE * 86400]);
-        return array_values(array_filter(array_map(static fn(array $f): string => self::daten($f)['kennung'], $s->fetchAll()), static fn(string $x): bool => strlen($x) > 5));
+        return array_values(array_filter([...array_map(static fn(array $f): string => self::daten($f)['kennung'], $s->fetchAll()), ...array_column(KimAustausch::gesendete(), 'msgid')], static fn(string $x): bool => strlen($x) > 5));
     }
 
     private static function rueckGrund(string $code): string {
@@ -145,17 +145,24 @@ final class Kim {
         $alle = $s->fetchAll();
         $treffer = $zeile('kennung') !== '' ? array_filter($alle, static fn(array $f): bool => self::daten($f)['kennung'] === $zeile('kennung')) : [];
         // Ohne Message-ID: an diesen Empfänger, höchstens eine Woche vor der Meldung (Uhren dürfen fünf Minuten auseinandergehen)
-        if ($zeile('kennung') === '' && ($an = self::adresse($zeile('an'))) !== '') $treffer = array_filter($alle, static fn(array $f): bool => self::daten($f)['an'] === $an
+        $an = self::adresse($zeile('an'));
+        if ($zeile('kennung') === '' && $an !== '') $treffer = array_filter($alle, static fn(array $f): bool => self::daten($f)['an'] === $an
             && (int)$f['auftrag_zeit'] <= $zeit + 300 && (int)$f['auftrag_zeit'] > $zeit - 7 * 86400);
+        // Antworten am KIM-Dokument und aus dem Telefon, nach denselben Regeln
+        $antworten = array_filter(KimAustausch::gesendete(), static fn(array $a): bool => $zeile('kennung') !== '' ? $a['msgid'] === $zeile('kennung')
+            : $an !== '' && $a['stand'] === 'gesendet' && $a['an'] === $an && (int)$a['zeit'] <= $zeit + 300 && (int)$a['zeit'] > $zeit - 7 * 86400);
+        $mehrere = count($treffer) + count($antworten) > 1;
+        $nachsehen = ' An diesen Empfänger gingen mehrere Nachrichten, und die Meldung nennt nicht, welche es war. Bitte im KIM-Postfach nachsehen.';
         $grund = self::rueckGrund($zeile('code'));
+        foreach ($antworten as $a) KimAustausch::nichtZugestellt($a, $grund . ($mehrere ? $nachsehen : ''));
         foreach ($treffer as $f) {
             self::schreiben((int)$f['id'], ['status' => 'fehler', 'grund' => 'KIMZURUECK', 'fertig' => $zeit, 'verlauf' => self::vermerk($f, '', 'KIM: nicht zugestellt. ' . $grund),
-                'fehlertext' => $grund . (count($treffer) > 1 ? ' An diesen Empfänger gingen mehrere Nachrichten, und die Meldung nennt nicht, welche es war. Bitte im KIM-Postfach nachsehen.' : '')]);
+                'fehlertext' => $grund . ($mehrere ? $nachsehen : '')]);
             if (!($d = (int)$f['dokument'] > 0 ? Dokumente::eins((int)$f['dokument']) : null)) continue;
             Dokumente::vermerken((int)$d['id'], '', 'KIM-Nachricht an ' . $f['name'] . ' nicht zugestellt. ' . $grund);
             if ($d['status'] === 'erledigt') Dokumente::oeffnen((int)$d['id'], '');
         }
-        return count($treffer);
+        return count($treffer) + count($antworten);
     }
 
     /** Gescheiterten Versand zurück zu den Entwürfen. */

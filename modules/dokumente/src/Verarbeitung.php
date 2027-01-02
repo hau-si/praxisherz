@@ -630,6 +630,10 @@ final class Verarbeitung {
             if ($neu === 0) throw new \InvalidArgumentException('Die abgetrennten Seiten gibt es schon als eigenes Dokument.');
             if (!self::ersetzen($pdf, $vorn)) throw new \RuntimeException('Das Dokument ließ sich nicht teilen.');
         } finally { self::tmpWeg($tmp); }
+        // Text der KIM-Nachricht, Warnung zur Signatur und der Weg für eine Antwort gelten für beide; der Patient aus dem Arztbrief nicht
+        $bei = json_decode((string)$d['vorgabe'], true);
+        $bei = is_array($bei) ? array_intersect_key($bei, ['text' => 1, 'warnung' => 1]) : [];
+        Dokumente::setzen($neu, ['kim' => (int)$d['kim']] + ($bei ? ['vorgabe' => (string)json_encode($bei, JSON_UNESCAPED_UNICODE)] : []));
         Dokumente::vermerken($neu, $wer, 'Abgetrennt von einem Dokument mit ' . $n . ' Seiten (ab Seite ' . $ab . ')');
         self::nachAenderung($d, $wer, 'Geteilt: Seiten ab ' . $ab . ' sind ein eigenes Dokument');
         return $neu;
@@ -727,6 +731,7 @@ final class Verarbeitung {
             $neu = $tmp . '/neu.pdf';
             if (!self::qpdf(['--empty', '--pages', $pdf, Dokumente::pfad($x), '--', $neu], $neu) || filesize($neu) > Dokumente::MAX_PDF || !self::ersetzen($pdf, $neu)) throw new \RuntimeException('Die Dokumente ließen sich nicht zusammenfügen.');
         } finally { self::tmpWeg($tmp); }
+        Beilagen::kopieren($anderes, $id);
         Dokumente::setzen($anderes, ['status' => 'papierkorb', 'vor_papierkorb' => $x['status']]);
         Dokumente::vermerken($anderes, $wer, 'An ein anderes Dokument angehängt');
         // „Patient stimmt“ galt nur für die bisherigen Seiten – außer das angehängte Dokument gehört sicher demselben Patienten

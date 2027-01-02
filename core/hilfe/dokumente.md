@@ -3,7 +3,7 @@ titel: Dokumente: Briefe, Faxe und E-Mails
 kurz: Post zuordnen und in die Akte legen, dem Arzt vorlegen, faxen, E-Mails beantworten und Merkblätter geben.
 gruppe: Im Praxisalltag
 reihe: 60
-suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang ordner spam werbung merkblatt merkblätter infoblatt qr-code link nicht in t2med aufgabe aufgaben vergeben abhaken
+suche: dokumente posteingang post brief arztbrief fax faxen faxeingang scan scannen eingescannt e-mail mail patient zuordnen falscher patient akte ablegen vorlegen erledigt papierkorb ausgang senden verschicken hochladen anhang anhänge mehrere anhänge kim kim-nachricht per kim antworten ordner spam werbung merkblatt merkblätter infoblatt qr-code link nicht in t2med aufgabe aufgaben vergeben abhaken
 programm: /dokumente/
 symbol: eingang
 seiten: /dokumente/ausgang#senden /dokumente/emails#emails /dokumente/merkblaetter#merkblatt /dokumente/aufgaben#aufgaben
@@ -18,6 +18,12 @@ Klicken Sie links auf das Dokument. Dringendes steht oben. Rechts lesen Sie es, 
 
 #### Patienten prüfen
 Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geburtsdatum mit dem Brief. Steht dort „Patient prüfen“ und alles passt, klicken Sie auf [[Patient stimmt]]. Passt es nicht oder fehlt er, klicken Sie auf die Lupe („Anderer Patient“) oder suchen ihn oben.
+
+#### Nachricht mit mehreren Anhängen
+Jeder Anhang ist ein eigenes Dokument. Den Patienten wählen Sie nur einmal, er gilt für alle Anhänge der Nachricht. Nennt ein Anhang jemand anderen, bleibt er außen vor und Sie wählen dort selbst. Gehört ein Anhang doch zu jemand anderem, öffnen Sie ihn, klicken auf [[Nur dieses Dokument]] und wählen dann den Patienten.
+
+#### Nachricht per KIM
+Was der Absender dazu geschrieben hat, steht an jedem Dokument der Nachricht, lange Texte zum Aufklappen. Mit [[Antworten]] schreiben Sie ihm per KIM zurück. Kam nur Text ohne Anhang, steht die Nachricht als Anliegen unter [[Telefon]]. Dort heißt der Knopf [[Per KIM antworten]].
 
 #### Muss ein Arzt es sehen?
 Dann klicken Sie auf [[An Arzt]], wählen die Person und klicken auf [[Vorlegen]]. Das Dokument steht danach unter „Beim Arzt“ und kommt mit dem Vermerk zurück.
@@ -38,6 +44,8 @@ Klicken Sie auf [[In die Akte]]. Gehört es in keine Akte, zum Beispiel Werbung,
 > Klappt nicht: Meldet Praxisherz, dass es diesen PC nicht kennt? Öffnen Sie **Mein Konto → Mein Arbeitsplatz** und klicken Sie auf [[Diesen PC erkennen]]. Danach noch einmal [[In die Akte]]. Das Dokument bleibt so lange offen, es geht nichts verloren.
 
 > Achtung: Steht „Signatur nicht gültig“ an einem Dokument aus KIM, ist nicht sicher, von wem es kommt. Fragen Sie beim Absender nach, bevor Sie es verwenden.
+
+> Tipp: Kam das Dokument per KIM, steht der Text der Nachricht oben am Dokument. Klicken Sie auf [[Antworten]], um dem Absender per KIM zu schreiben. Eine KIM-Nachricht ohne Anhang finden Sie im Telefon bei den Anliegen.
 
 ## Fax oder Dokument verschicken {#senden}
 

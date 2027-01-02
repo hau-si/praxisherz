@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 29;
+    public const VERSION = 30;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -338,6 +338,34 @@ final class Speicher {
         }
         // Früher galt eine Nachricht auch dann als ganz übernommen („ok“), wenn ein Anhang fehlte: nie nachträglich im Postfach löschen (Post::umgangSpeichern)
         if ($v > 0 && $v < 29) $pdo->exec("UPDATE post_gesehen SET stand = 'gesehen' WHERE stand = 'ok'");
+        if ($v < 30) {
+            // Mehrere Anhänge einer Nachricht: jeder ein eigenes Dokument, „nachricht“ hält sie zusammen (Kennung aus der Nachricht berechnet, '' = einzeln)
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN nachricht TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("CREATE INDEX dokumente_nachricht ON dokumente (nachricht) WHERE nachricht != ''");
+            // Beilagen: Originaldateien zu einem Dokument, unverändert (Word, XML des Arztbriefs, Signatur …); Dateien in <daten>/beilagen
+            $pdo->exec("CREATE TABLE beilagen (id INTEGER PRIMARY KEY AUTOINCREMENT, dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE,
+                name TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX beilagen_dokument ON beilagen (dokument)');
+            // KIM-Filter: einmal an die Praxissoftware gegeben, gehört die Nachricht ihr; der Abruf übernimmt sie nicht mehr
+            $pdo->exec("CREATE TABLE kim_frei (postfach TEXT NOT NULL, kennung TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL,
+                geholt INTEGER NOT NULL DEFAULT 0, dokumente INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (postfach, kennung))");
+            // geholt: seit wann die Praxissoftware den Inhalt hat (schreibt der KIM-Filter); dokumente: wie viele es bei der Freigabe von Hand gab
+            // Aus welcher KIM-Nachricht ein Dokument kam, solange sie im Postfach liegt („An T2med geben“); gegeben = dabei in den Papierkorb gelegt
+            $pdo->exec("CREATE TABLE kim_dokumente (dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE, postfach TEXT NOT NULL, kennung TEXT NOT NULL,
+                gegeben INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (dokument, postfach, kennung))");
+            $pdo->exec('CREATE INDEX kim_dokumente_nachricht ON kim_dokumente (postfach, kennung)');
+            // KIM-Nachricht hinter einem Dokument (dokumente.kim) oder Anliegen im Telefon, und die Antworten darauf (KimAustausch)
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN kim INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('CREATE INDEX dokumente_kim ON dokumente (kim) WHERE kim > 0');
+            $pdo->exec("CREATE TABLE kim_nachrichten (id INTEGER PRIMARY KEY AUTOINCREMENT, postfach TEXT NOT NULL, kennung TEXT NOT NULL, anliegen TEXT NOT NULL DEFAULT '', von TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL DEFAULT '', betreff TEXT NOT NULL DEFAULT '', msgid TEXT NOT NULL DEFAULT '', bezuege TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL DEFAULT 0, angelegt INTEGER NOT NULL)");
+            $pdo->exec('CREATE INDEX kim_nachrichten_kennung ON kim_nachrichten (postfach, kennung)');
+            $pdo->exec("CREATE INDEX kim_nachrichten_anliegen ON kim_nachrichten (anliegen) WHERE anliegen != ''");
+            $pdo->exec("CREATE TABLE kim_antworten (id INTEGER PRIMARY KEY AUTOINCREMENT, auftrag TEXT NOT NULL UNIQUE, nachricht INTEGER NOT NULL, dokument INTEGER REFERENCES dokumente(id) ON DELETE CASCADE,
+                anliegen TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT 'antwort', wer TEXT NOT NULL DEFAULT '', login TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', an TEXT NOT NULL DEFAULT '',
+                msgid TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '', ab INTEGER NOT NULL, zeit INTEGER NOT NULL, gemeldet INTEGER NOT NULL DEFAULT 1)");
+            $pdo->exec('CREATE INDEX kim_antworten_dokument ON kim_antworten (dokument) WHERE dokument IS NOT NULL');
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }
 }

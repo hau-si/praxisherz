@@ -1,0 +1,42 @@
+# Praxisherz, Modul dokumente: KIM-Filter zwischen T2med und dem KIM-Clientmodul (POP3 Port 11995, SMTP Port 11465). Läuft nur, wenn er unter
+# Dokumente → Einstellungen eingeschaltet ist: Dann gibt es kimfilter.json. Fehlt die Datei, beendet sich der Dienst selbst.
+[Unit]
+Description=Praxisherz Modul dokumente (KIM-Filter für T2med)
+After=network.target
+ConditionPathExists=/var/lib/praxisherz/dokumente/kimfilter.json
+
+[Service]
+Type=simple
+User=ph-dokumente
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/dokumente/current/lib/kimfilter.py
+WorkingDirectory=/var/lib/praxisherz/dokumente
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
+Environment=KIMFILTER_PORT=11995
+Environment=KIMFILTER_SMTP=11465
+Restart=on-failure
+RestartSec=10
+# Laufende Sitzungen von T2med dürfen beim Anhalten noch bis zu 60 Sekunden zu Ende kommen.
+TimeoutStopSec=75
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/dokumente -/run/praxisherz/dokumente
+
+[Install]
+WantedBy=multi-user.target

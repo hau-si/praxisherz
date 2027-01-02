@@ -1,5 +1,18 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.3
+
+- **Alle Anhänge aus KIM:** Jeder Anhang einer KIM-Nachricht wird ein eigenes Dokument, auch Word, TIFF und Text. Das Original lässt sich am Dokument herunterladen. Altes Word (.doc), Excel und ZIP kommen als Deckblatt mit Original. Nach vollständiger Übernahme wird die Nachricht gelöscht, das KIM-Postfach füllt sich nicht mehr.
+- Im Postfach bleiben weiterhin: Daten für die Praxissoftware (eAU, eEB, Labordaten, DMP), Unvollständiges, zu Großes und Nachrichten mit ungültiger Signatur.
+- **Patient nur einmal zuordnen:** Die Zuordnung gilt für alle Dokumente derselben Nachricht, mit „Rückgängig“ und „Nur dieses Dokument“. Nennt ein Anhang erkennbar jemand anderen, fragt Praxisherz dort nach.
+- **KIM-Filter für T2med (ab Werk aus):** T2med holt KIM über Praxisherz ab und bekommt Arztbriefe nicht mehr doppelt. Dafür muss in T2med einmal der Server umgestellt werden; die Anleitung „KIM-Filter: T2med umstellen“ zeigt warum und wie. Bitte mit „Nur durchreichen zum Testen“ beginnen.
+- **KIM-Nachrichten nur mit Text** erscheinen als Anliegen im Telefon, abschaltbar am KIM-Postfach. Ohne Telefon bleiben sie im KIM-Postfach.
+- **Per KIM antworten** am Dokument aus KIM. Der Text der Nachricht steht an jedem ihrer Dokumente.
+- Für Ausnahmen: Was für T2med bestimmt war, lässt sich bei eingeschaltetem KIM-Filter unter „Mehr“ an T2med geben. Im Alltag ist das nicht nötig.
+- Neue Systempakete: python3-pil und openssl. Neue Ports 11995 und 11465 nur für den KIM-Filter.
+- Braucht für Anliegen und Antworten das Telefon ab 0.1.3-beta.3.
+- Nur mit Tests und nachgebauten KIM-Servern geprüft, nicht an einem echten KIM-Clientmodul, nicht mit T2med und nicht auf der VM.
+
 ## 0.1.2-beta.2
 
 - **Abruf von KIM und E-Mail:** Eine Nachricht wird im Postfach nur noch gelöscht, wenn sie vollständig im Posteingang liegt. Hat sie weitere Anhänge (Word, TIFF, XML, Signaturdatei), bleibt sie liegen, und das Dokument nennt den Grund.

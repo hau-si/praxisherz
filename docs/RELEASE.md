@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.10
+
+- Neue Anleitung „KIM-Filter: T2med umstellen“ mit Tabelle der alten und neuen Werte, Prüfliste und Rückweg.
+- Die Anleitungen „Dokumente“ und „Telefon“ beschreiben KIM-Nachrichten mit mehreren Anhängen, KIM-Texte und Antworten per KIM.
+- Suche und Verarbeitungsverzeichnis kennen den KIM-Filter.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.9
 
 - **Löschfristen an einer Stelle:** Unter Einrichtung → Übersichten → Löschfristen stellt ein Admin für Praxisherz und alle Module ein, wie lange Daten bleiben, auch länger oder unbegrenzt. Ohne Ihr Zutun bleibt jede Frist, wie sie ist.

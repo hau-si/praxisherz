@@ -165,10 +165,21 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
    lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
-   Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument;
-   gelöscht wird eine Nachricht nur, wenn sie vollständig im Posteingang liegt. Mit mehr als 10 oder zu großen Anhängen, mit Word, TIFF oder XML, mit ungültiger Signatur
-   oder nicht entschlüsselt bleibt sie im Postfach; was jemand ansehen soll (auch Fehlermeldungen des Clientmoduls), steht in den Einstellungen und als Hinweis für Admins.
-   Der Text der Nachricht steht am Dokument. Kommt dieselbe PDF noch einmal und liegt sie im Papierkorb, holt Praxisherz sie zurück. Abruf und Senden laufen je KIM-Konto nie zugleich.
+   Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument, auch
+   TIFF, Word (.docx), OpenDocument, RTF, HTML und Text: aus Texten wird eine vereinfachte Abschrift, aus allem anderen (ZIP, Excel, altes .doc) ein Deckblatt. Das Original liegt unverändert am Dokument zum Herunterladen,
+   ebenso die XML-Datei und die Signatur eines Arztbriefs. Gelöscht wird eine Nachricht nur, wenn sie vollständig im Posteingang liegt. Mit mehr als 40 oder zu großen Anhängen (über 30 MB), mit Schadsoftware,
+   mit Daten für T2med, mit ungültiger Signatur oder nicht entschlüsselt bleibt sie im Postfach; was jemand ansehen soll (auch Fehlermeldungen des Clientmoduls), steht in den Einstellungen und als Hinweis für Admins.
+   Bei mehreren Anhängen genügt eine Zuordnung: Der Patient gilt für alle Dokumente der Nachricht. Nicht übernommen wird er, wo der Text eine andere oder nicht sicher dieselbe Person nennt; dort bleibt die Nachfrage.
+   „Rückgängig“ nimmt alle zurück, „Nur dieses Dokument“ trennt einen Anhang ab. Nach dem Ändern der Adresse des Clientmoduls bleibt beim selben KIM-Konto gemerkt, was schon übernommen oder gesperrt ist.
+   Der Text der Nachricht steht an jedem ihrer Dokumente und wird von der Suche gefunden. **Textnachrichten:** Eine KIM-Mail ohne Anhang erscheint als Anliegen im Modul Telefon (abschaltbar am Postfach:
+   „Textnachrichten als Anliegen ins Telefon“); ohne das Modul, oder solange es nichts abholt, bleibt sie im KIM-Postfach. Ist das Senden eingerichtet, steht an Dokumenten aus KIM der Knopf „Antworten“ (Recht `fax`): Die Antwort geht
+   per KIM an den Absender. Ist ungeklärt, ob sie hinausging, fragt Praxisherz und sendet nie von selbst noch einmal. Kommt dieselbe PDF noch einmal und liegt sie im Papierkorb, holt Praxisherz sie zurück. Abruf und Senden laufen je KIM-Konto nie zugleich.
+   **KIM-Filter für T2med** (freiwillig, ab Werk aus): T2med ruft KIM dann über den Praxisherz-Server ab (Port 11995, zum Senden freiwillig 11465) und sieht Arztbriefe nicht mehr, die
+   Praxisherz übernimmt; eAU, eEB, Abrechnung, DMP und Labordaten kommen unverändert an. Freie KIM-Mails mit Anhang können in der Stufe „Arztbriefe nur an Praxisherz“ weiter in beiden Programmen ankommen.
+   Hat die Praxis die Firewall selbst eingestellt, öffnet ein Update die Ports nicht: unter Einrichtung → Sicherheit → Firewall anhaken, laden und bestätigen. Eingeschaltet wird der KIM-Filter unter Dokumente → Einstellungen → Postfächer abrufen → „KIM-Filter für T2med“, zuerst auf „Nur durchreichen zum Testen“.
+   Hält er zurück, bleibt Übernommenes drei Tage im KIM-Postfach, für T2med verborgen, und wird dann gelöscht (sofort, wenn T2med länger als einen Praxistag nicht abruft). Nur notfalls nötig: Unter „Mehr“ am Dokument gibt „Ausnahme: an T2med geben …“ die ganze Nachricht
+   doch an T2med, zurücknehmen lässt es sich bis zur Abholung. Zurück zum alten Weg: zuerst den KIM-Filter ausschalten, warten, bis der Hinweis zum Löschen weg ist, erst dann T2med umstellen.
+   Noch nicht an einem echten Clientmodul geprüft. Anleitung: Hilfe → „KIM-Filter: T2med umstellen“.
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Verzeichnis → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.

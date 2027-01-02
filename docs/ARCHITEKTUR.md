@@ -428,6 +428,7 @@ Ohne eigene Einstellung der Praxis verlässt nichts mit Patientenbezug den Serve
 | Eigenes SMS-Gerät mit SIM-Karte (Handy im Praxisnetz über http, nur private Adressen, oder USB-Stick am Server; der Huawei-Stick nur über seine eigene Netzwerkkarte, ohne Route ins Internet) | SMS-Texte und Nummern; Antworten von Patienten nur auf Wunsch | wenn eingetragen; weiter über den Mobilfunkanbieter |
 | Externer KI-Anbieter (IONOS, STACKIT, noirdoc, OpenAI) | je nach Aufgabe Texte (z. B. der erkannte Text eines Dokuments) und Aufnahmen zum Umwandeln | ab Werk aus; erst wenn ein Admin den Anbieter einträgt und je Aufgabe zustimmt. Ein eigener KI-Server im Praxisnetz geht genauso |
 | KIM (über das Clientmodul im Praxisnetz) | Dokumente an andere Praxen und Kliniken, verschlüsselt durch das Clientmodul; Abruf der eingehenden Nachrichten | Dokumente, wenn eingetragen |
+| T2med über den KIM-Filter (im Praxisnetz, POP3 11995 und auf Wunsch SMTP 11465, TLS mit eigenem Zertifikat) | KIM-Nachrichten, die Praxisherz nicht als Dokument übernimmt, unverändert. Zugelassen sind nur eingetragene Rechner; Benutzername und Passwort reicht der Dienst an das Clientmodul weiter und speichert sie nicht | Dokumente, ab Werk aus |
 | Google-Unternehmensprofil | Öffnungszeiten, Schließungen und ausgewählte Mitteilungen der Praxis | wenn verbunden |
 | Letterxpress | Rechnungen und Briefe als PDF mit Name und Anschrift | Kasse, wenn eingetragen |
 | Lexware Office, DATEV-Datei | Buchungen; Patientennamen nur, wenn eingeschaltet | Kasse, wenn eingetragen |

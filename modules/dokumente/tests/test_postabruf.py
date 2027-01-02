@@ -293,6 +293,9 @@ class Smtp(socketserver.StreamRequestHandler):
                 if zeile in (b'.\r\n', b'.\n'):
                     daten = False
                     box['nachricht'] = roh
+                    box['zahl'] = box.get('zahl', 0) + 1
+                    if box.get('ablehnen') == 'abbruch':      # angenommen, aber die Bestätigung kommt nie an
+                        return
                     self.sende('250 angenommen')
                 else:
                     roh += zeile
@@ -388,7 +391,7 @@ class Abruf(unittest.TestCase):
         n = {x['kennung']: x for x in a['nachrichten']}
         self.assertEqual(n['b1']['brief'], {'absender': 'Neurologische Praxis Beispielstadt', 'datum': '2026-12-10', 'betreff': 'Arztbrief',
                                             'patient': {'vorname': 'Max', 'nachname': 'Mustermann', 'geburtsdatum': '1950-02-01'}})
-        self.assertEqual([d['name'] for d in n['b1']['dateien']], ['arztbrief.pdf'])
+        self.assertEqual([(d['name'], d['beiwerk']) for d in n['b1']['dateien']], [('arztbrief.pdf', False), ('arztbrief.xml', True)])
         self.assertNotIn('brief', n['b2'])   # Dateien mit DOCTYPE oder ENTITY werden nie gelesen
         self.assertNotIn('brief', n['b3'])
         # Ohne KIM (gewöhnliche E-Mail) wird die Datei nicht ausgewertet.
@@ -473,7 +476,7 @@ class Abruf(unittest.TestCase):
         self.assertEqual(eins['von'], 'erika.beispiel@example.org')
         self.assertEqual(eins['betreff'], 'Entlassbrief')
         self.assertGreater(eins['zeit'], 1_700_000_000)
-        self.assertEqual([d['name'] for d in eins['dateien']], ['brief.pdf', 'foto.jpg'])   # das kleine Logo fehlt
+        self.assertEqual([d['name'] for d in eins['dateien']], ['brief.pdf', 'logo.png', 'foto.jpg'])   # KIM: auch ein kleines angehängtes Bild
         for d in eins['dateien']:
             self.assertRegex(d['datei'], r'^[0-9a-f]{16}\.(pdf|jpg|png)$')
             self.assertEqual(os.stat(os.path.join(self.ordner, d['datei'])).st_mode & 0o777, 0o600)
@@ -549,7 +552,7 @@ class Abruf(unittest.TestCase):
         self.assertEqual((u['unzustellbar'], u['fremd']), ({'kennung': eigen, 'an': '', 'code': ''}, False))
 
     def test_rest_verhindert_das_loeschen(self) -> None:
-        """Was nicht übernommen wird, steht in „rest“ bzw. „bleibt“; fehlt Inhalt (Word, TIFF), gilt eine KIM-Nachricht als unvollständig."""
+        """KIM: jeder Anhang kommt mit. Was niemand öffnen kann, steht in „rest“. Bei E-Mails steht dort alles außer PDF und Bildern."""
         pdf = ('befund.pdf', PDF, 'application/pdf')
         docx = ('bericht.docx', b'PK\x03\x04' + b'x' * 50, 'application/octet-stream')
         box = Postfach({
@@ -559,6 +562,7 @@ class Abruf(unittest.TestCase):
             'x4': nachricht('Nur TIFF', [('scan.tif', b'II*\x00' + b'y' * 50, 'image/tiff')]),
             'x5': nachricht('Kleines Bild', [pdf, ('klein.png', b'\x89PNG\r\n\x1a\n' + b'k' * 500, 'image/png')]),
             'x6': nachricht('Nur PDF', [pdf]),
+            'x8': nachricht('Verschlüsselt', [pdf, ('geheim.p7m', b'0\x82xx', 'application/pkcs7-mime')]),
         })
         lang = EmailMessage()
         lang['From'], lang['Subject'] = 'erika.beispiel@example.org', 'Lang'
@@ -568,12 +572,98 @@ class Abruf(unittest.TestCase):
         port = self.starten(Pop3, box)
         n = {x['kennung']: x for x in self.rufen(self.auftrag(port, **self.KIM))['nachrichten']}
         self.assertEqual({k: (x['stand'], x.get('rest'), x.get('bleibt')) for k, x in n.items()}, {
-            'x1': ('ok', ['eeb.xml'], ['rest']), 'x2': ('ok', ['befund.pdf.p7s'], ['rest']), 'x3': ('teil', ['bericht.docx'], ['rest']), 'x4': ('teil', ['scan.tif'], ['rest']),
-            'x5': ('ok', ['klein.png'], ['rest']), 'x6': ('ok', None, None), 'x7': ('ok', None, ['text'])})
+            'x1': ('ok', None, ['daten']), 'x2': ('ok', None, None), 'x3': ('ok', None, None), 'x4': ('ok', None, None), 'x5': ('ok', None, None), 'x6': ('ok', None, None),
+            'x7': ('ok', None, None), 'x8': ('teil', ['geheim.p7m'], ['rest'])})
+        self.assertEqual({k: [(d['name'], d['datei'][-3:], d['beiwerk']) for d in x['dateien']] for k, x in n.items()}, {
+            'x1': [('befund.pdf', 'pdf', False), ('eeb.xml', 'bin', True)], 'x2': [('befund.pdf', 'pdf', False), ('befund.pdf.p7s', 'bin', True)],
+            'x3': [('befund.pdf', 'pdf', False), ('bericht.docx', 'bin', False)], 'x4': [('scan.tif', 'bin', False)],
+            'x5': [('befund.pdf', 'pdf', False), ('klein.png', 'png', False)],
+            'x6': [('befund.pdf', 'pdf', False)], 'x7': [('a.pdf', 'pdf', False), ('Text der Nachricht.txt', 'bin', False)], 'x8': [('befund.pdf', 'pdf', False)]})
+        self.assertEqual(n['x3']['dateien'][1]['typ'], 'application/octet-stream')
         self.assertEqual(n['x6']['nachricht'], 'Sehr geehrte Damen und Herren,\nanbei der Bericht.')
         # gewöhnliche E-Mail: kein Alarm, aber ebenso gekennzeichnet
         n = {x['kennung']: x for x in self.rufen(self.auftrag(port))['nachrichten']}
         self.assertEqual((n['x3']['stand'], n['x3']['bleibt'], n['x4']['stand']), ('ok', ['rest'], 'leer'))
+
+    def test_kim_alle_anhaenge(self) -> None:
+        def cda(nachname: str) -> bytes:
+            return ('<?xml version="1.0"?><ClinicalDocument xmlns="urn:hl7-org:v3"><title>Arztbrief</title><recordTarget><patientRole><patient><name>'
+                    '<given>Max</given><family>' + nachname + '</family></name></patient></patientRole></recordTarget></ClinicalDocument>').encode()
+        pdf = ('befund.pdf', PDF, 'application/pdf')
+        p7s, ics = ('a.p7s', b'0\x82sig', 'application/pkcs7-signature'), ('termin.ics', b'BEGIN:VCALENDAR', 'text/calendar')
+        weiter = EmailMessage()
+        weiter['From'], weiter['Subject'] = 'erika.beispiel@example.org', 'WG'
+        weiter.set_content('Erster Text.')
+        innen = email.message_from_bytes(nachricht('Innen', [('innen.pdf', PDF + b'%i', 'application/pdf')]), policy=email.policy.default)
+        weiter.add_attachment(innen)
+        seite = EmailMessage()
+        seite['From'], seite['Subject'] = 'erika.beispiel@example.org', 'HTML'
+        seite.set_content('<p>Guten Tag</p><img src="cid:logo@x">', subtype='html')
+        seite.add_related(b'\x89PNG\r\n\x1a\n' + b'l' * 300, maintype='image', subtype='png', cid='<logo@x>')
+        seite.make_mixed()
+        seite.add_attachment(b'\x89PNG\r\n\x1a\n' + b'k' * 300, maintype='image', subtype='png', filename='ekg.png')
+        box = Postfach({
+            'nur_cda': nachricht('Brief', [('brief.xml', cda('Mustermann'), 'application/xml')]),
+            'zwei_cda': nachricht('Briefe', [('eins.pdf', PDF, 'application/pdf'), ('eins.xml', cda('Mustermann'), 'application/xml'),
+                                              ('zwei.xml', cda('Beispiel'), 'application/xml')]),
+            'signatur': nachricht('Nur unterschrieben', [p7s]), 'termin': nachricht('Nur Beiwerk', [p7s, ics]),
+            'weiter': weiter.as_bytes(), 'html': seite.as_bytes(),
+            'viele': nachricht('Viele', [(f't{i}.pdf', PDF + b'%' + str(i).encode(), 'application/pdf') for i in range(41)]),
+            'zehn': nachricht('Zwölf', [pdf] + [(f't{i}.zip', b'PK' + str(i).encode(), 'application/zip') for i in range(11)]),
+        })
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, **self.KIM))['nachrichten']}
+
+        def dateien(k: str) -> list:
+            return [(d['name'], d['beiwerk']) for d in n[k]['dateien']]
+        self.assertEqual((n['nur_cda']['stand'], dateien('nur_cda'), n['nur_cda']['brief']['patient']['nachname']), ('ok', [('brief.xml', False)], 'Mustermann'))
+        # zwei Briefe, eine PDF: der zweite ist ein eigenes Dokument; die Angaben gelten für keinen, denn sie nennen verschiedene Patienten
+        self.assertEqual((dateien('zwei_cda'), 'brief' in n['zwei_cda']), ([('eins.pdf', False), ('eins.xml', True), ('zwei.xml', False)], False))
+        self.assertEqual((n['signatur']['stand'], dateien('signatur')), ('leer', []))
+        self.assertEqual((n['termin']['stand'], dateien('termin')), ('ok', [('a.p7s', True), ('termin.ics', False)]))
+        self.assertEqual((n['weiter']['stand'], dateien('weiter')), ('ok', [('Weitergeleitete Nachricht.eml', True), ('innen.pdf', False)]))
+        self.assertTrue(n['weiter']['nachricht'].startswith('Erster Text.') and 'anbei der Bericht' in n['weiter']['nachricht'])
+        self.assertEqual((n['html']['stand'], dateien('html'), n['html']['nachricht']), ('ok', [('ekg.png', False)], 'Guten Tag'))
+        self.assertEqual((n['viele']['stand'], n['viele']['ausgelassen'], len(n['viele']['dateien'])), ('teil', 1, 40))
+        self.assertEqual((n['zehn']['stand'], len(n['zehn']['dateien'])), ('ok', 12))
+
+    def test_kim_nichts_still_verlieren(self) -> None:
+        def roh(text_kopf: bytes, text: bytes, anhang: bytes = base64.b64encode(PDF), ende: bytes = b'--g--\r\n', mehr: bytes = b'') -> bytes:
+            return (b'From: erika.beispiel@example.org\r\nSubject: Befund\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=g\r\n\r\n--g\r\n'
+                    + text_kopf + b'\r\n\r\n' + text
+                    + b'\r\n--g\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n'
+                    + anhang + b'\r\n' + mehr + ende)
+        klar, seite = b'Content-Type: text/plain; charset=utf-8', b'Content-Type: text/html; charset=utf-8'
+
+        def teil(inhalt: bytes) -> bytes:
+            return b'--g\r\nContent-Type: image/jpeg\r\nContent-Disposition: attachment; filename=befund.jpg\r\nContent-Transfer-Encoding: base64\r\n\r\n' + inhalt + b'\r\n'
+
+        def beides(einfach: str, html: str) -> bytes:
+            return ('\r\n--a\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n' + einfach
+                    + '\r\n--a\r\nContent-Type: text/html; charset=utf-8\r\n\r\n' + html + '\r\n--a--\r\n').encode()
+        alt = b'Content-Type: multipart/alternative; boundary=a'
+        box = Postfach({
+            'gut': roh(klar, b'Anbei.', anhang=base64.b64encode(PDF)[:60] + b' \r\n' + base64.b64encode(PDF)[60:]),      # Leerzeichen am Zeilenende schadet nicht
+            'leer': roh(klar, b'Anbei.', mehr=teil(b'')), 'muell': roh(klar, b'Anbei.', mehr=teil(b'!!!!')),
+            'kurz': roh(klar, b'Anbei.', mehr=teil(base64.b64encode(JPEG)[:4001])), 'ohne_ende': roh(klar, b'Anbei.', ende=b''),
+            'kopf': roh(seite, b'<html><head><title>x</title><body><p>Bitte Marcumar sofort absetzen</p>'),
+            'nichts': roh(seite, b'<html><head><p>Bitte Marcumar sofort absetzen</p>'), 'htmlleer': roh(seite, b'<html><body><style>p { x: y }</style>&nbsp;</body></html>'),
+            'platzhalter': roh(alt, beides('Ihr Programm kann kein HTML anzeigen.', '<p>Marcumar absetzen</p>')),
+            'doppelt': roh(alt, beides('Guten Tag, anbei der Befund von heute.', '<p>Guten Tag,</p><p>anbei der <b>Befund</b> von heute.</p>')),
+            'latin': roh(b'Content-Type: text/plain', 'Dosis 50 µg täglich'.encode('latin-1')),
+            'satz': roh(b'Content-Type: text/plain; charset=x-unbekannt', 'Dosis 50 µg täglich'.encode('latin-1')),
+            'falsch': roh(klar, 'Dosis 50 µg täglich'.encode('latin-1')), 'utf8': roh(b'Content-Type: text/plain', 'Dosis 50 µg täglich'.encode()),
+        })
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(self.starten(Pop3, box), **self.KIM))['nachrichten']}
+        self.assertEqual({k: (n[k]['stand'], n[k].get('rest', [])) for k in ('gut', 'leer', 'muell', 'kurz', 'ohne_ende')},
+                         {'gut': ('ok', []), 'leer': ('teil', ['befund.jpg']),
+                          'muell': ('teil', ['befund.jpg']), 'kurz': ('teil', ['befund.jpg']), 'ohne_ende': ('teil', ['Ende der Nachricht'])})
+        self.assertEqual(n['kopf']['nachricht'], 'Bitte Marcumar sofort absetzen')
+        self.assertEqual((n['nichts']['bleibt'], n['htmlleer'].get('bleibt')), (['text'], None))
+        self.assertIn('Marcumar absetzen', n['platzhalter']['nachricht'])
+        self.assertEqual(n['doppelt']['nachricht'], 'Guten Tag, anbei der Befund von heute.')
+        for k in ('latin', 'satz', 'falsch', 'utf8'):
+            self.assertEqual((n[k]['nachricht'], n[k].get('bleibt')), ('Dosis 50 µg täglich', None), k)
 
     def test_belegt_ist_keine_falsche_anmeldung(self) -> None:
         box = Postfach({})
@@ -726,6 +816,78 @@ class Abruf(unittest.TestCase):
             f.write(b'kein pdf')
         self.assertIn('keine PDF-Datei', self.rufen(a)['fehler'])
 
+
+    def test_kim_antwort(self) -> None:
+        """Antwort per KIM: nur Text, im Verlauf der Nachricht (In-Reply-To, References). Bricht die Verbindung nach dem Übertragen ab, ist der Ausgang ungeklärt."""
+        box: dict = {}
+        port = self.starten(Smtp, box)
+        lang = '<' + 'a' * 120 + '@beispiel.kim.telematik>'
+        a = {'modus': 'senden', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '',
+             'nutzer': 'x', 'passwort': 'geheim-nur-im-test', 'von': 'praxis@beispiel.kim.telematik',
+             'an': 'heim@anbieter.kim.telematik', 'betreff': 'Re: Rückfrage', 'text': 'Guten Tag,\n\nja, bitte.\n.\nGrüße', 'datei': '', 'dienst': 'KIM-Mail;Default;V1.0',
+             'antwort_auf': lang, 'bezuege': '<erste@x.example> unfug <zweite@x.example>\r\nBcc: boese@example.org', 'kennung': '<eigene@beispiel.kim.telematik>'}
+        r = self.rufen(a)
+        self.assertEqual((r['ok'], r['kennung']), (True, '<eigene@beispiel.kim.telematik>'), r)
+        roh = box['nachricht']
+        self.assertIn(b'In-Reply-To: ' + lang.encode(), roh.replace(b'\r\n ', b' '))      # nicht umbrochen und nicht kodiert
+        m = email.message_from_bytes(roh, policy=email.policy.default)
+        self.assertEqual(str(m['References']).split(), ['<erste@x.example>', '<zweite@x.example>', lang])
+        self.assertEqual((m['Subject'], m['Message-ID'], m['Bcc'], m['X-KIM-Dienstkennung']), ('Re: Rückfrage', '<eigene@beispiel.kim.telematik>', None, 'KIM-Mail;Default;V1.0'))
+        self.assertFalse(m.is_multipart())
+        self.assertIn('ja, bitte.', m.get_content())
+        self.assertIn('Grüße', m.get_content())
+        self.assertIn('keinen Text', self.rufen({**a, 'text': ' '})['fehler'])
+        box['ablehnen'] = 'empfaenger'
+        r = self.rufen(a)
+        self.assertEqual((r['ok'], r.get('unklar')), (False, None))
+        box['ablehnen'] = 'abbruch'
+        r = self.rufen(a)
+        self.assertEqual((r['ok'], r['unklar']), (False, True))
+        self.assertIn('ungeklärt', r['fehler'])
+
+    def test_kim_nurtext(self) -> None:
+        """Nur eine freie KIM-Mail eines Menschen ohne Anhang gilt als reine Textnachricht; alles andere bleibt wie bisher liegen."""
+        d = {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0', 'X-KIM-DecryptionResult': '00', 'X-KIM-IntegrityCheckResult': '01',
+             'Message-ID': '<k1@x.example>', 'References': '<k0@x.example>'}
+        innen = EmailMessage()
+        innen['From'], innen['Subject'], innen['Date'] = 'Labor Beispiel <labor@example.org>', 'Ursprung', 'Thu, 10 Dec 2026 10:00:00 +0100'
+        innen.set_content('Der ursprüngliche Text.')
+        weiter = EmailMessage()
+        weiter['From'], weiter['Subject'] = 'erika@example.org', 'Fwd'
+        for k, v in d.items():
+            weiter[k] = v
+        weiter.set_content('Siehe unten.')
+        weiter.add_attachment(innen)
+        bild = EmailMessage()
+        bild['From'], bild['Subject'] = 'erika@example.org', 'Logo'
+        for k, v in d.items():
+            bild[k] = v
+        bild.set_content('<p>Text mit Logo</p><img src="cid:l1">', subtype='html')
+        bild.add_related(b'\x89PNG\r\n\x1a\n' + b'x' * 200, 'image', 'png', cid='<l1>')
+        leer = EmailMessage()
+        leer['From'] = 'erika@example.org'
+        for k, v in d.items():
+            leer[k] = v
+        leer.set_content(' \n')
+        anlage = [('b.pdf', PDF, 'application/pdf')]
+        box = Postfach({
+            'gut': nachricht('Rückfrage', [], d), 'weiter': weiter.as_bytes(policy=email.policy.SMTP),
+            'logo': bild.as_bytes(policy=email.policy.SMTP), 'leer': leer.as_bytes(policy=email.policy.SMTP),
+            'pdf': nachricht('Befund', anlage, d), 'auto': nachricht('Abwesend', [], {**d, 'Auto-Submitted': 'auto-replied'}),
+            'eau': nachricht('AU', [], {**d, 'X-KIM-Dienstkennung': 'eAU;Rueckmeldung;V1.0'}),
+            'brief': nachricht('Brief', [], {**d, 'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}), 'ohne': nachricht('Ohne Dienst', [], {'Message-ID': '<k2@x.example>'}),
+            'sig': nachricht('Signatur', [], {**d, 'X-KIM-IntegrityCheckResult': '02'}), 'zu': nachricht('Zu', [], {**d, 'X-KIM-DecryptionResult': '04'}),
+            'fehl': nachricht('Fehler', [], {**d, 'X-KIM-Fehlermeldung': '4003'}), 'lang': nachricht('B' * 300, [], d)})
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, kim=True, max=50))['nachrichten']}
+        self.assertEqual(sorted(k for k, x in n.items() if 'nurtext' in x), ['gut', 'lang', 'logo', 'weiter'], n)
+        self.assertEqual((n['gut']['stand'], n['gut']['nurtext'], n['gut']['name'], n['gut']['antwort_id'], n['gut']['bezuege']),
+                         ('leer', 'Sehr geehrte Damen und Herren,\nanbei der Bericht.', 'Dr. Erika Beispiel', '<k1@x.example>', '<k0@x.example>'))
+        for teil in ('Siehe unten.', 'Weitergeleitete Nachricht', 'Von: Labor Beispiel', 'Betreff: Ursprung', 'Der ursprüngliche Text.'):
+            self.assertIn(teil, n['weiter']['nurtext'])
+        self.assertEqual(n['logo'].get('bleibt'), ['bild'])          # das Bild fehlt im Anliegen: nicht löschen
+        self.assertTrue(n['lang']['nurtext'].startswith('Betreff: ' + 'B' * 300))
+        self.assertIn('antwort_id', n['pdf'])
 
     def test_anliegen_text_und_spam(self) -> None:
         """Für Anliegen: reiner Text (HTML ohne Skripte), gesperrte Anhänge nur mit Namen, Echtheit des Absenders und Bewertung als Spam."""

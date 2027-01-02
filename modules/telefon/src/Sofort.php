@@ -129,7 +129,7 @@ final class Sofort {
      * $sms: bereit, mail_bereit. @return ?array{weg:string, an:string, wem:string, hinterlegt:bool, stimmt:string, bisher:string}
      */
     public static function weg(array $v, ?array $patient, array $sms): ?array {
-        if (isset($v['fehler']) || ($v['ort'] ?? 'offen') !== 'offen' || Vorgaenge::systemfehler($v)) return null;
+        if (isset($v['fehler']) || ($v['ort'] ?? 'offen') !== 'offen' || Vorgaenge::systemfehler($v) || ($v['daten']['quelle'] ?? '') === 'kim') return null;
         $w = static fn(string $f): string => is_scalar($v['daten'][$f] ?? null) ? trim((string)$v['daten'][$f]) : '';
         if (($v['daten']['quelle'] ?? '') === 'email') {
             return ($sms['mail_bereit'] ?? false) && $w('email') !== '' && !Vorgaenge::istSpam((string)$v['id'], $v['stand']) ? ['weg' => 'mail', 'an' => $w('email'), 'wem' => ''] + self::kontakt($v, $patient, $w('email')) : null;
