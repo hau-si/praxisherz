@@ -51,7 +51,7 @@ final class Aufbewahrung {
         };
         // Bezahlte Rechnungen zählen zur Buchhaltung, solange sie ihre PDF braucht, sonst alle zum Eingang: nie in beiden
         $bezahlt = "SELECT inbox_id, MAX(paid_at) AS am FROM payments WHERE inbox_id IS NOT NULL AND payment_status='successful' GROUP BY inbox_id";
-        $pdf = static function (array $zeilen) use (&$db): \Generator { foreach ($zeilen as [$id, $zeit, $hat]) yield [(int)$zeit, 500 + ($hat ? (int)@filesize(RechnungPdf::datei($db, (string)$id)) : 0)]; };
+        $pdf = static function (array $zeilen) use (&$db): \Generator { foreach ($zeilen as [$id, $zeit, $hat]) yield [(int)$zeit, 500 + ($hat ? RechnungPdf::groesse($db, (string)$id) : 0)]; };
         $rechnung = $f->auskunft('rechnungen', self::anbieten($c), static fn(): \Generator => $pdf($sql("SELECT i.id, i.received_at, i.pdf IS NOT NULL FROM invoice_inbox i LEFT JOIN ($bezahlt) p ON p.inbox_id=i.id WHERE "
             . ($buch ? 'p.inbox_id IS NULL' : '(p.inbox_id IS NULL OR i.pdf IS NOT NULL)'))), $buch ? 'Übrige Rechnungen im Eingang (PDF)' : null);
         if ($rechnung['nach'] !== '') $rechnung['nach'] = self::rechnungenText($c, true);

@@ -3,6 +3,7 @@
 require dirname(__DIR__, 2) . '/modules/kasse/src/bootstrap.php';
 $daten = getenv('VORSCHAU_DATEN') ?: '/tmp/kasse-vorschau';
 if (!is_dir($daten)) mkdir($daten, 0755, true);
+$fristenOrdner = $daten; require dirname(__DIR__) . '/modul-vorschau/fristen.php';
 \PraxisherzKasse\Suite::$data = $daten;
 \PraxisherzKasse\Suite::$helper = dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 // VORSCHAU_VERSAND=1: Drucken und Verschicken an der Rechnung zeigen (Praxisdrucker, Letterxpress und E-Mail im Testmodus, erfundene Werte; für tests/browser).

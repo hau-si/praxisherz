@@ -2,6 +2,7 @@
 // Kasse lokal ansehen (nur für Bildschirmfotos, erfundene Daten): php -S 127.0.0.1:8099 scripts/kasse-vorschau/router.php  (Daten in $VORSCHAU_DATEN, Standard /tmp/kasse-vorschau)
 $root = dirname(__DIR__, 2);
 $daten = getenv('VORSCHAU_DATEN') ?: '/tmp/kasse-vorschau';
+$fristenOrdner = $daten; require dirname(__DIR__) . '/modul-vorschau/fristen.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // Ankündigung und Sitzung (core.js): in der Vorschau gibt es keine
 if ($path === '/sitzung/stand') { header('Content-Type: application/json'); echo '{"rest":0,"ankuendigung":null}'; exit; }

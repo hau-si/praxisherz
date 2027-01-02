@@ -4,6 +4,7 @@ $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
 foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
 putenv("PRAXISHERZ_DATEN=$ziel/signatur");
+$fristenOrdner = $ziel; require __DIR__ . '/fristen.php';
 putenv("PRAXISHERZ_SUITE_HILFE=$root/core/php/modul/Praxisherz.php");       // Vorgänge merken den PC, an dem sie angelegt werden
 require $root . '/modules/signatur/src/bootstrap.php';
 use PraxisherzSignatur\{Pad, Seite, Speicher};

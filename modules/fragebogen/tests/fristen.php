@@ -43,7 +43,7 @@ foreach ([[['verlauf_tage' => 100, 'angaben_tage' => 50], 100], [['verlauf_tage'
     Speicher::setzen('score_einstellungen', (string)json_encode($d)); check(Aufbewahrung::bisher('scores_angaben') === $soll, 'früher: ' . json_encode($d));
 }
 Scores::einstellungenSpeichern(['angaben_tage' => '40']); check(json_decode(Speicher::wert('score_einstellungen'), true) === ['angaben_tage' => 40, 'kuerzel' => 'SCORE'], 'ohne früheren Wert kommt beim Speichern keiner dazu');
-Speicher::setzen('score_einstellungen', ''); 
+Speicher::setzen('score_einstellungen', '');
 foreach ([3 => 3, 7 => null, 50 => null] as $w => $soll) { Speicher::setzen('einstellungen', (string)json_encode(['abgelaufen_tage' => $w])); check(Aufbewahrung::bisher('zurueckgezogen') === $soll, "zurückgezogen bei $w"); }
 Einladungen::einstellungenSpeichern('ablage', []); check(Aufbewahrung::bisher('abgelaufen') === 50, 'bleibt beim Speichern der übrigen Einstellungen'); Speicher::setzen('einstellungen', '');
 

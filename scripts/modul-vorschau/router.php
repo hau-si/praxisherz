@@ -3,6 +3,7 @@
 // Daten je Modul in $VORSCHAU_DATEN/<modul> (Standard /tmp/modul-vorschau), angelegt mit scripts/modul-vorschau/init.php.
 $root = dirname(__DIR__, 2);
 $daten = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
+$fristenOrdner = $daten; require __DIR__ . '/fristen.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // Ankündigung und Sitzung (core.js): in der Vorschau gibt es keine
 if ($path === '/sitzung/stand') { header('Content-Type: application/json'); echo '{"rest":0,"ankuendigung":null}'; exit; }

@@ -21,6 +21,9 @@ final class RechnungPdf {
         return self::ordner($db) . '/' . $id . '.pdf';
     }
 
+    /** Größe der Datei in Bytes, 0 = keine da (Platzbedarf in der Übersicht). */
+    public static function groesse(Database $db, string $id): int { return (int)@filesize(self::datei($db, $id)); }
+
     /** PDF einer Rechnung oder null (keines, nicht mehr vorhanden oder beschädigt). */
     public static function lesen(Database $db, string $id): ?string {
         $wert = $db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$id])['pdf'] ?? null;
