@@ -1783,7 +1783,7 @@ steht nie ein Text, ein Name oder eine Adresse im Klartext. Alle Dateien entsteh
 - `anfragen/<JJJJMMTT_HHMMSS>_kim-<12 Hex>.json.enc` (Dokumente → Telefon): verschlüsselt wie ein E-Mail-Anliegen. Inhalt `{typ: "kim", received_at, payload}` mit `payload` =
   `quelle: "kim"`, `kim` (KIM-Adresse des Absenders), `absender` (Name aus dem Verzeichnis, sonst der Anzeigename, sonst `''`), `betreff`, `anliegen` (Text, höchstens 20000
   Zeichen), `kim_kennung` (= Dateiname ohne Endung), `echt: ""`. Der Absender ist eine Praxis oder Einrichtung, nie der Patient: kein Patient vorbelegt, keine Bewertung als Spam,
-  nie eine Antwort per E-Mail. Übergeben wird nur reiner Text ohne Anhang (`KIM-Mail;Default`, ohne Kennung oder `Arztbrief;VHitG…`), entschlüsselt und mit gültiger Signatur; keine Fehlermeldung, kein Bericht, keine automatische Antwort.
+  nie eine Antwort per E-Mail. Übergeben wird nur reiner Text ohne Anhang (`KIM-Mail;Default`, ohne Kennung oder `Arztbrief;VHitG…`), entschlüsselt und mit gültiger Signatur; keine Fehlermeldung, kein Bericht, keine Lese- oder Empfangsbestätigung, keine automatische Antwort.
 - `kim/dokumente.json` (Dokumente, nur bei Änderung): `{"format": 1, "pub": "<Base64>", "senden": bool, "t2med": bool}`. `pub` = öffentlicher Schlüssel (`crypto_box`) für die
   Aufträge, der private liegt nur im Datenordner von Dokumente. `senden` = Senden per KIM ist eingerichtet, `t2med` = der KIM-Filter hält gerade Nachrichten für T2med zurück.
   Fehlt die Datei, geht beides nicht.

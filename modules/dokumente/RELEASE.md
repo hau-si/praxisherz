@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.9
+
+- **KIM:** Lese- und Empfangsbestätigungen anderer Praxen gehen auch dann an T2med, wenn sie nur aus Text bestehen; sie werden kein Anliegen im Telefon.
+- Nur mit Tests geprüft, nicht mit echten Bestätigungen.
+
 ## 0.1.2-beta.8
 
 - **KIM-Textnachrichten anderer Praxen** landen auch dann als Anliegen im Telefon, wenn das Programm des Absenders keine KIM-Dienstkennung setzt oder die des Arztbriefs.

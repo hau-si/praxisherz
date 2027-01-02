@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.17
+
+- Anleitung zum KIM-Filter: Lese- und Empfangsbestätigungen bekommt T2med.
+
 ## 0.22.4-beta.16
 
 - Anleitung zum KIM-Filter: Textnachrichten anderer Praxen landen im Telefon, auch ohne KIM-Dienstkennung. In T2med werden Abholen und Senden immer zusammen umgestellt.

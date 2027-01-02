@@ -878,6 +878,7 @@ class Abruf(unittest.TestCase):
             'brief': nachricht('Brief', [], {**d, 'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}),
             'ohne': nachricht('Ohne Dienst', [], {'Message-ID': '<k2@x.example>'}), 'ohnepdf': nachricht('Ohne Dienst', anlage, {}),
             'ohneauto': nachricht('Abwesend', [], {'Auto-Submitted': 'auto-replied'}), 'fremd': nachricht('Fremd', [], {**d, 'X-KIM-Dienstkennung': 'Neu;Art;V1.0'}),
+            'gelesen': nachricht('Gelesen: Arztbrief', [], d), 'empfang': nachricht('Empfangsbestätigung zu Ihrer Nachricht', [], {}),
             'zwei': nachricht('Zwei', [], {**d, 'X-KIM-Dienstkennung': 'KIM-Mail;Eingangsbestaetigung;V1.0'}),
             'sig': nachricht('Signatur', [], {**d, 'X-KIM-IntegrityCheckResult': '02'}), 'zu': nachricht('Zu', [], {**d, 'X-KIM-DecryptionResult': '04'}),
             'fehl': nachricht('Fehler', [], {**d, 'X-KIM-Fehlermeldung': '4003'}), 'lang': nachricht('B' * 300, [], d)})
@@ -885,6 +886,7 @@ class Abruf(unittest.TestCase):
         n = {x['kennung']: x for x in self.rufen(self.auftrag(port, kim=True, max=50))['nachrichten']}
         self.assertEqual(sorted(k for k, x in n.items() if 'nurtext' in x), ['brief', 'gut', 'lang', 'logo', 'ohne', 'weiter'], n)
         self.assertTrue(all('bleibt' not in n[k] for k in ('brief', 'ohne')))
+        self.assertEqual((n['gelesen']['stand'], n['empfang']['stand']), ('leer', 'leer'))          # Lesebestätigungen bekommt T2med
         self.assertEqual((n['gut']['stand'], n['gut']['nurtext'], n['gut']['name'], n['gut']['antwort_id'], n['gut']['bezuege']),
                          ('leer', 'Sehr geehrte Damen und Herren,\nanbei der Bericht.', 'Dr. Erika Beispiel', '<k1@x.example>', '<k0@x.example>'))
         for teil in ('Siehe unten.', 'Weitergeleitete Nachricht', 'Von: Labor Beispiel', 'Betreff: Ursprung', 'Der ursprüngliche Text.'):

@@ -625,6 +625,9 @@ def worte(klar: str) -> set:
 
 # Reiner Text mit diesen Kennungen (oder ganz ohne) hat ein Mensch geschrieben; manche Praxisprogramme setzen keine oder die des Arztbriefs
 TEXT_DIENSTE = ('kim-mail;default', 'arztbrief;vhitg', 'earztbrief;vhitg')
+# Lese- und Empfangsbestätigungen, die nur aus Text bestehen: gehören der Praxissoftware, kein Anliegen
+BESTAETIGUNG = re.compile(r'\s*(?:(?:gelesen|read|zugestellt|delivered)\s*:|'
+                          r'(?:lese|empfangs|eingangs|zustell|zustellungs)best(?:ä|ae|a\u0308)tigung|read receipt|delivery receipt)', re.I)
 
 
 def kim_nur_text(m, dienste: list, aus: dict) -> None:
@@ -634,6 +637,8 @@ def kim_nur_text(m, dienste: list, aus: dict) -> None:
     if len(dienste) > 1 or (dienste and not dienste[0].startswith(TEXT_DIENSTE)) or str(m.get('Auto-Submitted') or 'no').strip().lower() != 'no':
         return
     if email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0] in ('mailer-daemon', 'postmaster'):
+        return
+    if BESTAETIGUNG.match(text(m.get('Subject', ''), 200)):
         return
     klar, gezeigt, luecke = kim_text(m, koepfe=True)
     if luecke or not worte(kim_text(m)[0]):

@@ -138,6 +138,7 @@ Freie KIM-Mails sind Nachrichten, die jemand einfach geschrieben hat, zum Beispi
 
 ## Was kommt wann in T2med an? {#was-wann}
 - **eAU, eEB, Abrechnung, DMP, Labordaten:** beim nächsten Abruf von T2med, wie bisher.
+- **Lese- und Empfangsbestätigungen anderer Praxen:** auch in T2med, nicht im Telefon.
 - **Arztbrief, den Praxisherz übernommen hat:** nicht von selbst. Er kommt in die Akte, wenn jemand in Praxisherz auf [[In die Akte]] klickt.
 - **Arztbrief, den Praxisherz zwei Stunden lang nicht übernommen hat:** Dann bekommt ihn T2med, damit nichts liegen bleibt. Im Posteingang erscheint er nicht mehr. Admins sehen einen Hinweis.
 - **Arztbrief mit ungültiger Signatur, mit Daten für T2med oder mit einem zu großen oder nicht lesbaren Anhang:** Er kommt auch in T2med an. Was sich übernehmen ließ, steht zusätzlich in Praxisherz; der Grund steht am Dokument oder beim Postfach.

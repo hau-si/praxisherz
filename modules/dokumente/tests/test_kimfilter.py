@@ -257,11 +257,12 @@ class Filter(Basis):
         faelle = {'fremd': 'Neuer-Dienst;Lieferung;V9', 'zwei': [BRIEF, EAU], 'quittung': 'Arztbrief;Eingangsbestaetigung;V1.2',
                   'abwesend': 'KIM-Mail;Abwesend;V1.0', 'aehnlich': 'Arztbriefe;VHitG-Versand;V1.2'}
         zu = {'gross': 'ARZTBRIEF;vhitg-versand;V1.2', 'platz': ' Arztbrief ; VHitG-Versand;V1.3', 'falte': 'KIM-Mail;\r\n Default;V1.0'}
-        mehr = [cm.Nachricht('bericht', MAIL, kopf='Content-Type: multipart/report; report-type=delivery-status\r\n'),
+        mehr = [cm.Nachricht('gelesen', None, kopf='Content-Type: multipart/report; report-type=disposition-notification\r\n'),
+                cm.Nachricht('bericht', MAIL, kopf='Content-Type: multipart/report; report-type=delivery-status\r\n'),
                 cm.Nachricht('fehler', BRIEF, kopf='X-KIM-Fehlermeldung: 4009\r\n'),
                 cm.Nachricht('notiz', MAIL, kopf='Auto-Submitted: auto-replied\r\n'), cm.Nachricht('doppelt', BRIEF), cm.Nachricht('doppelt', BRIEF)]
         self.start(*[cm.Nachricht(u, d) for u, d in {**faelle, **zu}.items()], *mehr)
-        self.assertEqual(self.sicht(), [*faelle, 'bericht', 'fehler', 'notiz', 'doppelt', 'doppelt'])
+        self.assertEqual(self.sicht(), [*faelle, 'gelesen', 'bericht', 'fehler', 'notiz', 'doppelt', 'doppelt'])
 
     def test_stand_des_abrufs_geht_vor(self):
         zeigt, haelt = ('dienst', 'leer', 'alt', 'gesehen', 'gross', 'teil', 'fehler', 'defekt'), ('ok', 'warten', 'virus', 'versuch')
