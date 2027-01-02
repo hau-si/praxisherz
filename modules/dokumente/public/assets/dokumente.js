@@ -492,7 +492,7 @@
             if (!document.querySelector('[data-dk-gdt]')) Array.prototype.forEach.call(document.querySelectorAll('[data-dk-gruppe="gdt"]'), function (g) { g.remove(); });
             return;
           }
-          var offen = document.querySelector('.dk-titelfeld, [data-dk-zusfeld]:not([hidden]), .dk-antwort, .dk-frage, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
+          var offen = document.querySelector('.dk-titelfeld, [data-dk-zusfeld]:not([hidden]), .dk-antwort, .ph-antwort:not([hidden]), .dk-frage, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
           if (unruhig || offen) return;
           location.replace(location.pathname + location.search.replace(/([?&])(ok|fehler|s)=[^&]*&?/g, '$1').replace(/[?&]$/, ''));
         }).catch(function () { /* nächster Versuch */ });
@@ -840,7 +840,7 @@
   }
 
   // Eben mitgeteilt: „Rückgängig“ steht oben, das Feld bleibt zu (die Basis klappt nach einer Aktion sonst wieder auf, was offen war)
-  if (/[?&](mt|ka)=\d/.test(location.search)) window.addEventListener('load', function () { Array.prototype.forEach.call(document.querySelectorAll('.dk-mtfeld[open], .dk-kimfeld[open]'), function (d) { d.open = false; }); });
+  if (/[?&]mt=\d/.test(location.search)) window.addEventListener('load', function () { Array.prototype.forEach.call(document.querySelectorAll('.dk-mtfeld[open]'), function (d) { d.open = false; }); });
 
   // Merkblätter: Patient des Tabs oben; ist einer gewählt, klappt „Merkblatt geben“ in seiner Karte gleich auf (dasselbe Bauteil wie in jeder Patientenkarte).
   var mbp = document.querySelector('[data-dk-mbpatient]');

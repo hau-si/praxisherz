@@ -926,7 +926,10 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'absender-nehmen', 'id'
 $setze(['quelle' => 'kim', 'herkunft' => 'post@neuro.example.org', 'absender' => 'Neurologie am Markt', 'abs_ki' => '']);
 $s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
 check(str_contains($s, '<strong>Neurologie am Markt</strong> steht noch nicht im Verzeichnis.') && str_contains($s, 'value="absender-verzeichnis"'), 'unbekannte Einrichtung: ein Knopf');
+check(str_contains($s, '>Als Kontakt anlegen</button>') && str_contains($s, 'data-kim-suche data-name="Neurologie am Markt"'), 'per KIM: als Kontakt anlegen oder im KIM-Verzeichnis nachsehen');
 $setze(['art' => 'sonstiges']);
+check(str_contains(aufruf($dir, "/dokumente/?id=$aid", 'anna'), '>Als Kontakt anlegen</button>'), 'per KIM schreibt nie ein Patient: auch bei „Sonstiges“');
+$setze(['quelle' => 'email']);
 $s = aufruf($dir, "/dokumente/?id=$aid", 'anna');
 check(!str_contains($s, 'steht noch nicht im Verzeichnis') && str_contains($s, 'Als Einrichtung ins Verzeichnis'), 'bei „Sonstiges“ nur unter „Angaben“');
 // „An Arzt“: wer heute fehlt und wer vertritt, nie der Grund

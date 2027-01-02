@@ -39,7 +39,7 @@ class Ansicht {
         dk_modul();
         $v = static fn(string $f): string => '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
         return '<meta name="praxisherz-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
-            . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script><script src="' . dk_h($base) . '/assets/antwort.js' . $v('antwort.js') . '" defer></script>';
+            . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script><script src="' . dk_h($base) . '/assets/antwort.js' . $v('antwort.js') . '" defer></script><script src="' . dk_h($base) . '/assets/schreiben.js' . $v('schreiben.js') . '" defer></script>';
     }
 
     public static function u(string $pfad, array $q = []): string {
@@ -76,6 +76,9 @@ class Ansicht {
         // Eben geschriebene Antwort per KIM (?ka=)
         if (in_array($rel, ['/', '/vidieren'], true) && ($nr = $zahl('ka')) > 0 && ($a = KimAustausch::eine($nr)) !== null && $a['stand'] === 'wartet' && $a['dokument'] !== null && $a['login'] === self::$login && ($rest = $k->rueckRest((int)$a['zeit'])) > 0)
             return '<div class="dk-rueck" data-stelle-neu>' . $k->rueckLeiste($rest, self::u('/aktion'), $felder('kim-antwort-zurueck', $nr, self::u($rel, ['id' => (int)$a['dokument']])), 'Antwort per KIM wird gleich verschickt.') . '</div>';
+        // Eben geschriebene Antwort per E-Mail (?ma=)
+        if (in_array($rel, ['/', '/vidieren'], true) && ($nr = $zahl('ma')) > 0 && ($a = MailAntwort::eine($nr)) !== null && $a['stand'] === 'wartet' && $a['login'] === self::$login && ($rest = $k->rueckRest((int)$a['zeit'])) > 0)
+            return '<div class="dk-rueck" data-stelle-neu>' . $k->rueckLeiste($rest, self::u('/aktion'), $felder('mail-antworten-zurueck', $nr, self::u($rel, ['id' => (int)$a['dokument']])), 'Antwort per E-Mail wird gleich verschickt.') . '</div>';
         if ($rel === '/ausgang' && self::$r['fax'] && ($id = $zahl('id')) > 0) {
             $f = Faxen::eins($id);
             $hier = self::u('/ausgang', ['id' => $id]);
@@ -91,7 +94,7 @@ class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
-        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? MailAnsicht::MELDUNGEN[$ok] ?? AntwortAnsicht::MELDUNGEN[$ok] ?? KimAnsicht::MELDUNGEN[$ok] ?? KimFreiAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? MailAnsicht::MELDUNGEN[$ok] ?? AntwortAnsicht::MELDUNGEN[$ok] ?? KimAnsicht::MELDUNGEN[$ok] ?? AntwortFeld::MELDUNGEN[$ok] ?? KimFreiAnsicht::MELDUNGEN[$ok] ?? null) : null;
         if ($text === null) return '';
         // Rund ums Faxen steht das Ergebnis schon am Dokument: Die Meldung bleibt oben (core.js rückt nur p.notice zum Knopf und springt dorthin)
         if (isset(AntwortAnsicht::MELDUNGEN[$ok]) && $ok !== 'bausteine') return '<div class="notice" role="status">' . dk_h($text) . '</div>';
@@ -135,6 +138,8 @@ class Ansicht {
 
     /** Wird das gewählte Fax gerade beantwortet (AntwortAnsicht)? */
     protected static bool $antwort = false;
+    /** Weg, mit dem das Schreibfeld beim Laden offen ist (?antwort=kim|mail|telefon; '' = zu). */
+    protected static string $antwortWeg = '';
 
     // ---- Posteingang und „Zu vidieren“ ---------------------------------------------------------------------------
     public const BEREICHE = ['offen' => 'Offen', 'frist' => 'Fristen', 'spaeter' => 'Später', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
@@ -246,6 +251,8 @@ class Ansicht {
 
         self::$antwort = $gewaehlt && ($q['antwort'] ?? '') === '1' && AntwortAnsicht::darfAntworten($d);
         if (self::$antwort) self::$zurueck = self::u($route, $param(['id' => (int)$d['id'], 'antwort' => '1']));
+        self::$antwortWeg = $gewaehlt && in_array($q['antwort'] ?? '', ['kim', 'mail', 'telefon'], true) ? $q['antwort'] : '';
+        if ($gewaehlt && $d['quelle'] !== 'mail') try { MailAntwort::abgleichen($k, (int)$d['id']); } catch (\Throwable) { /* der Dienst holt es nach */ }
 
         // Der Patient des gewählten Dokuments ist der Kopf der Seite (pk-platz, in jedem Modul an derselben Stelle), darunter Liste und Dokument
         $kopf = $d === null ? self::leereKarte('Kein Dokument gewählt', $liste ? 'Links ein Dokument wählen.' : '') : '<div class="pk-platz dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>';
@@ -304,7 +311,7 @@ class Ansicht {
             return $o . '<section class="card dk-leer dk-arbeit"><h2>So kommt Post hierher</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
                 . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.' . (self::$r['admin'] ? ' <a href="' . dk_h(self::u('/einstellungen')) . '#eingaenge">Eingänge einrichten</a>' : '') . '</p></section></div></main>';
         }
-        return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus)) . '</div></div></main>';
+        return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus) . AntwortFeld::schreibfeld($d, $k)) . '</div></div></main>';
     }
 
     /** Gruppe einer Zeile unter „Offen“, wie in Dokumente::liste sortiert: oben (dringend, Wiedervorlage fällig, Frist nah, nicht in T2med angekommen) | arzt (mit Auftrag zurück) | rest | gdt (geht gerade an T2med). */
@@ -740,7 +747,7 @@ class Ansicht {
                 . dk_h(Dokumente::titel($gleich)) . '</a></span>'
                 . ($mfa && $status !== 'neu' ? self::form('papierkorb', $id, '<button class="button secondary small mit-icon" data-loeschen="' . self::papierkorbFrage($d, 'Dieses in den Papierkorb?') . '">' . self::ico('loeschen') . 'In den Papierkorb</button>', 'inline') : '') . '</div>';
         }
-        $o .= self::nachrichtZeile($d) . Uebergabe::hinweis($d) . self::listeAndersWo($d) . FristAnsicht::kasten($d) . AntwortAnsicht::faxHinweise($d) . KimAnsicht::stand($d) . KimFreiAnsicht::stand($d) . MitteilenAnsicht::stand($d, dk_modul());
+        $o .= self::nachrichtZeile($d) . Uebergabe::hinweis($d) . self::listeAndersWo($d) . FristAnsicht::kasten($d) . AntwortAnsicht::faxHinweise($d) . KimAnsicht::stand($d) . AntwortFeld::mailStand($d) . KimFreiAnsicht::stand($d) . MitteilenAnsicht::stand($d, dk_modul());
         if (($u = Akte::unklar($d)) !== null && !$u['frisch'] && in_array($status, ['offen', 'vidiert'], true)) $o .= '<div class="dk-hin dk-unklar" role="alert">' . self::ico('warnung') . '<span><strong>' . \PraxisherzMarke::FRAGE . '</strong> Gemeint ist: ' . ($u['teil'] === 'eintrag_ok' ? 'der Eintrag' : 'das Dokument') . '. ' . dk_h($d['fehler'] !== '' ? $d['fehler'] : Akte::DOK_UNKLAR)
             . (self::$r['eingang'] ? '</span>' . self::form('akte-steht', $id, '<button class="button secondary small mit-icon">' . self::ico('haken') . \PraxisherzMarke::JA . '</button>', 'inline') : '</span>') . '</div>';
         elseif ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Das Dokument kam nicht in T2med an: ' . dk_h($d['fehler']) . ($status !== 'papierkorb' && !(int)$d['abgelegt'] ? ' Bitte noch einmal „In die Akte“ drücken.' : '') . '</p>';
@@ -777,11 +784,13 @@ class Ansicht {
             return '<div class="dk-absender">' . self::ico('adressbuch') . '<span>' . ($v['woher'] === 'verzeichnis' ? 'Absender laut Verzeichnis: ' : 'Absender wie beim letzten Mal: ') . '<strong>' . dk_h($v['absender']) . '</strong></span>'
                 . self::form('absender-nehmen', $id, '<input type="hidden" name="absender" value="' . dk_h($v['absender']) . '"><button class="small secondary">Übernehmen</button>', 'inline') . '</div>';
         }
-        $stand = isset(Wissen::SYMBOL[$d['art']]) ? Wissen::neuerAbsender($d) : 'nein';
+        $kim = $d['quelle'] === 'kim';           // per KIM schreibt nie ein Patient: auch ohne typischen Brief anbieten
+        $stand = $kim || isset(Wissen::SYMBOL[$d['art']]) ? Wissen::neuerAbsender($d) : 'nein';
         if ($stand === 'gemeldet') return '<div class="dk-absender">' . self::ico('haken') . '<span><strong>' . dk_h((string)$d['absender']) . '</strong> wird ins Verzeichnis eingetragen.</span></div>';
         if ($stand !== '') return '';
         return '<div class="dk-absender">' . self::ico('adressbuch') . '<span><strong>' . dk_h((string)$d['absender']) . '</strong> steht noch nicht im Verzeichnis.<small>' . dk_h(self::absenderAdresse($d)) . '</small></span>'
-            . self::form('absender-verzeichnis', $id, '<button class="small secondary" title="Legt die Einrichtung mit dieser Nummer oder Adresse an. Beim nächsten Mal erkennt Praxisherz sie daran.">Ins Verzeichnis</button>', 'inline') . '</div>';
+            . self::form('absender-verzeichnis', $id, '<button class="small secondary" title="Legt die Einrichtung mit dieser Nummer oder Adresse an. Beim nächsten Mal erkennt Praxisherz sie daran.">' . ($kim ? 'Als Kontakt anlegen' : 'Ins Verzeichnis') . '</button>', 'inline')
+            . ($kim ? AntwortFeld::sucheKnopf('Im KIM-Verzeichnis nachsehen', ['name' => (string)$d['absender'], 'kim' => self::absenderAdresse($d)]) : '') . '</div>';
     }
 
     /** Faxnummer oder Adresse, mit der ein neuer Absender ins Verzeichnis kommt: sichtbar, damit niemand einen Faxdienst als Klinik einträgt. */
@@ -873,7 +882,7 @@ class Ansicht {
         $istMail = $d['quelle'] === 'mail';
         $pdf = '<a href="' . dk_h(self::u('/datei/' . $id)) . '" title="' . dk_h(Dokumente::dateiname($d)) . '">' . self::ico('herunter') . 'Als PDF herunterladen</a>';
         if ($stellen) $pdf = '<button type="button" data-dk-stellen aria-pressed="true" title="Gelb = Patient, blau = Datum des Schreibens, grün = Diagnose und Medikation">' . self::ico('suche') . '<span data-dk-stellentext>Fundstellen ausblenden</span></button>' . $pdf;
-        $antworten = AntwortAnsicht::knopf($d) . KimAnsicht::knopf($d, $k);          // am Fax beides, wenn der Absender im Verzeichnis eine KIM-Adresse hat
+        $antworten = AntwortFeld::knopf($d, $k);          // ein Knopf für alle Wege zum Absender
         $senden = AntwortAnsicht::senden($d);
         $technik = array_filter([$pdf, self::verlaufZeile($d)]);
         // Im Menü „Mehr“: was Angaben braucht, klappt an Ort und Stelle auf

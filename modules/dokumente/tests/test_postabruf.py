@@ -786,12 +786,15 @@ class Abruf(unittest.TestCase):
         pdf = os.path.join(self.ordner, 'brief.pdf')
         with open(pdf, 'wb') as f:
             f.write(PDF)
+        zwei = os.path.join(self.ordner, 'zwei.pdf')
+        with open(zwei, 'wb') as f:
+            f.write(PDF + b'\n% zwei')
         box: dict = {}
         port = self.starten(Smtp, box)
         nutzer = 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1'
         a = {'modus': 'senden', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '', 'nutzer': nutzer, 'passwort': 'geheim-nur-im-test',
              'von': 'praxis@beispiel.kim.telematik', 'an': 'heim@anbieter.kim.telematik', 'betreff': 'Dokument von Praxis Beispiel', 'text': 'Guten Tag,\n\nanbei ein Dokument.',
-             'datei': pdf, 'datei_name': 'Dokument.pdf', 'dienst': 'KIM-Mail;Default;V1.0'}
+             'dateien': [{'datei': pdf, 'name': 'Dokument.pdf'}, {'datei': zwei, 'name': 'Plan für Müller'}], 'dienst': 'KIM-Mail;Default;V1.0'}
         r = self.rufen(a)
         self.assertTrue(r['ok'], r)
         self.assertRegex(r['kennung'], r'^<[^@>]+@beispiel\.kim\.telematik>$')
@@ -802,8 +805,8 @@ class Abruf(unittest.TestCase):
         self.assertEqual(m['X-KIM-Dienstkennung'], 'KIM-Mail;Default;V1.0')
         self.assertEqual(m['Subject'], 'Dokument von Praxis Beispiel')
         anhang = [t for t in m.iter_attachments()]
-        self.assertEqual([(t.get_content_type(), t.get_filename()) for t in anhang], [('application/pdf', 'Dokument.pdf')])
-        self.assertEqual(anhang[0].get_content(), PDF)
+        self.assertEqual([(t.get_content_type(), t.get_filename()) for t in anhang], [('application/pdf', 'Dokument.pdf'), ('application/pdf', 'Plan_f_r_M_ller.pdf')])
+        self.assertEqual([t.get_content() for t in anhang], [PDF, PDF + b'\n% zwei'])
         self.assertIn('anbei ein Dokument', m.get_body(('plain',)).get_content())
         # Ablehnungen kommen als verständliche Meldung zurück
         box['ablehnen'] = 'empfaenger'
@@ -812,6 +815,14 @@ class Abruf(unittest.TestCase):
         self.assertIn('Anmeldung zum Senden', self.rufen(a)['fehler'])
         box['ablehnen'] = ''
         self.assertIn('unvollständig', self.rufen({**a, 'an': 'keine adresse'})['fehler'])
+        zahl = box['zahl']
+        self.assertIn('unvollständig', self.rufen({**a, 'dateien': a['dateien'] * 3})['fehler'])          # mehr als fünf
+        with open(zwei, 'wb') as f:
+            f.write(b'%PDF-' + b'x' * (11 * 1024 * 1024))
+        self.assertIn('alle Anhänge zusammen', self.rufen({**a, 'dateien': [a['dateien'][0], a['dateien'][1]]})['fehler'])
+        os.unlink(zwei)
+        self.assertIn('nicht lesen', self.rufen(a)['fehler'])
+        self.assertEqual(box['zahl'], zahl)
         with open(pdf, 'wb') as f:
             f.write(b'kein pdf')
         self.assertIn('keine PDF-Datei', self.rufen(a)['fehler'])
@@ -824,7 +835,7 @@ class Abruf(unittest.TestCase):
         lang = '<' + 'a' * 120 + '@beispiel.kim.telematik>'
         a = {'modus': 'senden', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '',
              'nutzer': 'x', 'passwort': 'geheim-nur-im-test', 'von': 'praxis@beispiel.kim.telematik',
-             'an': 'heim@anbieter.kim.telematik', 'betreff': 'Re: Rückfrage', 'text': 'Guten Tag,\n\nja, bitte.\n.\nGrüße', 'datei': '', 'dienst': 'KIM-Mail;Default;V1.0',
+             'an': 'heim@anbieter.kim.telematik', 'betreff': 'Re: Rückfrage', 'text': 'Guten Tag,\n\nja, bitte.\n.\nGrüße', 'dateien': [], 'dienst': 'KIM-Mail;Default;V1.0',
              'antwort_auf': lang, 'bezuege': '<erste@x.example> unfug <zweite@x.example>\r\nBcc: boese@example.org', 'kennung': '<eigene@beispiel.kim.telematik>'}
         r = self.rufen(a)
         self.assertEqual((r['ok'], r['kennung']), (True, '<eigene@beispiel.kim.telematik>'), r)

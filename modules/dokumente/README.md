@@ -30,7 +30,10 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Titel mit einem Klick ändern:** Der große Titel über dem Dokument lässt sich anklicken und umschreiben (Enter speichert, Esc bricht ab).
   Ein eigener Titel bleibt, auch wenn KI, Regeln oder Benennung etwas anderes vorschlagen, und steht so in der Akte; der Dateiname bleibt.
   Darunter „In die Akte“, „An Arzt“, „Erledigt“, rechts „Aufgabe“ und „Mehr“ mit allem Seltenen.
-- **Auf ein Fax antworten:** „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst im größten leeren Bereich (verschieben und Größe
+- **Dem Absender antworten:** Ein Knopf „Antworten“ für KIM, Fax, E-Mail und Anrufen (`AntwortFeld`, `schreiben.js`). Gezeigt wird nur, was im Verzeichnis steht und eingerichtet ist; vorgewählt ist der
+  „Standardweg für Antworten“, sonst E-Mail bei E-Mails und KIM vor Fax. Beim Wechseln bleibt der Text stehen. Per KIM gehen das Fax oder Dokument selbst (abwählbar) und bis zu fünf PDF-Dateien mit, zusammen
+  höchstens 10 MB; per E-Mail nur Text mit neutralem Betreff. „Senden und erledigt“ legt das Dokument weg.
+- **Auf ein Fax antworten:** Ist Fax vorgewählt (sonst oben im Schreibfeld „Fax“), öffnet „Antworten“ ein Textfeld direkt auf dem Fax, von selbst im größten leeren Bereich (verschieben und Größe
   ändern mit Maus, Finger oder Pfeiltasten). Praxis, Datum und Name stehen automatisch darunter; reicht der Platz nicht, kommt die Antwort auf
   eine eigene Seite davor. Textbausteine (Praxis → Texte und Signatur, Weg „Fax“) und bis zu drei Vorschläge der KI füllen nur das Feld, gesendet
   wird nie von selbst. Fehlende Angaben stehen als „…“ im Text; solange eines da ist, lässt sich das Fax nicht senden. „Zurückfaxen“ geht an
@@ -173,7 +176,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    „Rückgängig“ nimmt alle zurück, „Nur dieses Dokument“ trennt einen Anhang ab. Nach dem Ändern der Adresse des Clientmoduls bleibt beim selben KIM-Konto gemerkt, was schon übernommen oder gesperrt ist.
    Der Text der Nachricht steht an jedem ihrer Dokumente und wird von der Suche gefunden. **Textnachrichten:** Eine KIM-Nachricht, die ein Mensch nur als Text geschrieben hat, erscheint als Anliegen im Modul Telefon, auch ohne KIM-Dienstkennung (abschaltbar am Postfach:
    „Textnachrichten als Anliegen ins Telefon“); ohne das Modul, oder solange es nichts abholt, bleibt sie im KIM-Postfach. Ist das Senden eingerichtet, steht an Dokumenten aus KIM der Knopf „Antworten“ (Recht `fax`): Die Antwort geht
-   per KIM an den Absender. Auch auf ein **Fax** lässt sich per KIM antworten, wenn die Faxnummer des Absenders im Verzeichnis bei einem Eintrag mit KIM-Adresse steht; das Fax geht als PDF mit. Ist ungeklärt, ob sie hinausging, fragt Praxisherz und sendet nie von selbst noch einmal. Kommt dieselbe PDF noch einmal und liegt sie im Papierkorb, holt Praxisherz sie zurück. Abruf und Senden laufen je KIM-Konto nie zugleich.
+   per KIM an den Absender. Auch auf ein **Fax** oder eine E-Mail lässt sich per KIM antworten, wenn der Absender im Verzeichnis mit dieser Nummer oder Adresse und einer KIM-Adresse steht; das Dokument geht als PDF mit. Ist ungeklärt, ob sie hinausging, fragt Praxisherz und sendet nie von selbst noch einmal. Kommt dieselbe PDF noch einmal und liegt sie im Papierkorb, holt Praxisherz sie zurück. Abruf und Senden laufen je KIM-Konto nie zugleich.
    **KIM-Filter für T2med** (freiwillig, ab Werk aus): T2med ruft KIM dann über den Praxisherz-Server ab (Port 11995, Senden über 11465; in T2med immer beides zusammen umstellen) und sieht Arztbriefe nicht mehr, die
    Praxisherz übernimmt; eAU, eEB, Abrechnung, DMP und Labordaten kommen unverändert an. Freie KIM-Mails mit Anhang können in der Stufe „Arztbriefe nur an Praxisherz“ weiter in beiden Programmen ankommen.
    Hat die Praxis die Firewall selbst eingestellt, öffnet ein Update die Ports nicht: unter Einrichtung → Sicherheit → Firewall anhaken, laden und bestätigen. Eingeschaltet wird der KIM-Filter unter Einrichtung → Verbindungen → KIM → „KIM-Filter für T2med“, zuerst auf „Nur durchreichen zum Testen“.
@@ -183,7 +186,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Verzeichnis → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst dort auf „Testnachricht an mich selbst“ klicken.
-   Nur Text ohne Dokument: im Ausgang der Stift „KIM-Nachricht schreiben“. Neue KIM-Adressen lassen sich beim Senden mit Namen ins Verzeichnis aufnehmen.
+   Neue Nachricht: im Ausgang der Knopf „KIM-Nachricht“, mit oder ohne PDF-Dateien. „Senden“ am Dokument geht ebenfalls per KIM. Neue KIM-Adressen lassen sich beim Senden mit Namen ins Verzeichnis aufnehmen.
    Kommt eine Nachricht als unzustellbar zurück, steht sie im Ausgang wieder unter „Offen“, rot und mit Grund.
 5. Für Fax: Dokumente → Einstellungen → Faxdrucker und Ordner (Faxdrucker anlegen), danach Einrichtung → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Einrichtung → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.

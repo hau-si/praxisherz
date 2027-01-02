@@ -26,6 +26,8 @@ final class PatientenSeite {
     public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false, private bool $geri = false, private ?\Closure $entfernung = null) {}
     /** Abgleich aus der T2med-Sicherung (VerzeichnisAbgleich): '' = aus, 'an' = mit Bestätigung, 'nachts' = von selbst */
     public string $abgleich = '';
+    /** Adresse der neuen KIM-Nachricht im Modul Dokumente („…&an=“), '' = Modul fehlt oder die Person darf dort nichts senden */
+    public string $kimNachricht = '';
 
     /** $ueber = überfällige Punkte der Listen „Für den nächsten Kontakt“; ohne solche fehlt der Reiter. */
     public static function werkzeuge(string $ansicht, string $art, int $ueber = 0): string {
@@ -98,7 +100,7 @@ final class PatientenSeite {
         $o .= '<div class="vz' . ($d['eintrag'] !== null || $d['neu'] ? ' vz-auf' : '') . '">';
         $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
             . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
-            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Nummer suchen' : 'Patient suchen') . '" title="' . ($art === 'fest' ? 'Name, Bereich oder Nummer' : 'Name, Geburtsdatum, Patientennummer oder Telefonnummer') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer suchen' : 'Patient suchen') . '"></form>';
+            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name, Arzt, Fach, Nummer' : 'Patient suchen') . '" title="' . ($art === 'fest' ? 'Name, Art, Fachrichtung, Arzt, Bereich oder Nummer' : 'Name, Geburtsdatum, Patientennummer oder Telefonnummer') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer suchen' : 'Patient suchen') . '"></form>';
         if ($art === 'patient') {
             $z = $d['zahlen'];
             $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
@@ -109,6 +111,7 @@ final class PatientenSeite {
             foreach ($d['gruppen'] as $g => $n) $o .= '<a class="vg-chip' . ($d['gruppe'] === (string)$g ? ' on' : '') . '" href="' . self::PFAD . '?' . V::h(http_build_query(['art' => 'fest', 'gruppe' => (string)$g])) . '">' . V::h((string)$g) . ' ' . (int)$n . '</a>';
             $o .= '</div>';
         }
+        if ($art === 'fest') $o .= '<div class="vz-kimneu">' . self::kimKnopf('Aus dem KIM-Verzeichnis anlegen', ['name' => $d['liste'] ? '' : $d['q']], ' data-kim-oeffnen') . '</div>';
         $o .= '<div class="vz-zeilen">';
         $gewaehlt = (int)($d['eintrag']['rid'] ?? 0);
         $bGewaehlt = (int)($d['bereich'] ?? 0);
@@ -130,7 +133,7 @@ final class PatientenSeite {
             if ($art === 'patient' && $d['filter'] === 'heim' && ($h = Verzeichnis::heimVon($z))) $unter = implode(' · ', array_filter([$unter, $h['text']]));
             $o .= '<a class="vz-zeile' . ($an ? ' an' : '') . '" href="' . ($art === 'fest' ? self::adresse($d, ['id' => (int)$z['rid']]) : V::h(self::uebersichtAdresse((int)$z['rid']))) . '"' . ($an ? ' aria-current="true"' : '') . '>'
                 . '<span class="vz-z1"><strong>' . ($art === 'fest' ? self::symbol((string)($z['symbol'] ?? '')) : '') . V::h(Verzeichnis::name($z)) . '</strong>'
-                . ($art === 'fest' && ($z['kurz'] ?? '') !== '' ? '<small>' . V::h((string)$z['kurz']) . '</small>' : '') . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
+                . ($art === 'fest' && ($z['fach'] ?? '') !== '' && $z['symbol'] === 'arztpraxis' ? '<small>' . V::h((string)$z['fach']) . '</small>' : '') . ($art === 'fest' && ($z['kurz'] ?? '') !== '' ? '<small>' . V::h((string)$z['kurz']) . '</small>' : '') . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
                 . '<span class="vz-z2"><small>' . V::h($unter) . '</small><span class="vz-marken">' . $marken . '</span></span></a>';
             // Bereiche der Einrichtung (Wahl des Nutzers 19.12.2026: Entwurf C): eingerückt darunter, jeder mit eigenen Nummern
             foreach ($bereiche[(int)$z['rid']] ?? [] as $b) {
@@ -257,7 +260,19 @@ final class PatientenSeite {
         return implode(' · ', array_filter([(string)$b['telefon'], $b['fax'] !== '' ? 'Fax ' . $b['fax'] : '', $b['email'] !== '' ? 'E-Mail' : '', $b['kim'] !== '' ? 'KIM' : '']));
     }
 
-    /** Auswahl des Symbols: kleine Knöpfe; $ziffern = auch die Zeichen für Stockwerke. */
+    /** Art eines festen Eintrags, mit Text. Nur bei der Arztpraxis erscheinen Fachrichtung und Ärzte (core.css); was dort steht, bleibt beim Wechsel der Art erhalten. */
+    private static function artWahl(string $an, string $fach, string $aerzte): string {
+        $o = '<fieldset class="vz-symwahl vz-artwahl"><legend>Art</legend>';
+        foreach (array_slice(Verzeichnis::SYMBOLE, 1, null, true) + ['' => 'Andere'] as $s => $text) $o .= '<label><input type="radio" name="symbol" value="' . V::h($s) . '"' . ($s === $an ? ' checked' : '') . '><span>' . ($s === '' ? '' : V::icon($s)) . V::h($text) . '</span></label>';
+        $liste = '';
+        foreach (Verzeichnis::FACH as $f) $liste .= '<option value="' . V::h($f) . '">';
+        return $o . '</fieldset><div class="vz-arzt"><input type="hidden" name="vorher_fach" value="' . V::h($fach) . '"><input type="hidden" name="vorher_aerzte" value="' . V::h($aerzte) . '">'
+            . '<label>Fachrichtung<input type="text" name="fach" maxlength="80" list="vz-fach" value="' . V::h($fach) . '" placeholder="z. B. Kardiologie"></label><datalist id="vz-fach">' . $liste . '</datalist>'
+            . '<label>Ärztinnen und Ärzte ' . V::hilfe('Je Zeile ein Name, auf Wunsch mit Fachrichtung nach einem Komma. Die Suche findet die Praxis auch über diese Namen. Hat jemand eine eigene Nummer oder KIM-Adresse, legen Sie dafür mit dem „+“ oben einen Bereich an.')
+            . '<textarea name="aerzte" rows="' . max(3, min(10, substr_count($aerzte, "\n") + 2)) . '" maxlength="4000" placeholder="Dr. med. Erika Beispiel, Kardiologie&#10;Dr. med. Max Muster">' . V::h($aerzte) . '</textarea></label></div>';
+    }
+
+    /** Auswahl des Symbols eines Bereichs: kleine Knöpfe; $ziffern = auch die Zeichen für Stockwerke. */
     private static function symbolWahl(string $an, bool $ziffern): string {
         $o = '<fieldset class="vz-symwahl"><legend>Symbol</legend>';
         foreach (Verzeichnis::SYMBOLE as $s => $text) {
@@ -267,18 +282,54 @@ final class PatientenSeite {
         return $o . '</fieldset>';
     }
 
+    /**
+     * Knopf zur Suche im KIM-Verzeichnis (core.js, docs/MODUL-SCHNITTSTELLE.md „KIM-Verzeichnis“); core.js zeigt ihn nur, wenn die Suche eingerichtet ist.
+     * @param array<string, string|int> $d data-… @param string $mehr weitere Attribute
+     */
+    private static function kimKnopf(string $text, array $d, string $mehr = ''): string {
+        $o = '<button type="button" class="secondary mit-icon" data-kim-suche' . $mehr;
+        foreach ($d as $k => $w) if ((string)$w !== '') $o .= ' data-' . $k . '="' . V::h((string)$w) . '"';
+        return $o . ' hidden>' . V::icon('suche') . '<span>' . $text . '</span></button>';
+    }
+
+    /** Name und Ort eines Eintrags für die Suche; der Ort kommt aus der letzten Zeile der Anschrift („12345 Musterstadt“). */
+    private static function kimOrt(string $anschrift): array {
+        return preg_match('/(?:^|\n|,)\s*\d{5}\s+([^\n,]+)\s*$/u', $anschrift, $m) ? ['ort' => trim($m[1])] : [];
+    }
+
+    /** „KIM-Nachricht“: öffnet in Dokumente eine neue Nachricht; in der Adresse stehen nur Kennungen. */
+    private function kimSchreiben(int $rid, array $weg): string {
+        return $this->kimNachricht === '' || empty($weg['bid']) ? ''
+            : '<a class="button secondary mit-icon" data-kim-schreiben' . ((string)$weg['kim'] === '' ? ' hidden' : '') . ' href="' . V::h($this->kimNachricht . $rid . '-' . (int)$weg['bid']) . '">' . V::icon('senden') . 'KIM-Nachricht</a>';
+    }
+
     /** Vier Felder Telefon, Fax, E-Mail, KIM (bei der Einrichtung heißt das E-Mail-Feld email_fest, damit es sich nicht mit Patienten mischt). */
-    private static function wegeFelder(array $w, bool $bereich): string {
+    private static function wegeFelder(array $w, bool $bereich, array $suche = []): string {
+        $kim = (string)($w['kim'] ?? '');
         return '<div class="vz-zwei">' . V::input('telefon', 'Telefon', 'tel', (string)($w['telefon'] ?? ''), 'maxlength="40" placeholder="030 1234560"')
             . V::input('fax', 'Fax', 'tel', (string)($w['fax'] ?? ''), 'maxlength="40" placeholder="030 1234569"')
             . V::input($bereich ? 'email' : 'email_fest', 'E-Mail', 'email', (string)($w['email'] ?? ''), 'maxlength="120"')
-            . '<label>KIM-Adresse' . V::hilfe('Adresse im sicheren Netz der Praxen und Kliniken (Kommunikation im Medizinwesen). Steht meist auf dem Briefkopf oder im Verzeichnis Ihres KIM-Anbieters.')
-            . '<input type="email" name="kim" maxlength="120" value="' . V::h((string)($w['kim'] ?? '')) . '"></label></div>';
+            . '<div class="vz-kim"><input type="hidden" name="vorher_kim" value="' . V::h($kim) . '"><label>KIM-Adresse' . V::hilfe('Adresse im sicheren Netz der Praxen und Kliniken (Kommunikation im Medizinwesen). Steht meist auf dem Briefkopf oder im Verzeichnis Ihres KIM-Anbieters.')
+            . '<input type="email" name="kim" maxlength="120" value="' . V::h($kim) . '"></label>'
+            . self::kimKnopf($kim === '' ? 'KIM-Adresse suchen' : 'Abgleichen', $suche + ['kim' => $kim], isset($suche['rid']) ? '' : ' data-kim-fuellen') . '</div></div>';
+    }
+
+    /** Standardweg für Antworten an einen festen Eintrag (gilt auch für seine Bereiche). */
+    private static function antwortweg(string $an): string {
+        $felder = ['kim' => ['kim', 'keine KIM-Adresse'], 'fax' => ['fax', 'keine Faxnummer'], 'mail' => ['email_fest', 'keine E-Mail-Adresse'], 'telefon' => ['telefon', 'keine Telefonnummer']];
+        return '<div class="vz-antwortweg"><input type="hidden" name="vorher_antwortweg" value="' . V::h($an) . '"><h4>Antworten am liebsten per ' . V::hilfe('Dieser Weg ist beim Antworten in Dokumente und Telefon vorgewählt. „Automatisch“ nimmt KIM, wenn eine Adresse da ist, sonst Fax. Fehlt die Angabe zum gewählten Weg, gilt ebenfalls „Automatisch“.') . '</h4>'
+            . self::seg('antwortweg', Verzeichnis::ANTWORTWEG['fest'], $an) . self::wegFehlt($felder) . '</div>';
+    }
+
+    /** Zeile unter der Auswahl: Für den gewählten Weg fehlt hier die Angabe (core.js vergleicht mit den Feldern des Formulars). @param array<string, array{string, string}> $felder Weg → [Felder, was fehlt] */
+    private static function wegFehlt(array $felder): string {
+        return '<small class="vz-weg-fehlt" data-weg-felder="' . V::h((string)json_encode($felder, JSON_UNESCAPED_UNICODE)) . '" role="status" hidden></small>';
     }
 
     private function fest(?array $e, array $d): string {
+        $suche = ($e ? ['rid' => (int)$e['rid'], 'bid' => (int)($e['wege']['bid'] ?? 0), 'name' => (string)$e['nachname']] : []) + self::kimOrt((string)($e['anschrift'] ?? ''));
         $o = '<section class="card"><div class="kartenkopf"><h2>' . ($e ? self::symbol((string)$e['symbol']) : '') . V::h($e ? Verzeichnis::name($e) : 'Neuer Eintrag') . '</h2>'
-            . ($e ? '<a class="ib haupt" href="' . self::adresse($d, ['id' => (int)$e['rid'], 'bneu' => 1]) . '" title="Bereich hinzufügen (z. B. Wohnbereich, Station, Stockwerk)" aria-label="Bereich hinzufügen">' . V::icon('plus') . '</a>' : '') . '</div>';
+            . ($e ? $this->kimSchreiben((int)$e['rid'], $e['wege']) . '<a class="ib haupt" href="' . self::adresse($d, ['id' => (int)$e['rid'], 'bneu' => 1]) . '" title="Bereich hinzufügen (z. B. Wohnbereich, Station, Stockwerk)" aria-label="Bereich hinzufügen">' . V::icon('plus') . '</a>' : '') . '</div>';
         $gruppen = '';
         foreach (array_keys($d['gruppen']) as $g) $gruppen .= '<option value="' . V::h((string)$g) . '">';
         $o .= $this->form('speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '"><div class="vz-zwei">'
@@ -286,8 +337,8 @@ final class PatientenSeite {
             . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung von Dokumenten, z. B. „SH Beispiel“. Kommt ein Fax von einer Nummer dieses Eintrags, steht der Kurzname im Namen des Dokuments – bei einem Bereich mit dessen Kurznamen dahinter.')
             . '<input type="text" name="kurz" maxlength="40" value="' . V::h((string)($e['kurz'] ?? '')) . '" placeholder="z. B. SH Beispiel"></label>'
             . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Pflegeheim"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
-            . self::symbolWahl((string)($e['symbol'] ?? ($d['vor']['symbol'] ?? '')), false)
-            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . self::anschriftFeld((string)($e['anschrift'] ?? '')) . ($ent = $e && ($e['symbol'] === 'pflegeheim' || Verzeichnis::bewohner((int)$e['rid'])) ? $this->entfernung($e, (string)$e['anschrift']) : '') . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . self::artWahl((string)($e['symbol'] ?? ($d['vor']['symbol'] ?? '')), (string)($e['fach'] ?? ''), (string)($e['aerzte'] ?? ''))
+            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false, $suche) . self::antwortweg((string)($e['antwortweg'] ?? '')) . self::anschriftFeld((string)($e['anschrift'] ?? '')) . ($ent = $e && ($e['symbol'] === 'pflegeheim' || Verzeichnis::bewohner((int)$e['rid'])) ? $this->entfernung($e, (string)$e['anschrift']) : '') . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">Speichern</button>', '', 'vz-form') . (str_contains($ent, 'ent-form') ? EntfernungSeite::formular($this->csrf, 'r' . (int)$e['rid']) : '');
         if ($e && !$e['bereiche']) $o .= '<p class="muted small">Mehrere Wohnbereiche, Stationen oder Stockwerke mit eigenen Nummern? Mit dem „+“ oben einen Bereich hinzufügen.</p>';
         return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>' . ($e ? ($e['symbol'] === 'pflegeheim' || Verzeichnis::bewohner((int)$e['rid']) ? $this->daten()->heim($e) : '') . $this->bewohner($e) : '');
@@ -357,14 +408,14 @@ final class PatientenSeite {
         foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $b = $x;
         $zurueck = self::adresse($d, ['id' => (int)$e['rid']]);
         $o = '<section class="card"><div class="kartenkopf"><h2>' . ($b ? self::symbol((string)$b['symbol']) . V::h((string)$b['name']) : 'Neuer Bereich') . '</h2>'
-            . '<a class="vz-gehoert" href="' . $zurueck . '">gehört zu: ' . V::h(Verzeichnis::name($e)) . '</a></div>';
+            . ($b ? $this->kimSchreiben((int)$e['rid'], $b) : '') . '<a class="vz-gehoert" href="' . $zurueck . '">gehört zu: ' . V::h(Verzeichnis::name($e)) . '</a></div>';
         if ($bid > 0 && !$b) return $o . '<p class="muted">Diesen Bereich gibt es nicht mehr.</p></section>';
         $o .= $this->form('bereich-speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)($b['bid'] ?? 0) . '"><div class="vz-zwei">'
             . V::input('name', 'Bereich', 'text', (string)($b['name'] ?? ''), 'maxlength="60" required placeholder="z. B. Wohnbereich 1"')
             . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung, z. B. „WB 1“. Sie steht hinter dem Kurznamen der Einrichtung: „' . Verzeichnis::benennung($e) . ' WB 1“.')
             . '<input type="text" name="kurz" maxlength="30" value="' . V::h((string)($b['kurz'] ?? '')) . '" placeholder="z. B. WB 1"></label></div>'
             . self::symbolWahl((string)($b['symbol'] ?? ''), true) . $this->daten()->bereich($b)
-            . self::wegeFelder($b ?? [], true) . V::input('notiz', 'Bemerkung', 'text', (string)($b['notiz'] ?? ''), 'maxlength="200"')
+            . self::wegeFelder($b ?? [], true, ($b ? ['rid' => (int)$e['rid'], 'bid' => (int)$b['bid']] : []) + ['name' => (string)$e['nachname']] + self::kimOrt((string)$e['anschrift'])) . V::input('notiz', 'Bemerkung', 'text', (string)($b['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">' . ($b ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . $zurueck . '">Abbrechen</a>', '', 'vz-form');
         if ($b) $o .= '<div class="vz-reihe">' . $this->form('bereich-loeschen', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)$b['bid'] . '">'
             . '<button class="ib rot" title="Bereich löschen" aria-label="Bereich löschen" data-loeschen="Bereich löschen?">' . V::icon('loeschen') . '</button>', '', 'inline') . '</div>';
@@ -480,12 +531,15 @@ final class PatientenSeite {
         $feld = static fn(string $f): string => (string)($e[$f] ?? '');
         $zeile = static fn(string $name, string $mitte, string $rechts = '', string $klasse = ''): string => '<div class="vz-einw' . $klasse . '"><h4>' . $name . '</h4><div>' . $mitte . '</div><div class="vz-reihe">' . $rechts . '</div></div>';
         $vorher = '';
-        foreach (['rechnung', 'dokumente', 'passwort'] as $f) $vorher .= '<input type="hidden" name="vorher_' . $f . '" value="' . V::h($feld($f)) . '"' . $attr . '>';
+        foreach (['rechnung', 'dokumente', 'passwort', 'antwortweg'] as $f) $vorher .= '<input type="hidden" name="vorher_' . $f . '" value="' . V::h($feld($f)) . '"' . $attr . '>';
         // Ohne Festlegung gilt der Standard: Passwort per SMS, wenn eine Handynummer da ist
         $passwort = $feld('passwort') === '' && $e && Verzeichnis::handyVon($e) !== '' ? 'sms' : $feld('passwort');
+        $vorgabe = Verzeichnis::antwortVorgabe();
         $o = '<section class="card" id="einwilligungen"><h3>Wünsche und Einwilligungen</h3>' . ($e ? $this->mailStand($e) : '') . $vorher
             . $zeile('Dokumente', self::seg('dokumente', ['' => 'Offen', 'nein' => 'Nur in der Praxis', 'mail' => 'E-Mail'], $feld('dokumente'), $attr))
             . $zeile('Rechnungen', self::seg('rechnung', ['' => 'Offen', 'post' => 'Post', 'postdup' => 'Post + Duplikat', 'mail' => 'E-Mail'], $feld('rechnung'), $attr))
+            . $zeile('Antworten ' . V::hilfe('So antwortet die Praxis diesem Patienten am liebsten. Der Weg ist beim Antworten vorgewählt, ein anderer bleibt einen Klick daneben. ' . ($vorgabe !== '' ? 'Die Voreinstellung steht unter Praxis → Verzeichnis → Antworten an Patienten.' : '„Automatisch“ nimmt, was hinterlegt ist.') . ' Eine Einwilligung ersetzt das nicht.'), self::seg('antwortweg', ($vorgabe !== '' ? ['' => 'Voreinstellung (' . Verzeichnis::ANTWORTWEG['patient'][$vorgabe] . ')'] : []) + Verzeichnis::ANTWORTWEG['patient'], $feld('antwortweg'), $attr)
+                . self::wegFehlt(['sms' => ['handy tel[]', 'keine Handynummer'], 'mail' => ['email', 'keine E-Mail-Adresse'], 'telefon' => ['handy tel[]', 'keine Telefonnummer']]))
             . $zeile('Passwort der E-Mail', self::seg('passwort', ['sms' => 'Per SMS', 'geb' => 'Geburtsdatum'], $passwort, $attr), $feld('passwort') === '' && $passwort !== '' ? '<small class="muted">Standard</small>' : '', ' vz-passwort');
         $einw = $e ? Verzeichnis::einwilligungen($e) : [];
         foreach (['sms' => 'SMS', 'erinnerung' => 'Erinnerungen'] as $art => $name) {
@@ -670,6 +724,9 @@ final class PatientenSeite {
             . V::hilfe('Danach wird die Marke in der Patientenkarte gelb. Der Patient bestätigt Handynummer und E-Mail am Tablet oder Unterschriftenpad und beantwortet, was noch offen ist. Höchstens 5 Jahre.') . '</span>'
             . '<input type="number" name="zahl" min="0" max="' . Verzeichnis::PRUEFUNG_MAX . '" step="1" inputmode="numeric" value="' . ($jahre ? intdiv($m, 12) : ($m ?: Verzeichnis::PRUEFUNG_VORGABE)) . '" aria-labelledby="pruefung-text">'
             . '<select name="einheit" aria-label="Einheit">' . $wahl . '</select></div><button class="primary">Speichern</button>') . '</section>';
+        $o .= '<section class="card" id="antworten"><h2>' . V::icon('sms') . ' Antworten an Patienten</h2>' . $this->form('antwortvorgabe', '<div class="vz-antwortweg"><h4>Am liebsten per '
+            . V::hilfe('Dieser Weg ist beim Antworten vorgewählt, wenn beim Patienten kein eigener steht. Auf eine E-Mail bleibt E-Mail vorgewählt. Fehlt die Nummer, gilt „Automatisch“. Eine Einwilligung ersetzt das nicht.') . '</h4>'
+            . self::seg('antwortweg', Verzeichnis::ANTWORTWEG['patient'], Verzeichnis::antwortVorgabe()) . '</div><button class="primary">Speichern</button>') . '</section>';
         if ($liste !== null) $o .= $this->listeEinstellung($liste);
         $o .= '<section class="card"><h2>' . V::icon('team') . ' Wer das Verzeichnis nutzt</h2><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';

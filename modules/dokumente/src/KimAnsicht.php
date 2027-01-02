@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace PraxisherzDokumente;
 
-/** Oberfläche zu KIM-Nachrichten am Dokument: Text der Nachricht, „Per KIM antworten“ und was aus der Antwort wurde (KimAustausch). */
+/** Oberfläche zu KIM-Nachrichten am Dokument: Text der Nachricht und was aus einer Antwort per KIM wurde (KimAustausch). Geschrieben wird im gemeinsamen Schreibfeld (AntwortFeld). */
 final class KimAnsicht extends Ansicht {
     public const MELDUNGEN = ['kim-antwort' => 'Die Antwort geht gleich per KIM hinaus. Das Ergebnis steht hier am Dokument.', 'kim-antwort-zurueck' => 'Die Antwort wurde nicht gesendet.',
         'kim-antwort-nochmal' => 'Die Antwort wird noch einmal gesendet.', 'kim-antwort-weg' => 'Die Meldung ist weg.'];
@@ -22,37 +22,14 @@ final class KimAnsicht extends Ansicht {
         return self::$r['fax'] && (self::$r['eingang'] || self::$r['vidieren']) && ($d['status'] !== 'arzt' || self::vidierbar($d)) && KimAustausch::antwortbar($d) !== null;
     }
 
-    /** „Antworten“ in der Knopfzeile ('' = nicht möglich oder schon eine unterwegs). */
-    public static function knopf(array $d, \PraxisherzModul $k): string {
-        if (!self::antwortErlaubt($d)) return '';
-        foreach (KimAustausch::liste((int)$d['id']) as $a) if (in_array($a['stand'], ['wartet', 'sendet'], true)) return '';
-        $q = (array)KimAustausch::antwortbar($d);
-        $fax = $d['quelle'] === 'fax';
-        $wege = $fax ? KimAustausch::faxKim($d) : [];
-        $optionen = '';
-        if (count($wege) > 1) foreach ($wege as $w) $optionen .= '<option value="' . dk_h($w['kim']) . '">' . dk_h($w['name'] . ' (' . $w['kim'] . ')') . '</option>';
-        $von = KimAustausch::absender((string)$q['von'], (string)$q['name']);
-        if (Post::kimSendefach() === null) $innen = '<p class="dk-klein">Senden per KIM ist noch nicht eingerichtet: Es fehlen der SMTP-Port des KIM-Clientmoduls und der Mailserver des Anbieters. <a class="ziel" href="' . dk_h(Post::basisLink('kim', (string)$q['postfach'])) . '">Einrichtung → Verbindungen → KIM</a></p>';
-        else {
-            $signatur = trim($k->signatur());
-            $innen = self::form('kim-antwort', (int)$d['id'], '<input type="hidden" name="schluessel" value="' . bin2hex(random_bytes(16)) . '">'
-                . ($optionen !== '' ? '<label class="dk-feld"><span>An</span><select name="an">' . $optionen . '</select></label>' : '<input type="hidden" name="an" value="' . dk_h((string)$q['von']) . '">'
-                    . '<p class="dk-klein">an <strong>' . dk_h($von !== '' ? $von : (string)$q['von']) . '</strong>' . ($von !== '' ? '<br>' . dk_h((string)$q['von']) : '') . '</p>')
-                . '<textarea name="text" rows="7" maxlength="' . (KimAustausch::TEXT_MAX - 1000) . '" required aria-label="Text der Antwort"></textarea>'
-                . ($signatur !== '' ? '<div class="dk-klein">' . nl2br(dk_h($signatur)) . '</div>' : '')
-                . ($fax ? '<p class="dk-klein">' . (KimAustausch::faxGehtMit($d) ? 'Das Fax geht als PDF mit.' : 'Das Fax ist für KIM zu groß. Es geht nur der Text hinaus.') . (Akte::an() ? ' In die Akte wird die Antwort nicht geschrieben.' : '') . '</p>' : '')
-                . '<button class="button primary mit-icon">' . self::ico('senden') . 'Per KIM senden</button>', '', 'data-nicht-merken');
-        }
-        return '<details class="dk-akt dk-kimfeld"><summary class="dk-aktknopf" title="Dem Absender per KIM antworten">' . self::ico('bearbeiten') . '<span class="dk-aktwort">' . ($fax ? 'Per KIM antworten' : 'Antworten') . '</span></summary><div class="dk-aktfeld"><h3>Per KIM antworten</h3>' . $innen . '</div></details>';
-    }
-
     /** Was aus den Antworten wurde: unterwegs, gesendet (mit Text) oder gescheitert mit den nächsten Schritten. */
     public static function stand(array $d): string {
-        if (!in_array($d['quelle'], ['kim', 'fax'], true)) return '';
+        if (!in_array($d['quelle'], ['kim', 'fax', 'email'], true)) return '';
         $o = '';
         $id = (int)$d['id'];
         foreach (KimAustausch::liste($id) as $a) {
-            $text = '<details class="dk-unter"><summary>' . self::ico('mail') . 'Ihre Antwort per KIM vom ' . dk_h(self::zeit((int)$a['zeit'])) . '</summary><div>' . nl2br(dk_h((string)$a['text'])) . '</div></details>';
+            $mit = [...($d['quelle'] !== 'kim' && (int)$a['mit_dok'] ? [KimAustausch::dokName($d)] : []), ...array_column(KimAnhang::liste('antwort', (int)$a['id']), 'name')];
+            $text = '<details class="dk-unter"><summary>' . self::ico('mail') . 'Ihre Antwort per KIM vom ' . dk_h(self::zeit((int)$a['zeit'])) . '</summary><div>' . nl2br(dk_h((string)$a['text'])) . ($mit ? '<p class="dk-klein">Anhang: ' . dk_h(implode(', ', $mit)) . '</p>' : '') . '</div></details>';
             if (in_array($a['stand'], ['wartet', 'sendet'], true)) $o .= '<p class="dk-faxweg">' . self::ico('senden') . '<span>Ihre Antwort per KIM wird gesendet.</span></p>';
             elseif (in_array($a['stand'], ['fehler', 'zurueck', 'ungeklaert'], true)) {
                 $nr = '<input type="hidden" name="nr" value="' . (int)$a['id'] . '">';

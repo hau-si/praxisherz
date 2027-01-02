@@ -8,7 +8,7 @@ namespace PraxisherzDokumente;
  */
 final class AntwortAnsicht extends Ansicht {
     public const MELDUNGEN = ['antwort-gesendet' => 'Die Antwort ist unterwegs. Das Ergebnis steht hier am Dokument, sobald sie angekommen ist.', 'dok-gesendet' => 'Das Fax ist unterwegs. Das Ergebnis steht hier am Dokument, sobald es angekommen ist.',
-        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'antwort-teil' => 'Vermerkt. Der Rest der Antwort fehlt noch in der Akte.',];
+        'dok-kim-gesendet' => 'Per KIM gesendet: an das Clientmodul übergeben. Der Eintrag steht im Ausgang unter „Gesendet“.', 'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'antwort-teil' => 'Vermerkt. Der Rest der Antwort fehlt noch in der Akte.',];
 
     /** „Danach erledigt“: nur anbieten, wenn das Dokument danach wirklich erledigt wird; sonst steht der Grund da. $gesehen = Antwort einer Ärztin, eines Arztes. */
     private static function erledigtHaken(array $d, bool $an, bool $gesehen = false): string {
@@ -21,21 +21,6 @@ final class AntwortAnsicht extends Ansicht {
     /** Darf die angemeldete Person auf dieses Fax antworten? Was beim Arzt liegt, beantwortet nur, wer es dort ansehen darf. */
     public static function darfAntworten(array $d): bool {
         return self::$r['fax'] && (self::$r['eingang'] || self::$r['vidieren']) && Antwort::moeglich($d) && ($d['status'] !== 'arzt' || self::vidierbar($d));
-    }
-
-    /** Knopf „Antworten“ in der Knopfzeile ('' = nicht möglich). */
-    public static function knopf(array $d): string {
-        if (!self::darfAntworten($d)) return '';
-        foreach (Faxen::zumDokument((int)$d['id']) as $f) if ($f['antwort'] !== '' && $f['status'] === 'wartet') return '';      // eine Antwort ist unterwegs
-        return '<a class="button secondary mit-icon" data-dk-antworten href="' . dk_h(self::hier($d, true)) . '" title="Text direkt auf dieses Fax schreiben und zurückfaxen">' . self::ico('bearbeiten') . 'Antworten</a>';
-    }
-
-    /** Adresse dieses Dokuments in der jetzigen Liste, mit oder ohne Antwortfeld. */
-    private static function hier(array $d, bool $antwort): string {
-        $z = (string)preg_replace('/([?&])antwort=1&?/', '$1', self::$zurueck);
-        $z = rtrim($z, '?&');
-        if (!preg_match('/[?&]id=/', $z)) $z .= (str_contains($z, '?') ? '&' : '?') . 'id=' . (int)$d['id'];
-        return $z . ($antwort ? '&antwort=1' : '');
     }
 
     /** Empfänger eines Faxes: Name und Nummer groß, „ändern“ zeigt die Felder mit Suche im Telefonbuch (nur Einträge mit Faxnummer). */
@@ -60,11 +45,13 @@ final class AntwortAnsicht extends Ansicht {
             ? '<a class="ziel" href="' . dk_h(FaxAnsicht::ZENTRAL . '?art=fest&id=' . $heim['rid'] . ($heim['bid'] > 0 ? '&b=' . $heim['bid'] : '')) . '">Faxnummer eintragen</a>' : 'Eintragen kann sie, wer das Verzeichnis bearbeiten darf.') . '</p>';
     }
 
-    /** Aufklappfeld „Senden“ an jedem Dokument: Absender vorgewählt, Favoriten, sofort faxen. */
+    /** Aufklappfeld „Senden“ an jedem Dokument: per Fax (Absender vorgewählt, Favoriten) oder per KIM, sofort. Die Auswahl steht nur da, wenn beides geht. */
     public static function senden(array $d): string {
         if (!self::$r['fax'] || in_array($d['status'], ['neu', 'papierkorb'], true)) return '';
         $id = (int)$d['id'];
-        if (!Faxen::bereit()) $innen = '<p class="dk-klein">Zum Faxen fehlt das Modul Telefon. ' . dk_modul()->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
+        $kim = Kim::bereit() ? self::sendenKim($d) : '';
+        $fax = Faxen::bereit();
+        if (!$fax) $innen = $kim !== '' ? '' : '<p class="dk-klein">Zum Faxen fehlt das Modul Telefon. ' . dk_modul()->ziel('modul', 'telefon', 'Telefon installieren') . '</p>';
         else {
             $e = Antwort::absender($d);
             $heim = Faxen::heimZumDokument($d);
@@ -83,7 +70,19 @@ final class AntwortAnsicht extends Ansicht {
                 . (self::$r['eingang'] && in_array($d['status'], ['offen', 'vidiert'], true) ? self::erledigtHaken($d, false) : '')
                 . '<button class="button primary mit-icon">' . self::ico('senden') . 'Jetzt faxen</button>', '', 'data-dk-senden');
         }
-        return '<details class="dk-akt rechts" data-dk-sendefeld><summary class="dk-aktknopf" title="Dieses Dokument faxen" aria-label="Senden">' . self::ico('senden') . '<span class="dk-aktwort">Senden</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
+        if ($kim !== '') $innen = (!$fax ? '' : '<div class="ph-aw-wege" role="group" aria-label="Weg"><button type="button" data-dk-sendeweg="fax" aria-pressed="true">Fax</button><button type="button" data-dk-sendeweg="kim" aria-pressed="false">KIM</button></div><div data-dk-sendeteil="fax">' . $innen . '</div>')
+            . '<div data-dk-sendeteil="kim"' . ($fax ? ' hidden' : '') . '>' . $kim . '</div>';
+        $wie = $kim === '' ? 'faxen' : ($fax ? 'per Fax oder KIM senden' : 'per KIM senden');
+        return '<details class="dk-akt rechts" data-dk-sendefeld><summary class="dk-aktknopf" title="Dieses Dokument ' . $wie . '" aria-label="Senden">' . self::ico('senden') . '<span class="dk-aktwort">Senden</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
+    }
+
+    /** Dieses Dokument per KIM an eine Praxis, Klinik oder Einrichtung: Empfänger aus dem Verzeichnis, sofort; es steht danach im Ausgang unter „Gesendet“. */
+    private static function sendenKim(array $d): string {
+        if ((int)@filesize(Dokumente::pfad($d)) > Kim::PDF_MAX) return '<p class="dk-klein">Das Dokument ist für KIM zu groß (höchstens 10 MB).</p>';
+        return self::form('dok-kim-senden', (int)$d['id'], '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '"><p class="dk-klein">Das Dokument wird sofort als PDF per KIM gesendet:</p>'
+            . FaxAnsicht::kimEmpfaenger('', 'dk-kimbuch')
+            . (self::$r['eingang'] && in_array($d['status'], ['offen', 'vidiert'], true) ? self::erledigtHaken($d, false) : '')
+            . '<button class="button primary mit-icon">' . self::ico('senden') . 'Per KIM senden</button>', '', 'data-dk-einmal');
     }
 
     /** Meldungen am Dokument: Fax unterwegs, gescheitert (rot, mit den nächsten Schritten) und eine Antwort, die noch in die Akte gehört. */
@@ -100,7 +99,7 @@ final class AntwortAnsicht extends Ansicht {
                 $o .= '<div class="dk-faxfehler" role="alert"><strong>' . self::ico('warnung') . ($f['status'] === 'fehler' ? ($antwort ? 'Antwort nicht angekommen' : 'Fax nicht angekommen') : ($antwort ? 'Antwort abgebrochen' : 'Fax abgebrochen')) . '</strong><p>' . $was . ' an ' . $wer
                     . ($f['status'] === 'fehler' ? ': ' . dk_h(Faxen::GRUND[$f['grund']] ?? 'Unbekannter Fehler') : ' wurde abgebrochen') . '.</p>';
                 if (self::$r['fax']) $o .= '<div class="dk-faxschritte">' . self::form('dok-fax-erneut', $id, $fid . '<button class="button secondary mit-icon">' . self::ico('aktualisieren') . 'Erneut senden</button>', 'inline')
-                    . ($antwort && self::darfAntworten($d) ? '<a class="button secondary mit-icon" href="' . dk_h(self::hier($d, true)) . '">' . self::ico('bearbeiten') . 'Antwort ändern</a>' : '')
+                    . ($antwort && self::darfAntworten($d) ? '<a class="button secondary mit-icon" href="' . dk_h(AntwortFeld::hier($d, '1')) . '">' . self::ico('bearbeiten') . 'Antwort ändern</a>' : '')
                     . self::form('dok-fax-weg', $id, $fid . '<button class="dk-link" data-loeschen="Fax verwerfen?" title="Das gescheiterte Fax löschen' . ($antwort ? ', der Text der Antwort geht dabei verloren' : '') . '">Fax verwerfen</button>', 'inline') . '</div>';
                 $o .= '</div>';
             } elseif (in_array($f['akte_stand'], ['offen', 'laeuft'], true)) $o .= '<p class="dk-faxweg">' . self::ico('ordner') . '<span>' . $was . ' ist angekommen und wird in die Akte geschrieben.</span></p>';
@@ -119,15 +118,15 @@ final class AntwortAnsicht extends Ansicht {
     public static function seite(array $d, \PraxisherzModul $k): string {
         $id = (int)$d['id'];
         $titel = Dokumente::titel($d);
-        $o = '<section class="card dk-dok dk-antwort"><header class="dk-dokkopf"><div class="dk-dokname"><h2>Antwort auf: ' . dk_h($titel) . '</h2><p class="muted">Schreiben Sie direkt auf das Fax. Das Original bleibt unverändert.</p></div>'
-            . '<a class="button secondary mit-icon" href="' . dk_h(self::hier($d, false)) . '" data-dk-af-abbrechen>' . self::ico('schliessen') . 'Abbrechen</a></header>';
+        $o = '<section class="card dk-dok dk-antwort"><header class="dk-dokkopf"><div class="dk-dokname"><h2>Antwort auf: ' . dk_h($titel) . '</h2><p class="muted">Schreiben Sie direkt auf das ' . ($d['quelle'] === 'fax' ? 'Fax' : 'Dokument, es geht als Fax hinaus') . '. Das Original bleibt unverändert.</p></div>'
+            . '<a class="button secondary mit-icon" href="' . dk_h(AntwortFeld::hier($d, '')) . '" data-dk-af-abbrechen>' . self::ico('schliessen') . 'Abbrechen</a></header>' . AntwortFeld::faxLeiste($d, $k);
         if (!Faxen::bereit()) return $o . '<p class="error">Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein. ' . $k->ziel('modul', 'telefon', 'Telefon installieren') . '</p></section>';
         try { $plaetze = Antwort::plaetze($d); } catch (\Throwable) { $plaetze = []; }
         $alt = null;
         $f = Antwort::letzte($id);
         if ($f !== null && in_array($f['status'], ['fehler', 'abgebrochen'], true)) $alt = Antwort::inhalt($f);          // nach einem Fehler geht es mit dem Text weiter
         $praxis = trim((string)($k->praxis()['name'] ?? ''));
-        $daten = Antwort::daten() + ['id' => $id, 'schluessel' => Faxen::neuerSchluessel(), 'senden' => self::u('/antwort/senden'), 'ki' => self::u('/antwort/ki'), 'ziel' => self::hier($d, false), 'csrf' => self::$csrf,
+        $daten = Antwort::daten() + ['id' => $id, 'schluessel' => Faxen::neuerSchluessel(), 'senden' => self::u('/antwort/senden'), 'ki' => self::u('/antwort/ki'), 'ziel' => AntwortFeld::hier($d, ''), 'csrf' => self::$csrf,
             'fuss' => Antwort::fuss($praxis, $k->name() !== '' ? $k->name() : $k->benutzer()), 'kopf' => Antwort::kopfEigen($d, $praxis), 'seiten' => (object)$plaetze, 'alt' => $alt];
         $v = is_file($pdf = Dokumente::pfad($d)) ? substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 8) : '0';
         $n = (int)$d['seiten'];
@@ -145,7 +144,7 @@ final class AntwortAnsicht extends Ansicht {
         $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3>' . (trim((string)$d['zusammenfassung']) !== '' ? '<p class="dk-af-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p>' : '') . '<div data-dk-af-handfeld></div>'
             . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen.</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . (($l = Textbausteine::link('Bausteine ändern', '', 'fax')) !== '' ? '<p class="dk-klein">' . $l . '</p>' : '') . self::ki($d, $k) . '</section>';
         $o .= self::akteWahl($d, $k, $alt);
-        $e = Antwort::absender($d);
+        $e = Antwort::empfaenger($d);
         if ($alt !== null && $f !== null) $e = ['name' => (string)$f['name'], 'nummer' => (string)$f['nummer']];
         $haken = self::$r['eingang'] ? self::erledigtHaken($d, $alt === null || !empty($alt['erledigt']), self::vidierbar($d)) : '';
         $erledigt = str_contains($haken, ' checked');

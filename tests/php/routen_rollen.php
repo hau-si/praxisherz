@@ -92,6 +92,8 @@ const ROUTEN = [
     '/konto/otp' => [],   // Stufe „enroll“ (App einrichten) – die Aufrufe stehen unten bei 'GET /konto/otp' und 'POST /konto/otp'
     '/arbeitsplatz/akte' => [['POST', '/arbeitsplatz/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/suche' => [['POST', '/patienten/suche', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
+    '/patienten/kim-suche' => [['POST', '/patienten/kim-suche', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],          // Recht core:patienten, geprüft in kim_kontakt.php
+    '/patienten/kim-uebernehmen' => [['POST', '/patienten/kim-uebernehmen', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/karte' => [['POST', '/patienten/karte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],
     '/patienten/ausdruck/*' => [['GET', '/patienten/ausdruck/' . HEX32, K_ANGEMELDET, ['ok' => [403, 404]]], ['GET', '/patienten/ausdruck/' . HEX32 . '/1', K_ANGEMELDET, ['ok' => [403, 404]]]],          // eigenes Recht core:akte, geprüft in besuchsdruck.php
     '/patienten/akte' => [['POST', '/patienten/akte', K_ANGEMELDET, ['ok' => 403, 'eigene_marke' => true]]],          // eigenes Recht core:akte, geprüft in akte_lesen.php

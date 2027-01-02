@@ -3,10 +3,10 @@ titel: E-Mail, SMS und KI verbinden
 kurz: Damit Praxisherz E-Mails und SMS verschicken und Texte zusammenfassen kann.
 gruppe: Für Admins: einrichten
 reihe: 180
-suche: verarbeitungsverzeichnis verarbeitungstätigkeiten dsgvo artikel 30 e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze virus viren virenschutz anhang
+suche: verarbeitungsverzeichnis verarbeitungstätigkeiten dsgvo artikel 30 e-mail mail postfach smtp sms seven verbinden versand kommt nicht an künstliche intelligenz ki anbieter avv vertrag kosten grenze kim kim-adresse konnektor ldap vzd kim-verzeichnis mandant client-zertifikat virus viren virenschutz anhang
 programm: /verwaltung/verbindungen
 symbol: mail
-stand: 29.12.2026
+stand: 02.01.2027
 seiten: /verwaltung/verbindungen?v=mail#mail /verwaltung/verbindungen?v=sms#sms /verwaltung/verbindungen?v=grenzen#grenzen /verwaltung/verarbeitungen#verarbeitungen /verwaltung/sicherheit?bereich=viren#viren
 ---
 Diese Verbindungen richten Sie einmal ein. Danach nutzen sie alle Programme.
@@ -49,6 +49,22 @@ Klicken Sie auf [[Schlüssel prüfen]] und danach auf [[Test-SMS senden]].
 > Danach: Die SMS kommt auf Ihrem Handy an.
 
 > Klappt nicht: Prüfen Sie zuerst das Guthaben beim Anbieter. SMS gehen nur an Handynummern, nie ins Festnetz.
+
+## KIM und Konnektor {#kim-konnektor}
+Unter **Einrichtung → Verbindungen → KIM** tragen Sie die KIM-Adresse der Praxis ein. Die Angaben Mandant, Client-System und Arbeitsplatz stehen dort im Abschnitt „Konnektor“. Sie müssen genau so heißen wie im Konnektor.
+
+Darunter steht freiwillig der Unterpunkt **Konnektor: im KIM-Verzeichnis suchen**. Ist er eingerichtet, finden Sie KIM-Adressen anderer Praxen und Kliniken nach Name, Ort oder Postleitzahl.
+
+#### Konnektor vorbereiten
+Der Konnektor muss online sein und im Praxisnetz auf Port 636 antworten. Verlangt er von Clientsystemen ein Zertifikat, erzeugen Sie dort eines und exportieren es als .p12-Datei mit Kennwort. Ihr IT-Betreuer kennt diese Einstellung.
+
+#### Adresse eintragen
+Tragen Sie die Adresse des Konnektors ein und bei Bedarf die .p12-Datei mit ihrem Kennwort. Klicken Sie auf [[Speichern und prüfen]].
+
+#### Zertifikat vergleichen
+Praxisherz zeigt den Fingerprint des Konnektors. Vergleichen Sie ihn mit der Anzeige in der Verwaltungsoberfläche des Konnektors und klicken Sie auf [[Diesem Zertifikat vertrauen]].
+
+> Tipp: Beim Suchen gehen nur Name, Ort, Postleitzahl oder KIM-Adresse der gesuchten Einrichtung hinaus, nie Angaben zu Patienten. Antworten werden höchstens 5 Minuten aufgehoben.
 
 ## KI eines Anbieters verbinden {#ki}
 Die KI fasst Anliegen und Dokumente zusammen. Sie entscheidet nichts und schickt nichts von selbst ab.

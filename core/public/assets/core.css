@@ -2653,3 +2653,56 @@ fieldset.api-zu * { cursor: not-allowed; }
 @media (max-width: 700px) { .kf-werte :is(th, td) { padding-right: 8px; font-size: 13px; } }
 .kf-fw { margin: 0 0 10px; }
 .kf-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--gelb-1); }
+
+/* Schreibfeld „Antworten“ mit Auswahl der Wege (Dokumente, Telefon; core.js „ph-antwort“): rechts neben dem Inhalt, auf schmalen Bildschirmen füllend */
+.ph-antwort { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); box-shadow: 0 10px 28px rgba(32, 60, 67, .14); }
+.ph-antwort[hidden], .ph-antwort [hidden] { display: none; }
+.ph-antwort > header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 12px; }
+.ph-antwort > header h3 { margin: 0; }
+.ph-antwort .ph-aw-zu { min-height: 34px; margin: 0; padding: 4px 8px; border: 0; background: none; color: var(--muted); font-size: 13px; }
+.ph-aw-wege { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.ph-aw-wege button { min-height: 38px; margin: 0; padding: 7px 14px; border: 1px solid var(--grau-6); border-radius: 10px; background: var(--weiss); color: var(--gruen-10); font-size: 14px; }
+.ph-aw-wege button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal); color: var(--weiss); }
+.ph-aw-an { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; overflow-wrap: anywhere; }
+.ph-aw-an small, .ph-aw-signatur { color: var(--muted); font-size: 13px; }
+.ph-aw-signatur { margin: 6px 0 12px; white-space: pre-line; }
+.ph-antwort textarea { width: 100%; min-height: 150px; }
+.ph-aw-anhang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.ph-aw-anhang li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--gruen-2); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.ph-aw-anhang li button { min-width: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
+.ph-aw-senden { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-aw-senden button { margin: 0; }
+@media (max-width: 900px) { .ph-antwort { position: fixed; inset: 0; z-index: 60; overflow: auto; border: 0; border-radius: 0; } }
+
+/* Fester Eintrag: Art mit Text; Fachrichtung und Ärzte nur bei der Arztpraxis */
+.vz-artwahl span { gap: 6px; }
+.vz-form:not(:has([name="symbol"][value="arztpraxis"]:checked)) .vz-arzt { display: none; }
+
+/* Verzeichnis: Weg für Antworten, Knopf am Feld „KIM-Adresse“ */
+.vz-antwortweg { margin: 2px 0 14px; }
+.vz-form .vz-antwortweg h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; }
+.vz-weg-fehlt { display: block; margin-top: 5px; color: var(--muted); font-size: 13px; }
+.vz-weg-fehlt[hidden], .vz-rechts a.button[hidden] { display: none; }
+.vz-kim .mit-icon:not([hidden]) { min-height: 34px; margin: 6px 0 14px; padding: 6px 11px; font-size: 13px; }
+button[data-kim-suche][hidden] { display: none; }
+.vz-kimneu:has(button[hidden]) { display: none; }
+.vz-kimneu button { width: 100%; margin: 0 0 10px; }
+.vz-rechts .kartenkopf:has([data-kim-schreiben]:not([hidden])) { flex-wrap: wrap; } .vz-rechts .kartenkopf:has([data-kim-schreiben]) h2 { margin-right: auto; }
+
+/* Suche im KIM-Verzeichnis (core.js, button[data-kim-suche]) */
+dialog.kim-dialog { width: 640px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); box-sizing: border-box; padding: 20px 22px; border: 0; border-radius: 16px; background: var(--weiss); color: var(--grau-12); box-shadow: 0 24px 60px rgba(29, 43, 39, .45); overflow: auto; }
+dialog.kim-dialog::backdrop { background: rgba(29, 43, 39, .55); }
+.kim-dialog [hidden] { display: none; }
+.kim-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 6px; }
+.kim-dialog h2 { margin: 0; font-size: 20px; outline: none; }
+.kim-dialog p { margin: 0 0 12px; }
+.kim-dialog form { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; gap: 0 10px; align-items: end; margin: 0 0 12px; }
+.kim-dialog form label { margin: 0; } .kim-dialog form button { margin: 0; min-height: 44px; }
+.kim-dialog ul { margin: 0; padding: 0; list-style: none; }
+.kim-dialog li { padding: 12px 0; border-top: 1px solid var(--grau-4); }
+.kim-dialog li > span { display: block; color: var(--muted); font-size: 14px; }
+.kim-adr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 6px; }
+.kim-adr > span:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; } .kim-adr small { color: var(--muted); }
+.kim-adr button, .kim-adr a.button { min-height: 38px; margin: 0; padding: 7px 14px; font-size: 14px; }
+.kim-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 100%; padding: 10px 12px; border-radius: 10px; background: var(--gelb-1); font-size: 14px; } .kim-frage > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .kim-dialog form { grid-template-columns: 1fr; gap: 10px; } .kim-dialog { padding: 16px; } }

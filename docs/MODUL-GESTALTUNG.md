@@ -247,6 +247,26 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
   eigene Tasten in der Übersicht nennen (`data-tasten-hinweis="…"` an einem Element der Seite). Keine Kürzel auf `Strg+N|T|W|Tab|Ziffer|Bild` legen.
 - Seiten, auf denen ein Scanner „tippt“, tragen `data-scan-warte`: dort gibt es keine Einzeltasten.
 
+### Schreibfeld „Antworten“ mit Auswahl der Wege (gewählt am 02.01.2027, `core_api = "31"`)
+
+Überall heißt der Knopf „Antworten“. Er öffnet `section.ph-antwort` rechts neben dem Inhalt (bis 900 px Breite bildschirmfüllend); der passende Weg ist vorgewählt, ein anderer ein Klick daneben.
+
+```html
+<button type="button" data-antwort-auf="antwort" aria-expanded="false">Antworten</button>
+<section class="ph-antwort" id="antwort" aria-label="Antworten" hidden>
+  <header><h3>Antworten</h3><button type="button" class="ph-aw-zu">✕ schließen</button></header>
+  <div class="ph-aw-wege" role="group" aria-label="Weg"><button type="button" data-weg="kim" aria-pressed="true">KIM</button><button type="button" data-weg="fax" aria-pressed="false">Fax</button></div>
+  <form …><input type="hidden" name="weg" data-weg-wahl value="kim">
+    <div class="ph-aw-an" data-weg-teil="kim"><strong>Name</strong><small>Adresse</small></div> … <textarea name="text"></textarea>
+    <div class="ph-aw-signatur">…</div><ul class="ph-aw-anhang" data-weg-teil="kim">…</ul><div class="ph-aw-senden">…</div></form>
+</section>
+```
+
+- Reihenfolge der Wege: KIM, Fax, SMS, E-Mail, Anrufen. Gezeigt wird nur, was hinterlegt **und** eingerichtet ist. Gibt es nur einen, steht die Auswahl trotzdem da (man sieht, womit es hinausgeht).
+- Vorwahl nur über `\PraxisherzPatienten::antwortWeg($angeboten, $wunsch)`; `$wunsch` ist der Standardweg aus dem Verzeichnis.
+- Beim Wechsel bleibt der Text stehen. Der Server prüft den Weg, den Empfänger und was darin stehen darf, selbst noch einmal.
+- „Zurückrufen“ (Telefon) und „Mitteilen“ (Dokumente, an den Patienten) bleiben eigene Knöpfe; „Antworten“ geht immer an den Absender.
+
 ### Ziehen und Ablegen (`Praxisherz.ziehen` in `core.js`)
 
 - Listen ordnen nur über das Bauteil: `Praxisherz.ziehen(behaelter, {zeile, …})` (Beschreibung am Bauteil), Griff `Praxisherz.griff()` (Symbol, links in der Zeile). Es kann

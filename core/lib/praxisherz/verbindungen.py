@@ -45,6 +45,7 @@ from . import uebersetzung_lokal
 from . import virenschutz
 from . import ki as ki_dienst
 from . import grenzen as grenzen_mod
+from . import kim_suche
 from . import postfach
 from . import sms_geraet
 from . import sms_stick
@@ -134,6 +135,7 @@ def load() -> dict:
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'), 'texte': data.get('texte'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
+            'kim_konnektor': kim_suche.normal(data.get('kim_konnektor')),
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {},
             't2med_akte': data.get('t2med_akte') if isinstance(data.get('t2med_akte'), dict) else {},
             't2med_kontakt': data.get('t2med_kontakt') if isinstance(data.get('t2med_kontakt'), dict) else {},
@@ -388,6 +390,59 @@ def set_kim(config: dict, d: dict) -> str:
     neu = postfach.setzen(alt, {**{k: v for k, v in d.items() if k not in ('id', 'abdruck')}, 'art': 'kim', 'sicher': d.get('sicher')})
     _fach_ablegen(config, alt, neu)
     return neu['id']
+
+
+def test_kim_konnektor(config: dict) -> str:
+    """Konnektor für die Suche im KIM-Verzeichnis prüfen (nur auf Klick oder nach dem Speichern) und als Prüfung merken. Wirft Fehler."""
+    k = config.get('kim_konnektor')
+    if not k:
+        raise Fehler('Der Konnektor ist nicht eingetragen.')
+    zert = ''
+    try:
+        ok, text = True, kim_suche.pruefen(k, next((f['adresse'] for f in config.get('postfaecher') or [] if f['art'] == 'kim'), ''))
+    except postfach.Zertifikat as e:
+        ok, zert = False, str(e.args[0])
+        text = ('Der Konnektor zeigt ein anderes Zertifikat als das bestätigte. Wenn es erneuert wurde, bitte neu vergleichen und bestätigen.' if k.get('abdruck')
+                else 'Bitte das Zertifikat des Konnektors vergleichen und bestätigen.')
+    except kim_suche.Fehler as e:
+        ok, text = False, str(e)
+    _test_record('kim-konnektor', ok, text, zert)
+    if not ok:
+        raise Fehler(text)
+    return text
+
+
+def _kim_konnektor_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
+    """Konnektor für die Suche im KIM-Verzeichnis. Erst speichern, dann prüfen: Scheitert die Prüfung, bleiben die Angaben."""
+    text = ''
+    if action != 'kim-konnektor-pruefen':
+        k = config.get('kim_konnektor')
+        if action == 'kim-konnektor':
+            try:
+                k = kim_suche.setzen(k, d)
+            except kim_suche.Fehler as e:
+                raise Fehler(str(e)) from None
+            text = 'Konnektor gespeichert.'
+        elif action == 'kim-konnektor-zertifikat':
+            abdruck = str(req.get('abdruck') or '')
+            if not k or k['sicher'] != 'tls':
+                raise Fehler('Der Konnektor ist nicht mehr eingetragen. Bitte die Seite neu laden.')
+            if abdruck and (not postfach.ABDRUCK.match(abdruck) or _gesehenes_zertifikat('kim-konnektor') != abdruck):
+                raise Fehler('Bitte die Verbindung noch einmal prüfen und dann das Zertifikat bestätigen.')
+            k = {**k, 'abdruck': abdruck}
+            text = 'Zertifikat bestätigt.' if abdruck else 'Bestätigtes Zertifikat vergessen.'
+        else:
+            k, text = None, 'Konnektor entfernt. Im KIM-Verzeichnis wird nicht mehr gesucht.'
+        config['kim_konnektor'] = k
+        save(config)
+        _test_entfernen('kim-konnektor')
+        view(config)
+        if not k or (action == 'kim-konnektor-zertifikat' and not k['abdruck']):
+            return text
+    try:
+        return (text + ' ' + test_kim_konnektor(config)).strip()
+    except Fehler as e:
+        raise Fehler(f'{text} {e}'.strip()) from None
 
 
 def remove_postfach(config: dict, fid) -> None:
@@ -1257,9 +1312,10 @@ def _module_mit_api() -> bool:
 
 def geraet_lauf() -> None:
     """Minütlicher Lauf (praxisherz-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern.
-    Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten) und verschlüsselt, was vom
-    T2med-Zugang noch im Klartext liegt (frühere Fassung, eingelesener Export)."""
+    Zuerst löscht er liegen gebliebene Ergebnisse von „Akte probelesen“ (akte_probe, spätestens nach 10 Minuten)
+    und der Suche im KIM-Verzeichnis (kim_suche, 5 Minuten) und verschlüsselt, was vom T2med-Zugang noch im Klartext liegt (frühere Fassung, eingelesener Export)."""
     akte_probe.aufraeumen()
+    kim_suche.aufraeumen()
     with sperre():
         config = load()
         if t2med_geheim.stand(ETC, config)['klartext']:
@@ -1724,6 +1780,8 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
            'postfaecher': [postfach.ansicht(f) for f in config.get('postfaecher') or []],
            'postfach_offen': config.get('postfach_offen') or [],
+           # Suche im KIM-Verzeichnis über den Konnektor (kim_suche.py): ohne Schlüssel; kim_suche = eingerichtet, es kann gesucht werden
+           'kim_konnektor': kim_suche.ansicht(config.get('kim_konnektor')), 'kim_suche': kim_suche.bereit(config.get('kim_konnektor')),
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
            'sms_geraet': sms_geraet.ansicht(config.get('sms_geraet')), 'sms_bereit': bool(sms_zugang(config)), 'sms_stick': sms_stick.stand(),
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
@@ -1869,6 +1927,24 @@ def _test_vergessen(key: str) -> None:
         pass
 
 
+def _test_entfernen(key: str) -> None:
+    """Ein Prüfergebnis entfernen, weil die Angaben dazu nicht mehr gelten."""
+    try:
+        old = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
+        del old['tests'][key]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    _write(STATE / 'status.json', old, 0o644)
+
+
+def _gesehenes_zertifikat(key: str) -> str | None:
+    """Abdruck, den die letzte Prüfung gesehen hat; nur dieser lässt sich bestätigen."""
+    try:
+        return json.loads((STATE / 'status.json').read_text(encoding='utf-8'))['tests'][key].get('zertifikat')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
     """Aufträge zu E-Mail-Adressen und KIM. Erst speichern und verteilen, dann prüfen: Scheitert die Prüfung, bleiben die Angaben."""
     try:
@@ -1917,11 +1993,7 @@ def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
             if not f:
                 raise Fehler('Das Postfach gibt es nicht mehr.')
             if abdruck:                                # nur das zuletzt beim Prüfen gesehene Zertifikat
-                try:
-                    gesehen = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))['tests']['postfach:' + fach].get('zertifikat')
-                except (OSError, ValueError, KeyError, AttributeError):
-                    gesehen = None
-                if not postfach.ABDRUCK.match(abdruck) or gesehen != abdruck:
+                if not postfach.ABDRUCK.match(abdruck) or _gesehenes_zertifikat('postfach:' + fach) != abdruck:
                     raise Fehler('Bitte die Verbindung noch einmal prüfen und dann das Zertifikat bestätigen.')
             f['abdruck'] = abdruck
             text = 'Zertifikat bestätigt.' if abdruck else 'Bestätigtes Zertifikat vergessen.'
@@ -2051,6 +2123,8 @@ def dispatch(config: dict, req: dict) -> str:
     if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt',
                   'postfach-pruefen', 'postfach-zertifikat', 'kim-testnachricht'):
         return _post_dispatch(config, action, d, req)
+    if action in ('kim-konnektor', 'kim-konnektor-pruefen', 'kim-konnektor-zertifikat', 'kim-konnektor-entfernen'):
+        return _kim_konnektor_dispatch(config, action, d, req)
     if action == 'gmail':
         set_gmail(config, d)
         save(config)

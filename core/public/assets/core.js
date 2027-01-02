@@ -6798,3 +6798,235 @@ document.addEventListener('DOMContentLoaded', function () {
     }).then(function () { lauf = false; });
   });
 })();
+
+// Schreibfeld „Antworten“ mit Auswahl der Wege (.ph-antwort, core.css): Der Weg wechselt, der Text bleibt stehen. Aufbau in docs/MODUL-GESTALTUNG.md.
+// [data-antwort-auf="<id>"] öffnet das Feld, .ph-aw-zu oder Esc schließt es; button[data-weg] wählt, [data-weg-teil="kim fax"] steht nur bei diesen Wegen da.
+// Felder in verborgenen Teilen sind aus (disabled) und gehen nicht mit. Nach jedem Wechsel meldet das Feld „ph-weg“ mit detail.weg.
+(function () {
+  'use strict';
+  function waehlen(feld, weg) {
+    feld.querySelectorAll('.ph-aw-wege [data-weg]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-weg') === weg ? 'true' : 'false'); });
+    feld.querySelectorAll('[data-weg-teil]').forEach(function (t) {
+      var da = t.getAttribute('data-weg-teil').split(' ').indexOf(weg) >= 0;
+      t.hidden = !da;
+      (t.matches('input, select, textarea, button') ? [t] : t.querySelectorAll('input, select, textarea, button')).forEach(function (x) {
+        if (da && x.hasAttribute('data-weg-aus')) { x.disabled = false; x.removeAttribute('data-weg-aus'); }
+        if (!da && !x.disabled) { x.disabled = true; x.setAttribute('data-weg-aus', ''); }
+      });
+    });
+    feld.querySelectorAll('input[type="hidden"][data-weg-wahl]').forEach(function (i) { i.value = weg; });
+    feld.dispatchEvent(new CustomEvent('ph-weg', { bubbles: true, detail: { weg: weg } }));
+  }
+  function knopf(feld) { return document.querySelector('[data-antwort-auf="' + feld.id + '"]'); }
+  function zeigen(feld, auf) {
+    feld.hidden = !auf;
+    var k = knopf(feld);
+    if (k) k.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    if (auf) { var t = feld.querySelector('textarea:not([disabled])'); if (t && t.offsetParent) t.focus(); } else if (k) k.focus();
+    feld.dispatchEvent(new CustomEvent(auf ? 'ph-antwort-auf' : 'ph-antwort-zu', { bubbles: true }));
+  }
+  function bereit(feld) {
+    if (feld.phBereit) return;
+    feld.phBereit = true;
+    var b = feld.querySelector('.ph-aw-wege [aria-pressed="true"]') || feld.querySelector('.ph-aw-wege [data-weg]');
+    if (b) waehlen(feld, b.getAttribute('data-weg'));
+  }
+  window.Praxisherz = window.Praxisherz || {};
+  // Nach dem Nachladen von Inhalten noch einmal aufrufen; schon Bereites bleibt, wie es ist.
+  window.Praxisherz.antwort = { bereit: function (wo) { (wo || document).querySelectorAll('.ph-antwort').forEach(bereit); }, weg: waehlen, zeigen: zeigen };
+  document.addEventListener('click', function (e) {
+    var auf = e.target.closest('[data-antwort-auf]'), feld;
+    if (auf && (feld = document.getElementById(auf.getAttribute('data-antwort-auf')))) { e.preventDefault(); bereit(feld); zeigen(feld, feld.hidden); return; }
+    if (!(feld = e.target.closest('.ph-antwort'))) return;
+    if (e.target.closest('.ph-aw-zu')) { zeigen(feld, false); return; }
+    var w = e.target.closest('.ph-aw-wege [data-weg]');
+    if (w) { bereit(feld); waehlen(feld, w.getAttribute('data-weg')); }
+  });
+  document.addEventListener('keydown', function (e) {
+    var feld = e.key === 'Escape' && !e.defaultPrevented && e.target.closest ? e.target.closest('.ph-antwort') : null;
+    if (feld) { e.preventDefault(); zeigen(feld, false); }
+  });
+  window.Praxisherz.antwort.bereit();
+})();
+
+// Verzeichnis, „Antworten am liebsten per“: Fehlt zum gewählten Weg die Angabe im Formular, steht das gleich darunter ([data-weg-felder], PatientenSeite::wegFehlt).
+document.querySelectorAll('[data-weg-felder]').forEach(function (zeile) {
+  var felder = JSON.parse(zeile.getAttribute('data-weg-felder')), wahl = zeile.parentNode.querySelectorAll('input[name="antwortweg"]'), form = wahl[0] && wahl[0].form;
+  if (!form) return;
+  function da(name) { return Array.prototype.some.call(form.elements, function (f) { return f.name === name && f.value.trim() !== '' && (gewaehlt() !== 'sms' || window.Praxisherz.handy(f.value) !== ''); }); }
+  function gewaehlt() { var w = Array.prototype.filter.call(wahl, function (r) { return r.checked; })[0]; return w ? w.value : ''; }
+  function pruefen() {
+    var f = felder[gewaehlt()], fehlt = !!f && !f[0].split(' ').some(da), text = fehlt ? 'Hier ist ' + f[1] + ' eingetragen. Bis dahin gilt „Automatisch“.' : '';
+    if (zeile.textContent !== text) zeile.textContent = text;
+    zeile.hidden = !fehlt;
+  }
+  ['input', 'change'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.target.form === form) pruefen(); }); });
+  document.addEventListener('ph-kim-kontakt', pruefen);
+  pruefen();
+});
+
+// Suche im KIM-Verzeichnis: button[data-kim-suche] (docs/MODUL-SCHNITTSTELLE.md „KIM-Verzeichnis“). Die Knöpfe stehen verborgen auf der Seite und erscheinen nur, wenn die Suche
+// eingerichtet ist und die Person das Verzeichnis nutzen darf (body[data-kim-verzeichnis], View::page). Gesucht wird auf dem Server; übernommen wird nur, was dort als Ergebnis gemerkt ist.
+(function () {
+  'use strict';
+  if (!document.body || !document.body.hasAttribute('data-kim-verzeichnis')) return;
+  var P = window.Praxisherz = window.Praxisherz || {}, dialog = null, lauf = 0;
+  function el(art, klasse, text) { var x = document.createElement(art); if (klasse) x.className = klasse; if (text) x.textContent = text; return x; }
+  function knopf(klasse, text, tun) { var b = el('button', klasse, text); b.type = 'button'; b.addEventListener('click', tun); return b; }
+
+  // Auch nachgeladene Knöpfe zeigen: jeder nur einmal, damit ein Modul ihn danach selbst wieder verbergen kann
+  function zeigen(wo) { (wo.matches && wo.matches('[data-kim-suche]') ? [wo] : wo.querySelectorAll('button[data-kim-suche]')).forEach(function (b) { if (b.phKim) return; b.phKim = true; b.hidden = false; }); }
+  zeigen(document);
+  if (window.MutationObserver) new MutationObserver(function (l) { l.forEach(function (m) { m.addedNodes.forEach(function (k) { if (k.nodeType === 1) zeigen(k); }); }); }).observe(document.body, { childList: true, subtree: true });
+
+  function fragen(weg, daten) {
+    return fetch('/patienten/' + weg, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Praxisherz-Suche': '1' }, body: JSON.stringify(daten) })
+      .then(function (r) { return r.json(); }).catch(function () { return null; })
+      .then(function (j) { if (j && j.ok === true) return j; throw new Error(j && j.fehler || 'Keine Antwort vom Server. Bitte die Seite neu laden.'); });
+  }
+
+  // Was der Knopf weiß; im Verzeichnis zählt, was gerade im Formular steht
+  function lesen(b) {
+    var d = function (k) { return (b.getAttribute('data-' + k) || '').trim(); }, o = { name: d('name'), ort: d('ort'), kim: d('kim'), telefon: d('telefon'), fax: d('fax'), email: d('email'),
+      rid: parseInt(d('rid'), 10) || 0, bid: parseInt(d('bid'), 10) || 0, fuellen: b.hasAttribute('data-kim-fuellen'), oeffnen: b.hasAttribute('data-kim-oeffnen') };
+    if (b.closest('.vz-kim')) {
+      o.kim = b.form.elements.kim.value.trim();
+      if (!o.name && b.form.elements.name) o.name = b.form.elements.name.value.trim();
+    }
+    return o;
+  }
+
+  function auf(b) {
+    var o = lesen(b), mein = 0, d = dialog = el('dialog', 'kim-dialog'), kopf = el('header'), h = el('h2', '', o.kim ? 'KIM-Adresse abgleichen' : 'Im KIM-Verzeichnis suchen'), zu = knopf('ib', '', function () { d.close(); });
+    h.id = 'kim-titel'; h.tabIndex = -1; d.setAttribute('aria-labelledby', 'kim-titel');
+    zu.appendChild(P.symbol('schliessen')); zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen');
+    kopf.appendChild(h); kopf.appendChild(zu); d.appendChild(kopf);
+    var form = el('form'), name = feld('Name', o.name, 'z. B. Seniorenheim Beispiel'), ort = feld('Ort', o.ort, 'freiwillig'), los = el('button', 'primary', 'Suchen');
+    form.noValidate = true; form.setAttribute('data-nicht-merken', '1');
+    form.appendChild(los);
+    var stand = el('p', 'kim-stand'), liste = el('ul'), nr = '';
+    stand.setAttribute('role', 'status');
+    d.appendChild(form); d.appendChild(stand); d.appendChild(liste);
+    function feld(text, wert, platz) { var l = el('label', '', text), i = el('input'); i.type = 'text'; i.maxLength = 120; i.value = wert; i.placeholder = platz; i.autocomplete = 'off'; l.appendChild(i); form.appendChild(l); return i; }
+    function sagen(text, art) { stand.textContent = text; stand.className = 'kim-stand' + (art ? ' ' + art : ''); stand.hidden = !text; }
+    function leeren() { liste.textContent = ''; }
+
+    function suchen(frage, fertig) {
+      var ich = mein = ++lauf, mal = 0;
+      leeren(); sagen('Wird gesucht …'); nr = ''; los.disabled = true;
+      function aus(text) { if (ich !== mein) return; los.disabled = false; sagen(text, 'error'); }
+      function weiter(j) {
+        if (ich !== mein || !d.open) return;
+        if (j.stand === 'fehler') { aus(j.satz || 'Das KIM-Verzeichnis ist gerade nicht erreichbar. Bitte später noch einmal versuchen.'); return; }
+        if (j.stand === 'fertig') { los.disabled = false; nr = j.nummer; fertig(j); return; }
+        if (++mal > 60) { aus('Das KIM-Verzeichnis antwortet gerade nicht. Bitte später noch einmal versuchen.'); return; }
+        setTimeout(function () { if (ich === mein && d.open) fragen('kim-suche', { nummer: j.nummer }).then(weiter, function (e) { aus(e.message); }); }, mal < 5 ? 400 : 900);
+      }
+      fragen('kim-suche', frage).then(weiter, function (e) { aus(e.message); });
+    }
+    function nachName() {
+      h.textContent = 'Im KIM-Verzeichnis suchen';
+      suchen({ name: name.value.trim(), ort: ort.value.trim() }, function (j) {
+        var n = j.treffer.length;
+        sagen(n === 0 ? 'Nichts gefunden. Versuchen Sie es mit weniger Wörtern oder ohne Ort.' : (n === 1 ? 'Ein Treffer.' : n + ' Treffer.') + (j.mehr ? ' Es gibt noch mehr. Bitte genauer suchen.' : ''));
+        j.treffer.forEach(function (t, i) { zeile(t, i, true); });
+      });
+    }
+    function abgleich() {
+      suchen({ kim: o.kim }, function (j) {
+        var da = j.treffer.filter(function (t) { return t.kim.some(function (k) { return k.adresse.toLowerCase() === o.kim.toLowerCase(); }); });
+        if (da.length) { sagen('„' + o.kim + '“ steht so im KIM-Verzeichnis:', 'notice'); da.forEach(function (t) { zeile(t, j.treffer.indexOf(t), !o.rid && !o.fuellen); }); return; }
+        sagen('„' + o.kim + '“ steht dort nicht mehr. Geändert ist noch nichts. Suchen Sie nach dem Namen, um die neue Adresse zu finden.', 'error');
+        if (name.value.trim()) { var li = el('li'); li.appendChild(knopf('primary', 'Nach dem Namen suchen', nachName)); liste.appendChild(li); }
+      });
+    }
+    function zeile(t, i, waehlbar) {
+      var li = el('li'); li.appendChild(el('strong', '', t.name));
+      var text = [t.fach, t.anschrift.replace('\n', ', ')].filter(Boolean).join(' · ');
+      if (text) li.appendChild(el('span', '', text));
+      t.kim.forEach(function (k) {
+        var z = el('div', 'kim-adr'), a = el('span', '', k.adresse);
+        if (k.zusatz) { a.appendChild(document.createTextNode(' ')); a.appendChild(el('small', '', k.zusatz)); }
+        z.appendChild(a); li.appendChild(z);
+        if (!waehlbar) return;
+        var e = k.eingetragen;
+        if (e && e.rid === o.rid && (!o.bid || e.bid === o.bid)) z.appendChild(el('span', 'tag ok', 'Schon eingetragen'));
+        else if (e && e.rid !== o.rid) gibt(z, e);
+        else if (o.fuellen) z.appendChild(knopf('primary', 'Übernehmen', function () { fuellen(t, k); }));
+        else z.appendChild(knopf('primary', o.rid ? 'Übernehmen' : 'Als Kontakt anlegen', function () { nehmen(z, { nummer: nr, treffer: i, adresse: k.adresse }, o.rid ? { rid: o.rid, bid: o.bid } : { neu: true }); }));
+      });
+      liste.appendChild(li);
+    }
+    function gibt(z, e) {
+      z.appendChild(el('span', 'tag', 'Steht schon bei „' + e.name + '“'));
+      var a = el('a', 'button secondary', 'Eintrag öffnen'); a.href = eintrag(e.rid); z.appendChild(a);
+    }
+    function frage(z, text, knoepfe) {
+      var f = el('div', 'kim-frage'); f.setAttribute('role', 'group'); f.appendChild(el('span', '', text));
+      knoepfe.forEach(function (k) { f.appendChild(k); });
+      f.appendChild(knopf('secondary', 'Abbrechen', function () { f.remove(); sperren(false); }));
+      z.appendChild(f); f.querySelector('button').focus();
+    }
+    function sperren(an) { liste.querySelectorAll('button').forEach(function (x) { x.disabled = an; }); los.disabled = an; }
+    // Ein Klick genügt; nachgefragt wird nur, wenn dort schon eine andere Adresse steht oder es den Kontakt vielleicht schon gibt
+    function nehmen(z, was, ziel) {
+      sperren(true);
+      var bekannt = { telefon: o.telefon, fax: o.fax, email: o.email };
+      fragen('kim-uebernehmen', Object.assign({}, was, ziel.neu ? bekannt : {}, ziel)).then(function (j) {
+        if (j.stand === 'ersetzen') { frage(z, 'Dort steht bisher „' + j.alt + '“. Ersetzen?', [knopf('primary', 'Ersetzen', function () { this.parentNode.remove(); nehmen(z, was, Object.assign({}, ziel, { vorher: j.alt })); })]); return; }
+        if (j.stand === 'aehnlich') {
+          frage(z, '„' + j.name + '“ steht schon im Verzeichnis (' + (j.grund === 'Name' ? 'gleicher Name' : 'gleiche ' + j.grund) + ').', [
+            knopf('primary', 'Dort eintragen', function () { this.parentNode.remove(); nehmen(z, was, { rid: j.rid, bid: j.bid }); }),
+            knopf('secondary', 'Trotzdem neu anlegen', function () { this.parentNode.remove(); nehmen(z, was, { neu: true, trotzdem: true }); })]);
+          return;
+        }
+        if (j.stand === 'gibt') { z.querySelectorAll('button').forEach(function (x) { x.remove(); }); gibt(z, j); sperren(false); return; }
+        fertig(j);
+      }).catch(function (e) { sperren(false); sagen(e.message, 'error'); });
+    }
+    function fertig(j) {
+      d.close();
+      document.dispatchEvent(new CustomEvent('ph-kim-kontakt', { detail: { rid: j.rid, bid: j.bid, name: j.name, kim: j.kim } }));
+      var ohne = (j.ohne || []).length ? ' Nicht dabei, weil sie einem Patienten gehört: ' + j.ohne.join(', ') + '.' : '';
+      if (o.oeffnen) { location.href = eintrag(j.rid); return; }
+      P.meldung((j.neu ? '„' + j.name + '“ steht jetzt im Verzeichnis.' : 'KIM-Adresse übernommen.') + ohne, !ohne, b.isConnected ? b : null);
+    }
+    // Neuer Eintrag, noch nicht gespeichert: nur leere Felder füllen, gespeichert wird mit dem Formular
+    function fuellen(t, k) {
+      var f = b.form.elements, s = b.form.querySelector('input[name="symbol"][value="' + t.symbol + '"]'), ohne = b.form.querySelector('input[name="symbol"][value=""]');
+      f.kim.value = k.adresse;
+      if (!f.bid && f.name && !f.name.value.trim()) f.name.value = t.name.slice(0, f.name.maxLength > 0 ? f.name.maxLength : 80);
+      if (f.anschrift && !f.anschrift.value.trim()) f.anschrift.value = t.anschrift;
+      if (t.symbol && s && ohne && ohne.checked) s.checked = true;
+      if (t.symbol === 'arztpraxis' && f.fach && !f.fach.value.trim() && t.fach !== 'Arztpraxis') f.fach.value = t.fach;
+      f.kim.dispatchEvent(new Event('input', { bubbles: true }));
+      d.close(); P.meldung('Eingetragen. Bitte noch speichern.', true, b);
+    }
+    function eintrag(rid) { return '/verwaltung/patienten?art=fest&id=' + rid; }
+
+    form.addEventListener('submit', function (e) { e.preventDefault(); if (!los.disabled) nachName(); });
+    d.addEventListener('close', function () { lauf++; mein = 0; dialog = null; d.remove(); if (b.isConnected && !b.hidden) b.focus(); });
+    sagen('');
+    document.body.appendChild(d); d.showModal();
+    if (o.kim) abgleich(); else if (o.name) nachName();
+    (o.kim || o.name ? h : name).focus();
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-kim-suche]') : null;
+    if (b && !dialog) { e.preventDefault(); auf(b); }
+  });
+
+  // Verzeichnis: Text des Knopfs am Feld folgt dem Feld; nach dem Übernehmen zeigt das offene Formular die neue Adresse
+  document.querySelectorAll('.vz-kim').forEach(function (k) {
+    var feld = k.querySelector('[name="kim"]'), b = k.querySelector('[data-kim-suche]'), text = b.querySelector('span');
+    function beschriften() { var t = feld.value.trim() ? 'Abgleichen' : 'KIM-Adresse suchen'; if (text.textContent !== t) text.textContent = t; }
+    feld.addEventListener('input', beschriften);
+    document.addEventListener('ph-kim-kontakt', function (e) {
+      if (String(e.detail.rid) !== b.getAttribute('data-rid') || String(e.detail.bid) !== b.getAttribute('data-bid')) return;
+      feld.value = k.querySelector('[name="vorher_kim"]').value = e.detail.kim;
+      beschriften();
+      var s = document.querySelector('[data-kim-schreiben]'); if (s) s.hidden = false;
+    });
+  });
+})();

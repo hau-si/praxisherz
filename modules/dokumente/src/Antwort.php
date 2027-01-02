@@ -227,7 +227,7 @@ final class Antwort {
     public static function kopfEigen(array $d, string $praxis): array {
         [$fett, $normal] = self::breiten();
         $o = [];
-        foreach ([[$praxis !== '' ? $praxis : 'Praxis', 72, 18.0, true], ['Antwort auf Ihr Fax vom ' . date('d.m.Y, H:i', (int)$d['eingang']) . ' Uhr', 104, 14.0, false]] as [$t, $y, $g, $f]) {
+        foreach ([[$praxis !== '' ? $praxis : 'Praxis', 72, 18.0, true], ['Antwort auf ' . (['fax' => 'Ihr Fax', 'kim' => 'Ihre KIM-Nachricht'][$d['quelle']] ?? 'Ihre E-Mail') . ' vom ' . date('d.m.Y, H:i', (int)$d['eingang']) . ' Uhr', 104, 14.0, false]] as [$t, $y, $g, $f]) {
             $tab = $f ? $fett : $normal;
             $t = self::umbruch(implode('', array_filter(mb_str_split(strtr($t, self::ERSATZ)), static fn($z) => isset($tab[$z]))), $tab, 480 * 1000 / $g)[0];
             $n = 0;
@@ -295,9 +295,9 @@ final class Antwort {
     }
 
     // ---- Senden --------------------------------------------------------------------------------------------------
-    /** Lässt sich auf dieses Dokument per Fax antworten? */
+    /** Lässt sich auf dieses Dokument per Fax antworten? Kam es per KIM oder E-Mail, muss beim Absender eine Faxnummer im Verzeichnis stehen. */
     public static function moeglich(array $d): bool {
-        return $d['quelle'] === 'fax' && (int)$d['seiten'] > 0 && in_array($d['status'], ['offen', 'vidiert', 'arzt', 'erledigt'], true);
+        return ($d['quelle'] === 'fax' || (in_array($d['quelle'], ['kim', 'email'], true) && self::empfaenger($d)['nummer'] !== '')) && (int)$d['seiten'] > 0 && in_array($d['status'], ['offen', 'vidiert', 'arzt', 'erledigt'], true);
     }
 
     /** Absender des Faxes: Eintrag aus dem Telefonbuch, sonst die übermittelte Nummer mit dem Namen aus dem Dokument; ohne Nummer leer. @return array{name:string,nummer:string} */
@@ -306,6 +306,14 @@ final class Antwort {
         if ($nr === '') return ['name' => '', 'nummer' => ''];
         $c = Faxen::zurFaxnummer($nr);
         return ['name' => $c ? (string)$c['name'] : mb_substr(trim((string)$d['absender']), 0, 80), 'nummer' => $nr];
+    }
+
+    /** Wohin eine Antwort per Fax geht: die übermittelte Nummer, bei KIM und E-Mail die Faxnummer aus dem Verzeichnis. @return array{name:string,nummer:string} */
+    public static function empfaenger(array $d): array {
+        if ($d['quelle'] === 'fax') return self::absender($d);
+        $k = AntwortFeld::kontakt($d);
+        $nr = Faxen::nummer((string)($k['fax'] ?? ''));
+        return $nr === '' ? ['name' => '', 'nummer' => ''] : ['name' => (string)(Faxen::zurFaxnummer($nr)['name'] ?? $k['name']), 'nummer' => $nr];
     }
 
     /** Jüngste Antwort zu einem Dokument (null = keine). */

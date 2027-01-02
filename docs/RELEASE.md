@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.19
+
+- **Verzeichnis: Antworten am liebsten per …** Je Patient und je fester Nummer lässt sich ein Weg festlegen (KIM, Fax, E-Mail, SMS oder Anruf). Beim Antworten ist er vorgewählt; eine Einwilligung ersetzt er nicht.
+  Für alle Patienten ohne eigenen Weg gilt eine Voreinstellung (Praxis → Verzeichnis → Antworten an Patienten).
+- **Verzeichnis: Art des Eintrags.** Feste Einträge haben eine Art mit Text, z. B. Arztpraxis, Apotheke, Altenpflegeheim. Eine Arztpraxis hat zusätzlich Fachrichtung und mehrere Ärztinnen und Ärzte; die Suche findet
+  sie auch darüber.
+- **KIM-Verzeichnis:** KIM-Adressen anderer Praxen und Einrichtungen suchen, am Kontakt übernehmen, abgleichen oder daraus einen neuen Kontakt anlegen. Ab Werk aus; der Zugang steht unter
+  Einrichtung → Verbindungen → KIM im Abschnitt „Konnektor“. Dafür einmal den Installer ausführen (Einrichtung → Server → Installer ausführen). Nur mit einem nachgebauten Konnektor geprüft, nicht an einem echten.
+- **Einrichtung → Verbindungen → KIM:** Mandant, Client-System und Arbeitsplatz stehen jetzt im Abschnitt „Konnektor“.
+- **Verzeichnis:** Knopf „KIM-Nachricht“ am Kontakt mit KIM-Adresse (mit Modul Dokumente).
+- Für Module (`core_api` 31): Schreibfeld „Antworten“ mit Auswahl der Wege, `antwortKontakt()` und `antwortWeg()`.
+- Braucht für das Antworten Dokumente ab 0.1.2-beta.11 und Telefon ab 0.1.3-beta.4.
+
 ## 0.22.4-beta.18
 
 - Anleitung „Vidieren“: einen Text zur Aufgabe mitgeben.

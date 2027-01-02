@@ -240,6 +240,7 @@ final class Patientenpost {
         $f = self::entwurf($id);
         if ($f['weg'] === $weg) return;
         if (Kim::nurText($f)) throw new \InvalidArgumentException('Diese Nachricht hat kein Dokument und geht nur per KIM.');
+        if ($f['weg'] === 'kim' && KimAnhang::liste('fax', $id)) throw new \InvalidArgumentException('Weitere PDF-Dateien gehen nur per KIM mit. Bitte zuerst die Anhänge entfernen und „Nur speichern“ drücken.');
         $felder = ['weg' => $weg, 'verlauf' => self::vermerk($f, $wer, $weg === 'mail' ? 'Weg: E-Mail an Patienten' : 'Weg: Fax'), 'sofort' => 0];
         if ($weg === 'mail') { $felder['name'] = self::patientName(self::patient($f)); $felder['nummer'] = ''; }
         else { $felder['name'] = ''; $felder['mail'] = self::datenSetzen($f, ['danach' => null, 'danach_fehler' => '']); }

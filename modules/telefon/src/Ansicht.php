@@ -481,8 +481,8 @@ class Ansicht {
         return Antworttexte::laesstOffen($text) ? ' data-offen="1"' : '';
     }
 
-    /** SMS an den Anrufer (Nachrichten-Ausgang der Basis): Stand der letzten SMS und das Formular mit Textvorschlag. $kraeftig = Hauptweg (sonst ist es „Zurückrufen“, siehe anliegen()). */
-    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms, bool $akte = false, ?array $patient = null, bool $kraeftig = true): string {
+    /** SMS an den Anrufer (Nachrichten-Ausgang der Basis): Stand der letzten SMS und das Formular mit Textvorschlag. */
+    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms, bool $akte = false, ?array $patient = null): string {
         $h = 'tf_h';
         $st = $sms['stand'][$v['id']] ?? null;
         $o = '';
@@ -494,6 +494,8 @@ class Ansicht {
         }
         $d = $v['daten'];
         $nr = Vorgaenge::handynummer(self::wert($d['telefon'] ?? '')) ?: Vorgaenge::handynummer(self::wert($d['id'] ?? ''));
+        // Antwort auf eine E-Mail per SMS: nur an die Handynummer, die beim sicher zugeordneten Patienten steht
+        if ($nr === '' && ($d['quelle'] ?? '') === 'email' && $patient !== null && !($sms['nein'] ?? false)) $nr = Vorgaenge::handynummer((string)($patient['handy'] ?? ''));
         // Fehlt der SMS-Anbieter, sieht es nur der Admin (mit direktem Weg); die anderen können hier nichts tun
         if (!($sms['bereit'] ?? false)) return $o . ($nr !== '' && self::$admin ? '<p class="tf-fehlt">' . self::sym('sms') . ' SMS an Patienten ist noch nicht eingerichtet. ' . self::einstLink('/verwaltung/verbindungen?v=sms') . '</p>' : '');
         if ($nr === '') return $o;   // ohne Handynummer keine SMS anbieten (Wunsch des Nutzers 19.12.2026); von Hand geht es über die Seite „SMS“
@@ -513,7 +515,7 @@ class Ansicht {
         $ohneVorschlag = $neutral || in_array($folge, ['frei', 'rueckruf'], true) || ($folge === 'termin' && ($texte[0]['id'] ?? '') !== Sofort::ERST_TERMIN);
         $erster = $ohneVorschlag ? '' : ($texte[0]['text'] ?? Antworttexte::ersatz($v, (string)($sms['praxis'] ?? '')));
         $entwurf = self::entwurf($v, 'text');      // eben zurückgenommen: der eigene Text steht wieder da
-        if ($entwurf !== '') { $erster = $entwurf; if (($x = self::entwurf($v, 'an')) !== '' && Vorgaenge::handynummer($x) !== Vorgaenge::handynummer($nr)) { $nr = $x; $fremd = null; $kontakt = ['stimmt' => ''] + Sofort::kontakt($v, $patient, Sms::handy($nr)) + ['an' => Sms::handy($nr)]; $neutral = !$kontakt['hinterlegt']; } }
+        if ($entwurf !== '') { $erster = $entwurf; if (($x = self::entwurf($v, 'an')) !== '' && !str_contains($x, '@') && Vorgaenge::handynummer($x) !== Vorgaenge::handynummer($nr)) { $nr = $x; $fremd = null; $kontakt = ['stimmt' => ''] + Sofort::kontakt($v, $patient, Sms::handy($nr)) + ['an' => Sms::handy($nr)]; $neutral = !$kontakt['hinterlegt']; } }
         $wem = Sofort::hinweis($v, $patient, Sms::handy($nr));
         if ($neutral && $wem['frage'] === '') $wem['frage'] = FertigAnsicht::UNGEPRUEFT;
         // „bitte rufen Sie uns an“ oder nur einer von mehreren Wünschen (Rezept und Rückruf): das Anliegen ist damit nicht erledigt
@@ -530,8 +532,10 @@ class Ansicht {
         $kiKnopf = $kiKnopf && $kiFolgt === '';
         $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
         // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
-        return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
-            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
+        return $o . '<section class="tf-weg tf-sms" aria-label="SMS"><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
+            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '"><input type="hidden" name="weg" value="sms">'
+            . '<div class="ph-aw-an"><label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer" data-sms-frei="' . $h(FertigAnsicht::UNGEPRUEFT) . '"' . ($wem['frage'] !== '' ? ' data-sms-frage="' . $h($wem['frage']) . '"' : '') . '></label>'
+            . ($kontakt['hinterlegt'] && $nr !== '' ? '<small>im Verzeichnis hinterlegt</small>' : '') . '</div>'
             . (($sms['nein'] ?? false) ? '<p class="tf-sms-nein">' . self::sym('warnung') . ' Dieser Patient möchte keine SMS (Angabe im Patientenverzeichnis).</p>' : '')
             . FertigAnsicht::fremdText(['wem' => $fremd['wer'] ?? '', 'auch' => $fremd['auch'] ?? false] + $wem) . ($wem['fremd'] !== '' ? '<input type="hidden" name="fremd" value="' . $h($wem['fremd']) . '">' : '')
             . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . FertigAnsicht::stimmtHaken($kontakt)
@@ -540,10 +544,9 @@ class Ansicht {
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('ki') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '"' . ($ohneVorschlag && $erster === '' ? ' placeholder="Oben einen Text wählen oder selbst schreiben"' : '') . ' required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
-            . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer" data-sms-frei="' . $h(FertigAnsicht::UNGEPRUEFT) . '"' . ($wem['frage'] !== '' ? ' data-sms-frage="' . $h($wem['frage']) . '"' : '') . '></label>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '') : '')
             . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
-            . '<button class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" type="submit" data-handy="an"' . FertigAnsicht::fremdFrage($wem) . '>' . self::sym('senden') . '<span data-senden-text>' . ($offen && !$bitte ? 'Senden und erledigt' : 'SMS senden') . '</span></button>'
+            . '<button class="primary mit-icon" type="submit" data-handy="an"' . FertigAnsicht::fremdFrage($wem) . '>' . self::sym('senden') . '<span data-senden-text>' . 'SMS senden' . ($offen && !$bitte ? ' und erledigt' : '') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen.') . ' ' . self::texteLink('Texte ändern', '', 'sms') . '</small></form></section>';
     }
 
@@ -1101,7 +1104,8 @@ class Ansicht {
         $id = (string)$s['id'];
         $nr = is_string($_GET['nr'] ?? null) && preg_match('/^[0-9]{1,12}$/D', $_GET['nr']) ? '?nr=' . $_GET['nr'] : '';
         $o .= '<form method="post" action="' . tf_h(tf_basis() . ($id !== '' ? '/?id=' . rawurlencode($id) : '/sms' . $nr)) . '" data-nicht-merken data-rueck="' . (int)$s['rest'] . '">';
-        foreach (['praxisherz-csrf' => $csrf, 'aktion' => $id !== '' ? 'vorgang-senden-zurueck' : 'sms-zurueck', 'id' => $id, 'kennung' => $s['job'], 'an' => $s['an'], 'an_frei' => $s['an_frei'], 'von' => $s['von'], 'text' => $s['text']] as $f => $w) {
+        foreach (['praxisherz-csrf' => $csrf, 'aktion' => $id !== '' ? 'vorgang-senden-zurueck' : 'sms-zurueck', 'id' => $id, 'kennung' => $s['job'], 'an' => $s['an'], 'an_frei' => $s['an_frei'], 'von' => $s['von'], 'text' => $s['text']]
+            + array_filter(['weg' => $s['weg'] ?? '', 'betreff' => $s['betreff'] ?? '', 'auftrag' => $s['auftrag'] ?? ''], 'strlen') as $f => $w) {
             $o .= '<input type="hidden" name="' . $f . '" value="' . tf_h((string)$w) . '">';
         }
         return $o . '<button class="small secondary mit-icon" type="submit" title="Nicht verschicken">' . self::symbol('zurueck') . 'Rückgängig</button></form></div>';
@@ -1121,9 +1125,9 @@ class Ansicht {
             . '<button class="small secondary mit-icon" type="submit">' . self::symbol('zurueck') . 'Rückgängig</button></form>') . '</div>';
     }
 
-    /** Zurückgenommene SMS oder E-Mail: id des Anliegens, an, von, text – der Text steht wieder im Feld (nur für diese eine Seite). */
-    private static ?array $entwurf = null;
-    private static function entwurf(array $v, string $feld): string { return (string)(self::$entwurf['id'] ?? '') === (string)$v['id'] ? (string)(self::$entwurf[$feld] ?? '') : ''; }
+    /** Zurückgenommene oder abgelehnte Nachricht: id des Anliegens, weg, an, von, betreff, text, auftrag (KIM) – der Text steht wieder im Feld (nur für diese eine Seite). */
+    protected static ?array $entwurf = null;
+    protected static function entwurf(array $v, string $feld): string { return (string)(self::$entwurf['id'] ?? '') === (string)$v['id'] ? (string)(self::$entwurf[$feld] ?? '') : ''; }
 
     /** Anliegen selbst aufschreiben („+“, Wunsch des Nutzers 21.12.2026): Art antippen, kurzer Text, speichern. */
     protected static function aufschreiben(array $a, array $c): string {
@@ -1150,15 +1154,10 @@ class Ansicht {
             . '<div class="tf-hand-knoepfe"><button class="primary mit-icon" type="submit">' . self::sym('haken') . 'Speichern</button><a class="button secondary" href="' . $h(tf_basis()) . '/?bereich=neu">Abbrechen</a></div></form></section>';
     }
 
-    /** Textknopf mit Symbol, der ein Feld auf- und zuklappt (app.js, data-tf-auf). */
-    private static function aufKnopf(string $ziel, string $symbol, string $text, bool $kraeftig, bool $offen): string {
-        return '<button type="button" class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" data-tf-auf="' . $ziel . '" aria-controls="' . $ziel . '" aria-expanded="' . ($offen ? 'true' : 'false') . '">' . $symbol . tf_h($text) . '</button>';
-    }
-
     /**
      * Ein Anliegen (Zeichnungen konkret-3/-4, Entscheidungen des Nutzers 21.12.2026): Überschrift, eine Zeile Herkunft, eine Knopfzeile mit dem
      * Hauptschritt in Grün, Seltenes unter „Mehr“. Links Aufnahme und Text, rechts „Kurz gesagt“, „In die Akte schreiben“ und „Bearbeitung“
-     * (nur Handlungen von Menschen, neueste zuerst). Das Feld für SMS oder E-Mail öffnet sich erst auf Klick.
+     * (nur Handlungen von Menschen, neueste zuerst). Das Schreibfeld „Antworten“ (AntwortAnsicht) öffnet sich rechts daneben, erst auf Klick.
      */
     protected static function anliegen(array $v, string $bereich, array $c): string {
         $h = 'tf_h';
@@ -1216,10 +1215,14 @@ class Ansicht {
         $folge = (string)($f['folge'] ?? '');
         $sofort = is_array($f['sofort'] ?? null) && !$nur ? $f['sofort'] : null;
         $c['sms'] = ['folge' => $folge, 'nein' => ($f['nein'] ?? false) === true] + (array)($c['sms'] ?? []);
-        $schreiben = $nur || $fehlerfall ? '' : ($istKim ? self::kimTeil($v, $bereich, $csrf, $offen) : ($istMail ? self::mailTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $offen, $zugeordnet) : self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht, $zugeordnet)));
-        $feldAb = strpos($schreiben, '<section class="tf-weg tf-');
-        $hinweis = $feldAb === false ? $schreiben : substr($schreiben, 0, $feldAb);    // SMS wartet oder ist gescheitert bzw. noch nicht eingerichtet
-        $feld = $feldAb === false ? '' : substr($schreiben, $feldAb);
+        $feldAuf = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string)($_POST['aktion'] ?? ''), ['vorgang-sms', 'vorgang-mail', 'vorgang-kim', 'vorgang-ki-antwort', 'vorgang-senden-zurueck'], true) && (string)($_POST['id'] ?? '') === $id;
+        // Steht weder als Patient noch als fester Eintrag im Verzeichnis
+        $unbekannt = !$nur && !$fehlerfall && $zugeordnet === null && ($c['patienten'] ?? null) === [] && !$fest && !Vorgaenge::istSpam($id, $st);
+        $aw = $nur || $fehlerfall ? ['hinweis' => '', 'feld' => '', 'wege' => [], 'telefon' => false, 'suche' => '', 'kontakt' => null]
+            : AntwortAnsicht::bauen($v, $bereich, $csrf, (array)($c['sms'] ?? []), $offen, $akteGeht, $zugeordnet, $unbekannt, $feldAuf);
+        $hinweis = $aw['hinweis'];       // SMS wartet oder ist gescheitert bzw. noch nicht eingerichtet
+        $feld = $aw['feld'];
+        if ($unbekannt && $aw['kontakt'] === null && (!$istKim || (method_exists('PraxisherzPatienten', 'antwortKontakt') && \PraxisherzPatienten::antwortKontakt(self::wert($d['kim'] ?? '')) === null))) $kopf = substr($kopf, 0, -strlen('</div></div></div>')) . ' ' . AntwortAnsicht::anlegen($v) . '</div></div></div>';
         $rueckruf = Anrufe::nummerNormal($rueckNr) ?? Anrufe::nummerNormal($anrufer);
         $kannAnrufen = ($c['waehlen'] ?? false) && $rueckruf !== null && !$nur && $offen;
         $beiMir = $offen && $st['status'] === 'ruecksprache' && Rueckfragen::sieht($ich, (string)($st['rs']['an'] ?? ''));
@@ -1232,14 +1235,15 @@ class Ansicht {
             $kannAnrufen && ($folge === 'rueckruf' || Vorgaenge::vergeblich($v) > 0 || $linkOhne === 'fehler') => 'anrufen',     // der Terminlink kam nicht an: keine zweite SMS als Hauptschritt
             ($arten === ['termin'] && Kalenderlink::unterwegs($st)) || $linkOhne === 'gewaehlt' => 'warten',        // der Patient ist dran oder hat gewählt: kein Hauptschritt
             $sofort !== null => 'sofort',                                             // schickt den gezeigten Text und erledigt
-            $folge === 'frei' && $feld !== '' && $st['status'] !== 'ruecksprache' => 'schreiben',   // selbst geschriebene Antwort: nur das Feld öffnen
-            ($istMail && $feld !== '' && !Vorgaenge::istSpam($id, $st)) || ($istKim && $feld !== '') => 'schreiben',
+            $folge === 'frei' && $aw['wege'] && $st['status'] !== 'ruecksprache' => 'schreiben',   // selbst geschriebene Antwort: nur das Feld öffnen
+            ($istMail || $istKim) && $aw['wege'] !== [] => 'schreiben',
             $kannAnrufen && !$istMail && (array_intersect($arten, ['rueckruf_details', 'termin']) !== [] || ($arten === [] && $herkunft === 'anruf') || $herkunft === 'aufgelegt') => 'anrufen',
             default => 'erledigt',
         };
-        $feldAuf = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array((string)($_POST['aktion'] ?? ''), ['vorgang-sms', 'vorgang-mail', 'vorgang-kim', 'vorgang-ki-antwort', 'vorgang-senden-zurueck'], true) && (string)($_POST['id'] ?? '') === $id;
+        // Standardweg aus dem Verzeichnis ist der Anruf: dann führt „Zurückrufen“
+        if ($aw['telefon'] && $kannAnrufen && in_array($haupt, ['schreiben', 'erledigt', 'sofort'], true)) $haupt = 'anrufen';
         $anrufKnopf = $kannAnrufen ? $formular('anrufen', '<button class="' . ($haupt === 'anrufen' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Zurückrufen</button>', 'tf-weg-knopf', ['nummer' => $rueckruf]) : '';
-        $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail || $istKim ? 'mail' : 'sms'), $istKim ? 'Per KIM antworten' : ($istMail ? 'Antworten' : 'SMS schreiben'), $haupt === 'schreiben', $feldAuf) : '';
+        $schreibKnopf = $feld !== '' ? AntwortAnsicht::knopf($haupt === 'schreiben', $feldAuf, !$aw['wege']) . ($aw['wege'] ? '' : $aw['suche']) : '';
         $erledigtKnopf = $offen && !$nur ? $formular('vorgang-erledigt', '<button class="' . ($haupt === 'erledigt' ? 'primary' : 'secondary') . ' mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>'
             . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-erledigt-akte') : '';
         $meinRueckruf = $beiMir && Vorgaenge::selbst($st) > 0 && ($st['rs']['an'] ?? '') === $ich;
@@ -1254,7 +1258,7 @@ class Ansicht {
                 // Am Telefon selbst gebucht: Der Kasten führt die Knöpfe (zuordnen und erledigen, sonst anrufen)
                 $haupt = 'termin';
                 $sofort = null;
-                $schreibKnopf = $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym('sms'), 'SMS schreiben', false, $feldAuf) : '';
+                $schreibKnopf = $aw['wege'] ? AntwortAnsicht::knopf(false, $feldAuf) : '';
                 $passt = $gewaehlt ?? Verzeichnis::zuordnen((array)($c['patienten'] ?? []))['p'];
                 $akut = AkutAnsicht::kasten($v, (string)($c['kalender'] ?? ''), ($c['darf_waehlen_patient'] ?? false) ? $passt : null, $formular, str_replace('<button class="primary ', '<button class="secondary ', $anrufKnopf), $schreibKnopf, $akteGeht);
                 [$anrufKnopf, $erledigtKnopf, $schreibKnopf] = ['', '', ''];
@@ -1262,7 +1266,7 @@ class Ansicht {
                 $weiter = FertigAnsicht::terminMail($st['termin'], $f, $formular);
                 $nr = $rueckruf ?? '';
                 $haupt = 'termin';
-                [$anrufKnopf, $erledigtKnopf, $schreibKnopf] = ['', '', $feld !== '' ? self::aufKnopf('tf-schreiben', self::sym($istMail || $istKim ? 'mail' : 'sms'), $istKim ? 'Per KIM antworten' : ($istMail ? 'Antworten' : 'SMS schreiben'), false, $feldAuf) : ''];
+                [$anrufKnopf, $erledigtKnopf, $schreibKnopf] = ['', '', $aw['wege'] ? AntwortAnsicht::knopf(false, $feldAuf) : ''];
                 $sofort = null;
                 $weiter .= '<div class="tf-tz-knoepfe">' . ($kannAnrufen ? $formular('anrufen', '<button class="' . ($weiter === '' ? 'primary' : 'secondary') . ' mit-icon" type="submit" title="' . $h($rueckruf . ' anrufen') . '">' . self::symbol('/anrufe') . 'Anrufen</button>', 'tf-inline', ['nummer' => $rueckruf]) : ($nr !== '' && $weiter === '' ? FertigAnsicht::nummerLink($nr) : ''))
                     . $formular('vorgang-erledigt', '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Weiß Bescheid – erledigt</button>' . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-inline') . '</div>';
@@ -1290,7 +1294,7 @@ class Ansicht {
         $o = '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '</header>'
             . (isset($v['fehler']) ? '' : FertigAnsicht::kurzWarnung($v)) . ($offen ? FertigAnsicht::gerade($c['gerade'][$id] ?? null) : '') . '<div data-meldung-hier>' . ($knoepfe !== '' || $ende !== '' ? '<div class="tf-aktionen">' . $knoepfe . '<span class="tf-akt-ende">' . $ende . '</span></div>' : '') . $unten
             . ($offen && !$nur ? $formular('vorgang-offen', '<button class="secondary mit-icon" type="submit">' . self::symbol('oeffnen') . 'Wieder öffnen</button>', 'tf-wieder') : '')   // erst sichtbar, wenn es über die Liste erledigt wurde (.tf-zu)
-            . ($feld !== '' ? '<div class="tf-schreiben" id="tf-schreiben"' . ($feldAuf ? '' : ' hidden') . '>' . $feld . '</div>' : '') . '</div><div data-meldung-hier>';   // Meldungen gleich unter der Knopfzeile bzw. den kurzen Zeilen
+            . $feld . '</div><div data-meldung-hier>';   // Meldungen gleich unter der Knopfzeile bzw. den kurzen Zeilen
 
         // ---- kurze Zeilen: wer gerade dran ist, dringend, SMS gescheitert, Versuche, Wiedervorlage, Rückfrage, Antwort
         if ($st['dringend']) {
@@ -1593,7 +1597,7 @@ class Ansicht {
         $an = self::wert($d['email'] ?? '');
         $o = '';
         if ($an === '') return $o;
-        if (!($sms['mail_bereit'] ?? false)) return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><p>Zum Antworten fehlt noch die E-Mail-Adresse der Praxis. ' . self::einstLink('/verwaltung/verbindungen?v=mail') . '</p></section>';
+        if (!($sms['mail_bereit'] ?? false)) return $o . '<section class="tf-weg tf-mail" aria-label="E-Mail"><p>Zum Antworten fehlt noch die E-Mail-Adresse der Praxis. ' . self::einstLink('/verwaltung/verbindungen?v=mail') . '</p></section>';
         if (Vorgaenge::istSpam((string)$v['id'], $st)) return $o;   // auf Spam wird nicht geantwortet
         $b = $h(tf_basis());
         $praxis = (string)($sms['praxis'] ?? '');
@@ -1614,8 +1618,8 @@ class Ansicht {
         $kiKnopf = $kiKnopf && $kiFolgt === '';
         // Ohne eingeschaltete KI-Aufgabe gäbe es weder Knopf noch Vorschläge – dann sagen, wo man sie einschaltet
         $kiFehlt = !$neutral && $kiChips === '' && $offen && !$kiAn && self::$admin ? '<p class="tf-ki-vor muted">Antwortvorschläge der KI sind ausgeschaltet. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>' : '';
-        return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
-            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
+        return $o . '<section class="tf-weg tf-mail" aria-label="E-Mail"><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
+            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '"><input type="hidden" name="weg" value="mail">'
             . self::mailAn($v, $patient, Vorgaenge::mailEmpfaenger($v, $patient), self::entwurf($v, 'an'), $frage)
             . FertigAnsicht::kontaktText($kontakt) . '<input type="hidden" name="ungeprueft" value="1">' . FertigAnsicht::stimmtHaken($kontakt) . self::mailVon((array)($sms['mail_konten'] ?? []), self::entwurf($v, 'text') !== '' ? self::entwurf($v, 'von') : (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
@@ -1626,16 +1630,33 @@ class Ansicht {
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(self::entwurf($v, 'text') ?: $vorlage) . '</textarea>'
             . '<div class="tf-mail-sig">' . nl2br($h(Antworttexte::signatur())) . '<br>' . self::texteLink('Signatur ändern', 'signatur') . (tf_modul()->darfTexte() ? ' · ' . self::texteLink('Texte ändern', '', 'mail') : '') . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
-            . '<button class="primary mit-icon" type="submit" data-tf-senden' . FertigAnsicht::fremdFrage(['frage' => $frage]) . '>' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'
+            . '<button class="primary mit-icon" type="submit" data-tf-senden' . FertigAnsicht::fremdFrage(['frage' => $frage]) . '>' . self::sym('senden') . '<span data-senden-text>' . 'E-Mail senden' . ($offen ? ' und erledigt' : '') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht (oder an die Adresse des Patienten bzw. eine im Text genannte, wenn Sie sie unter „an“ wählen), mit „Re:“ vor dem Betreff. Darunter steht die Signatur. Der Text steht danach im Verlauf.') . '</small></form></section>';
     }
 
     // ---- KIM: Nachricht einer anderen Praxis ---------------------------------------------------------------------------------------------
     /** „Praxis Dr. Muster (muster@example.org)“ bzw. nur die Adresse. */
-    private static function kimVon(array $d): string {
+    protected static function kimVon(array $d): string {
         $name = self::wert($d['absender'] ?? '');
         $an = self::wert($d['kim'] ?? '');
         return $name !== '' && $an !== '' && strcasecmp($name, $an) !== 0 ? $name . ' (' . $an . ')' : ($name !== '' ? $name : $an);
+    }
+
+    /** Stand der letzten KIM-Nachricht zu diesem Anliegen und der Weitergabe an T2med. */
+    protected static function kimStand(array $st, bool $nur, \Closure $formular): string {
+        $h = 'tf_h';
+        $o = '';
+        $f = Kim::fehler($st);
+        foreach (['antwort', 'neu', 't2med'] as $art) {
+            $gesendet = $art !== 't2med';
+            $x = $f !== null && $art === $f['art'] ? $f : (array_slice(Kim::auftraege($st, $art), -1)[0] ?? null);
+            if ($x === null || ($x['stand'] ?? '') === 'zurueck') continue;
+            $schlecht = in_array($x['stand'] ?? '', ['fehler', 'ungeklaert', 'stockt', 'unzustellbar', 'weg'], true);
+            $o .= $schlecht ? '<div class="tf-pruefen-hinweis tf-zustell">' . self::tag($gesendet ? 'err' : 'warn', !$gesendet || $x['stand'] === 'ungeklaert' ? 'Bitte prüfen' : ($x['stand'] === 'unzustellbar' ? 'Unzustellbar' : 'Nicht verschickt')) . ' ' . $h(Kim::satz($x))
+                    . ($f === $x && !$nur ? $formular('vorgang-kim-gesehen', '<button class="secondary" type="submit">Gesehen</button>', 'tf-form inline') : '') . '</div>'
+                : '<p class="tf-mail-bezug">' . self::sym($gesendet ? 'senden' : 'info') . ' ' . $h(Kim::satz($x)) . ' <small class="muted">' . $h((string)($x['name'] ?? '') . ', ' . self::wann((int)($x['zeit'] ?? 0))) . '</small></p>';
+        }
+        return $o;
     }
 
     /** Betreff und Text der KIM-Nachricht, darüber der Stand der letzten Antwort und der Weg, wenn sich per KIM noch nicht antworten lässt. */
@@ -1643,16 +1664,7 @@ class Ansicht {
         $h = 'tf_h';
         $d = $v['daten'];
         $st = $v['stand'];
-        $o = '';
-        $f = Kim::fehler($st);
-        foreach (['antwort', 't2med'] as $art) {
-            $x = $f !== null && $art === 'antwort' ? $f : (array_slice(Kim::auftraege($st, $art), -1)[0] ?? null);
-            if ($x === null || ($x['stand'] ?? '') === 'zurueck') continue;
-            $schlecht = in_array($x['stand'] ?? '', ['fehler', 'ungeklaert', 'stockt', 'unzustellbar', 'weg'], true);
-            $o .= $schlecht ? '<div class="tf-pruefen-hinweis tf-zustell">' . self::tag($art === 'antwort' ? 'err' : 'warn', $art !== 'antwort' || $x['stand'] === 'ungeklaert' ? 'Bitte prüfen' : ($x['stand'] === 'unzustellbar' ? 'Unzustellbar' : 'Nicht verschickt')) . ' ' . $h(Kim::satz($x))
-                    . ($f === $x && !$nur ? $formular('vorgang-kim-gesehen', '<button class="secondary" type="submit">Gesehen</button>', 'tf-form inline') : '') . '</div>'
-                : '<p class="tf-mail-bezug">' . self::sym($art === 'antwort' ? 'senden' : 'info') . ' ' . $h(Kim::satz($x)) . ' <small class="muted">' . $h((string)($x['name'] ?? '') . ', ' . self::wann((int)($x['zeit'] ?? 0))) . '</small></p>';
-        }
+        $o = self::kimStand($st, $nur, $formular);
         $betreff = self::wert($d['betreff'] ?? '');
         $von = self::kimVon($d);
         $o .= '<article class="tf-mail-text"><h3>' . self::sym('mail') . ' ' . ($betreff !== '' ? $h($betreff) : '<span class="muted">(ohne Betreff)</span>') . ' ' . self::tag('', 'KIM') . '</h3>'
@@ -1660,24 +1672,6 @@ class Ansicht {
         if (!$nur && !Kim::kann()['senden']) $o .= '<p class="muted">Antworten können Sie per KIM in T2med. ' . (self::$admin ? 'Damit es auch hier geht, fehlt die Angabe zum Senden: ' . self::einstLink('/verwaltung/verbindungen?v=kim')
             : 'Hier geht es, sobald ein Admin das Senden per KIM einrichtet (Einrichtung → Verbindungen → KIM).') . '</p>';
         return $o;
-    }
-
-    /** Feld „Per KIM antworten“: Empfänger und Betreff stehen fest. '' = Senden per KIM ist nicht eingerichtet (der Weg steht dann unter der Nachricht). */
-    protected static function kimTeil(array $v, string $bereich, string $csrf, bool $offen): string {
-        if (!Kim::kann()['senden'] || self::kimVon($v['daten']) === '') return '';
-        $h = 'tf_h';
-        $id = (string)$v['id'];
-        $betreff = self::wert($v['daten']['betreff'] ?? '');
-        $signatur = trim(Antworttexte::signatur());
-        return '<section class="tf-weg tf-mail tf-kim"><h3>' . self::sym('mail') . ' Antwort per KIM</h3><form method="post" action="' . $h(tf_basis()) . '/?bereich=' . $h($bereich) . '&amp;id=' . $h($id) . '" class="tf-form">'
-            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-kim"><input type="hidden" name="id" value="' . $h($id) . '">'
-            . '<input type="hidden" name="auftrag" value="' . bin2hex(random_bytes(16)) . '"><input type="hidden" name="stand" value="' . count(Kim::auftraege($v['stand'], 'antwort')) . '">'
-            . '<p class="tf-mail-an">an <strong>' . $h(self::kimVon($v['daten'])) . '</strong></p>'
-            . '<textarea name="text" rows="10" maxlength="' . Kim::TEXT_MAX . '" required aria-label="Text der Antwort per KIM">' . $h(self::entwurf($v, 'text')) . '</textarea>'
-            . ($signatur !== '' ? '<div class="tf-mail-sig">' . nl2br($h($signatur)) . '<br>' . self::texteLink('Signatur ändern', 'signatur') . '</div>' : '')
-            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
-            . '<button class="primary mit-icon" type="submit" data-tf-senden>' . self::sym('senden') . '<span data-senden-text="KIM-Nachricht senden">' . ($offen ? 'Senden und erledigt' : 'KIM-Nachricht senden') . '</span></button>'
-            . '<small class="muted">Geht verschlüsselt an den Absender dieser Nachricht.' . self::hilfe('Absender ist die KIM-Adresse der Praxis. Empfänger und Betreff (' . ($betreff !== '' ? '„Re: …“' : '„Re:“') . ') stehen fest. Der Text steht danach unter „Bearbeitung“.') . '</small></form></section>';
     }
 
     /** Letzte Zeile in „Mehr“, nur bei laufendem KIM-Filter und solange die Nachricht im Postfach liegt; sonst fehlt sie ohne ein Wort. */
@@ -1706,13 +1700,13 @@ class Ansicht {
         foreach ($wem as $i => $w) $hinweis .= FertigAnsicht::fremdText(count($liste) < 2 || $w['satz'] === '' ? $w : ['satz' => $liste[$i]['adresse'] . ': ' . $w['satz']]);
         if ($marken !== '') $hinweis .= '<input type="hidden" name="fremd" value="' . tf_h($marken) . '">';
         $frage = $wem[0]['frage'] ?? '';
-        if (count($liste) < 2) return '<p class="tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></p>' . $hinweis;
+        if (count($liste) < 2) return '<div class="ph-aw-an tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></div>' . $hinweis;
         $woher = ['absender' => 'Absender', 'patient' => 'im Verzeichnis', 'text' => 'im Text genannt'];
         $opt = '';
         $wahl = max(0, (int)array_search($gewaehlt, array_column($liste, 'adresse'), true));
         $frage = $wem[$wahl]['frage'];
         foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === $wahl ? ' selected' : '') . ($wem[$i]['frage'] !== '' ? ' data-sms-frage="' . tf_h($wem[$i]['frage']) . '"' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
-        return '<label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label>' . $hinweis;
+        return '<div class="ph-aw-an"><label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label></div>' . $hinweis;
     }
 
     /** Absender der Antwort: bei mehreren Adressen der Basis eine Auswahl, vorgewählt nach der Regel (Vorgaenge::mailAbsender). */
@@ -1773,6 +1767,7 @@ class Ansicht {
         if (count($grosse) === 1) $gross = str_replace('<span class="tf-kachel-kopf">' . $h($grosse[0]) . '</span>', '<span class="tf-kachel-kopf">Aufnahme</span>', $gross);   // nur eine: der Name der Angabe sagt nichts
         $mail = match ($d['quelle'] ?? '') { 'email' => self::mailInhalt($v, $nur, $formular), 'kim' => self::kimInhalt($v, $nur, $formular), default => '' };
         if ($mail !== '') $belegt['anliegen'] = true;
+        if (($d['quelle'] ?? '') !== 'kim') $mail = self::kimStand($v['stand'], $nur, $formular) . $mail;
         // Angaben ohne Aufnahme: Homepage und selbst Aufgeschriebenes; der Name steht im Kopf, die Rückrufnummer ebenso
         $angaben = self::angaben(array_diff_key($d, $belegt, self::$ohneGeburt ? ['geburtsdatum' => 1] : []), ($d['quelle'] ?? '') === 'homepage');
         $felder = $einzeln = '';

@@ -286,8 +286,8 @@ final class Post {
     public const KIM_DIENST = 'KIM-Mail;Default;V1.0';
 
     /**
-     * Eine Nachricht per KIM senden, mit PDF oder nur Text: geht per SMTP an das Clientmodul, das signiert und verschlüsselt.
-     * $n = [an, betreff, text, datei ('' = nur Text), datei_name, antwort_auf, bezuege, kennung (eigene Message-ID)].
+     * Eine Nachricht per KIM senden, mit PDFs oder nur Text: geht per SMTP an das Clientmodul, das signiert und verschlüsselt.
+     * $n = [an, betreff, text, dateien (Liste {datei, name}, leer = nur Text), antwort_auf, bezuege, kennung (eigene Message-ID)].
      * Liefert die Message-ID; wirft RuntimeException mit dem Grund, PraxisherzUnklar, wenn sie vielleicht doch hinausging (nie von selbst wiederholen), InvalidArgumentException, wenn das Konto gerade belegt ist (nichts versucht, der
      * Entwurf bleibt). Nie Inhalte ins Protokoll.
      */

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 30;
+    public const VERSION = 31;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -365,6 +365,20 @@ final class Speicher {
                 anliegen TEXT NOT NULL DEFAULT '', art TEXT NOT NULL DEFAULT 'antwort', wer TEXT NOT NULL DEFAULT '', login TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', an TEXT NOT NULL DEFAULT '',
                 msgid TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '', ab INTEGER NOT NULL, zeit INTEGER NOT NULL, gemeldet INTEGER NOT NULL DEFAULT 1)");
             $pdo->exec('CREATE INDEX kim_antworten_dokument ON kim_antworten (dokument) WHERE dokument IS NOT NULL');
+        }
+        if ($v < 31) {
+            // PDFs zu einer KIM-Nachricht (KimAnhang): Eintrag im Ausgang (fax) oder Antwort; beides leer = hochgeladen, noch nicht verwendet
+            $pdo->exec("CREATE TABLE kim_anhaenge (id INTEGER PRIMARY KEY AUTOINCREMENT, kennung TEXT NOT NULL UNIQUE, fax INTEGER REFERENCES faxe(id) ON DELETE CASCADE, antwort INTEGER REFERENCES kim_antworten(id) ON DELETE CASCADE,
+                name TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL DEFAULT 0, login TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL)");
+            $pdo->exec('CREATE INDEX kim_anhaenge_fax ON kim_anhaenge (fax) WHERE fax IS NOT NULL');
+            $pdo->exec('CREATE INDEX kim_anhaenge_antwort ON kim_anhaenge (antwort) WHERE antwort IS NOT NULL');
+            // Geht das beantwortete Dokument mit? Wurde es mit „Senden und erledigt“ erledigt („Rückgängig“ öffnet es wieder)?
+            $pdo->exec('ALTER TABLE kim_antworten ADD COLUMN mit_dok INTEGER NOT NULL DEFAULT 1');
+            $pdo->exec("ALTER TABLE kim_antworten ADD COLUMN danach TEXT NOT NULL DEFAULT ''");
+            // Antwort per E-Mail an den Absender eines Dokuments (MailAntwort), mit dem Stand beim Nachrichten-Ausgang der Basis
+            $pdo->exec("CREATE TABLE mail_antworten (id INTEGER PRIMARY KEY AUTOINCREMENT, schluessel TEXT NOT NULL UNIQUE, dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE, wer TEXT NOT NULL DEFAULT '',
+                login TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, an TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', stand TEXT NOT NULL DEFAULT 'wartet', meldung TEXT NOT NULL DEFAULT '', danach TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL)");
+            $pdo->exec('CREATE INDEX mail_antworten_dokument ON mail_antworten (dokument)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
     }

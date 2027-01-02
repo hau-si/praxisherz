@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Beilagen, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Geschwister, Ki, Kim, KimAnsicht, KimAustausch, KimFilter, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, PostAnsicht, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AntwortFeld, MailAntwort, KimAnhang, AufgabenModul, Beilagen, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Geschwister, Ki, Kim, KimAnsicht, KimAustausch, KimFilter, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, PostAnsicht, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -155,6 +155,23 @@ try {
         header('Content-Length: ' . strlen($pdf));
         echo $pdf;
         exit;
+    }
+    // PDF an eine KIM-Nachricht anhängen: roh, große Dateien in Teilen; zur Nachricht gehört sie erst mit deren Formular (KimAnhang)
+    if ($rel === '/kim/anhang') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['fax']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden – Ihr Text bleibt stehen.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, KimAnhang::TEIL_MAX + 1);
+        if (strlen($roh) > KimAnhang::TEIL_MAX) $json(['error' => 'Der Teil der Datei ist zu groß.'], 413);
+        $zahl = static fn(string $n): int => preg_match('/^[0-9]{1,9}$/D', $x = (string)($_SERVER[$n] ?? '')) ? (int)$x : -1;
+        try {
+            $a = KimAnhang::teil((string)($_SERVER['HTTP_X_DOKUMENTE_KENNUNG'] ?? ''), $zahl('HTTP_X_DOKUMENTE_AB'), $zahl('HTTP_X_DOKUMENTE_GESAMT'), $roh, rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? '')), $wer['login']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        } catch (RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 500);
+        }
+        $json(['ok' => true] + ($a ? ['kennung' => $a['kennung'], 'name' => $a['name'], 'groesse' => (int)$a['groesse']] : []));
     }
     if ($rel === '/ausgang/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -414,12 +431,12 @@ try {
             'merkblatt-stern', 'merkblatt-drucken', 'merkblatt-bon', 'merkblatt-geklaert', 'merkblatt-speichern', 'merkblatt-loeschen' => '',          // ausgeben alle; ändern und löschen prüft MerkblattAnsicht::pflegen
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vidierknoepfe', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'post-filter', 'post-filter-rechner', 'post-filter-geben', 'regel-speichern', 'regel-loeschen', 'lernen', 'mail-einst', 'mail-rechnung', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt', 'erinnern', 'erinnern-weg', 'frist', 'frist-ohne', 'frist-beantwortet', 'mitteilen', 'mitteilen-zurueck', 'mitteilen-bogen', 'mitteilen-geklaert' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-neu', 'kim-nochmal', 'kim-antwort', 'kim-antwort-zurueck', 'kim-antwort-nochmal', 'kim-antwort-weg', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-neu', 'kim-nochmal', 'antworten', 'dok-kim-senden', 'mail-antworten-zurueck', 'mail-antwort-weg', 'kim-antwort', 'kim-antwort-zurueck', 'kim-antwort-nochmal', 'kim-antwort-weg', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-senden-zurueck', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
         // Ein Dokument in den Ausgang kopieren darf nur, wer es auch sehen darf.
-        if (in_array($aktion, ['fax-entwurf', 'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'kim-antwort', 'kim-antwort-nochmal', 'kim-antwort-weg'], true) && !$r['eingang'] && !$r['vidieren']) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
+        if (in_array($aktion, ['fax-entwurf', 'dok-senden', 'dok-kim-senden', 'dok-fax-erneut', 'dok-fax-weg', 'antworten', 'mail-antwort-weg', 'kim-antwort', 'kim-antwort-nochmal', 'kim-antwort-weg'], true) && !$r['eingang'] && !$r['vidieren']) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
         // Von der Seite „E-Mails“ aus führen die Aktionen dorthin zurück (ohne die gerade bearbeitete Nachricht), nicht in den Posteingang
         $ausMail = str_starts_with($zurueck, $base . '/emails');
         $heim = static fn(string $sonst): string => $ausMail ? rtrim((string)preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck), '?&') : $sonst;
@@ -738,6 +755,13 @@ try {
                     Faxen::markePruefen($text('fuer'), Faxen::markeDokument($d));
                     Faxen::dokumentSenden($id, (string)file_get_contents(Dokumente::pfad($d)), ['name' => $text('name'), 'nummer' => $text('nummer')], $wer, $text('schluessel'), ['titel' => Dokumente::titel($d), 'erledigt' => $r['eingang'] && !empty($_POST['erledigt'])]);
                     dk_weiter($zurueck, 'dok-gesendet');
+                case 'dok-kim-senden':
+                    $d = Dokumente::eins($id);
+                    if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht senden.');
+                    [$eintrag, $fehler] = Kim::dokumentSenden($d, $text('an'), $text('schluessel'), $k, $wer);
+                    if ($fehler !== '') dk_weiter($base . '/ausgang?id=' . $eintrag, '', $fehler);
+                    if ($r['eingang'] && !empty($_POST['erledigt'])) KimAustausch::erledigen($id, $wer);
+                    dk_weiter($zurueck, 'dok-kim-gesendet');
                 case 'dok-fax-erneut':
                     Faxen::erneut($meinFax(), $wer);
                     Dokumente::vermerken($id, $wer['name'], 'Fax erneut gesendet');
@@ -762,12 +786,12 @@ try {
                 case 'kim-neu':
                 case 'kim-senden':
                     if ($aktion === 'kim-neu') {
-                        [$id, $neu, $fehler] = Kim::neu($_POST, $text('schluessel'), $wer['name']);
+                        [$id, $neu, $fehler] = Kim::neu($_POST, $text('schluessel'), $wer['name'], $wer['login']);
                         if ($fehler !== '') dk_weiter($base . '/ausgang?id=' . $id, '', $fehler);
                         if (!$neu) dk_weiter($base . '/ausgang?id=' . $id, '');                // zweiter Klick: der erste gilt
                     }
                     $zurueck = $dieser = $base . '/ausgang?id=' . $id;
-                    if ($aktion === 'kim-senden') Kim::setzen($id, $_POST, $wer['name']);
+                    if ($aktion === 'kim-senden') Kim::setzen($id, $_POST, $wer['name'], $wer['login']);
                     $buch = Kim::insVerzeichnis(Kim::daten((array)Faxen::eins($id))['an'], $text('buchname')) ? '-buch' : '';
                     if (($_POST['nur'] ?? '') === 'speichern') dk_weiter($zurueck, $buch !== '' ? 'kim-gespeichert-buch' : 'gespeichert');
                     Kim::senden($id, $k, $wer, (string)($k->praxis()['name'] ?? ''));
@@ -775,17 +799,31 @@ try {
                 case 'kim-nochmal':
                     Kim::nochmal($id, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
-                case 'kim-antwort':
+                case 'antworten':          // Schreibfeld am Dokument: der Weg steht im Formular, geprüft wird hier noch einmal
+                case 'kim-antwort':        // dasselbe aus einer Seite, die vor dem Update geöffnet wurde
+                    $weg = $aktion === 'kim-antwort' ? 'kim' : $text('weg');
+                    if (in_array($weg, ['kim', 'mail'], true)) $dieser = rtrim((string)preg_replace('/(?<=[?&])antwort=[a-z0-9]*(&|$)/', '', $zurueck), '?&') . (str_contains($zurueck, '?') ? '&' : '?') . 'antwort=' . $weg;      // nach einem Fehler ist das Feld wieder offen
+                    if (!($d = Dokumente::eins($id)) || !AntwortFeld::erlaubt($d)) throw new InvalidArgumentException('Auf dieses Dokument können Sie nicht antworten.');
+                    $fertig = $r['eingang'] && !empty($_POST['erledigt']);
+                    if ($weg === 'kim') $nr = KimAustausch::antworten($id, $text('text'), $text('schluessel'), $wer, $warten, $text('an'), $k->signatur(),
+                        ['anhang' => $_POST['anhang'] ?? [], 'ohne_dok' => $aktion === 'antworten' && empty($_POST['mit_dok']), 'erledigt' => $fertig]);
+                    elseif ($weg === 'mail') $nr = MailAntwort::senden($k, $d, AntwortFeld::kontakt($d), $text('text'), $text('mailan'), $text('schluessel'), $wer, $warten, $fertig);
+                    else throw new InvalidArgumentException('Bitte den Weg wählen.');
+                    $ziel = rtrim((string)preg_replace('/(?<=[?&])(ka|ma|antwort)=[a-z0-9]*(&|$)/', '', $zurueck), '?&');
+                    if ((Dokumente::eins($id)['status'] ?? '') === 'erledigt' && $d['status'] !== 'erledigt') $ziel = rtrim((string)preg_replace('/(?<=[?&])id=[0-9]*(&|$)/', '', $ziel), '?&');          // weiter mit der Liste
+                    dk_weiter($ziel . (str_contains($ziel, '?') ? '&' : '?') . ($weg === 'kim' ? 'ka=' : 'ma=') . $nr, $weg === 'kim' ? 'kim-antwort' : 'mail-antwort');
+                case 'mail-antworten-zurueck':
+                    MailAntwort::zurueck($k, $id, $wer);
+                    dk_weiter($zurueck, 'mail-antwort-zurueck');
+                case 'mail-antwort-weg':
+                    if (!($d = Dokumente::eins($id)) || !AntwortFeld::erlaubt($d)) throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+                    MailAntwort::abhaken((int)$text('nr'), $id, $wer);
+                    dk_weiter($zurueck, 'mail-antwort-weg');
                 case 'kim-antwort-nochmal':
                 case 'kim-antwort-weg':
                     if (!($d = Dokumente::eins($id)) || !KimAnsicht::antwortErlaubt($d)) throw new InvalidArgumentException('Auf dieses Dokument können Sie nicht per KIM antworten.');
-                    if ($aktion !== 'kim-antwort') {
-                        KimAustausch::entscheiden((int)$text('nr'), $id, $aktion === 'kim-antwort-nochmal', $wer);
-                        dk_weiter($zurueck, $aktion);
-                    }
-                    $nr = KimAustausch::antworten($id, $text('text'), $text('schluessel'), $wer, $warten, $text('an'), $k->signatur());
-                    $zurueck = rtrim((string)preg_replace('/(?<=[?&])ka=[0-9]*(&|$)/', '', $zurueck), '?&');
-                    dk_weiter($zurueck . (str_contains($zurueck, '?') ? '&' : '?') . 'ka=' . $nr, 'kim-antwort');
+                    KimAustausch::entscheiden((int)$text('nr'), $id, $aktion === 'kim-antwort-nochmal', $wer);
+                    dk_weiter($zurueck, $aktion);
                 case 'kim-antwort-zurueck':
                     KimAustausch::zurueck($id, $wer);
                     dk_weiter($zurueck, 'kim-antwort-zurueck');

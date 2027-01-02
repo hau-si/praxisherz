@@ -29,7 +29,7 @@ final class FaxAnsicht {
         $n = count(Faxen::versuche($f));
         $wann = (int)($f['fertig'] ?: ($f['auftrag_zeit'] ?: $f['erstellt']));
         $info = [['mail' => 'E-Mail', 'kim' => 'KIM'][$f['weg']] ?? 'Fax', match ($f['status']) { 'entwurf' => Patientenpost::wartet($f) !== null ? 'Wartet auf Einwilligung' : 'Entwurf', 'wartet' => self::STAND[$f['stand']] ?? 'Unterwegs', default => '' }, Ansicht::kurz($wann),
-            $n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry') ? $n . ($n === 1 ? ' Versuch' : ' Versuche') : '', Kim::nurText($f) ? 'Nur Text' : (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten')];
+            $n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry') ? $n . ($n === 1 ? ' Versuch' : ' Versuche') : '', Kim::nurText($f) ? (($pdf = count(KimAnhang::liste('fax', (int)$f['id']))) > 0 ? $pdf . ' PDF' : 'Nur Text') : (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten')];
         $marke = ['fehler' => '<span class="tag err">' . self::kimGrund($f) . '</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? (Patientenpost::warteFehler($f) !== '' ? '<span class="tag err">Bitte ansehen</span>' : '');
         return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><strong>'
             . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><span class="dk-ztext">' . dk_h($f['titel']) . '</span><small>' . dk_h(Ansicht::infozeile($info)) . '</small>'
@@ -40,6 +40,7 @@ final class FaxAnsicht {
         $bereich = isset(self::BEREICHE[(string)($q['bereich'] ?? '')]) ? (string)$q['bereich'] : 'offen';
         $suche = is_string($q['q'] ?? null) ? mb_substr(trim($q['q']), 0, 80) : '';
         $z = Faxen::zahlen();
+        $z['fertig'] += KimAustausch::ausTelefonZahl();
         $kopf = Dokumente::zahlen(Ansicht::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(Ansicht::$login)), 'fax_fehler' => $z['fehler']];
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
         $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
@@ -52,9 +53,9 @@ final class FaxAnsicht {
         else $o .= '<label class="ib haupt" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(Ansicht::u('/ausgang/hochladen')) . '" data-dk-danach="fax-hochgeladen"></label>';
         // Erst mit eingerichtetem KIM-Postfach: Praxen ohne KIM sehen den Knopf nicht
-        if ($bereich !== 'buch' && Kim::postfach()) $o .= '<a class="ib" href="' . dk_h(self::u(['kim' => 'neu'])) . '" title="KIM-Nachricht schreiben (nur Text)" aria-label="KIM-Nachricht schreiben">' . Ansicht::ico('bearbeiten') . '</a>';
         $wahl = $bereich === 'buch' ? ['k' => (int)($q['k'] ?? 0)] : ['id' => Ansicht::auto($q) ? 0 : (int)($q['id'] ?? 0)];
-        $o .= Ansicht::aktualisieren(self::u($param($wahl))) . '</span></div><nav class="vg-reiter" aria-label="Bereich">';
+        $o .= Ansicht::aktualisieren(self::u($param($wahl))) . '</span></div>'
+            . ($bereich !== 'buch' && Kim::postfach() ? '<p class="dk-kimneuknopf"><a class="button secondary mit-icon" href="' . dk_h(self::u(['kim' => 'neu'])) . '" title="Neue Nachricht an eine Praxis, Klinik oder Einrichtung, auch mit PDF-Dateien">' . Ansicht::ico('schloss') . 'KIM-Nachricht</a></p>' : '') . '<nav class="vg-reiter" aria-label="Bereich">';
         foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u(['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text
             . '<span class="n">' . (int)$z[['offen' => 'offen', 'gesendet' => 'fertig', 'buch' => 'buch'][$b]] . '</span></a>';
         $o .= '</nav><form method="get" action="' . dk_h(self::u()) . '" role="search">' . ($bereich !== 'offen' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
@@ -65,15 +66,23 @@ final class FaxAnsicht {
 
         $liste = Faxen::liste($bereich, $suche);
         $schreiben = ($q['kim'] ?? '') === 'neu' && Kim::postfach();
-        $id = $schreiben ? 0 : Ansicht::ausWahl($q, $liste);
+        // Neue KIM-Nachrichten aus einem Anliegen im Telefon: nur Empfänger, Betreff und Stand, der Text steht dort
+        $telefon = $bereich === 'gesendet' ? KimAustausch::ausTelefon($suche) : [];
+        $kn = $bereich === 'gesendet' && is_string($q['kn'] ?? null) && ctype_digit($q['kn']) ? (KimAustausch::ausTelefon('', (int)$q['kn'])[0] ?? null) : null;
+        $id = $schreiben || $kn ? 0 : Ansicht::ausWahl($q, $liste);
         $f = $id > 0 ? Faxen::eins($id) : null;
         if ($schreiben) $o = str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', str_replace(' data-dk-stand=', ' data-dk-ruhe=', $o));      // die Liste lädt nie neu, solange jemand schreibt
-        if ($f !== null && !Ansicht::auto($q)) $o = str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o);
-        if ($f === null && $liste && !$schreiben) $f = $liste[0];
+        if ($kn || ($f !== null && !Ansicht::auto($q))) $o = str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o);
+        if ($f === null && $liste && !$schreiben && !$kn) $f = $liste[0];
         Ansicht::$zurueck = self::u($param(['id' => $f ? (int)$f['id'] : 0]));
-        foreach ($liste as $zeile) $o .= self::zeile($zeile, $f !== null && (int)$zeile['id'] === (int)$f['id'], self::u($param(['id' => (int)$zeile['id']])));
-        if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'fax') . ($suche !== '' ? 'Nichts gefunden.' : ($bereich === 'gesendet' ? 'Noch nichts gesendet.' : 'Nichts zu senden.')) . '</p>';
+        $zeilen = [];
+        foreach ($liste as $zeile) $zeilen[] = [(int)$zeile['fertig'], self::zeile($zeile, $f !== null && (int)$zeile['id'] === (int)$f['id'], self::u($param(['id' => (int)$zeile['id']])))];
+        foreach ($telefon as $x) $zeilen[] = [(int)$x['zeit'], self::telefonZeile($x, $kn !== null && (int)$x['id'] === (int)$kn['id'], self::u($param(['kn' => (int)$x['id']])))];
+        if ($telefon) usort($zeilen, static fn(array $x, array $y): int => $y[0] <=> $x[0]);
+        $o .= implode('', array_column($zeilen, 1));
+        if (!$liste && !$telefon) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'fax') . ($suche !== '' ? 'Nichts gefunden.' : ($bereich === 'gesendet' ? 'Noch nichts gesendet.' : 'Nichts zu senden.')) . '</p>';
         $o .= '</div></aside>';
+        if ($kn) return $vor . $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . self::telefonNachricht($kn) . '</div></div></main>';
         if ($schreiben) return $vor . $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . self::kimNeu(is_string($q['an'] ?? null) ? $q['an'] : '', $k) . '</div></div></main>';
         if ($f !== null && Kim::nurText($f)) return $vor . $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . self::kimNachricht($f, $k) . '</div></div></main>';
         $o = $vor . ($f === null ? Ansicht::leereKarte('Nichts gewählt', $liste ? 'Links einen Eintrag wählen.' : '') : '<div class="pk-platz dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>') . $o;
@@ -84,6 +93,25 @@ final class FaxAnsicht {
                 . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
         return $o . '<div class="dk-arbeit">' . Ansicht::zurListe(self::u($param([]))) . '<div class="dk-flaeche dk-ausgang">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
+    }
+
+    /** Stand einer KIM-Nachricht aus dem Telefon: [Farbe, Text, Schild]. @return array{string,string,string} */
+    private static function telefonStand(array $a): array {
+        return match ((string)$a['stand']) { 'wartet', 'sendet' => ['blau', 'Wird gesendet', ''], 'fehler' => ['rot', '', 'Nicht gesendet'], 'zurueck' => ['rot', '', 'Nicht zugestellt'], 'ungeklaert' => ['rot', '', 'Ausgang ungeklärt'], default => ['gruen', '', ''] };
+    }
+
+    private static function telefonZeile(array $a, bool $aktiv, string $ziel): string {
+        [$farbe, $text, $schild] = self::telefonStand($a);
+        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><strong>' . dk_h($a['name'] !== '' ? $a['name'] : $a['an']) . '</strong><span class="dk-ztext">' . dk_h($a['betreff']) . '</span><small>'
+            . dk_h(Ansicht::infozeile(['KIM', 'aus dem Telefon', $text, Ansicht::kurz((int)$a['zeit'])])) . '</small>' . ($schild !== '' ? '<span class="vg-marken"><span class="tag err">' . $schild . '</span></span>' : '') . '</a>';
+    }
+
+    private static function telefonNachricht(array $a): string {
+        [, $text, $schild] = self::telefonStand($a);
+        return '<div class="dk-kimneu"><section class="card"><h2>' . dk_h($a['betreff']) . '</h2><p class="muted">KIM-Nachricht aus einem Anliegen im Telefon · ' . dk_h(Ansicht::zeit((int)$a['zeit'])) . ($a['wer'] !== '' ? ' · ' . dk_h($a['wer']) : '') . '</p>'
+            . '<dl class="dk-dl"><dt>Empfänger</dt><dd>' . dk_h($a['name'] !== '' ? $a['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($a['an']) . '</dd></dl>'
+            . ($schild !== '' ? '<div class="dk-dringend" role="alert"><strong>' . Ansicht::ico('warnung') . $schild . '</strong><p>' . dk_h((string)$a['grund']) . '</p></div>' : '<p>' . ($text !== '' ? $text . '.' : 'An das KIM-Clientmodul übergeben.') . '</p>')
+            . '<p class="dk-klein">Text und Anhänge stehen am Anliegen im Telefon, dort lässt sich die Nachricht auch noch einmal senden.</p></section></div>';
     }
 
     private static function dokument(array $f): string {
@@ -220,6 +248,7 @@ final class FaxAnsicht {
         if ($f['status'] === 'entwurf') return (Kim::nurText($f) ? '<section>' : '<section class="card dk-karte"><h3>Senden an</h3>') . self::kimFormular('kim-senden', $f, $d, $k)
             . '<div class="dk-reihe">' . $loeschen('Entwurf') . '<span class="dk-klein">' . Faxen::entwurfSatz() . '</span></div></section>' . self::kimFehlt();
         $o = (Kim::nurText($f) ? '<section>' : '<section class="card dk-karte">') . '<h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($d['name'] !== '' ? $d['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($d['an']) . '</dd></dl></section>';
+        if ($mit = KimAnhang::liste('fax', $id)) $o .= '<p class="dk-klein">Anhang: ' . dk_h(implode(', ', array_column($mit, 'name'))) . '</p>';
         if ($f['status'] === 'wartet') return $o . '<div class="dk-vorlage" role="status"><strong>Wird gesendet</strong><p class="dk-klein">Die Seite aktualisiert sich von selbst.</p></div>';
         if ($f['status'] === 'gesendet') return $o . '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'An das KIM-Clientmodul übergeben</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))
             . '. Kommt sie als unzustellbar zurück, steht dieser Eintrag wieder rot unter „Offen“.</p></div><div class="dk-reihe">' . $loeschen('Eintrag') . '</div>';
@@ -238,39 +267,52 @@ final class FaxAnsicht {
             Post::basisLink('kim', (string)(current(array_filter(Post::alle(), fn($f) => $f['art'] === 'kim'))['id'] ?? '')), 'Jetzt eintragen') . '</p>';
     }
 
-    /** Empfänger aus dem Verzeichnis oder von Hand (dann auf Wunsch ins Verzeichnis), Betreff und Text. $f = null: neue Nachricht nur mit Text. */
+    /** Empfänger aus dem Verzeichnis oder von Hand (dann auf Wunsch ins Verzeichnis), Betreff und Text. $f = null: neue Nachricht. */
     private static function kimFormular(string $aktion, ?array $f, array $d, \PraxisherzModul $k): string {
         $praxis = (string)($k->praxis()['name'] ?? '');
         $nurText = $f === null || Kim::nurText($f);
         $buch = Kim::empfaenger();
-        $liste = '';
-        foreach ($buch as $e) $liste .= '<option value="' . dk_h($e['name']) . '">' . dk_h($e['kim']) . '</option>';
         $gross = !$nurText && is_file(Faxen::pfad($f)) && (int)filesize(Faxen::pfad($f)) > Kim::PDF_MAX;
         $bekannt = in_array($d['an'], array_column($buch, 'kim'), true);
         $signatur = $f === null ? trim($k->signatur()) : '';
         $text = $d['text'] !== '' ? $d['text'] : ($nurText ? ($signatur !== '' ? "\n\n" . $signatur : '') : Kim::vorgabeText($praxis));
-        return Ansicht::form($aktion, (int)($f['id'] ?? 0), ($f === null ? '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '">' : '') . '<datalist id="kim-buch">' . $liste . '</datalist>'
-            . '<label class="dk-feld"><span>Empfänger oder KIM-Adresse</span><input name="an" list="kim-buch" maxlength="160" required spellcheck="false" autocomplete="off" value="' . dk_h($d['name'] !== '' ? $d['name'] : $d['an']) . '" placeholder="Name aus dem Verzeichnis oder …@….kim.telematik"' . ($f === null && $d['an'] === '' ? ' autofocus' : '') . '></label>'
-            . ($d['an'] !== '' ? '<p class="dk-klein">' . dk_h($d['an']) . '</p>' : ($liste === '' ? '<p class="dk-klein">Noch kein Eintrag im Verzeichnis hat eine KIM-Adresse. <a href="' . self::ZENTRAL . '?art=fest">Feste Nummern öffnen</a></p>' : ''))
+        return Ansicht::form($aktion, (int)($f['id'] ?? 0), ($f === null ? '<input type="hidden" name="schluessel" value="' . Faxen::neuerSchluessel() . '">' : '') . self::kimEmpfaenger(array_keys(array_column($buch, 'name'), $d['name'], true) === array_keys(array_column($buch, 'kim'), $d['an'], true) && $d['name'] !== '' || ($d['name'] !== '' && !$bekannt) ? $d['name'] : $d['an'], 'kim-buch', $d['an'], $f === null && $d['an'] === '')
             . ($bekannt ? '' : '<details class="dk-auf"><summary>' . Ansicht::ico('plus') . 'Neue KIM-Adresse ins Verzeichnis aufnehmen</summary><label class="dk-feld"><span>Name der Praxis oder Einrichtung</span><input name="buchname" maxlength="80" autocomplete="off" value="' . dk_h($d['name']) . '"></label>'
                 . '<p class="dk-klein">Steht danach bei den festen Nummern und lässt sich hier mit dem Namen wählen. Leer = nicht aufnehmen.</p></details>')
             . Ansicht::feld('Betreff', 'betreff', $d['betreff'] !== '' ? $d['betreff'] : Kim::vorgabeBetreff($praxis, $nurText), 'maxlength="120"')
             . '<label class="dk-feld"><span>Text</span><textarea name="text" rows="' . ($nurText ? 14 : 5) . '" maxlength="' . ($nurText ? Kim::NACHRICHT_MAX . '" required' : Kim::TEXT_MAX . '"') . '>' . "\n" . dk_h($text) . '</textarea></label>'
+            . AntwortFeld::anhaenge($f !== null ? KimAnhang::liste('fax', (int)$f['id']) : [], $nurText ? null : ['name' => 'Dokument.pdf', 'groesse' => (int)@filesize(Faxen::pfad($f)), 'feld' => ''])
             . ($gross ? '<p class="error">Das Dokument ist für KIM zu groß (höchstens 10 MB).</p>' : '')
-            . '<p class="dk-klein">' . ($nurText ? '' : 'Das Dokument geht als PDF mit. ') . 'Das KIM-Clientmodul signiert und verschlüsselt die Nachricht; lesen kann sie nur der Empfänger.</p>'
+            . '<p class="dk-klein">Das KIM-Clientmodul signiert und verschlüsselt die Nachricht; lesen kann sie nur der Empfänger.</p>'
             . '<div class="dk-reihe"><button class="button primary mit-icon"' . ($gross || !Kim::bereit() ? ' disabled' : '') . ' data-frage="Per KIM senden?">' . Ansicht::ico('senden') . 'Per KIM senden</button>'
             . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Nur speichern</button></div>', 'dk-faxform', 'data-nicht-merken');
     }
 
-    /** Neue KIM-Nachricht nur mit Text (?kim=neu); $an: schon gewählter Empfänger. */
-    private static function kimNeu(string $an, \PraxisherzModul $k): string {
-        $an = Kim::adresse($an);
-        $name = (string)(array_column(Kim::empfaenger(), 'name', 'kim')[$an] ?? '');
-        return '<section class="card dk-kimneu"><h2>KIM-Nachricht schreiben</h2>' . self::kimFehlt() . self::kimFormular('kim-neu', null, ['an' => $an, 'name' => $name, 'betreff' => '', 'text' => ''], $k)
-            . '<p class="dk-klein">Mit Dokument: mit dem „+“ über der Liste hochladen und als Weg „Per KIM“ wählen.</p></section>';
+    /**
+     * Feld „Empfänger“ für KIM: Name aus dem Verzeichnis oder eine Adresse. Findet sich nichts, bietet schreiben.js die Suche im KIM-Verzeichnis an. $adresse = was
+     * gerade gewählt ist, $liste = Kennung der Auswahlliste auf der Seite.
+     */
+    public static function kimEmpfaenger(string $wert, string $liste, string $adresse = '', bool $vorn = false): string {
+        $o = '';
+        foreach (Kim::empfaenger() as $e) $o .= '<option value="' . dk_h($e['name']) . '">' . dk_h($e['kim']) . '</option>';
+        return '<datalist id="' . $liste . '">' . $o . '</datalist><div data-dk-kimempf><label class="dk-feld"><span>Empfänger oder KIM-Adresse</span><input name="an" list="' . $liste . '" maxlength="160" required spellcheck="false" autocomplete="off" value="' . dk_h($wert)
+            . '" placeholder="Name aus dem Verzeichnis oder …@….kim.telematik"' . ($vorn ? ' autofocus' : '') . '></label><p class="dk-klein" data-dk-kimadresse' . ($adresse === '' ? ' hidden' : '') . '>' . dk_h($adresse) . '</p>'
+            . ($o === '' ? '<p class="dk-klein">Noch kein Eintrag im Verzeichnis hat eine KIM-Adresse. <a href="' . self::ZENTRAL . '?art=fest">Feste Nummern öffnen</a></p>' : '')
+            . '<div class="dk-kimsuche" data-dk-kimleer' . ($o === '' ? '' : ' hidden') . '><span class="dk-klein">Nicht im Verzeichnis der Praxis?</span>' . AntwortFeld::sucheKnopf('Im KIM-Verzeichnis suchen', []) . '</div></div>';
     }
 
-    /** Eintrag einer KIM-Nachricht nur mit Text: als Entwurf das Formular, sonst Stand und Text. */
+    /** Neue KIM-Nachricht (?kim=neu); $an: schon gewählter Empfänger, als <rid>-<bid> aus dem Verzeichnis (bid 0 = Einrichtung) oder als KIM-Adresse. */
+    private static function kimNeu(string $an, \PraxisherzModul $k): string {
+        $ohne = '';
+        if (preg_match('/^([1-9][0-9]{0,8})-([0-9]{1,9})$/D', $an, $m)) {
+            $an = (string)(Kim::zumEintrag((int)$m[1], (int)$m[2])['kim'] ?? '');
+            if ($an === '') $ohne = '<p class="error">Im Verzeichnis steht dort keine KIM-Adresse. Bitte den Empfänger wählen.</p>';
+        } else $an = Kim::adresse($an);
+        $name = (string)(array_column(Kim::empfaenger(), 'name', 'kim')[$an] ?? '');
+        return '<section class="card dk-kimneu"><h2>KIM-Nachricht</h2>' . $ohne . self::kimFehlt() . self::kimFormular('kim-neu', null, ['an' => $an, 'name' => $name, 'betreff' => '', 'text' => ''], $k) . '</section>';
+    }
+
+    /** Eintrag einer neuen KIM-Nachricht: als Entwurf das Formular, sonst Stand und Text. */
     private static function kimNachricht(array $f, \PraxisherzModul $k): string {
         $d = Kim::daten($f);
         return '<div class="dk-kimneu"><section class="card"><h2>' . dk_h($d['betreff'] !== '' ? $d['betreff'] : 'KIM-Nachricht') . '</h2><p class="muted">KIM-Nachricht · ' . dk_h(Ansicht::zeit((int)$f['erstellt'])) . ($f['von'] !== '' ? ' · ' . dk_h($f['von']) : '') . '</p>'
@@ -320,7 +362,7 @@ final class FaxAnsicht {
             . '<div class="dk-knopfzeile">' . Ansicht::form('kontakt-favorit', 0, '<input type="hidden" name="nummer" value="' . dk_h($c['nummer']) . '"><input type="hidden" name="an" value="' . ($c['favorit'] ? '0' : '1') . '">'
                 . '<button class="button secondary mit-icon">' . Ansicht::ico($c['favorit'] ? 'stern-voll' : 'stern') . ($c['favorit'] ? 'Kein Favorit mehr' : 'Als Favorit merken') . '</button>', 'inline')
             . ' <a class="button secondary mit-icon" href="' . dk_h($ziel) . '">' . Ansicht::ico('bearbeiten') . 'Im Verzeichnis ändern</a>'
-            . (Kim::postfach() && Kim::adresse((string)$c['kim']) !== '' ? ' <a class="button secondary mit-icon" href="' . dk_h(self::u(['kim' => 'neu', 'an' => $c['kim']])) . '">' . Ansicht::ico('bearbeiten') . 'KIM-Nachricht schreiben</a>' : '') . '</div>'
+            . (Kim::postfach() && Kim::adresse((string)$c['kim']) !== '' ? ' <a class="button secondary mit-icon" href="' . dk_h(self::u(['kim' => 'neu', 'an' => $c['rid'] . '-' . ($c['pos'] > 0 ? $c['bid'] : 0)])) . '">' . Ansicht::ico('schloss') . 'KIM-Nachricht</a>' : '') . '</div>'
             . '<p class="dk-klein">Hier stehen alle Einträge aus dem Verzeichnis der Praxis (<a href="' . self::ZENTRAL . '?art=fest">Feste Nummern</a>), die eine Faxnummer haben. Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.</p></section></div></main>';
     }
 

@@ -393,7 +393,7 @@ install -m 0644 "$vorlagen/tmpfiles-praxisherz.conf" /etc/tmpfiles.d/praxisherz.
 if [ -n "$nosystemd" ]; then
   install -d -m 0755 -o root -g root /run/praxisherz; install -d -m 0750 -o ph-core -g www-data /run/praxisherz/core
   install -d -m 0755 -o ph-core -g www-data /run/praxisherz/core/notruf
-  install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen /run/praxisherz/core/fluechtig; install -d -m 0755 -o root -g root /run/praxisherz/protokoll
+  install -d -m 0700 -o ph-core -g ph-core /run/praxisherz/probelesen /run/praxisherz/kimsuche /run/praxisherz/core/fluechtig; install -d -m 0700 -o root -g root /run/praxisherz/kimsuche-dienst; install -d -m 0755 -o root -g root /run/praxisherz/protokoll
 else
   systemd-tmpfiles --create /etc/tmpfiles.d/praxisherz.conf
 fi
@@ -408,6 +408,7 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-nachrichten.service" "$vorlagen/praxisherz-nachrichten.timer" "$vorlagen/praxisherz-ki.service" \
   "$vorlagen/praxisherz-t2med-geraet.service" "$vorlagen/praxisherz-t2med-geraet.timer" \
   "$vorlagen/praxisherz-akte-probe.path" "$vorlagen/praxisherz-akte-probe.service" \
+  "$vorlagen/praxisherz-kim-suche.path" "$vorlagen/praxisherz-kim-suche.service" \
   "$vorlagen/praxisherz-google-beitraege.timer" "$vorlagen/praxisherz-google-beitraege.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.timer" \
   "$vorlagen/praxisherz-guthaben.service" "$vorlagen/praxisherz-guthaben.timer" \
   "$vorlagen/praxisherz-platz.service" "$vorlagen/praxisherz-platz.timer" "$vorlagen/praxisherz-datenbanken.service" \
@@ -447,7 +448,7 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-neustart.timer praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer praxisherz-datenbanken.service praxisherz-wartung.path praxisherz-wartung.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-neustart.timer praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-akte-probe.path praxisherz-kim-suche.path praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-recall.timer praxisherz-entfernung.path praxisherz-entfernung.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer praxisherz-datenbanken.service praxisherz-wartung.path praxisherz-wartung.timer
   systemctl try-restart praxisherz-ki.service praxisherz-datenbanken.service || true   # laufen dauernd: nach einem Update mit dem neuen Programm
   systemctl enable --now fstrim.timer >/dev/null 2>&1 || true   # gelöschte Blöcke einmal in der Woche melden (nur, wenn der Datenträger das kann)
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.

@@ -28,6 +28,7 @@ Praxisherz\Core\Kalenderebenen::$ordner = "$dir/recall"; Recall::$meldungen = Re
 Praxisherz\Core\Overview::$platte = ['frei' => 9e11, 'gesamt' => 1e12];
 Praxisherz\Core\Ziffern::$zusatz = ["$dir/zusatz"];
 if ($neu) { mkdir("$dir/zusatz", 0700); hzv_beispiel("$dir/zusatz"); }
+if (getenv('HB_KIM')) { require __DIR__ . '/kim-ergebnis.php'; kim_an("$dir/kimsuche"); if (!$neu) kim_vorschau(); }          // test_kim_suche.py
 $env = (new ReflectionClass(Env::class))->newInstanceWithoutConstructor();
 $env->dir = $dir;
 $env->config = Config::fromArray(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $dir, 'secret_key' => "$dir/secret.key", 'modules' => "$dir/modules.json", 'practice' => 'Praxis Dr. Beispiel']);
@@ -44,6 +45,7 @@ if ($neu) {
     $env->db->query('UPDATE users SET display = ? WHERE id = ?', ['Carla Muster', $id]);
     $env->users->setRoles($id, ['MFA']);
     $env->users->setAccess($id, 'telefon', false, $env->modules->rightIds('telefon'));
+    if (getenv('HB_KIM')) $env->users->setAccess($id, 'dokumente', false, ['fax']);
     foreach (['einarbeitung.aus.', 'tour.gesehen.'] as $k) $env->db->store($k . $id, '1');
     $env->db->store('neu.gelesen.' . $id, '99.0.0');
     $heim = Verzeichnis::speichern(0, ['name' => 'Seniorenheim Beispiel', 'kurz' => 'SH Beispiel', 'symbol' => 'pflegeheim', 'telefon' => '030 5550100', 'fax' => '', 'email_fest' => '', 'kim' => '', 'anschrift' => "Parkweg 1\n12345 Musterstadt"], 'fest', 'Anna');
@@ -110,7 +112,7 @@ if ($neu) {
     echo json_encode(['max' => $max, 'erika' => $erika, 'kai' => $kai, 'ohne' => $ohne, 'udo' => $udo, 'ina' => $ina, 'heim' => $heim, 'wb' => $wb, 'doc' => $doc]);
     return true;
 }
-if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/akte', '/patienten/suche', '/patienten/wahl'], true) && !str_starts_with($pfad, '/patienten/ausdruck/')) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
+if (!str_starts_with($pfad, '/verwaltung/') && !in_array($pfad, ['/', '/patienten/karte', '/patienten/akte', '/patienten/suche', '/patienten/kim-suche', '/patienten/kim-uebernehmen', '/patienten/wahl'], true) && !str_starts_with($pfad, '/patienten/ausdruck/')) { http_response_code(404); header('Content-Type: application/json'); echo '{}'; return true; }
 $b = new Browser($env);
 $verbindungen = null;
 if (is_dir("$dir/probelesen")) {
@@ -119,7 +121,7 @@ if (is_dir("$dir/probelesen")) {
 }
 $json = str_starts_with((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json');
 $r = $b->defaultWeb(connections: $verbindungen)->handle(new Request($_SERVER['REQUEST_METHOD'], $pfad, Request::strings($_GET), Request::strings($_POST), [Auth::COOKIE => (string)file_get_contents("$dir/cookie" . (($_COOKIE['als'] ?? '') === 'admin' || str_starts_with($pfad, '/verwaltung/benutzer') ? '-admin' : ''))],
-    ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test'] + ($json ? ['content-type' => 'application/json'] : []), $b->ip, $json ? (string)file_get_contents('php://input') : ''));
+    ['host' => $b->host, 'origin' => 'https://' . $b->host, 'user-agent' => 'Test'] + ($json ? ['content-type' => 'application/json', 'x-praxisherz-suche' => (string)($_SERVER['HTTP_X_PRAXISHERZ_SUCHE'] ?? '')] : []), $b->ip, $json ? (string)file_get_contents('php://input') : ''));
 http_response_code($r->status);
 foreach ($r->headers as [$k, $v]) if (strcasecmp($k, 'Set-Cookie') !== 0) header("$k: $v");
 echo $r->body;

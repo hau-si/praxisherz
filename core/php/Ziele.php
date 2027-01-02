@@ -38,6 +38,7 @@ final class Ziele {
         'verarbeitungen' => ['Einrichtung → Übersichten → Verarbeitungen', '/verwaltung/verarbeitungen', 'verarbeitungen', 'Verzeichnis öffnen'],
         'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
+        'antwortvorgabe' => ['Praxis → Verzeichnis → Antworten an Patienten', '/verwaltung/patienten?ansicht=einstellungen#antworten', 'patienten', 'Weg festlegen'],
         'kontaktliste' => ['Praxis → Verzeichnis → Überfällig', '/verwaltung/patienten?ansicht=ueberfaellig', 'patienten', 'Überfälliges ansehen'],
         'kontaktliste-einst' => ['Praxis → Verzeichnis → Einstellungen → Für den nächsten Kontakt', '/verwaltung/patienten?ansicht=einstellungen#kontaktliste', 'patienten', 'Frist ändern'],
         'benutzer' => ['Einrichtung → Benutzer und Gruppen', '/verwaltung/benutzer', 'admin', 'Rechte vergeben'],

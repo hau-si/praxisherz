@@ -46,6 +46,7 @@ final class Auskunft {
             $f->auskunft('anmeldungen'),
             ['was' => 'Tagesliste der Anrufer (Rufnummern)', 'nach' => Anrufer::LOESCHEN_AB . ' Uhr am nächsten Praxistag', 'link' => ''],
             Kurzverlauf::an() ? $f->auskunft('kurzverlauf', Kurzverlauf::bisher(), Kurzverlauf::posten(...)) : ['was' => 'Kurzer Verlauf je Patient (nur Zeit, Art, wer)', 'nach' => 'nicht gespeichert', 'link' => $hier . '?b=verlauf'],
+            ['was' => 'PDFs zu KIM-Nachrichten, die noch nicht abgeschickt sind', 'nach' => 'nach dem Senden, sonst nach 1 Tag', 'link' => ''],
             ['was' => 'Offene Anliegen, auch Rückrufliste „Hat aufgelegt“', 'nach' => '', 'link' => $hier . '?b=rueckruf']], 'ki' => $ki, 'mails' => []];
     }
 

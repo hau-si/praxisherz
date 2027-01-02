@@ -414,6 +414,46 @@ function test_postfaecher(): void {
     check(!isset(\Praxisherz\Core\Avv::bedarf($c2->status())['mail']) && \Praxisherz\Core\Avv::bedarf(['postfaecher' => [$fach]] + $c2->status())['mail']['noetig'] === true, 'AVV: Empfang beim Anbieter ja, KIM nein');
 }
 
+// Unterpunkt „Konnektor“ bei KIM: Suche im KIM-Verzeichnis, ab Werk aus. Gesucht wird im root-Dienst (tests/core/test_kim_suche.py).
+function test_kim_konnektor(): void {
+    $url = '/verwaltung/verbindungen';
+    [$env, $c] = con_env([]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $k = $b->get("$url?v=kim")->body;
+    check(str_contains($k, 'id="kim-konnektor">') && str_contains($k, 'nicht eingerichtet</span>') && preg_match('#<form[^>]*data-konnektor-form.*name="aktion" value="kim-konnektor".*data-konnektor-senden>Speichern und prüfen</button></form>#s', $k) === 1, 'Unterpunkt mit Formular und Knopf');
+    check(str_contains($k, 'src="/assets/kim-konnektor.js') && !str_contains($k, 'kim-konnektor-entfernen') && !$c->status()['kim_suche'], 'ab Werk aus');
+    check(preg_match('#<details class="fold kim-kontext" open>.*name="mandant".*name="client".*name="platz"#s', $k) === 1, 'neues Konto: Aufrufkontext aufgeklappt');
+    $voll = ['id' => '01020304', 'art' => 'kim', 'name' => 'KIM', 'an' => true, 'adresse' => 'praxis@beispiel.kim.telematik', 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => '', 'nutzer' => 'x',
+        'ordner' => 'INBOX', 'fachdienst' => 'mail.beispiel.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1', 'smtp_port' => 0, 'smtp_fachdienst' => '', 'passwort_gesetzt' => true];
+    $kontext = function (array $f) use ($b) { $x = con_env(['postfaecher' => [$f]])[1]; $b->web = fn() => $b->defaultWeb(null, null, $x); return $b->get('/verwaltung/verbindungen?v=kim')->body; };
+    check(preg_match('#id="kim-01020304".*?<details class="fold kim-kontext"><summary>.*?value="M1".*?value="C1".*?value="A1"#s', $kontext($voll)) === 1, 'ausgefüllt: zugeklappt, Werte stehen im Formular');
+    check(preg_match('#id="kim-01020304".*?<details class="fold kim-kontext" open>#s', $kontext(['platz' => ''] + $voll)) === 1, 'leeres Pflichtfeld: aufgeklappt');
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+
+    $p12 = base64_encode(str_repeat('x', 65536));
+    $r = $b->post($url, ['aktion' => 'kim-konnektor', 'v' => 'kim', 'host' => ' 192.0.2.20 ', 'port' => '636', 'sicher' => 'tls', 'p12' => $p12, 'kennwort' => ' geheim ']);
+    check($r->header('Location') === "$url?v=kim&a=konnektor#kim-konnektor", 'zurück zum Unterpunkt');
+    check(req_v($env) === ['action' => 'kim-konnektor', 'daten' => ['host' => '192.0.2.20', 'port' => '636', 'sicher' => 'tls', 'p12' => $p12, 'kennwort' => ' geheim ', 'client_entfernen' => false]], 'größtes Zertifikat kommt ganz an');
+    foreach ([['p12' => $p12 . 'AAAA'], ['p12' => '<b>'], ['kennwort' => 'x']] as $falsch) {
+        $r = $b->post($url, $falsch + ['aktion' => 'kim-konnektor', 'v' => 'kim', 'host' => '192.0.2.20', 'port' => '636', 'sicher' => 'tls']);
+        check($r->status === 422 && str_contains($r->body, 'id="kim-konnektor" open') && str_contains($r->body, '.p12-Datei'), 'abgelehnt mit Meldung, Abschnitt bleibt offen');
+    }
+    $ab = str_repeat('ab', 32);
+    $b->post($url, ['aktion' => 'kim-konnektor-zertifikat', 'v' => 'kim', 'abdruck' => $ab]);
+    check(req_v($env) === ['action' => 'kim-konnektor-zertifikat', 'abdruck' => $ab], 'Zertifikat bestätigen');
+    check($b->post($url, ['aktion' => 'kim-konnektor-zertifikat', 'v' => 'kim', 'abdruck' => 'x'])->status === 422, 'falscher Abdruck abgelehnt');
+    foreach (['pruefen', 'entfernen'] as $w) { $b->post($url, ['aktion' => "kim-konnektor-$w", 'v' => 'kim']); check(req_v($env) === ['action' => "kim-konnektor-$w"], $w); }
+
+    $seite = function (array $st) use ($b) { $x = con_env($st)[1]; $b->web = fn() => $b->defaultWeb(null, null, $x); return $b->get('/verwaltung/verbindungen?v=kim')->body; };
+    $kon = ['host' => '192.0.2.20', 'port' => 636, 'sicher' => 'tls', 'abdruck' => '', 'client_gesetzt' => true, 'client_bis' => time() - 86400];
+    $s = $seite(['kim_konnektor' => $kon, 'tests' => ['kim-konnektor' => ['ok' => false, 'meldung' => 'Bitte <b> vergleichen', 'zeit' => 1764000000, 'zertifikat' => $ab]]]);
+    check(str_contains($s, 'id="kim-konnektor" open') && str_contains($s, 'AB:AB') && str_contains($s, 'Diesem Zertifikat vertrauen') && str_contains($s, 'Zertifikat bestätigen</span>') && str_contains($s, 'abgelaufen') && str_contains($s, 'name="client_entfernen"')
+        && !str_contains($s, 'Bitte <b>'), 'Zertifikat zum Bestätigen, abgelaufenes Client-Zertifikat');
+    $s = $seite(['kim_suche' => true, 'kim_konnektor' => ['abdruck' => $ab, 'client_gesetzt' => false, 'client_bis' => 0] + $kon, 'tests' => ['kim-konnektor' => ['ok' => true, 'meldung' => 'Verbindung in Ordnung.', 'zeit' => 1764000000]]]);
+    check(str_contains($s, '✓ eingerichtet</span>') && str_contains($s, 'id="kim-konnektor">') && str_contains($s, 'Zertifikat vergessen') && str_contains($s, 'kim-konnektor-entfernen'), 'eingerichtet: zugeklappt');
+}
+
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
 function test_kim_testnachricht(): void {
     $kim = ['id' => '01020304', 'art' => 'kim', 'name' => 'KIM', 'an' => true, 'adresse' => 'praxis@beispiel.kim.telematik', 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => '', 'nutzer' => 'x',

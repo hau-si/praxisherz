@@ -201,8 +201,48 @@ final class MailSeite {
                 . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . ((int)($f['smtp_port'] ?? 0) > 0 ? $this->pruefzeile('Senden', 'kimsenden:' . $fid) : '') . $this->zertifikat($f) . $this->weiter($fid) . '</details>';
         }
         return $o . '<details class="fold" id="kim-neu"' . (!$alle || $offen === 'neu' ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KIM-Adresse hinzufügen</h3></summary>' . $this->kimFormular(null) . '</details>'
+            . $this->konnektor($offen)
             // „KIM-Filter für T2med“: Das Modul Dokumente kennt Stand und Regeln, core.js setzt seinen Abschnitt hier ein
             . ($alle && ($a = $this->abrufer()) ? '<div id="kim-filter" data-kim-filter="' . V::h($a[1]) . '/kim-filter" aria-live="polite"><p class="muted">KIM-Filter für T2med wird geladen …</p></div>' : '') . '</section>';
+    }
+
+    /** Unterpunkt „Konnektor“: Zugang zum KIM-Verzeichnis (LDAP-Proxy) für die Suche nach KIM-Adressen. Ab Werk leer = keine Suche. */
+    private function konnektor(string $offen): string {
+        $k = $this->st['kim_konnektor'] ?? null;
+        $t = $this->st['tests']['kim-konnektor'] ?? null;
+        $lesbar = fn(string $hex) => strtoupper(implode(':', str_split($hex, 2)));
+        $neu = (string)($t['zertifikat'] ?? '');
+        $alt = (string)($k['abdruck'] ?? '');
+        $bestaetigen = $k && preg_match('/^[0-9a-f]{64}$/D', $neu) === 1;
+        $kaputt = $k && is_array($t) && !($t['ok'] ?? false);
+        $client = !empty($k['client_gesetzt']);
+        $bis = (int)($k['client_bis'] ?? 0);
+        $marke = !$k ? '">nicht eingerichtet' : ($bestaetigen || empty($this->st['kim_suche']) ? 'warn">Zertifikat bestätigen' : ($kaputt ? 'err">Fehler' : 'ok">✓ eingerichtet'));
+        $o = '<details class="fold" id="kim-konnektor"' . ($kaputt || $offen === 'konnektor' ? ' open' : '') . '><summary><h3>Konnektor: im KIM-Verzeichnis suchen <span class="tag ' . $marke . '</span></h3></summary>'
+            . '<p class="muted hilfe-zeile">Mit diesen Angaben finden Sie KIM-Adressen anderer Praxen und Kliniken, ohne sie abzutippen. Freiwillig.'
+            . V::hilfe('Gesucht wird im Verzeichnisdienst der Telematikinfrastruktur, über den Konnektor der Praxis. Hinaus gehen nur Name, Ort, Postleitzahl oder KIM-Adresse der gesuchten Einrichtung, nie Angaben zu Patienten. '
+                . 'Praxisherz fragt nur, wenn jemand sucht, und hebt Antworten höchstens 5 Minuten auf.') . '</p>';
+        // Zuerst, was noch zu tun ist
+        if ($bestaetigen) $o .= '<div class="box wide mail-zert"><p><strong>Zertifikat des Konnektors bestätigen.</strong> Der Konnektor zeigt seinen Fingerprint (SHA-256) in der eigenen Verwaltungsoberfläche. Vergleichen Sie ihn:</p><p><code>'
+            . $lesbar($neu) . '</code></p>' . $this->form('kim-konnektor-zertifikat', ['abdruck' => $neu], '<button>Diesem Zertifikat vertrauen</button>') . '</div>';
+        if ($bis > 0 && $bis < time() + 30 * 86400) $o .= '<p class="error">Das Client-Zertifikat ' . ($bis < time() ? 'ist seit ' : 'läuft ab am ') . date('d.m.Y', $bis) . ($bis < time() ? ' abgelaufen' : '') . '. Bitte im Konnektor ein neues erzeugen und hier eintragen.</p>';
+        $o .= '<div class="verb-block"><form method="post" action="/verwaltung/verbindungen" class="box wide" data-konnektor-form data-nicht-merken>' . ($this->hidden)('kim-konnektor', ['p12' => '']) . '<div class="form-zwei drei">'
+            . V::input('host', 'Adresse des Konnektors', 'text', (string)($k['host'] ?? ''), 'required maxlength="120" spellcheck="false" autocomplete="off" placeholder="192.0.2.20"')
+            . V::input('port', 'Port', 'number', (string)($k['port'] ?? '636'), 'required min="1" max="65535"')
+            . self::wahl('sicher', 'Verschlüsselung', ['tls' => 'Verschlüsselt, TLS (Port 636)', 'ohne' => 'Unverschlüsselt (nur Port 389)'], (string)($k['sicher'] ?? 'tls')) . '</div>'
+            . '<details class="fold"' . ($client ? ' open' : '') . '><summary><h4>Client-Zertifikat (nur, wenn der Konnektor eines verlangt)' . ($client ? ' <span class="tag ok">✓ gespeichert' . ($bis > 0 ? ', gültig bis ' . date('d.m.Y', $bis) : '') . '</span>' : '') . '</h4></summary>'
+            . '<div class="form-zwei"><label>' . ($client ? 'Neue .p12-Datei aus dem Konnektor' : '.p12-Datei aus dem Konnektor') . '<input type="file" accept=".p12,.pfx,application/x-pkcs12" data-konnektor-p12 data-max="65536"></label>'
+            . V::input('kennwort', 'Kennwort der Datei', 'password', '', 'autocomplete="new-password" maxlength="300"') . '</div><p class="muted" data-konnektor-meldung role="status" hidden></p>'
+            . ($client ? V::checkbox('client_entfernen', '1', 'Gespeichertes Client-Zertifikat löschen', false) : '') . '</details>'
+            . '<details class="fold"><summary><h4>Was am Konnektor einzustellen ist</h4></summary><ul class="muted"><li>Der Konnektor ist online, und der Praxisherz-Server erreicht ihn im Praxisnetz auf Port 636.</li>'
+            . '<li>Verlangt der Konnektor von Clientsystemen ein Zertifikat, dort eines erzeugen (RSA-3072 oder ECC mit NIST-Kurve), als .p12 exportieren und hier eintragen. Oder die Pflicht nur für den Verzeichnisdienst (LDAP) abschalten.</li>'
+            . '<li>Benutzername und Kennwort gibt es für den Verzeichnisdienst nicht.</li><li>Port 389 geht nur, wenn der Konnektor auch unverschlüsselte Verbindungen erlaubt.</li></ul><p><a href="/hilfe/verbindungen#kim-konnektor">Anleitung Schritt für Schritt</a></p></details>'
+            . '<button data-konnektor-senden>Speichern und prüfen</button></form>'
+            . ($k ? '<div class="actions">' . $this->form('kim-konnektor-pruefen', [], '<button>Verbindung prüfen</button>') . ' ' . $this->form('kim-konnektor-entfernen', [], '<button class="danger" data-loeschen="Konnektor entfernen?">Entfernen</button>') . '</div>' : '') . '</div>';
+        if ($k && is_array($t)) $o .= $this->pruefzeile('KIM-Verzeichnis', 'kim-konnektor');
+        if ($alt !== '' && !$bestaetigen) $o .= '<details class="fold"><summary><h4>Bestätigtes Zertifikat</h4></summary><p><code>' . V::h($lesbar($alt)) . '</code></p>'
+            . $this->form('kim-konnektor-zertifikat', ['abdruck' => ''], '<button data-frage="Zertifikat vergessen?">Zertifikat vergessen</button>') . '</details>';
+        return $o . '</details><script src="' . V::datei('kim-konnektor.js') . '" defer></script>';
     }
 
     private function kimFormular(?array $f): string {
@@ -217,8 +257,10 @@ final class MailSeite {
             . self::wahl('sicher', 'Verschlüsselung', self::SICHER, $w('sicher', 'tls'))
             . $text('fachdienst', 'Mailserver des KIM-Anbieters mit Port', self::KVDOX_POP3) . '</div>'
             . '<p class="muted">Der Mailserver ist der Server des Anbieters in der TI, nicht das Clientmodul (bei kv.dox: ' . self::KVDOX_POP3 . '). In T2med steht er im POP3-Benutzernamen zwischen dem ersten und dem zweiten „#“.</p>'
-            . '<h4 class="hilfe-zeile">Aufrufkontext des Konnektors' . V::hilfe('Genau so eintragen wie im Konnektor (Groß- und Kleinschreibung). Sie können die Angaben verwenden, mit denen T2med KIM abruft.') . '</h4><div class="form-zwei">'
-            . $text('mandant', 'Mandant', '', 64) . $text('client', 'Client-System', '', 64) . $text('platz', 'Arbeitsplatz', '', 64) . '</div>'
+            // Zugeklappt nur, wenn alles ausgefüllt ist: Ein leeres Pflichtfeld in einem geschlossenen Abschnitt hielte das Speichern ohne Meldung auf.
+            . '<details class="fold kim-kontext"' . ($w('mandant') !== '' && $w('client') !== '' && $w('platz') !== '' ? '' : ' open') . '><summary><h4>Konnektor: Mandant, Client-System, Arbeitsplatz</h4></summary>'
+            . '<p class="muted">Genau so eintragen wie im Konnektor (Groß- und Kleinschreibung). Sie können die Angaben verwenden, mit denen T2med KIM abruft.</p><div class="form-zwei">'
+            . $text('mandant', 'Mandant', '', 64) . $text('client', 'Client-System', '', 64) . $text('platz', 'Arbeitsplatz', '', 64) . '</div></details>'
             . '<details class="fold" id="kim-senden"' . ((int)$w('smtp_port', '0') > 0 ? ' open' : '') . '><summary><h4>Senden per KIM (freiwillig)</h4></summary><div class="form-zwei">'
             . V::input('smtp_port', 'SMTP-Port des Clientmoduls', 'number', (int)$w('smtp_port', '0') > 0 ? $w('smtp_port') : '', 'min="1" max="65535" placeholder="leer = nicht senden"')
             . $text('smtp_fachdienst', 'Mailserver des Anbieters für den Versand mit Port', 'Server:Port', 120, '') . '</div>'

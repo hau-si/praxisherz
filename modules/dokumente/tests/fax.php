@@ -324,7 +324,7 @@ Kim::senden($kf, $k, ['name' => 'Anna Muster'], 'Praxis Dr. med. Erika Beispiel'
 $ka = json_decode((string)file_get_contents("$dir/kim-auftrag.json"), true);
 check(Faxen::eins($kf)['status'] === 'gesendet' && Kim::daten(Faxen::eins($kf))['kennung'] === '<abc@beispiel.kim.telematik>', 'per KIM gesendet');
 check($ka['modus'] === 'senden' && $ka['port'] === 465 && $ka['host'] === '192.0.2.10' && $ka['von'] === 'praxis@beispiel.kim.telematik' && $ka['an'] === 'wb-1@heim.kim.telematik'
-    && $ka['nutzer'] === 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1' && $ka['dienst'] === Post::KIM_DIENST && is_file($ka['datei'])
+    && $ka['nutzer'] === 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1' && $ka['dienst'] === Post::KIM_DIENST && is_file($ka['dateien'][0]['datei']) && count($ka['dateien']) === 1
     && $ka['betreff'] === 'Dokument von Praxis Dr. med. Erika Beispiel' && !str_contains($ka['betreff'] . $ka['text'], 'Befund für das Heim'), 'Auftrag an das Sendeprogramm: ' . json_encode($ka));
 // Ablehnung: Eintrag steht als Fehler da und lässt sich als Entwurf erneut senden
 $kf2 = Faxen::entwurf((string)file_get_contents(Faxen::pfad(Faxen::eins($kf))), 'upload', 'Zweites Dokument', 'Anna Muster');
@@ -378,7 +378,7 @@ Kim::setzen($kt, ['an' => 'Praxis Neu', 'betreff' => 'Kurze Frage', 'text' => 'B
 check(Kim::daten(Faxen::eins($kt))['an'] === 'dr.neu@praxis.kim.telematik', 'Name gilt schon, bevor das Verzeichnis den Eintrag hat');
 Kim::senden($kt, $k, $anna, 'Praxis Beispiel');
 $ka = json_decode((string)file_get_contents("$dir/kim-auftrag.json"), true);
-check($ka['datei'] === '' && $ka['an'] === 'dr.neu@praxis.kim.telematik' && $ka['betreff'] === 'Kurze Frage' && $ka['text'] === 'Bitte um Rückruf.' && Faxen::eins($kt)['status'] === 'gesendet', 'gesendet ohne Datei');
+check($ka['dateien'] === [] && $ka['an'] === 'dr.neu@praxis.kim.telematik' && $ka['betreff'] === 'Kurze Frage' && $ka['text'] === 'Bitte um Rückruf.' && Faxen::eins($kt)['status'] === 'gesendet', 'gesendet ohne Datei');
 check(str_contains(wirft(fn() => Kim::senden($kt, $k, $anna), 'noch einmal'), 'schon gesendet'), 'nie zweimal');
 check(str_contains(PraxisherzDokumente\FaxAnsicht::ausgang('', ['bereich' => 'gesendet', 'id' => (string)$kt], $k), 'Bitte um Rückruf.'), 'gesendeter Text bleibt lesbar');
 // Falsche Adresse: nichts Geschriebenes geht verloren; leerer Text wird nicht gesendet

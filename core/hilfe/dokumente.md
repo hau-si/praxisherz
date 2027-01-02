@@ -23,10 +23,12 @@ Oben steht der Patient, den Praxisherz erkannt hat. Vergleichen Sie Name und Geb
 Jeder Anhang ist ein eigenes Dokument. Den Patienten wählen Sie nur einmal, er gilt für alle Anhänge der Nachricht. Nennt ein Anhang jemand anderen, bleibt er außen vor und Sie wählen dort selbst. Gehört ein Anhang doch zu jemand anderem, öffnen Sie ihn, klicken auf [[Nur dieses Dokument]] und wählen dann den Patienten.
 
 #### Nachricht per KIM
-Was der Absender dazu geschrieben hat, steht an jedem Dokument der Nachricht, lange Texte zum Aufklappen. Mit [[Antworten]] schreiben Sie ihm per KIM zurück. Kam nur Text ohne Anhang, steht die Nachricht als Anliegen unter [[Telefon]]. Dort heißt der Knopf [[Per KIM antworten]].
+Was der Absender dazu geschrieben hat, steht an jedem Dokument der Nachricht, lange Texte zum Aufklappen. Mit [[Antworten]] schreiben Sie ihm zurück. Kam nur Text ohne Anhang, steht die Nachricht als Anliegen unter [[Telefon]].
 
-#### Ein Fax per KIM beantworten
-Steht der Absender mit Faxnummer und KIM-Adresse unter **Praxis → Verzeichnis** bei „Feste Nummern“, zeigt das Fax neben [[Antworten]] auch [[Per KIM antworten]]. Schreiben Sie den Text und klicken Sie auf [[Per KIM senden]]. Das Fax geht als PDF mit. In die Akte schreibt Praxisherz diese Antwort nicht.
+#### Dem Absender antworten
+Klicken Sie am Dokument auf [[Antworten]]. Oben wählen Sie den Weg: KIM, Fax, E-Mail oder Anrufen. Es stehen nur die Wege da, die für den Absender unter **Praxis → Verzeichnis** eingetragen und in der Praxis eingerichtet sind. Beim Wechseln bleibt Ihr Text stehen.
+Ist das Fax vorgewählt, schreiben Sie gleich auf das Fax. Sonst öffnet sich rechts ein Schreibfeld. Per KIM geht das Fax als PDF mit; mit dem „✕“ lassen Sie es weg, mit [[PDF anhängen]] fügen Sie eigene Dateien hinzu. [[Senden und erledigt]] legt das Dokument danach gleich weg. Eine Antwort per KIM oder E-Mail schreibt Praxisherz nicht in die Akte.
+Fehlt die KIM-Adresse? Klicken Sie auf [[KIM-Adresse suchen]]. Der Knopf steht nur da, wenn die Suche im KIM-Verzeichnis eingerichtet ist.
 
 #### Muss ein Arzt es sehen?
 Dann klicken Sie auf [[An Arzt]], wählen die Person und klicken auf [[Vorlegen]]. Das Dokument steht danach unter „Beim Arzt“ und kommt mit dem Vermerk zurück.
@@ -48,12 +50,12 @@ Klicken Sie auf [[In die Akte]]. Gehört es in keine Akte, zum Beispiel Werbung,
 
 > Achtung: Steht „Signatur nicht gültig“ an einem Dokument aus KIM, ist nicht sicher, von wem es kommt. Fragen Sie beim Absender nach, bevor Sie es verwenden.
 
-> Tipp: Kam das Dokument per KIM, steht der Text der Nachricht oben am Dokument. Klicken Sie auf [[Antworten]], um dem Absender per KIM zu schreiben. Eine KIM-Nachricht ohne Anhang finden Sie im Telefon bei den Anliegen.
+> Tipp: Kam das Dokument per KIM, steht der Text der Nachricht oben am Dokument. Klicken Sie auf [[Antworten]], um dem Absender zu schreiben. Eine KIM-Nachricht ohne Anhang finden Sie im Telefon bei den Anliegen.
 
 ## Fax oder Dokument verschicken {#senden}
 
-#### Ein Dokument aus dem Posteingang faxen
-Klicken Sie am Dokument auf [[Senden]], wählen Sie den Empfänger oder tippen Sie die Faxnummer ein. Klicken Sie auf [[Jetzt faxen]].
+#### Ein Dokument aus dem Posteingang senden
+Klicken Sie am Dokument auf [[Senden]], wählen Sie den Empfänger oder tippen Sie die Faxnummer ein. Klicken Sie auf [[Jetzt faxen]]. Ist das Senden per KIM eingerichtet, wählen Sie oben im Feld auch [[KIM]].
 
 #### Etwas Neues verschicken
 Klicken Sie oben auf [[Ausgang]] und dort auf das grüne Plus, um eine PDF-Datei zu wählen. Aus T2med oder Word geht es noch schneller: Drucken Sie einfach auf den Drucker `vFax`.
@@ -64,7 +66,7 @@ Klicken Sie links auf den Entwurf. Wählen Sie rechts [[Per Fax]] oder [[Per E-M
 ![„Per Fax“ und „Per E-Mail“, Empfänger und der Knopf „Fax senden“](dokumente-fax.png "Oben den Weg wählen, dann den Empfänger. Häufige stehen schon zum Anklicken da.")
 
 #### Eine KIM-Nachricht schreiben
-Für eine kurze Frage an eine Praxis oder Klinik brauchen Sie kein Dokument. Klicken Sie im [[Ausgang]] über der Liste auf den Stift („KIM-Nachricht schreiben“), wählen Sie den Empfänger, schreiben Sie den Text und klicken Sie auf [[Per KIM senden]]. Ist die KIM-Adresse neu, klicken Sie auf „Neue KIM-Adresse ins Verzeichnis aufnehmen“ und tragen den Namen ein. Beim nächsten Mal reicht der Name.
+Für eine kurze Frage an eine Praxis oder Klinik brauchen Sie kein Dokument. Klicken Sie im [[Ausgang]] über der Liste auf [[KIM-Nachricht]], wählen Sie den Empfänger, schreiben Sie den Text und klicken Sie auf [[Per KIM senden]]. Mit [[PDF anhängen]] schicken Sie bis zu fünf PDF-Dateien mit. Ist die KIM-Adresse neu, klicken Sie auf „Neue KIM-Adresse ins Verzeichnis aufnehmen“ und tragen den Namen ein. Beim nächsten Mal reicht der Name.
 
 > Tipp: Mit Dokument geht es auch: PDF mit dem grünen Plus hochladen und rechts [[Per KIM]] wählen.
 

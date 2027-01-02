@@ -141,7 +141,7 @@ final class PraxisherzModul {
         $nr = is_array($d) && is_array($d['notruf'] ?? null) ? $d['notruf'] : [];
         $notruf = preg_match('/^[0-9a-f]{32}$/D', (string)(is_string($nr['datei'] ?? null) ? $nr['datei'] : '')) && preg_match('/^[0-9a-f]{64}$/D', (string)(is_string($nr['csrf'] ?? null) ? $nr['csrf'] : ''))
             ? ['an' => ($nr['an'] ?? false) === true, 'datei' => $nr['datei'], 'csrf' => $nr['csrf'], 'raum' => is_string($nr['raum'] ?? null) ? mb_substr($nr['raum'], 0, 40) : ''] : null;
-        return ['notruf' => $notruf, 'druckwahl' => is_array($d) && ($d['druckwahl'] ?? false) === true, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
+        return ['notruf' => $notruf, 'druckwahl' => is_array($d) && ($d['druckwahl'] ?? false) === true, 'kimsuche' => is_array($d) && ($d['kimsuche'] ?? false) === true, 'recall' => $zahl('recall'), 'hausbesuche' => $zahl('hausbesuche'), 'basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'rechte' => $rechte, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
             'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
@@ -187,7 +187,7 @@ final class PraxisherzModul {
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
             'csrf' => '', 'sitzung' => $m['sitzung'], 'karte' => $m['karte'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
             'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'], 'recall' => $m['recall'], 'hausbesuche' => $m['hausbesuche'],
-            'notruf' => $m['notruf'], 'druckwahl' => $m['druckwahl'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
+            'notruf' => $m['notruf'], 'druckwahl' => $m['druckwahl'], 'kimsuche' => $m['kimsuche'], 'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true), 'rechte' => $m['rechte'][$href] ?? null] + $meta;
         return \Praxisherz\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
     }
@@ -2970,6 +2970,27 @@ final class PraxisherzPatienten {
         $k = self::verzeichnis();
         if (!$k) return null;
         try { return $k::finden($nummer, $vorname, $nachname, $geburtsdatum); } catch (\PDOException) { return null; }
+    }
+
+    /**
+     * Fester Eintrag zu einer Telefon-, Faxnummer, E-Mail- oder KIM-Adresse mit allen Wegen zurück (rid, bid, name, telefon, fax, email, kim, antwortweg);
+     * null = unbekannt, mehrdeutig oder kein Verzeichnis. Ab core_api 31. Grundlage der Wahl beim „Antworten“.
+     */
+    public static function antwortKontakt(string $kontakt): ?array {
+        $k = trim($kontakt) !== '' ? self::verzeichnis() : null;
+        try { return $k ? $k::antwortKontakt($kontakt) : null; } catch (\PDOException) { return null; }
+    }
+
+    /**
+     * Welcher Weg ist beim Antworten vorgewählt? $da = angebotene Wege in der Reihenfolge des Moduls (der erste ist seine eigene Wahl), $wunsch = antwortweg aus dem
+     * Verzeichnis ('' = automatisch). Ein Wunsch, der gerade nicht geht, zählt nicht. '' = es gibt keinen Weg.
+     */
+    public static function antwortWeg(array $da, string $wunsch): string { return in_array($wunsch, $da, true) ? $wunsch : (string)($da[0] ?? ''); }
+
+    /** Voreinstellung der Praxis für Patienten ohne eigenen antwortweg ('' = automatisch). Ab core_api 31. Auf eine E-Mail bleibt E-Mail vorgewählt. */
+    public static function antwortVorgabe(): string {
+        $k = self::verzeichnis();
+        try { return $k ? $k::antwortVorgabe() : ''; } catch (\PDOException) { return ''; }
     }
 
     /**

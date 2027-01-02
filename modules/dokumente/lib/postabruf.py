@@ -1141,6 +1141,8 @@ def lauf(a: dict) -> dict:
 
 # ---- Senden (KIM) --------------------------------------------------------------------------------------------------
 MAX_SENDEN = 15 * 1024 * 1024    # ganze Nachricht; ältere Clientmodule nehmen nicht mehr an
+ANHAENGE = 5                     # PDFs je Nachricht (KimAnhang::ZAHL)
+ZU_GROSS = 'Das Dokument ist für KIM zu groß (höchstens etwa 10 MB als PDF, alle Anhänge zusammen).'
 ADRESSE = re.compile(r'^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{3,190}$')
 
 
@@ -1153,28 +1155,34 @@ class Unklar(Fehler):
 
 
 def senden(a: dict) -> dict:
-    """Eine Nachricht (mit oder ohne PDF) per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung).
+    """Eine Nachricht (mit PDFs oder nur Text) per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung).
 
-    antwort_auf, bezuege: Message-ID der beantworteten Nachricht und ihre Vorgänger; kennung: eigene Message-ID, sonst entsteht eine."""
+    dateien: Liste {datei: Pfad, name}, höchstens ANHAENGE; antwort_auf, bezuege: Message-ID der beantworteten Nachricht und ihre Vorgänger; kennung: eigene Message-ID, sonst entsteht eine."""
     host, port, sicher, abdruck = str(a.get('host') or ''), int(a.get('port') or 0), a.get('sicher'), str(a.get('abdruck') or '')
     von, an = str(a.get('von') or ''), str(a.get('an') or '')
     if not host or not 1 <= port <= 65535 or sicher not in ('tls', 'starttls', 'ohne') or not ADRESSE.match(von) or not ADRESSE.match(an):
         raise Fehler('Auftrag unvollständig.')
-    pfad = str(a.get('datei') or '')
-    pdf = b''
-    if pfad:
+    dateien = a.get('dateien') or []
+    if not isinstance(dateien, list) or len(dateien) > ANHAENGE:
+        raise Fehler('Auftrag unvollständig.')
+    pdfs: list[tuple[str, bytes]] = []
+    for d in dateien:
         try:
-            with open(pfad, 'rb') as f:
+            with open(str(d['datei']), 'rb') as f:
                 pdf = f.read(MAX_SENDEN + 1)
-        except OSError as e:
+        except (OSError, KeyError, TypeError) as e:
             raise Fehler('Das Dokument ließ sich nicht lesen.') from e
         if not pdf.startswith(b'%PDF-'):
             raise Fehler('Das Dokument ist keine PDF-Datei.')
-    elif not str(a.get('text') or '').strip():
+        name = re.sub(r'[^A-Za-z0-9._-]', '_', text(d.get('name'), 80)) or 'Dokument.pdf'
+        pdfs.append((name if name.lower().endswith('.pdf') else name + '.pdf', pdf))
+    if sum(len(p) for _, p in pdfs) > MAX_SENDEN:
+        raise Fehler(ZU_GROSS)
+    if not pdfs and not str(a.get('text') or '').strip():
         raise Fehler('Die Nachricht hat keinen Text.')
     m = email.message.EmailMessage(policy=email.policy.SMTP)
     m['From'], m['To'] = von, an
-    m['Subject'] = text(a.get('betreff'), 200) or ('Dokument' if pdf else 'Nachricht')
+    m['Subject'] = text(a.get('betreff'), 200) or ('Dokument' if pdfs else 'Nachricht')
     m['Date'] = email.utils.formatdate(localtime=True)
     kennung = str(a.get('kennung') or '')
     if not MSGID.fullmatch(kennung):
@@ -1188,12 +1196,11 @@ def senden(a: dict) -> dict:
     if dienst:
         m['X-KIM-Dienstkennung'] = dienst
     m.set_content(str(a.get('text') or '')[:20000] or ' ')
-    if pdf:
-        name = re.sub(r'[^A-Za-z0-9._-]', '_', text(a.get('datei_name'), 80)) or 'Dokument.pdf'
-        m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name if name.lower().endswith('.pdf') else name + '.pdf')
+    for name, pdf in pdfs:
+        m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name)
     roh = m.as_bytes(policy=email.policy.SMTP.clone(max_line_length=900))      # lange Message-IDs nie umbrechen: Python würde sie dabei kodieren
     if len(roh) > MAX_SENDEN:
-        raise Fehler('Das Dokument ist für KIM zu groß (höchstens etwa 10 MB als PDF).')
+        raise Fehler(ZU_GROSS)
     if sicher == 'ohne':
         nur_praxisnetz(host, port)
     ctx = kontext(abdruck)

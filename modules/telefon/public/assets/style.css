@@ -658,9 +658,39 @@ a.tf-eintrag:hover { background: #f1f5f4; }
 .tf-mehr .tf-auf-pop > form > button.tf-ausnahme { color: var(--grau-9); font-weight: 400; font-size: 13px; text-align: left; }
 .tf-schritte { border-top: 1px solid #e3ebe8; margin-top: 4px; padding-top: 8px; font-size: 13px; color: #5c6e69; }
 .tf-schritte ul { margin: 6px 0 0; padding-left: 18px; }
-.tf-schreiben { margin: 0 0 12px; }
-.tf-schreiben .tf-weg { max-width: 760px; }
+/* „Antworten“ (.ph-antwort der Basis) steht rechts im Anliegen: Die Karte wird zweispaltig, das Feld geht über alle Zeilen; die letzte nimmt den Rest */
+.tf-schreiben .tf-weg, .tf-schreiben .tf-weg.tf-sms, .tf-schreiben .tf-weg.tf-mail { padding: 0; border: 0; background: none; }
+.tf-schreiben .tf-form { gap: 8px; }
 .tf-schreiben .tf-form > button { justify-self: start; }
+.tf-schreiben .ph-aw-an { margin: 0; }
+.tf-schreiben .ph-aw-an label { flex: 1 1 220px; }
+.tf-schreiben .ph-aw-an label :is(input, select) { flex: 1; min-width: 0; margin: 0; }
+.tf-schreiben .ph-aw-anhang { margin: 0; }
+.tf-schreiben .ph-aw-anhang .tf-pdf-dazu { padding: 0; background: none; }
+.tf-schreiben .ph-aw-anhang .tf-pdf-dazu button { min-height: 34px; padding: 5px 12px; border: 1px solid var(--grau-6); }
+.tf-pdf .error { margin: 8px 0 0; }
+.tf-kim-betreff input { margin: 4px 0 0; }
+.tf-kim-suche { margin: 12px 0 0; }
+.tf-kim-suche:has(button[hidden]) { display: none; }
+.tf-aktionen > button[data-antwort-auf][hidden], .tf-aktionen > button[data-kim-suche][hidden], .tf-kontakt-neu[hidden] { display: none; }
+.tf-kontakt-neu { width: auto; margin: 0 0 0 6px; font-size: 13px; font-weight: 400; }
+@media (min-width: 901px) {
+  .tf-schreiben textarea { min-height: 150px; height: 168px; }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(39, auto) 1fr; column-gap: 20px; }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) > * { grid-column: 1; min-width: 0; }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) > div:has(> .tf-schreiben) { display: contents; }
+  .tf-vorgang > div > .tf-schreiben:not([hidden]) { grid-column: 2; grid-row: 1 / 41; align-self: start; position: sticky; top: 12px; padding: 0 0 0 20px; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) > div > :not(.tf-schreiben) { grid-column: 1; min-width: 0; }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) .tf-zw { grid-template-columns: minmax(0, 1fr); }
+  .tf-vorgang:has(.tf-schreiben:not([hidden])) .tf-zw-wege { position: static; }
+}
+/* Zu schmal für Liste, Anliegen und Schreibfeld nebeneinander: Die Liste macht so lange Platz */
+@media (min-width: 901px) and (max-width: 1400px) {
+  .tf-arbeit.tf-zwei:has(.tf-schreiben:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .tf-arbeit.tf-zwei:has(.tf-schreiben:not([hidden])) > .tf-spalte { display: none; }
+}
+/* Das füllende Feld misst sich am Bildschirm, nicht an der Spalte */
+@media (max-width: 900px) { .tf-detail:has(.tf-schreiben:not([hidden])) { container-type: normal; } .tf-schreiben { padding-bottom: 90px; } .tf-schreiben textarea { height: 30vh; } }
 .tf-dringend-zeile { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #fbeeea; color: #993d2b; }
 .tf-dringend-zeile svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
 .tf-kurz { gap: 8px; margin: 8px 0; }

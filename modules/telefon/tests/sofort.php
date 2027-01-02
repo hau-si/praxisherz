@@ -183,7 +183,7 @@ check($nein['folge'] === 'termin' && $nein['sofort']['titel'] === 'SMS: Bitte Te
 wirft(fn() => Sofort::senden($anna, $f, $ja['sofort']['marke'], 17), 'alte Seite mit der früheren Antwort', 'nichts verschickt');
 $frei = $fragen('Nur 50 Stück, dann bitte Labor');
 check($frei['folge'] === 'frei' && $frei['sofort'] === null && !str_contains($html($anna, $f), 'value="vorgang-sofort"'), 'selbst geschriebene Antwort: nur das Textfeld');
-check(preg_match('#<section class="tf-weg tf-sms">.*?<textarea[^>]*name="text"[^>]*></textarea>#s', $html($anna, $f)) === 1, 'und das ist leer');
+check(preg_match('#<section [^>]*class="tf-weg tf-sms".*?<textarea[^>]*name="text"[^>]*></textarea>#s', $html($anna, $f)) === 1, 'und das ist leer');
 Rueckfragen::zuletztMerken('anna', 'drb');
 check(Rueckfragen::zuletzt('anna') === 'drb' && Rueckfragen::zuletzt('carla') === '', 'zuletzt gefragter Arzt je Person');
 Rueckfragen::kurzSpeichern('', "Darf ich verlängern?\nGleiche Dosis?");
@@ -466,7 +466,7 @@ check($f === '' && str_contains($o, 'heim@example.org: Die E-Mail-Adresse gehör
 check($mailAn('max@example.org', ['email' => 'heim@example.org'] + $p, 'heim@example.org')[1] === 'Trotzdem dorthin senden?', 'gewählt: mit Rückfrage');
 [$o, $f] = $mailAn('heim@example.org', $p);
 check($f === '' && str_contains($o, 'gehört SH Beispiel') && !str_contains($o, 'data-sms-frage'), 'das Heim hat selbst geschrieben: Hinweis, keine Rückfrage');
-check($mailAn('max@example.org', $p)[0] === '<p class="tf-mail-an">an <strong>max@example.org</strong></p>', 'sonst wie bisher');
+check($mailAn('max@example.org', $p)[0] === '<div class="ph-aw-an tf-mail-an">an <strong>max@example.org</strong></div>', 'sonst wie bisher');
 check(PraxisherzTelefon\Verzeichnis::mailFehlt(['daten' => ['email' => 'heim@example.org'] + $mailV['daten']] + $mailV, $p, true) === null
     && PraxisherzTelefon\Verzeichnis::mailFehlt(['daten' => ['email' => 'neu@example.org'] + $mailV['daten']] + $mailV, $p, true) === ['neu@example.org', ''], 'Heimadresse wird nicht zum Speichern beim Patienten angeboten');
 $p = Sofort::patient($anna, $eins($s));

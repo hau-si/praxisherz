@@ -311,7 +311,7 @@ final class Faxen {
     }
 
     /** Kleine Symbole für Empfänger (Namen aus der Symboltabelle der Basis); '' = keins. */
-    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',
+    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Altenpflegeheim', 'labor' => 'Labor',
         'pflegedienst' => 'Pflegedienst', 'sanitaetshaus' => 'Sanitätshaus', 'physiotherapie' => 'Physiotherapie', 'person' => 'Person'];
 
     /** Die zuletzt angefaxten Empfänger (jede Nummer einmal). */
@@ -487,7 +487,7 @@ final class Faxen {
     }
 
     /** Senden zu einem Dokument: immer nur einer auf einmal (zwei Personen, zwei Tabs). */
-    private static function nacheinander(callable $was): mixed {
+    public static function nacheinander(callable $was): mixed {
         $sperre = fopen(Speicher::$data . '/.dokfax.lock', 'c');
         if (!$sperre || !flock($sperre, LOCK_EX)) throw new \RuntimeException('Gerade nicht möglich. Bitte noch einmal versuchen.');
         try { return $was(); } finally { flock($sperre, LOCK_UN); fclose($sperre); }
@@ -750,6 +750,7 @@ final class Faxen {
         @unlink(self::pfad($f));
         @unlink(self::berichtPfad($f));
         Verarbeitung::vorschauWeg('f' . (int)$f['id']);
+        KimAnhang::weg('fax', (int)$f['id']);
         Speicher::pdo()->prepare('DELETE FROM faxe WHERE id = ?')->execute([(int)$f['id']]);
         self::dokumentStand((int)($f['dokument'] ?? 0));
     }
@@ -887,7 +888,7 @@ final class Faxen {
     /** Was je Frist liegt, für den Platzbedarf in den Übersichten: [Zeit, Bytes, Anzahl] je Tag. $name = entwuerfe | faxe */
     public static function posten(string $name): iterable {
         $zeit = $name === 'faxe' ? 'fertig' : 'geaendert';
-        return Speicher::pdo()->query("SELECT MIN($zeit), SUM(groesse + 1000), COUNT(*) FROM faxe WHERE " . ($name === 'faxe' ? self::FERTIG_SQL : "status = 'entwurf'") . " GROUP BY $zeit / 86400", \PDO::FETCH_NUM);
+        return Speicher::pdo()->query("SELECT MIN($zeit), SUM(groesse + 1000 + (SELECT COALESCE(SUM(a.groesse), 0) FROM kim_anhaenge a WHERE a.fax = faxe.id)), COUNT(*) FROM faxe WHERE " . ($name === 'faxe' ? self::FERTIG_SQL : "status = 'entwurf'") . " GROUP BY $zeit / 86400", \PDO::FETCH_NUM);
     }
 
     /** Alte Entwürfe und fertige Faxe nach den Löschfristen der Basis löschen; eine Grenze null heißt: nichts löschen. */

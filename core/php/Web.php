@@ -174,6 +174,8 @@ final class Web {
         if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
         if ($r->path === '/patienten/akte' && !$get) return $this->patientenAkte($r);
         if ($r->path === '/patienten/suche' && !$get) return $this->patientenSuche($r);
+        if ($r->path === '/patienten/kim-suche' && !$get) return $this->kimSuche($r);
+        if ($r->path === '/patienten/kim-uebernehmen' && !$get) return $this->kimUebernehmen($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
 
@@ -429,12 +431,83 @@ final class Web {
      * (die Module kennen die der Basis nicht) der eigene Kopf X-Praxisherz-Suche: Den kann eine fremde Seite nicht mitschicken.
      */
     private function patientenSuche(Request $r): Response {
-        if (($r->headers['x-praxisherz-suche'] ?? '') !== '1' || !in_array($r->headers['sec-fetch-site'] ?? 'same-origin', ['same-origin', 'none'], true)) return Response::json(['ok' => false], 403);
-        if (!$this->darfPatienten()) return Response::json(['ok' => false], 403);
+        if (!self::eigeneSuche($r) || !$this->darfPatienten()) return Response::json(['ok' => false], 403);
         $j = json_decode($r->body, true);
         $q = trim(mb_substr(is_array($j) && is_string($j['q'] ?? null) ? $j['q'] : '', 0, 100));
         $treffer = mb_strlen($q) < 3 ? [] : Verzeichnis::patientWahl($q, 6);
         return Response::json(['ok' => true, 'treffer' => array_map(static fn(array $t): array => ['id' => $t['rid'], 'name' => trim($t['nachname'] . ', ' . $t['vorname'], ', '), 'geburt' => $t['geburt']], $treffer)]);
+    }
+
+    private static function eigeneSuche(Request $r): bool {
+        return ($r->headers['x-praxisherz-suche'] ?? '') === '1' && in_array($r->headers['sec-fetch-site'] ?? 'same-origin', ['same-origin', 'none'], true);
+    }
+
+    /** Suche im KIM-Verzeichnis nur mit dem Recht auf das Verzeichnis und wenn sie eingerichtet ist; null = erlaubt. */
+    private function kimSperre(Request $r): ?Response {
+        if (!self::eigeneSuche($r)) return Response::json(['ok' => false], 403);
+        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Einrichtung → Benutzer und Gruppen).'], 403);
+        return KimSuche::an() ? null : Response::json(['ok' => false, 'fehler' => 'Die Suche im KIM-Verzeichnis ist nicht eingerichtet (Einrichtung → Verbindungen → KIM → Konnektor).'], 409);
+    }
+
+    /** Treffer für den Browser: Anschrift und Symbol wie bei einer Neuanlage, je Adresse der Eintrag, an dem sie schon steht. */
+    private static function kimTreffer(array $liste): array {
+        $adressen = [];
+        foreach ($liste as $t) foreach ($t['kim'] as $k) $adressen[] = (string)$k['adresse'];
+        $da = Verzeichnis::kimEingetragen($adressen);
+        return array_map(static fn(array $t): array => ['name' => $t['name'], 'anschrift' => self::kimAnschrift($t), 'fach' => $t['fach'], 'art' => $t['art'], 'symbol' => Verzeichnis::kimSymbol($t),
+            'kim' => array_map(static fn(array $k): array => ['adresse' => $k['adresse'], 'zusatz' => $k['zusatz'] ?? '', 'eingetragen' => $da[mb_strtolower((string)$k['adresse'])] ?? null], $t['kim'])], $liste);
+    }
+
+    private static function kimAnschrift(array $t): string { return implode("\n", array_filter([trim((string)$t['strasse']), trim($t['plz'] . ' ' . $t['ort'])], 'strlen')); }
+
+    /**
+     * POST /patienten/kim-suche: {name, ort} oder {kim} startet eine Suche im KIM-Verzeichnis und liefert ihre Nummer, {nummer} fragt den Stand ab. Was gesucht wird,
+     * steht nur im Körper. Schreibt nichts ins Verzeichnis.
+     */
+    private function kimSuche(Request $r): Response {
+        if ($nein = $this->kimSperre($r)) return $nein;
+        $j = json_decode($r->body, true);
+        $t = static fn(string $k, int $max = 120): string => is_array($j) && is_string($j[$k] ?? null) ? trim(mb_substr($j[$k], 0, $max)) : '';
+        $suche = new KimSuche((string)$this->session['token_hash']);
+        try {
+            $nummer = $t('nummer', 64);
+            if ($nummer === '') return Response::json(['ok' => true, 'stand' => 'wartet', 'nummer' => $suche->starten($t('kim') !== '' ? ['kim' => $t('kim')] : ['name' => $t('name'), 'ort' => $t('ort')])]);
+            $s = $suche->stand($nummer);
+        } catch (Problem $e) {
+            return Response::json(['ok' => false, 'fehler' => $e->getMessage()], $e->http);
+        } catch (\InvalidArgumentException $e) {
+            return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
+        }
+        return Response::json(['ok' => true, 'nummer' => $nummer, 'stand' => $s['stand'], 'satz' => $s['satz'] ?? '', 'mehr' => !empty($s['mehr']), 'treffer' => $s['stand'] === 'fertig' ? self::kimTreffer($s['treffer']) : []]);
+    }
+
+    /**
+     * POST /patienten/kim-uebernehmen: {nummer, treffer, adresse} und entweder rid, bid (0 = die Einrichtung selbst), vorher (die gezeigte alte Adresse) oder neu = true mit telefon, fax,
+     * email, trotzdem. Name, Anschrift und Adresse kommen aus dem gemerkten Ergebnis, nie aus dem Browser. Antwort stand: ok | ersetzen (dort steht „alt“) | gibt | aehnlich.
+     */
+    private function kimUebernehmen(Request $r): Response {
+        if ($nein = $this->kimSperre($r)) return $nein;
+        $j = json_decode($r->body, true);
+        $j = is_array($j) ? $j : [];
+        $text = static fn(string $k): string => is_string($j[$k] ?? null) ? mb_substr($j[$k], 0, 200) : '';
+        $zahl = static fn(string $k): int => is_int($j[$k] ?? null) ? $j[$k] : 0;
+        $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        try {
+            $s = (new KimSuche((string)$this->session['token_hash']))->stand($text('nummer'));
+            $t = $s['stand'] === 'fertig' && is_int($j['treffer'] ?? null) ? $s['treffer'][$j['treffer']] ?? null : null;
+            $kim = '';
+            foreach ($t['kim'] ?? [] as $k) if (hash_equals((string)$k['adresse'], $text('adresse'))) $kim = (string)$k['adresse'];
+            if ($kim === '') throw new \InvalidArgumentException('Das Suchergebnis ist nicht mehr da. Bitte noch einmal suchen.');
+            if (($j['neu'] ?? false) === true) {
+                $o = Verzeichnis::kimAnlegen(['name' => $t['name'], 'anschrift' => self::kimAnschrift($t), 'symbol' => Verzeichnis::kimSymbol($t), 'fach' => $t['fach'], 'kim' => $kim, 'telefon' => $text('telefon'), 'fax' => $text('fax'), 'email' => $text('email')], ($j['trotzdem'] ?? false) === true, $wer);
+                return Response::json(['ok' => true, 'kim' => $kim] + ($o['stand'] === 'neu' ? ['stand' => 'ok', 'neu' => true] : []) + $o);
+            }
+            $alt = Verzeichnis::kimSetzen($zahl('rid'), $zahl('bid'), $kim, isset($j['vorher']) ? $text('vorher') : null, $wer);
+            if ($alt !== '') return Response::json(['ok' => true, 'stand' => 'ersetzen', 'alt' => $alt]);
+            return Response::json(['ok' => true, 'stand' => 'ok', 'kim' => $kim, 'neu' => false] + Verzeichnis::wegVon($zahl('rid'), $zahl('bid')));
+        } catch (\InvalidArgumentException $e) {
+            return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
+        }
     }
 
     /**
@@ -614,6 +687,10 @@ final class Web {
                         Verzeichnis::einstellungenSpeichern($r->post);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'antwortvorgabe':
+                        Verzeichnis::antwortVorgabeSpeichern($r->post['antwortweg'] ?? null);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#antworten');
                     case 'liste-einst':
                         Kontaktliste::einstellungenSpeichern($this->db, $r->post);
                         $this->listenBuch(false)?->merken();
@@ -662,6 +739,7 @@ final class Web {
         $geri = $fb && $ansicht === 'uebersicht' && in_array('scores', $this->users->access((int)$this->session['user_id'])['fragebogen']['rights'] ?? [], true);
         $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), $fb, $geri, $this->entfernungZeile(...));
         $seite->abgleich = VerzeichnisAbgleich::weg($this->db);
+        $seite->kimNachricht = $this->kimNachricht();
         $seite->land = (new Zeiten($this->db))->feiertage()['land'];
         $seite->teilnahme = fn(int $rid): array => is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten()->patient($rid) : [];
         $seite->daten = new BesuchsdatenSeite(is_file($this->config->dataDir . '/hausbesuche.sqlite') ? $this->hausbesuchBuch()->daten() : null, $this->darfHausbesuche(), (string)$this->session['csrf']);
@@ -703,6 +781,13 @@ final class Web {
         }
         return Response::html(V::page($ansicht === 'uebersicht' ? 'Patient' : 'Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
             ['werkzeuge' => PatientenSeite::werkzeuge($ansicht === 'uebersicht' ? '' : $ansicht, $art, Kontaktliste::stand($this->db)), 'breit' => true]), $fehler ? 422 : 200);
+    }
+
+    /** Anfang der Adresse einer neuen KIM-Nachricht im Modul Dokumente (dahinter <rid>-<bid>); '' ohne Modul oder ohne das Recht, dort zu senden. */
+    private function kimNachricht(): string {
+        $z = $this->users->access((int)$this->session['user_id'])['dokumente'] ?? null;
+        $pfad = $z !== null && ($z['admin'] || in_array('fax', $z['rights'], true)) ? $this->modules->webPath('dokumente') : null;
+        return $pfad === null ? '' : $pfad . '/ausgang?kim=neu&an=';
     }
 
     /** Unterschrift der Auskunft am Pad anbieten? Nur mit Modul Signatur, gemeldetem Pad und dem Recht, dort Vorgänge anzulegen. */
@@ -2102,6 +2187,7 @@ final class Web {
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($notruf !== null) $out['notruf'] = $notruf;
         if ($this->dp()->gibtWahl()) $out['druckwahl'] = true;
+        if (KimSuche::an()) $out['kimsuche'] = true;
         if (in_array('recall', $out['basis'], true)) $out['recall'] = (int)$this->db->setting('recall.zahl');
         if (in_array('hausbesuche', $out['basis'], true)) $out['hausbesuche'] = Hausbesuche::stand($this->db)['heute'];
         if ($admin) {
@@ -4663,7 +4749,7 @@ final class Web {
         $teil = in_array($a, ['pruefen', 'entfernen'], true) ? $r->field($a === 'pruefen' ? 'art' : 'was', 20) : $a;
         return match (true) {
             in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl'], true) => 'mail',
-            in_array($teil, ['kim', 'kim-testnachricht', 'postfach-entfernen', 'postfach-pruefen'], true) => 'kim',
+            in_array($teil, ['kim', 'kim-testnachricht', 'postfach-entfernen', 'postfach-pruefen'], true) || str_starts_with($teil, 'kim-konnektor') => 'kim',
             $teil === 'postfach-zertifikat' => $r->field('v', 5) === 'mail' ? 'mail' : 'kim',
             in_array($teil, ['sms', 'testsms', 'sms-geraet', 'sms-stick'], true) => 'sms',
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
@@ -4728,6 +4814,7 @@ final class Web {
             . '</details>';
         $post = new MailSeite($st, fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
         $offen = (string)($this->req?->query['a'] ?? '');
+        if (str_starts_with((string)$this->req?->field('aktion', 30), 'kim-konnektor')) $offen = 'konnektor';      // abgelehnte Eingabe: Der Abschnitt bleibt offen
         $frei = $this->freiKarte();
         if ($frei !== '') $body .= '<section>' . $frei . '</section>';
         $body .= $post->mail($offen, $fehlerZeile('mail'), $gmailTeil) . $post->kim($offen)
@@ -5047,6 +5134,12 @@ final class Web {
                     $c->saveKim(array_combine($n = ['id', 'adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz', 'smtp_port', 'smtp_fachdienst', 'passwort'], array_map(fn($x) => $f($x), $n))
                         + ['an' => $f('an') === '1', 'ohne_passwort' => $f('ohne_passwort') === '1', 'alles' => $f('alles') === '1']);
                     $what = 'kim'; break;
+                case 'kim-konnektor':
+                    $c->saveKimKonnektor(['host' => $f('host'), 'port' => $f('port', 10), 'sicher' => $f('sicher', 10), 'p12' => $f('p12', Connections::P12_MAX + 1), 'kennwort' => $f('kennwort', 300), 'client_entfernen' => $f('client_entfernen') === '1']);
+                    $what = 'kim-konnektor'; break;
+                case 'kim-konnektor-pruefen': $c->kimKonnektor('kim-konnektor-pruefen'); $what = 'kim-konnektor pruefen'; break;
+                case 'kim-konnektor-zertifikat': $c->kimKonnektor('kim-konnektor-zertifikat', $f('abdruck', 64)); $what = 'kim-konnektor zertifikat'; break;
+                case 'kim-konnektor-entfernen': $c->kimKonnektor('kim-konnektor-entfernen'); $what = 'kim-konnektor entfernt'; break;
                 case 'postfach-entfernen': $c->postfach('postfach-entfernen', $f('id', 8)); $what = 'postfach entfernt'; break;
                 case 'postfach-offen-erledigt': $c->postfach('postfach-offen-erledigt', $f('id', 8)); $what = 'hinweis zum postfach erledigt'; break;
                 case 'postfach-pruefen': $c->postfach('postfach-pruefen', $f('id', 8)); $what = 'postfach pruefen'; break;
@@ -5117,7 +5210,7 @@ final class Web {
         $this->audit->write($admin, 'verbindung', $what);
         if ($f('zurueck', 10) !== 'server') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', 't2med-api' => 'Der Code wird geprüft.', 't2med-api gesperrt' => 'Die T2med-API wird gesperrt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'server' => '/verwaltung/server?bereich=zustand', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'server' => '/verwaltung/server?bereich=zustand', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') . (str_starts_with($r->field('aktion', 30), 'kim-konnektor') ? '&a=konnektor#kim-konnektor' : '') });
     }
 
     // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------
@@ -7946,7 +8039,7 @@ final class Web {
             'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']), 'recall' => $this->darfRecall() ? (int)$this->db->setting('recall.zahl') : 0, 'hausbesuche' => $this->darfHausbesuche() ? Hausbesuche::stand($this->db)['heute'] : 0,
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
-            'druckwahl' => $this->dp()->gibtWahl(), 'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
+            'druckwahl' => $this->dp()->gibtWahl(), 'kimsuche' => KimSuche::an(), 'notruf' => $this->notrufRahmen($this->req, (string)$this->session['csrf']), 'pfad' => $this->req?->path ?? '', 'frage' => http_build_query($this->req?->query ?? []), 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];
     }
 
     private function issuer(): string { return $this->config->practice !== '' ? 'Praxisherz ' . $this->config->practice : 'Praxisherz'; }

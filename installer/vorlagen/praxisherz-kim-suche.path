@@ -1,0 +1,10 @@
+# Praxisherz: Suche im KIM-Verzeichnis über den Konnektor, nur wenn gerade jemand sucht. Der Auftrag liegt nur im Arbeitsspeicher (/run).
+[Unit]
+Description=Praxisherz Suche im KIM-Verzeichnis
+
+[Path]
+PathExistsGlob=/run/praxisherz/kimsuche/auftrag-*.json
+Unit=praxisherz-kim-suche.service
+
+[Install]
+WantedBy=multi-user.target

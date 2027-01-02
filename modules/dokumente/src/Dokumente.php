@@ -182,7 +182,8 @@ final class Dokumente {
         // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
         if ($alt && $bereich !== 'frist') $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
         $s = Speicher::pdo()->prepare('SELECT ' . self::spalten() . ', ' . self::vomArztSql() . ' AS vom_arzt, ' . Uebergabe::sql() . " AS unterwegs,
-            EXISTS (SELECT 1 FROM kim_antworten k WHERE k.dokument = dokumente.id AND k.stand IN ('fehler', 'zurueck', 'ungeklaert')) AS kim_fehler FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
+            EXISTS (SELECT 1 FROM kim_antworten k WHERE k.dokument = dokumente.id AND k.stand IN ('fehler', 'zurueck', 'ungeklaert'))
+            OR EXISTS (SELECT 1 FROM mail_antworten m WHERE m.dokument = dokumente.id AND m.stand IN ('fehler', 'unklar')) AS kim_fehler FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
@@ -702,6 +703,7 @@ final class Dokumente {
             if (($grenze = $f->grenze($name, $bisher, $jetzt)) !== null) $loeschen('erledigt < CAST(? AS INTEGER) AND ' . self::erledigtSql($name), [$grenze, Speicher::wert('dringend_arzt')]);
         }
         Beilagen::aufraeumen($jetzt);
+        KimAnhang::aufraeumen($jetzt);
         return $n;
     }
 

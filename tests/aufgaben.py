@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DAUER = ROOT / 'tests' / 'dauer.txt'
-BROWSER = ('browser1', 'browser2', 'browser3')
+BROWSER = ('browser1', 'browser2', 'browser3', 'browser4')
 # Alles zusammen ist alles. GitHub lässt die Gruppen gleichzeitig laufen (.github/workflows/pruefung.yml); eine neue Gruppe auch dort eintragen.
 GRUPPEN = ('kern', 'module', 'telefon', 'anlage', *BROWSER)
 UNBEKANNT = 40.0        # Sekunden, wenn eine Datei noch nie gemessen wurde
@@ -46,6 +46,7 @@ HILFSDATEIEN = {
     'tests/browser/fragebogen_takt.php': 'tests/browser/test_erstvorstellung.py', 'tests/browser/fristen-vorschau.php': 'tests/browser/test_fristen.py',
     'tests/browser/uhr-vorschau.php': 'tests/browser/hausbesuche-vorschau.php', 'tests/browser/notruf-vorschau.php': 'tests/browser/test_notruf.py',
     'tests/browser/startseite-vorschau.php': 'tests/browser/test_heute.py', 'tests/browser/stellen-homepage.php': 'tests/browser/test_stellen_homepage.py',
+    'tests/browser/kim-ergebnis.php': 'tests/php/kim_kontakt.php',
     'tests/browser/texte-vorschau.php': 'tests/browser/test_texte_seite.py', 'tests/browser/unterwegs-vorschau.php': 'tests/browser/test_unterwegs.py',
     'tests/browser/direkte-wege.test.js': 'tests/browser/test_wege.py', 'tests/browser/eingaben.test.js': 'tests/browser/test_eingaben.py',
     'tests/browser/heute.test.js': 'tests/browser/test_heute.py', 'tests/browser/hilfe.test.js': 'tests/browser/test_hilfe.py',

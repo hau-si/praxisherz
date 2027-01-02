@@ -20,7 +20,9 @@ check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar',
 // Was Fassung 27 dazubrachte: Annahme durch T2med bestätigt
 // Was Fassung 28 dazubrachte: Verzeichnisse für Zähler und Hinweise
 // Was Fassung 30 dazubrachte: mehrere Anhänge einer Nachricht, Beilagen, KIM-Filter, KIM-Nachricht hinter dem Dokument und Antworten
-$nach29 = 'DROP TABLE beilagen; DROP TABLE kim_frei; DROP INDEX dokumente_nachricht; ALTER TABLE dokumente DROP COLUMN nachricht; '
+// Was Fassung 31 dazubrachte: mehrere PDF-Anhänge per KIM, Antworten per E-Mail
+$nach30 = 'DROP TABLE kim_anhaenge; DROP TABLE mail_antworten; ALTER TABLE kim_antworten DROP COLUMN mit_dok; ALTER TABLE kim_antworten DROP COLUMN danach; ';
+$nach29 = str_replace(['ALTER TABLE kim_antworten DROP COLUMN mit_dok; ', 'ALTER TABLE kim_antworten DROP COLUMN danach; '], '', $nach30) . 'DROP TABLE beilagen; DROP TABLE kim_frei; DROP INDEX dokumente_nachricht; ALTER TABLE dokumente DROP COLUMN nachricht; '
     . 'DROP TABLE IF EXISTS kim_dokumente; DROP TABLE kim_antworten; DROP TABLE kim_nachrichten; DROP INDEX dokumente_kim; ALTER TABLE dokumente DROP COLUMN kim; ';
 $nach27 = $nach29 . 'DROP INDEX dokumente_frist; DROP INDEX dokumente_dringend; DROP INDEX dokumente_pid; DROP INDEX dokumente_zahlen; CREATE INDEX dokumente_zahlen ON dokumente (mail_ordner, status, wieder, dringend);';
 $nach25 = $nach27 . ' DROP TABLE uebergaben; ALTER TABLE dokumente DROP COLUMN dok_bestaetigt;';

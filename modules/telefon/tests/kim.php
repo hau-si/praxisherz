@@ -72,7 +72,7 @@ check(is_file("$dir/ax/kim/bereit"), 'Marke „bereit“ für Dokumente');
 $id = $rein();
 $v = Vorgaenge::eins($k, $id);
 check($v !== null && $v['typ'] === 'kim' && Vorgaenge::herkunft($id) === 'kim' && Vorgaenge::typText($v) === 'KIM' && Vorgaenge::anzahl()['neu'] === 1 && Vorgaenge::anzahl()['spam'] === 0, 'KIM-Anliegen unter „Neu“');
-check(Kim::kann() === ['pub' => '', 'senden' => false, 't2med' => false], 'ohne Meldung von Dokumente geht nichts');
+check(Kim::kann() === ['pub' => '', 'senden' => false, 't2med' => false, 'neu' => false, 'anhaenge' => 0, 'anhang_max' => 0], 'ohne Meldung von Dokumente geht nichts');
 $html = $seite($id);
 check(str_contains($html, 'Praxis Dr. Max Muster (muster@praxis.example.org)') && str_contains($html, 'Frau Erika Musterfrau') && str_contains($html, '&lt;b&gt;Medikamentenplan') && !str_contains($html, '<a href="https://example.org/x"')
     && str_contains($html, '<span class="tag ">KIM</span>') && str_contains($html, 'data-quelle="kim"') && str_contains($html, 'data-gruppe="kim"'), 'Betreff, Text und Absender, gekennzeichnet mit KIM');
@@ -97,14 +97,14 @@ $x = $rein();
 check(Vorgaenge::patientWaehlen($k, $x, '4712') === 'Musterfrau, Erika (Nr. 4712)' && isset(Vorgaenge::stand($x)['patient']), 'Patient von Hand zugeordnet');
 $kann(true, false);
 $html = $seite($x);
-check(str_contains($html, 'Per KIM antworten') && str_contains($html, 'an <strong>Praxis Dr. Max Muster (muster@praxis.example.org)</strong>') && !str_contains($html, 'value="vorgang-sms"') && !str_contains($html, 'value="vorgang-mail"'), 'mit Patient: weiter nur KIM an die Praxis');
+check(str_contains($html, '</svg>Antworten</button>') && !str_contains($html, 'Per KIM antworten') && str_contains($html, '<div class="ph-aw-an"><strong>Praxis Dr. Max Muster</strong><small>muster@praxis.example.org</small></div>') && substr_count($html, 'data-weg=') === 1 && !str_contains($html, 'value="vorgang-sms"') && !str_contains($html, 'value="vorgang-mail"'), 'mit Patient: weiter nur KIM an die Praxis');
 Vorgaenge::patientWaehlen($k, $x, '');
 Vorgaenge::erledigen($k, $x);
 
 // ---- Antwort per KIM
 $kann(true, false);
 $html = $seite($id);
-check(str_contains($html, 'Per KIM antworten') && str_contains($html, 'name="aktion" value="vorgang-kim"') && str_contains($html, 'KIM-Nachricht senden') && !preg_match('~<section class="tf-weg tf-mail tf-kim">.*?name="(an|betreff|von)".*?</section>~s', substr($html, 0, (int)strpos($html, '</section>', (int)strpos($html, 'tf-kim')) + 10)) && !str_contains($html, 'Ausnahme:'), 'Antwortfeld ohne wählbaren Empfänger');
+check(str_contains($html, '</svg>Antworten</button>') && str_contains($html, 'name="aktion" value="vorgang-kim"') && str_contains($html, 'Per KIM senden und erledigt') && !str_contains($html, 'data-tf-pdf') && !preg_match('~<section [^>]*class="tf-weg tf-mail tf-kim".*?name="(an|betreff|von|kim_an)".*?</section>~s', substr($html, 0, (int)strpos($html, '</section>', (int)strpos($html, 'tf-kim')) + 10)) && !str_contains($html, 'Ausnahme:'), 'Antwortfeld ohne wählbaren Empfänger');
 $job = $neuerJob();
 check(Vorgaenge::kimSenden($k, $id, "Gern,\nPlan folgt.", $job, 0, 17), 'Antwort aufgegeben');
 $a = $lies($job);
@@ -187,7 +187,7 @@ $holen($j);
 Vorgaenge::kimVerschollen();
 check(Vorgaenge::ort($x) === 'erledigt', 'eben erst abgeholt');
 Vorgaenge::kimVerschollen(time() + Kim::VERSCHOLLEN + 5);
-check(Vorgaenge::ort($x) === 'offen' && str_contains($seite($x), 'ist ungeklärt') && str_contains((string)json_encode(Vorgaenge::hinweise('/telefon', 'anna'), JSON_UNESCAPED_UNICODE), 'Antwort per KIM') && $auftraege() === [], 'ungeklärt, wieder offen, nichts noch einmal');
+check(Vorgaenge::ort($x) === 'offen' && str_contains($seite($x), 'ist ungeklärt') && str_contains((string)json_encode(Vorgaenge::hinweise('/telefon', 'anna'), JSON_UNESCAPED_UNICODE), '1 Nachricht per KIM') && $auftraege() === [], 'ungeklärt, wieder offen, nichts noch einmal');
 $melden($j, $x, 'antwort', 'gesendet');
 check(Vorgaenge::stand($x)['kim'][0]['stand'] === 'gesendet' && Kim::fehler(Vorgaenge::stand($x)) === null, 'später Stand ersetzt es');
 // nichts geht verloren, wenn der Ordner klemmt

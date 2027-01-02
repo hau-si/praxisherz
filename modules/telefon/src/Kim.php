@@ -4,8 +4,9 @@ namespace PraxisherzTelefon;
 
 /**
  * KIM-Nachrichten als Anliegen: der Ordner `kim/` im Austausch mit dem Modul Dokumente (docs/MODUL-SCHNITTSTELLE.md). Dokumente ruft das KIM-Postfach ab
- * und verschickt; hier liegen nur Aufträge (Antwort, Ausnahme „an T2med geben“) und ihr Stand. Text und Name gehen nur verschlüsselt hinüber, der
- * Empfänger steht nie im Auftrag: Dokumente nimmt immer den Absender der Nachricht. Was am Anliegen steht, ändert nur Vorgaenge (kim…).
+ * und verschickt; hier liegen nur Aufträge (Antwort, KIM zu einem anderen Anliegen, Ausnahme „an T2med geben“) und ihr Stand. Text, Name und PDFs gehen nur
+ * verschlüsselt hinüber, der Empfänger steht nie im Auftrag: Dokumente nimmt den Absender der Nachricht bzw. schlägt den festen Eintrag selbst nach.
+ * Was am Anliegen steht, ändert nur Vorgaenge (kim…).
  */
 final class Kim {
     public const TEXT_MAX = 6000;
@@ -15,9 +16,14 @@ final class Kim {
     public const VERSCHOLLEN = 7200;
     /** So lange bleibt eine übernommene Nachricht höchstens im KIM-Postfach (Modul Dokumente); danach gibt es nichts mehr an T2med zu geben. */
     public const IM_POSTFACH = 3 * 86400;
-    public const ARTEN = ['antwort', 't2med', 't2med-zurueck'];
+    public const ARTEN = ['antwort', 'neu', 't2med', 't2med-zurueck'];
+    /** Diese Aufträge verschicken etwas: Antwort auf eine KIM-Nachricht, KIM zu einem anderen Anliegen. */
+    public const SCHREIBEN = ['antwort', 'neu'];
+    public const BETREFF_MAX = 120;
+    public const BETREFF = 'Ihre Anfrage an unsere Praxis';
     public const STAENDE = ['gesendet', 'fehler', 'ungeklaert', 'zurueck', 'frei', 'weg', 'abgeholt'];
     private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_kim-[0-9a-f]{12}$/D';
+    private const ANLIEGEN = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const JOB = '/^[0-9a-f]{32}$/D';
 
     private static function ordner(): string { return Vorgaenge::$austauschDokumente . '/kim'; }
@@ -38,6 +44,8 @@ final class Kim {
     }
 
     public static function kennung(string $id): bool { return preg_match(self::KENNUNG, $id) === 1; }
+    /** Passt die Kennung zur Art? „neu“ gehört zu Anliegen, die nicht per KIM kamen, alles andere zu einer KIM-Nachricht. */
+    private static function passt(string $art, mixed $kennung): bool { return is_string($kennung) && in_array($art, self::ARTEN, true) && ($art === 'neu' ? preg_match(self::ANLIEGEN, $kennung) === 1 && !self::kennung($kennung) : self::kennung($kennung)); }
     public static function auftragsnummer(string $job): bool { return preg_match(self::JOB, $job) === 1; }
 
     /** Dieses Modul versteht KIM-Anliegen: Erst mit dieser Marke übergibt Dokumente Textnachrichten, sonst bleiben sie im Postfach. */
@@ -67,32 +75,62 @@ final class Kim {
         return is_array($d) && ($d['format'] ?? null) === 1 ? $d : null;
     }
 
-    /** Was Dokumente gerade kann: senden = Versand per KIM eingerichtet, t2med = der KIM-Filter hält Nachrichten zurück. @return array{pub:string, senden:bool, t2med:bool} */
+    /**
+     * Was Dokumente gerade kann: senden = Versand per KIM eingerichtet, t2med = der KIM-Filter hält Nachrichten zurück, neu = KIM auch zu anderen Anliegen,
+     * anhaenge und anhang_max = so viele PDFs je Nachricht und so viele Bytes zusammen (0 = keine; eine ältere Fassung von Dokumente nennt nichts davon).
+     * @return array{pub:string, senden:bool, t2med:bool, neu:bool, anhaenge:int, anhang_max:int}
+     */
     public static function kann(): array {
         $d = self::lesen(self::ordner() . '/dokumente.json') ?? [];
         $pub = is_string($d['pub'] ?? null) ? base64_decode($d['pub'], true) : false;
         $ok = is_string($pub) && strlen($pub) === SODIUM_CRYPTO_BOX_PUBLICKEYBYTES;
-        return ['pub' => $ok ? $pub : '', 'senden' => $ok && ($d['senden'] ?? false) === true, 't2med' => $ok && ($d['t2med'] ?? false) === true];
+        $senden = $ok && ($d['senden'] ?? false) === true;
+        $zahl = $senden && is_int($d['anhaenge'] ?? null) && is_int($d['anhang_max'] ?? null) && $d['anhang_max'] > 0 ? max(0, min(KimAnhang::HOECHSTENS, $d['anhaenge'])) : 0;
+        return ['pub' => $ok ? $pub : '', 'senden' => $senden, 't2med' => $ok && ($d['t2med'] ?? false) === true, 'neu' => $senden && ($d['neu'] ?? false) === true,
+            'anhaenge' => $zahl, 'anhang_max' => $zahl > 0 ? $d['anhang_max'] : 0];
     }
 
-    /** Auftrag ablegen; gilt ab $ab. $geheim (text, wer) ist nur für Dokumente lesbar. */
-    public static function ablegen(string $job, string $art, string $kennung, int $ab, array $geheim): void {
-        if (!self::auftragsnummer($job) || !in_array($art, self::ARTEN, true) || !self::kennung($kennung)) throw new \InvalidArgumentException('Unbekannter Auftrag.');
+    /** Eine Datei für Dokumente hinlegen: erst unter verborgenem Namen schreiben, dann umbenennen, damit nie eine halbe gelesen wird. */
+    private static function hinlegen(string $ziel, string $name, string $inhalt): void {
+        $tmp = $ziel . '/.' . $name . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $inhalt) === strlen($inhalt) && @chmod($tmp, 0660) && @rename($tmp, "$ziel/$name")) return;
+        @unlink($tmp);
+        throw new \RuntimeException('Der Austauschordner mit Dokumente ist nicht beschreibbar. Es wurde nichts verschickt.');
+    }
+
+    /**
+     * Auftrag ablegen; gilt ab $ab. $geheim (text, wer, bei „neu“ auch betreff und an) ist nur für Dokumente lesbar, ebenso die PDFs in $pdfs (Liste {name, daten}).
+     * Erst die Anhänge, dann der Auftrag; scheitert etwas, bleibt nichts liegen.
+     */
+    public static function ablegen(string $job, string $art, string $kennung, int $ab, array $geheim, iterable $pdfs = []): void {
+        if (!self::auftragsnummer($job) || !self::passt($art, $kennung)) throw new \InvalidArgumentException('Unbekannter Auftrag.');
         $pub = self::kann()['pub'];
         if ($pub === '' || !self::da('/auftraege')) throw new \InvalidArgumentException('Das Modul Dokumente ist für KIM nicht bereit. Es wurde nichts verschickt.');
-        $ziel = self::ordner() . '/auftraege';
-        $box = base64_encode(sodium_crypto_box_seal((string)json_encode($geheim, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $pub));
-        $tmp = $ziel . '/.' . $job . '.' . bin2hex(random_bytes(4));
-        $inhalt = (string)json_encode(['format' => 1, 'art' => $art, 'kennung' => $kennung, 'ab' => $ab, 'box' => $box]);
-        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt) || !@chmod($tmp, 0660) || !@rename($tmp, "$ziel/$job.json")) {
-            @unlink($tmp);
-            throw new \RuntimeException('Der Austauschordner mit Dokumente ist nicht beschreibbar. Es wurde nichts verschickt.');
+        try {
+            $n = 0;
+            foreach ($pdfs as $p) {
+                if (++$n > KimAnhang::HOECHSTENS || !self::da('/anhaenge')) throw new \RuntimeException('Die Anhänge ließen sich nicht übergeben. Es wurde nichts verschickt.');
+                self::hinlegen(self::ordner() . '/anhaenge', "$job-$n.enc", sodium_crypto_box_seal($p['daten'], $pub));
+                $geheim['anhaenge'][] = ['n' => $n, 'name' => $p['name'], 'sha256' => hash('sha256', $p['daten']), 'groesse' => strlen($p['daten'])];
+            }
+            $box = base64_encode(sodium_crypto_box_seal((string)json_encode($geheim, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $pub));
+            self::hinlegen(self::ordner() . '/auftraege', $job . '.json', (string)json_encode(['format' => 1, 'art' => $art, 'kennung' => $kennung, 'ab' => $ab, 'box' => $box]));
+        } catch (\Throwable $e) {
+            self::anhaengeWeg($job);
+            throw $e;
         }
     }
 
-    /** Auftrag wegnehmen, bevor Dokumente ihn (durch Umbenennen) an sich nimmt. true = er wird sicher nicht ausgeführt. */
+    private static function anhaengeWeg(string $job): void {
+        if (is_link(self::ordner()) || is_link(self::ordner() . '/anhaenge')) return;
+        for ($n = 1; $n <= KimAnhang::HOECHSTENS; $n++) @unlink(self::ordner() . "/anhaenge/$job-$n.enc");
+    }
+
+    /** Auftrag wegnehmen, bevor Dokumente ihn (durch Umbenennen) an sich nimmt; danach seine Anhänge. true = er wird sicher nicht ausgeführt. */
     public static function wegnehmen(string $job): bool {
-        return self::auftragsnummer($job) && self::da('/auftraege') && @unlink(self::ordner() . '/auftraege/' . $job . '.json');
+        if (!self::auftragsnummer($job) || !self::da('/auftraege') || !@unlink(self::ordner() . '/auftraege/' . $job . '.json')) return false;
+        self::anhaengeWeg($job);
+        return true;
     }
 
     /** Aufträge, die Dokumente seit STOCKT Sekunden nicht abgeholt hat: Auftrag → Kennung des Anliegens. */
@@ -100,7 +138,7 @@ final class Kim {
         $aus = [];
         foreach (@glob(self::ordner() . '/auftraege/*.json') ?: [] as $f) {
             if ((int)@filemtime($f) > $jetzt - self::STOCKT || ($d = self::lesenGross($f)) === null) continue;
-            if (self::auftragsnummer($job = basename($f, '.json')) && ($d['art'] ?? '') === 'antwort' && self::kennung((string)($d['kennung'] ?? ''))) $aus[$job] = (string)$d['kennung'];
+            if (self::auftragsnummer($job = basename($f, '.json')) && in_array($art = (string)($d['art'] ?? ''), self::SCHREIBEN, true) && self::passt($art, $d['kennung'] ?? null)) $aus[$job] = (string)$d['kennung'];
         }
         return $aus;
     }
@@ -123,7 +161,7 @@ final class Kim {
         foreach (@glob(self::ordner() . '/stand/*.json') ?: [] as $f) {
             $d = self::lesen($f);
             $job = basename($f, '.json');
-            if ($d !== null && self::auftragsnummer($job) && self::kennung(is_string($d['kennung'] ?? null) ? $d['kennung'] : '') && in_array($d['art'] ?? null, self::ARTEN, true) && in_array($d['stand'] ?? null, self::STAENDE, true)) {
+            if ($d !== null && self::auftragsnummer($job) && is_string($d['art'] ?? null) && self::passt($d['art'], $d['kennung'] ?? null) && in_array($d['stand'] ?? null, self::STAENDE, true)) {
                 $grund = is_string($d['grund'] ?? null) ? trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $d['grund'])) : '';
                 $zeit = is_int($d['zeit'] ?? null) && $d['zeit'] > 0 && $d['zeit'] <= time() + 300 ? $d['zeit'] : time();
                 try { $tun($job, ['kennung' => $d['kennung'], 'art' => $d['art'], 'stand' => $d['stand'], 'grund' => mb_substr($grund, 0, 300), 'zeit' => $zeit]); }
@@ -136,11 +174,14 @@ final class Kim {
         }
     }
 
-    // ---- Am Anliegen (stand.kim: Liste {job, art antwort|t2med, zeit, name, stand, grund, da, gesehen, zurueck}) ------------------------
+    // ---- Am Anliegen (stand.kim: Liste {job, art antwort|neu|t2med, zeit, name, stand, grund, da, gesehen, zurueck}) ------------------------
     /** @return list<array> */
     public static function auftraege(array $stand, string $art = ''): array {
         return array_values(array_filter((array)($stand['kim'] ?? []), static fn($x): bool => is_array($x) && is_string($x['job'] ?? null) && ($art === '' || ($x['art'] ?? '') === $art)));
     }
+
+    /** Was von hier aus per KIM geschrieben wurde: Antworten und Nachrichten zu anderen Anliegen. @return list<array> */
+    public static function antworten(array $stand): array { return array_values(array_filter(self::auftraege($stand), static fn(array $x): bool => in_array($x['art'] ?? '', self::SCHREIBEN, true))); }
 
     /** Freigabe für T2med, die noch läuft (wartet, liegt für T2med bereit oder wird gerade zurückgenommen); null = keine. */
     public static function beiT2med(array $stand): ?array {
@@ -150,7 +191,7 @@ final class Kim {
 
     /** Antwort, die nicht oder nicht sicher hinausging und die noch niemand gesehen hat. */
     public static function fehler(array $stand): ?array {
-        foreach (array_reverse(self::auftraege($stand, 'antwort')) as $x) if (in_array($x['stand'] ?? '', ['fehler', 'ungeklaert', 'stockt', 'unzustellbar'], true) && empty($x['gesehen'])) return $x;
+        foreach (array_reverse(self::antworten($stand)) as $x) if (in_array($x['stand'] ?? '', ['fehler', 'ungeklaert', 'stockt', 'unzustellbar'], true) && empty($x['gesehen'])) return $x;
         return null;
     }
 
@@ -173,13 +214,14 @@ final class Kim {
             'weg' => 'Die Nachricht liegt nicht mehr im KIM-Postfach und ging nicht an T2med.',
             default => 'Die Nachricht ging nicht an T2med.' . $grund,
         };
+        $was = ($x['art'] ?? '') === 'neu' ? 'Die KIM-Nachricht' : 'Die Antwort per KIM';
         return match ($x['stand'] ?? '') {
-            'wartet' => 'Die Antwort per KIM wird verschickt.',
-            'gesendet' => 'Die Antwort per KIM ist verschickt.',
-            'unzustellbar' => 'Die Antwort per KIM kam als unzustellbar zurück.' . $grund . ' Bitte die Praxis auf anderem Weg erreichen.',
-            'stockt' => 'Die Antwort per KIM ist noch nicht hinaus. Das Modul Dokumente hat sie nicht abgeholt; sie geht hinaus, sobald es wieder läuft. Bitte nicht noch einmal schicken.',
-            'ungeklaert' => 'Ob die Antwort per KIM ankam, ist ungeklärt.' . $grund . ' Praxisherz schickt sie nicht von selbst noch einmal. Bitte beim Empfänger nachfragen.',
-            default => 'Die Antwort per KIM ging nicht hinaus.' . $grund,
+            'wartet' => $was . ' wird verschickt.',
+            'gesendet' => $was . ' ist verschickt.',
+            'unzustellbar' => $was . ' kam als unzustellbar zurück.' . $grund . ' Bitte die Praxis auf anderem Weg erreichen.',
+            'stockt' => $was . ' ist noch nicht hinaus. Das Modul Dokumente hat sie nicht abgeholt; sie geht hinaus, sobald es wieder läuft. Bitte nicht noch einmal schicken.',
+            'ungeklaert' => 'Ob ' . lcfirst($was) . ' ankam, ist ungeklärt.' . $grund . ' Praxisherz schickt sie nicht von selbst noch einmal. Bitte beim Empfänger nachfragen.',
+            default => $was . ' ging nicht hinaus.' . $grund,
         };
     }
 }

@@ -5,7 +5,7 @@ name: Prüfung
 # etwas veröffentlicht.
 # Die Tests laufen in Gruppen auf eigenen Rechnern (tests/aufgaben.py, dort steht, was wozu gehört), darin mehrere zugleich (tests/laeufer.py);
 # zusammen sind es alle Tests. fail-fast: false – scheitert eine Gruppe, laufen die übrigen zu Ende, damit alle Fehler auf einmal zu sehen sind.
-# GitHub lässt 20 Jobs gleichzeitig zu; hier sind es zwölf.
+# GitHub lässt 20 Jobs gleichzeitig zu; hier sind es vierzehn.
 # Nur Leserechte; das Zugriffstoken bleibt nach dem Auschecken nicht im Arbeitsordner (persist-credentials: false).
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gruppe: [kern, module, telefon, anlage, browser1, browser2, browser3]
+        gruppe: [kern, module, telefon, anlage, browser1, browser2, browser3, browser4]
     env:
       GRUPPE: ${{ matrix.gruppe }}
       PRUEFWERKZEUGE: pflicht   # nichts darf sich still überspringen (Ausnahmen: DARF_FEHLEN in tests/laeufer.py)
@@ -80,7 +80,7 @@ jobs:
       fail-fast: false
       matrix:
         # „nginx“ = Ende-zu-Ende-Prüfung statt Testgruppe. Die Browser-Tests überspringen sich hier (kein Playwright).
-        gruppe: [kern module browser1 browser2 browser3, telefon, anlage, nginx]
+        gruppe: [kern browser1 browser2 browser3 browser4, module, telefon, anlage, nginx]
     env:
       GRUPPE: ${{ matrix.gruppe }}
     steps:

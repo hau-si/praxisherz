@@ -44,13 +44,18 @@ Fenster „Anruf“ am PC (Praxisherz-Agent, hier unter Linux):
   zentral bereitstellen. Farbschema dunkel oder hell, Telefonbuch-Suche direkt auf dem Server, Privatpatienten auf Wunsch gekennzeichnet. Warteschlange an/ab geht auch im Browser: Schalter auf der Startseite für das Telefon des Arbeitsplatzes (nimmt es auch neu in die Warteschlange auf).
 - **E-Mails von Patienten als Anliegen:** Ruft das Modul Dokumente ein E-Mail-Postfach mit dem Haken „als Anliegen“ ab, stehen die Nachrichten hier bei den
   Anliegen (Blasen „Anrufe“, „E-Mails“, „Online-Anfragen“ blenden je Herkunft ein und aus). Verdächtiges liegt im Reiter „Spam“. Der Patient wird über die
-  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Praxis → Texte und Signatur – von der Adresse, an die
+  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (auf Wunsch per SMS, aber nur an die beim zugeordneten Patienten hinterlegte Handynummer) mit der Signatur aus Praxis → Texte und Signatur – von der Adresse, an die
   geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
   einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten. Unter „Mehr“ geht auch das ganze Anliegen „Nach Dokumente“
   (mit Patient und Notizen); dort steht unter „Mehr“ der Rückweg „Als Anliegen ins Telefon geben“.
+- **Antworten:** ein Knopf an jedem Anliegen. Er öffnet rechts ein Schreibfeld (am Handy füllend) mit den Wegen KIM, SMS und E-Mail; zu sehen ist nur, was hinterlegt und eingerichtet ist.
+  Vorgewählt ist der Weg, auf dem es kam, für Patienten SMS, für Praxen, Heime und Kliniken KIM, darüber der Standardweg aus dem Verzeichnis. Beim Wechsel bleibt der Text stehen.
+- **KIM aus jedem Anliegen:** Ruft ein fester Eintrag mit KIM-Adresse an oder schreibt er eine E-Mail, geht die Antwort auch per KIM, mit neutralem Betreff und „Rückgängig“. Patienten bekommen nie KIM.
+  PDFs hängen Sie mit „+ PDF anhängen“ an. Bis zum Senden liegen sie verschlüsselt im Datenordner, höchstens einen Tag und nicht in der Datensicherung. Beides braucht Dokumente in passender Fassung.
+- **KIM-Verzeichnis:** Fehlt die KIM-Adresse, steht „KIM-Adresse suchen“ am Anliegen, bei Unbekannten „Als Kontakt anlegen“. Dafür muss das KIM-Verzeichnis in der Basis eingerichtet sein.
 - **KIM-Nachrichten anderer Praxen als Anliegen:** Reine Textnachrichten aus KIM, die das Modul Dokumente abruft, stehen hier mit der Marke „KIM“ (eigene Blase).
   Der Absender ist eine Praxis: kein Patient wird vorgeschlagen, nichts gilt als Spam, nichts geht an die KI, und geantwortet wird nie per SMS oder E-Mail. Einen Patienten ordnen Sie von Hand zu.
-  „Per KIM antworten“ gibt den Text verschlüsselt an Dokumente; gesendet wird nur an den Absender, mit Signatur und „Rückgängig“. Ist das Senden per KIM nicht eingerichtet, steht der Weg am Anliegen.
+  „Antworten“ gibt Text und PDFs verschlüsselt an Dokumente; gesendet wird nur an den Absender, mit Signatur und „Rückgängig“. Ist das Senden per KIM nicht eingerichtet, steht der Weg am Anliegen.
   Ging die Antwort nicht oder nicht sicher hinaus oder kam sie als unzustellbar zurück, liegt das Anliegen wieder unter „Neu“, mit Hinweis auf der Startseite; von selbst wird nichts noch einmal geschickt.
   Im Alltag muss niemand etwas an T2med weitergeben. Nur für den Ausnahmefall steht bei laufendem KIM-Filter ganz unten in „Mehr“ die Zeile „Ausnahme: an T2med geben …“.
   Mit einem echten KIM-Clientmodul ist das noch nicht geprüft. Format: `docs/MODUL-SCHNITTSTELLE.md`.

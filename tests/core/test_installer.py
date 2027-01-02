@@ -22,7 +22,7 @@ class Vorlagen(unittest.TestCase):
                     '/var/lib/praxisherz/patienten/'):
             self.assertLess(liste.index(oft), 12, oft)
         # Prüfsumme der sortierten Liste: Kommt ein Ordner bewusst dazu oder fällt weg, Anzahl und Prüfsumme hier mitziehen.
-        self.assertEqual((len(liste), hashlib.sha256('\n'.join(sorted(liste)).encode()).hexdigest()), (58, 'd26b1c71e2fc1afa99af15fea76ffc3e1a530e3c234349e16a6ab89e97a38e46'))
+        self.assertEqual((len(liste), hashlib.sha256('\n'.join(sorted(liste)).encode()).hexdigest()), (59, '7430472ee52530a56990809fa95edb870d8817ac6163dc2c3498fb198f5827e2'))
 
     def test_modul_webdienste_vor_dem_neustart_angeglichen(self):
         """Vorhandene Module bekommen neue Einstellungen ohne eigene neue Version, wirksam mit dem ohnehin fälligen Neustart; ein Fehler bricht nichts ab."""

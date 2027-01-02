@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Besuchsakte, Akut, AkutAnsicht, Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
+use PraxisherzTelefon\{Besuchsakte, Akut, AkutAnsicht, Kurzbogen, Kalenderlink, Kalendertermin, Ansagenstand, FertigAnsicht, Stoerung, Gerade, Kontaktliste, Sofort, AgentTelefon, Akte, Anlage, Anrufer, Patientenaufruf, Karte, Einfach, FensterAnsicht, PcTelefon, Tischtelefon, Ki, KimAnhang, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge, Wiedervorlage, Rueckfragen, Kurzverlauf, Uebersicht};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -450,6 +450,19 @@ try {
         }
         exit;
     }
+    if ($rel === '/kim-anhang' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        // PDF zu einer KIM-Nachricht, die noch nicht abgeschickt ist: roh im Anfragekörper, der Dateiname im Kopf; ?weg=<Marke> nimmt eines wieder weg. Antwort als JSON.
+        if (!$darfVorgaenge) $json(['fehler' => 'Dafür fehlt das Recht.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $wort = static fn(string $f): string => is_string($_GET[$f] ?? null) ? $_GET[$f] : '';
+        try {
+            $liste = $wort('weg') !== '' ? KimAnhang::weg($k, $wort('auftrag'), $wort('id'), $wort('weg'))
+                : KimAnhang::dazu($k, $wort('auftrag'), $wort('id'), rawurldecode((string)($_SERVER['HTTP_X_TELEFON_DATEI'] ?? '')), (string)file_get_contents('php://input', false, null, 0, KimAnhang::DATEI_MAX + 1));
+            $json(['ok' => true, 'liste' => $liste]);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['fehler' => $e->getMessage()], 422);
+        }
+    }
     if ($rel === '/firmware' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         // Firmware der Telefone (nur Admins): Die Datei kommt roh in Teilen (?modell=D735&von=<Stelle>&gesamt=<Größe>); Antwort als JSON.
         if (!$admin) $json(['fehler' => 'Das dürfen nur Admins.'], 403);
@@ -680,7 +693,7 @@ try {
     $abschluss = null;    // eben erledigt oder in den Papierkorb gelegt: id, kennung, rest
     $gesendet = null;     // eben verschickt: job, zeit, id (Anliegen) und die Eingaben, damit der Text nach „Rückgängig“ wieder im Feld steht
     $akteBleibt = ' Der Eintrag in der T2med-Akte steht schon dort, bitte dort löschen.';
-    $eingaben = static fn(): array => array_map(static fn($f) => is_string($_POST[$f] ?? null) ? $_POST[$f] : '', ['an' => 'an', 'an_frei' => 'an_frei', 'von' => 'von', 'text' => 'text']);
+    $eingaben = static fn(): array => array_map(static fn($f) => is_string($_POST[$f] ?? null) ? $_POST[$f] : '', ['an' => 'an', 'an_frei' => 'an_frei', 'von' => 'von', 'text' => 'text', 'weg' => 'weg', 'betreff' => 'betreff', 'auftrag' => 'auftrag']);
     $zugang = null;
     $cfg = Anlage::laden();
     // Zugangsdaten eines Telefons (SIP-Passwort, Webmenü-Passwort, Admin-PIN, Adressen fürs Webmenü); nur nach frischer Bestätigung aufrufen.
@@ -1063,10 +1076,12 @@ try {
                         if (is_string($_POST['an'] ?? null) && strcasecmp(trim($_POST['an']), (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')) !== 0) Sofort::hinweisPruefen($k, $id, trim($_POST['an']), $_POST['fremd'] ?? '');
                         Sofort::freiPruefen($k, $id, trim(is_string($_POST['an'] ?? null) && trim($_POST['an']) !== '' ? $_POST['an'] : (string)(Vorgaenge::eins($k, $id)['daten']['email'] ?? '')), (string)($_POST['text'] ?? ''), $_POST);
                         $auftrag = Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null, $warten); return $warten > 0 ? 'E-Mail wird gleich verschickt.' : 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
-                    // KIM-Anliegen: Antwort nur per KIM und nur an den Absender (Dokumente verschickt); erledigt wird hier gleich mit, damit ein zweites Absenden nichts mehr tut
+                    // KIM: auf ein KIM-Anliegen nur an den Absender, sonst an den festen Eintrag, von dem es kam (Dokumente verschickt); erledigt wird hier gleich mit, damit ein zweites Absenden nichts mehr tut
                     'vorgang-kim' => (function () use ($k, $id, $warten, &$auftrag) {
-                        $job = is_string($_POST['auftrag'] ?? null) ? $_POST['auftrag'] : '';
-                        if (!Vorgaenge::kimSenden($k, $id, is_string($_POST['text'] ?? null) ? $_POST['text'] : '', $job, (int)($_POST['stand'] ?? 0), $warten)) return 'Diese Antwort wurde schon aufgegeben, sie geht nicht noch einmal hinaus.';
+                        $wort = static fn(string $f): string => is_string($_POST[$f] ?? null) ? $_POST[$f] : '';
+                        $job = $wort('auftrag');
+                        if (!Vorgaenge::kimSenden($k, $id, $wort('text'), $job, (int)($_POST['stand'] ?? 0), $warten, $wort('anhaenge'),
+                            Vorgaenge::herkunft($id) === 'kim' ? [] : ['betreff' => $wort('betreff'), 'an' => $wort('kim_an'), 'rid' => (int)$wort('kim_rid')])) return 'Diese Antwort wurde schon aufgegeben, sie geht nicht noch einmal hinaus.';
                         $auftrag = $job;
                         if (!empty($_POST['erledigt'])) Vorgaenge::erledigen($k, $id, $job);
                         return ($warten > 0 ? 'KIM-Nachricht wird gleich verschickt.' : 'KIM-Nachricht wird verschickt (innerhalb einer Minute).') . (!empty($_POST['erledigt']) ? ' Anliegen als erledigt markiert.' : '');

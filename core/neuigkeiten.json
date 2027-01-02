@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.22.4-beta.19",
+    "punkte": [
+      {
+        "titel": "Ein Knopf „Antworten“",
+        "text": "An Dokumenten und Anliegen gibt es nur noch „Antworten“. Der passende Weg ist schon gewählt, ein anderer ist einen Klick daneben.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Antworten am liebsten per …",
+        "text": "Im Verzeichnis legen Sie je Patient und je Kontakt fest, welcher Weg beim Antworten vorgewählt ist. Für alle anderen Patienten gibt es eine Voreinstellung.",
+        "link": "/verwaltung/patienten"
+      },
+      {
+        "titel": "Arztpraxis mit Fachrichtung und Ärzten",
+        "text": "Feste Einträge haben jetzt eine Art. Bei einer Arztpraxis tragen Sie Fachrichtung und alle Ärzte ein und finden sie auch darüber.",
+        "link": "/verwaltung/patienten?art=fest"
+      },
+      {
+        "titel": "KIM mit PDF",
+        "text": "KIM-Nachrichten und Antworten nehmen mehrere PDFs mit.",
+        "link": "/dokumente/ausgang?kim=neu",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "KIM-Adressen suchen",
+        "text": "Ist der Konnektor eingetragen, finden Sie KIM-Adressen anderer Praxen direkt im Verzeichnis und übernehmen sie mit einem Klick.",
+        "link": "/verwaltung/verbindungen?v=kim#kim-konnektor"
+      }
+    ]
+  },
+  {
     "version": "0.22.4-beta.18",
     "punkte": [
       {

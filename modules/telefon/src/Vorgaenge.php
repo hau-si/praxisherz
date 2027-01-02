@@ -956,7 +956,7 @@ final class Vorgaenge {
             if ($gelesen) self::mailMelden($id, (string)$vor['ort'], $k->name() ?: $k->benutzer());
             if ($t2med) self::tat($k, $id, self::T2MED_ZURUECK);
             if ($mail) { if (is_bool($vor['spam'] ?? null)) self::spamMelden($id, $vor['spam']); else @unlink(self::$austauschDokumente . '/spam-lernen/' . $id . '.json'); }
-            return ['schon' => false, 'akte' => is_array($s['akte']), 'sms' => (self::smsListe()[$id] ?? []) !== [] || (array)($s['mail']['antworten'] ?? []) !== [] || array_filter(Kim::auftraege($s, 'antwort'), static fn(array $x): bool => $x['stand'] !== 'fehler') !== []];
+            return ['schon' => false, 'akte' => is_array($s['akte']), 'sms' => (self::smsListe()[$id] ?? []) !== [] || (array)($s['mail']['antworten'] ?? []) !== [] || array_filter(Kim::antworten($s), static fn(array $x): bool => $x['stand'] !== 'fehler') !== []];
         });
     }
 
@@ -1576,7 +1576,7 @@ final class Vorgaenge {
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
-        if ($kf = self::kimFehlerOffen()) $out[] = ['titel' => count($kf) === 1 ? '1 Antwort per KIM ging nicht sicher hinaus' : count($kf) . ' Antworten per KIM gingen nicht sicher hinaus',
+        if ($kf = self::kimFehlerOffen()) $out[] = ['titel' => count($kf) === 1 ? '1 Nachricht per KIM ging nicht sicher hinaus' : count($kf) . ' Nachrichten per KIM gingen nicht sicher hinaus',
             'text' => 'Bitte am Anliegen ansehen', 'marke' => 'KIM', 'stufe' => 'err', 'zahl' => count($kf), 'link' => $base . '/' . (count($kf) === 1 ? '?id=' . $kf[0] : '')];
         // Antworten auf Kurzfragebögen, die noch niemand angesehen hat; Warnzeichen zuerst und in Rot
         $kurz = ['warn' => [], 'da' => [], 'pruefen' => [], 'fehler' => []];
@@ -2658,37 +2658,93 @@ final class Vorgaenge {
     private static function kimName(\PraxisherzModul $k): string { return $k->name() ?: $k->benutzer(); }
 
     /**
-     * Antwort auf ein KIM-Anliegen: immer an den Absender der Nachricht (ihn kennt nur Dokumente), nie per E-Mail oder SMS. $job = Nummer aus dem Formular: Dasselbe
-     * Formular schickt nie zweimal. $gesehen = so viele Antworten zeigte die Seite; kam inzwischen eine dazu, wird gefragt statt doppelt geantwortet.
-     * @return bool false = diese Antwort gab es schon, nichts getan
+     * Fester Eintrag (Praxis, Heim, Klinik), von dem dieses Anliegen kam, mit allen Wegen zurück (PraxisherzPatienten::antwortKontakt). null = unbekannt, mehrdeutig oder
+     * selbst eine KIM-Nachricht: Dort geht die Antwort an den Absender, den nur Dokumente kennt.
      */
-    public static function kimSenden(\PraxisherzModul $k, string $id, string $text, string $job, int $gesehen, int $warten = 0): bool {
-        if (self::herkunft($id) !== 'kim') throw new \InvalidArgumentException('Das ist keine KIM-Nachricht.');
+    public static function kontaktFest(array $v): ?array {
+        if (isset($v['fehler']) || self::systemfehler($v) || self::herkunft((string)$v['id']) === 'kim' || !method_exists('PraxisherzPatienten', 'antwortKontakt')) return null;
+        $mail = ($v['daten']['quelle'] ?? '') === 'email';
+        foreach ($mail ? ['email', 'telefon', 'id'] : ['telefon', 'id'] as $f) {
+            $w = is_scalar($v['daten'][$f] ?? null) ? trim((string)$v['daten'][$f]) : '';
+            if ($w !== '' && $w !== 'unbekannt' && ($x = \PraxisherzPatienten::antwortKontakt($w)) !== null) return $x;
+        }
+        return null;
+    }
+
+    /**
+     * Der feste Eintrag, an den eine KIM-Nachricht zu einem anderen Anliegen geht, neu nachgeschlagen: Die Adresse, die der Mensch gesehen hat ($an), muss noch genau
+     * so im Verzeichnis stehen – beim Anrufer selbst oder an dem Eintrag, den er eben aus dem KIM-Verzeichnis übernommen hat ($rid). Nie ein Patient, auch nicht das
+     * Anliegen eines zugeordneten Patienten.
+     */
+    private static function kimEmpfaenger(array $v, string $an, int $rid): array {
+        $an = mb_strtolower(trim($an));
+        foreach ([self::kontaktFest($v), $an !== '' && $rid > 0 && empty($v['stand']['patient']) ? \PraxisherzPatienten::antwortKontakt($an) : null] as $i => $x) {
+            if ($x !== null && $an !== '' && mb_strtolower((string)$x['kim']) === $an && ($i === 0 || (int)$x['rid'] === $rid)) return $x;
+        }
+        throw new \InvalidArgumentException('Die KIM-Adresse im Verzeichnis hat sich geändert oder fehlt. Es wurde nichts verschickt. Bitte den Empfänger prüfen und noch einmal senden.');
+    }
+
+    /**
+     * Nachricht per KIM. Auf ein KIM-Anliegen immer an den Absender der Nachricht (ihn kennt nur Dokumente), nie per E-Mail oder SMS; zu einem anderen Anliegen an den
+     * festen Eintrag, von dem es kam ($neu: betreff, an = gezeigte Adresse, rid). $job = Nummer aus dem Formular: Dasselbe Formular schickt nie zweimal. $gesehen = so
+     * viele Nachrichten zeigte die Seite; kam inzwischen eine dazu, wird gefragt statt doppelt geantwortet. $anhaenge = Marken der gezeigten PDFs (KimAnhang).
+     * @return bool false = diese Nachricht gab es schon, nichts getan
+     */
+    public static function kimSenden(\PraxisherzModul $k, string $id, string $text, string $job, int $gesehen, int $warten = 0, string $anhaenge = '', array $neu = []): bool {
+        $art = self::herkunft($id) === 'kim' ? 'antwort' : 'neu';
+        if ($art === 'neu' && !$neu) throw new \InvalidArgumentException('Das ist keine KIM-Nachricht.');
         if (!Kim::auftragsnummer($job)) throw new \InvalidArgumentException('Bitte die Seite neu laden. Es wurde nichts verschickt.');
         $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
         if ($text === '' || mb_strlen($text) > Kim::TEXT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . Kim::TEXT_MAX . ' Zeichen.');
-        return self::gesperrt(static function () use ($k, $id, $text, $job, $gesehen, $warten): bool {
+        $betreff = '';
+        if ($art === 'neu') {
+            $betreff = trim((string)preg_replace('/[\x00-\x1f\x7f\s]+/u', ' ', is_string($neu['betreff'] ?? null) ? $neu['betreff'] : ''));
+            if ($betreff === '' || mb_strlen($betreff) > Kim::BETREFF_MAX) throw new \InvalidArgumentException('Der Betreff fehlt oder ist länger als ' . Kim::BETREFF_MAX . ' Zeichen.');
+        }
+        return self::gesperrt(static function () use ($k, $id, $text, $job, $gesehen, $warten, $art, $anhaenge, $neu, $betreff): bool {
             $ort = self::ortOderFehler($id);
             $s = self::stand($id, $ort);
             $alle = Kim::auftraege($s);
             if (in_array($job, array_column($alle, 'job'), true)) return false;
-            if (Sms::schonZurueck($k, $job, $id) !== null) throw new \InvalidArgumentException('Diese Antwort haben Sie zurückgenommen, sie wurde nicht verschickt. Bitte die Seite neu laden und dann senden.');
-            $antworten = Kim::auftraege($s, 'antwort');
+            if (Sms::schonZurueck($k, $job, $id) !== null) throw new \InvalidArgumentException('Diese ' . ($art === 'neu' ? 'Nachricht' : 'Antwort') . ' haben Sie zurückgenommen, sie wurde nicht verschickt. Bitte die Seite neu laden und dann senden.');
+            $antworten = Kim::antworten($s);
             if (count($antworten) > $gesehen) throw new \InvalidArgumentException('Inzwischen hat ' . ($antworten[count($antworten) - 1]['name'] ?? 'jemand') . ' schon geantwortet (siehe „Bearbeitung“). Es wurde nichts verschickt. Soll Ihre Antwort trotzdem hinaus, bitte noch einmal senden.');
-            if (!Kim::kann()['senden']) throw new \InvalidArgumentException('Das Senden per KIM ist noch nicht eingerichtet. Es wurde nichts verschickt.');
+            $kann = Kim::kann();
+            if (!$kann['senden']) throw new \InvalidArgumentException('Das Senden per KIM ist noch nicht eingerichtet. Es wurde nichts verschickt.');
+            $geheim = ['text' => trim($text . "\n\n" . Antworttexte::signatur()), 'wer' => self::kimName($k)];
+            $wem = '';
+            if ($art === 'neu') {
+                $v = self::eins($k, $id);
+                if (!$kann['neu'] || $v === null || isset($v['fehler']) || self::systemfehler($v) || self::istSpam($id, $s)) throw new \InvalidArgumentException('Zu diesem Anliegen geht gerade keine KIM-Nachricht. Es wurde nichts verschickt.');
+                $x = self::kimEmpfaenger($v, is_string($neu['an'] ?? null) ? $neu['an'] : '', (int)($neu['rid'] ?? 0));
+                $wem = $x['name'];
+                $geheim += ['betreff' => $betreff, 'an' => ['rid' => $x['rid'], 'bid' => $x['bid'], 'wert' => hash('sha256', mb_strtolower($x['kim']))]];
+            }
+            $pdf = KimAnhang::holen($k, $job, $id, $anhaenge);
             $zeit = time();
             $vorher = self::kommentare($k, $id, $ort);
-            self::kommentieren($k, $id, "Antwort per KIM:\n" . $text, 'kim');
-            self::standSchreiben($id, $ort, ['kim' => [...$alle, ['job' => $job, 'art' => 'antwort', 'zeit' => $zeit, 'name' => self::kimName($k), 'stand' => 'wartet']]] + $s);
-            try { Kim::ablegen($job, 'antwort', $id, $zeit + $warten, ['text' => trim($text . "\n\n" . Antworttexte::signatur()), 'wer' => self::kimName($k)]); }
-            catch (\Throwable $e) {             // nichts ging hinaus: Verlauf und Stand wie zuvor
+            self::kommentieren($k, $id, ($art === 'neu' ? 'KIM-Nachricht an ' . $wem : 'Antwort per KIM') . ":\n" . $text . ($pdf['namen'] ? "\n\nAngehängt: " . implode(', ', $pdf['namen']) : ''), 'kim');
+            self::standSchreiben($id, $ort, ['kim' => [...$alle, ['job' => $job, 'art' => $art, 'zeit' => $zeit, 'name' => self::kimName($k), 'stand' => 'wartet']]] + $s);
+            try {
+                if ($art === 'neu') self::kimNeuMerken($id);
+                Kim::ablegen($job, $art, $id, $zeit + $warten, $geheim, $pdf['daten']);
+            } catch (\Throwable $e) {             // nichts ging hinaus: Verlauf und Stand wie zuvor
                 self::kommentareSchreiben($k, $id, $ort, $vorher);
                 self::standSchreiben($id, $ort, $s);
                 throw $e;
             }
+            KimAnhang::abgeschickt($job, $warten);
             self::rueckMerken($k, $id, $job, 'kim', $zeit, $warten);
             return true;
         });
+    }
+
+    // KIM zu Anliegen, die nicht per KIM kamen: Damit der Minutendienst nicht jedes Anliegen öffnet, stehen ihre Kennungen in einer kleinen Liste.
+    private static function kimNeuDatei(): string { return Anlage::$data . '/kim-neu.json'; }
+    /** @return list<string> */
+    private static function kimNeu(): array { return array_values(array_filter((array)json_decode((string)@file_get_contents(self::kimNeuDatei()), true), static fn($x): bool => is_string($x) && preg_match(self::ID, $x) === 1)); }
+    private static function kimNeuMerken(string $id): void {
+        self::gesperrt(static function () use ($id): void { if (!in_array($id, $da = self::kimNeu(), true)) self::schreiben(self::kimNeuDatei(), (string)json_encode([...$da, $id]), 0600); });
     }
 
     /**
@@ -2755,7 +2811,7 @@ final class Vorgaenge {
                 $i = null;
                 foreach ($alle as $n => $x) if ($x['job'] === $job || ($x['zurueck'] ?? '') === $job) $i = $n;
                 if ($i === null) return;
-                $antwort = $alle[$i]['art'] === 'antwort';
+                $antwort = in_array($alle[$i]['art'], Kim::SCHREIBEN, true);
                 $stand = $m['stand'];
                 if ($antwort) $stand = match ($stand) { 'gesendet', 'ungeklaert' => $stand, 'zurueck' => 'unzustellbar', default => 'fehler' };
                 if (!$antwort && ($alle[$i]['zurueck'] ?? '') === $job && $stand !== 'zurueck') $stand = in_array($stand, ['weg', 'abgeholt'], true) ? 'abgeholt' : 'frei';      // ließ sich nicht zurücknehmen
@@ -2764,7 +2820,9 @@ final class Vorgaenge {
                 $alle[$i] = ['stand' => $stand, 'grund' => $m['grund'], 'da' => time(), 'gesehen' => false] + $alle[$i];
                 $s['kim'] = $alle;
                 self::standSchreiben($m['kennung'], $ort, $s);
-                if (in_array($stand, $antwort ? ['fehler', 'ungeklaert', 'unzustellbar'] : ['fehler', 'weg'], true)) self::wiederNeu($m['kennung']);
+                if (!in_array($stand, $antwort ? ['fehler', 'ungeklaert', 'unzustellbar'] : ['fehler', 'weg'], true)) return;
+                if ($alle[$i]['art'] === 'neu') self::kimNeuMerken($m['kennung']);
+                self::wiederNeu($m['kennung']);
             });
         });
         foreach (Kim::liegenGeblieben(time()) as $job => $id) self::gesperrt(static function () use ($job, $id): void {
@@ -2786,15 +2844,18 @@ final class Vorgaenge {
     public static function kimVerschollen(?int $jetzt = null): void {
         $jetzt ??= time();
         $fehlt = static fn(array $x): bool => in_array($x['stand'] ?? '', ['wartet', 'stockt'], true) && max((int)($x['zeit'] ?? 0), (int)($x['da'] ?? 0)) < $jetzt - Kim::VERSCHOLLEN && !Kim::liegt($x['job']);
-        foreach (self::ORTE as $ort => $unter) foreach (glob(self::ordner() . $unter . '/*_kim-*.stand.json') ?: [] as $f) {
-            $id = substr(basename($f), 0, -strlen('.stand.json'));
-            if (!Kim::kennung($id) || !array_filter(Kim::auftraege(self::stand($id, $ort), 'antwort'), $fehlt)) continue;
+        $ids = [];
+        foreach (self::ORTE as $ort => $unter) foreach (glob(self::ordner() . $unter . '/*_kim-*.stand.json') ?: [] as $f) if (Kim::kennung($id = substr(basename($f), 0, -strlen('.stand.json')))) $ids[$id] = $ort;
+        foreach ($neu = self::kimNeu() as $id) if (($ort = self::ort($id)) !== null) $ids[$id] = $ort;
+        foreach ($ids as $id => $ort) {
+            $id = (string)$id;
+            if (!array_filter(Kim::antworten(self::stand($id, $ort)), $fehlt)) continue;
             self::gesperrt(static function () use ($id, $fehlt): void {
                 if (($ort = self::ort($id)) === null) return;
                 $s = self::stand($id, $ort);
                 $n = 0;
                 $alle = array_map(static function (array $x) use ($fehlt, &$n): array {
-                    if ($x['art'] !== 'antwort' || !$fehlt($x)) return $x;
+                    if (!in_array($x['art'], Kim::SCHREIBEN, true) || !$fehlt($x)) return $x;
                     $n++;
                     return ['stand' => 'ungeklaert', 'grund' => 'Das Modul Dokumente hat den Ausgang nicht gemeldet.', 'da' => time(), 'gesehen' => false] + $x;
                 }, Kim::auftraege($s));
@@ -2803,6 +2864,12 @@ final class Vorgaenge {
                 self::wiederNeu($id);
             });
         }
+        // Verschickt, gesehen oder gelöscht: nicht mehr in der Liste
+        $fertig = static fn(string $id): bool => ($ort = self::ort($id)) === null || (!array_filter(Kim::antworten($s = self::stand($id, $ort)), static fn(array $x): bool => in_array($x['stand'] ?? '', ['wartet', 'stockt'], true)) && Kim::fehler($s) === null);
+        if (array_filter($neu, $fertig)) self::gesperrt(static function () use ($fertig): void {
+            $bleibt = array_values(array_filter(self::kimNeu(), static fn(string $id): bool => !$fertig($id)));
+            if ($bleibt) self::schreiben(self::kimNeuDatei(), (string)json_encode($bleibt), 0600); else @unlink(self::kimNeuDatei());
+        });
     }
 
     private static function wiederNeu(string $id): void {
@@ -2825,7 +2892,7 @@ final class Vorgaenge {
     /** Offene Anliegen mit einer Antwort per KIM, die nicht sicher hinausging und die noch niemand gesehen hat. @return list<string> */
     private static function kimFehlerOffen(): array {
         $aus = [];
-        foreach (glob(self::ordner() . '/*_kim-*.stand.json') ?: [] as $f) if (Kim::fehler(self::stand($id = substr(basename($f), 0, -strlen('.stand.json')), 'offen')) !== null) $aus[] = $id;
+        foreach ([...array_map(static fn(string $f): string => substr(basename($f), 0, -strlen('.stand.json')), glob(self::ordner() . '/*_kim-*.stand.json') ?: []), ...self::kimNeu()] as $id) if (Kim::fehler(self::stand($id, 'offen')) !== null) $aus[] = $id;
         return $aus;
     }
 }

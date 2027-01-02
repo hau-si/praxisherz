@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.3-beta.4
+
+- **Ein Knopf „Antworten“** an jedem Anliegen statt „SMS schreiben“ und „Per KIM antworten“. Er öffnet ein Schreibfeld rechts neben dem Anliegen mit den Wegen KIM, SMS und E-Mail. Der übliche Weg ist vorgewählt, beim Wechsel bleibt der Text stehen.
+- Der Standardweg aus dem Verzeichnis gilt auch hier. Steht dort „Anruf“, ist „Zurückrufen“ der hervorgehobene Knopf.
+- **KIM auch zu Anrufen und E-Mails** von Praxen, Heimen und Kliniken, deren KIM-Adresse im Verzeichnis steht. Patienten bekommen nie KIM.
+- **PDFs anhängen** an KIM-Nachrichten. Bis zum Senden liegen sie verschlüsselt auf dem Server, höchstens einen Tag.
+- Auf eine E-Mail geht die Antwort auch per SMS, aber nur an die Handynummer, die beim zugeordneten Patienten steht.
+- Fehlt die KIM-Adresse, führt „KIM-Adresse suchen“ ins KIM-Verzeichnis. Unbekannte Anrufer lassen sich dort mit „Als Kontakt anlegen“ übernehmen.
+- Braucht die Basis mit Schnittstelle 31; PDFs und KIM zu anderen Anliegen gehen erst mit der Fassung von Dokumente, die das meldet.
+- Nur mit Tests und einem nachgestellten Modul Dokumente geprüft, nicht an einem echten KIM-Clientmodul und nicht auf der VM.
+
 ## 0.1.3-beta.3
 
 - **KIM-Nachrichten nur mit Text** kommen als Anliegen an, mit der Marke „KIM“ und dem Absender. Der Absender gilt nie als Patient; Spamfilter und KI fassen sie nicht an.

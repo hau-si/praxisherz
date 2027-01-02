@@ -682,13 +682,13 @@ document.addEventListener('click', (e) => {
       feld.focus();
     }));
   });
-  // Der Knopf sagt, was passiert: „Senden und erledigt“ nur mit Haken
+  // Der Knopf sagt, was passiert: „SMS senden und erledigt“ nur mit Haken
   document.querySelectorAll('.tf-sms, .tf-mail').forEach((box) => {
     const fertig = box.querySelector('input[name="erledigt"]');
     const text = box.querySelector('[data-senden-text]');
     if (!fertig || !text) return;
-    const ohne = text.dataset.sendenText || (box.classList.contains('tf-mail') ? 'E-Mail senden' : 'SMS senden');
-    const zeigen = () => { text.textContent = fertig.checked ? 'Senden und erledigt' : ohne; };
+    const ohne = text.textContent.replace(/ und erledigt$/, '');
+    const zeigen = () => { text.textContent = ohne + (fertig.checked ? ' und erledigt' : ''); };
     fertig.addEventListener('change', zeigen);
     zeigen();
   });
@@ -854,7 +854,7 @@ document.addEventListener('click', (e) => {
   });
 })();
 
-// Felder am Anliegen, die sich erst auf Klick öffnen (SMS, E-Mail)
+// Felder am Anliegen, die sich erst auf Klick öffnen
 (() => {
   document.querySelectorAll('[data-tf-auf]').forEach((k) => k.addEventListener('click', () => {
     const feld = document.getElementById(k.dataset.tfAuf);
@@ -876,6 +876,104 @@ document.addEventListener('click', (e) => {
       if (t.type === 'search') t.select();   // Name ist vorbelegt: gleich überschreiben, nicht davor schreiben
     }
   }));
+})();
+
+// „Antworten“: Schreibfeld der Basis (.ph-antwort) mit einem Formular je Weg. Beim Wechsel wandert der geschriebene Text mit; eine unberührte Vorlage bleibt bei ihrem Weg.
+(() => {
+  const feld = document.getElementById('tf-schreiben');
+  if (!feld) return;
+  const teil = (weg) => feld.querySelector('[data-weg-teil="' + weg + '"]');
+  const aus = (weg, was) => { const t = teil(weg); return t ? t.querySelector(was) : null; };
+  const TEXT = 'textarea[name="text"]';
+  let jetzt = (feld.querySelector('.ph-aw-wege [aria-pressed="true"]') || {dataset: {}}).dataset.weg || '';
+  const laenge = (t) => { t.setCustomValidity(t.value.length > t.maxLength ? 'Auf diesem Weg gehen höchstens ' + t.maxLength + ' Zeichen, der Text hat ' + t.value.length + '.' : ''); };
+  feld.addEventListener('input', (e) => { if (e.target.matches(TEXT) && e.target.maxLength > 0) laenge(e.target); });
+  feld.addEventListener('ph-weg', (e) => {
+    const neu = e.detail.weg, von = aus(jetzt, TEXT), nach = aus(neu, TEXT);
+    if (neu === jetzt) return;
+    if (von && nach && von.value !== von.defaultValue) {
+      nach.value = von.value;
+      const a = aus(jetzt, 'input[name="erledigt"]'), b = aus(neu, 'input[name="erledigt"]');
+      if (a && b) { b.checked = a.checked; b.dispatchEvent(new Event('change', {bubbles: true})); }
+      teil(neu).querySelectorAll('[data-sms-text]').forEach((x) => x.classList.toggle('on', x.dataset.smsText === nach.value));
+    }
+    jetzt = neu;
+    if (nach) { nach.dispatchEvent(new Event('input', {bubbles: true})); if (!feld.hidden && window.matchMedia('(hover: hover)').matches) nach.focus({preventScroll: true}); }
+    if (window.Praxisherz.handyPruefen) window.Praxisherz.handyPruefen(feld);
+  });
+  feld.addEventListener('ph-antwort-auf', () => {
+    // höchstens eine fertige Antwort offen: immer nur ein kräftiger Knopf zum Abschicken
+    document.querySelectorAll('.tf-fertig:not([hidden])').forEach((x) => {
+      x.hidden = true;
+      const k = document.querySelector('[data-tf-auf="' + x.id + '"]');
+      if (k) k.setAttribute('aria-expanded', 'false');
+    });
+  });
+  // Nach einer Ablehnung oder „Rückgängig“ ist das Feld gleich offen: Die Meldung gehört hinein, am Handy deckt es sonst alles zu
+  document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+    if (feld.hidden) return;
+    document.querySelectorAll('main p.error:not([hidden]), main p.notice[role="status"]').forEach((p) => { if (!feld.contains(p)) feld.querySelector('header').after(p); });
+  }, 0));
+
+  // KIM-Adresse aus dem KIM-Verzeichnis übernommen: Der Weg KIM kommt dazu, Getipptes bleibt
+  document.addEventListener('ph-kim-kontakt', (e) => {
+    const d = e.detail || {}, t = teil('kim');
+    document.querySelectorAll('.tf-kontakt-neu').forEach((k) => { k.hidden = true; });
+    if (!d.kim || !t || !t.hasAttribute('data-tf-kim-fehlt')) return;
+    t.removeAttribute('data-tf-kim-fehlt');
+    t.querySelector('[name="kim_an"]').value = d.kim;
+    t.querySelector('[name="kim_rid"]').value = d.rid;
+    t.querySelector('[data-tf-kim-name]').textContent = d.name || '';
+    t.querySelector('[data-tf-kim-adr]').textContent = d.kim;
+    feld.querySelector('.ph-aw-wege [data-weg="kim"]').hidden = false;
+    document.querySelectorAll('.tf-vorgang [data-kim-suche]').forEach((k) => { k.hidden = true; });
+    const knopf = document.querySelector('.tf-vorgang [data-antwort-auf="tf-schreiben"][hidden]');
+    if (knopf) knopf.hidden = false;
+    if (!feld.hidden || knopf) window.Praxisherz.antwort.weg(feld, 'kim');
+    if (knopf) window.Praxisherz.antwort.zeigen(feld, true);
+  });
+
+  // PDFs zur KIM-Nachricht: gleich hochladen (roh), ✕ nimmt eins wieder weg. Der Server prüft Art, Zahl und Größe noch einmal.
+  feld.querySelectorAll('[data-tf-pdf]').forEach((box) => {
+    const form = box.closest('form'), liste = box.querySelector('ul'), dazu = box.querySelector('.tf-pdf-dazu'), datei = box.querySelector('input[type="file"]'), fehler = box.querySelector('.error');
+    const marken = box.querySelector('[data-tf-pdf-marken]'), zahl = Number(box.dataset.zahl), max = Number(box.dataset.max), senden = form.querySelector('[data-tf-senden]');
+    const sagen = (t) => { fehler.textContent = t; fehler.hidden = t === ''; };
+    const chip = (x) => {
+      const li = document.createElement('li'); li.dataset.nr = x.nr; li.append(x.name);
+      const k = document.createElement('button'); k.type = 'button'; k.textContent = '✕'; k.setAttribute('aria-label', x.name + ' entfernen'); li.append(k);
+      return li;
+    };
+    const voll = () => { dazu.hidden = liste.querySelectorAll('li[data-nr]').length >= zahl; };
+    const zeigen = (da) => {
+      liste.querySelectorAll('li[data-nr]').forEach((li) => li.remove());
+      da.forEach((x) => dazu.before(chip(x)));
+      marken.value = da.map((x) => x.nr).join(','); voll();
+    };
+    const fragen = (mehr, kopf, inhalt) => fetch(box.dataset.ziel + mehr, {method: 'POST', credentials: 'same-origin', cache: 'no-store', body: inhalt,
+      headers: Object.assign({'X-Praxisherz-CSRF': form.elements['praxisherz-csrf'].value, 'Content-Type': 'application/octet-stream'}, kopf)})
+      .then((a) => a.json().catch(() => ({}))).then((j) => { if (!j.ok || !Array.isArray(j.liste)) throw new Error(j.fehler || ''); zeigen(j.liste); });
+    datei.addEventListener('change', async () => {
+      const neue = [...datei.files]; datei.value = ''; sagen('');
+      senden.disabled = true;
+      for (const f of neue) {
+        const wartet = document.createElement('li'); wartet.textContent = f.name + ' wird geladen …'; dazu.before(wartet);
+        try {
+          if (f.size > max) throw new Error(f.name + ' ist zu groß. Höchstens ' + Math.max(1, Math.floor(max / 1048576)) + ' MB.');
+          await fragen('', {'X-Telefon-Datei': encodeURIComponent(f.name.slice(0, 200))}, f);
+        } catch (e) { sagen(e instanceof TypeError || !e.message ? f.name + ' ließ sich nicht anhängen. Bitte noch einmal versuchen.' : e.message); wartet.remove(); break; }
+        wartet.remove();
+      }
+      senden.disabled = false;
+    });
+    box.addEventListener('click', (e) => {
+      const k = e.target.closest('li button');
+      if (!k) return;
+      if (k.closest('.tf-pdf-dazu')) { datei.click(); return; }
+      sagen(''); k.disabled = true;
+      fragen('&weg=' + k.closest('li').dataset.nr, {}).catch(() => { k.disabled = false; sagen('Das PDF ließ sich nicht entfernen. Bitte noch einmal versuchen.'); });
+    });
+    voll();
+  });
 })();
 
 // „Kopieren“ an Medikamenten und Überweisungen (für T2med)

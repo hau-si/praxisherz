@@ -54,6 +54,7 @@ try {
             'Telefonmenü' => static fn() => PraxisherzTelefon\Akut::melden($k, PraxisherzTelefon\Stoerung::ausgefallen(Anlage::laden(), Anlage::status())),     // Akuttermin: Zustand für den Kalender, fehlende Ansagen anstoßen
             'Anruf vor dem Termin' => static fn() => PraxisherzTelefon\Terminanruf::lauf(),       // Zustand für den Kalender, fehlende Ansagen, fälligen Anruf beginnen
             'Antworten per KIM' => static fn() => PraxisherzTelefon\Vorgaenge::kimVerschollen(),      // abgeholt, aber nie ein Stand gemeldet
+            'Anhänge per KIM' => static fn() => PraxisherzTelefon\KimAnhang::aufraeumen(),           // PDFs, die niemand abgeschickt hat
             'Antworttexte' => static fn() => PraxisherzTelefon\Antworttexte::aufraeumen(),
             'Verlauf' => static fn() => PraxisherzTelefon\Kurzverlauf::lauf($k),       // kurzer Verlauf je Patient: vor dem Löschen festhalten, Abgelaufenes entfernen
         ] as $was => $schritt) try { $schritt(); } catch (Throwable $e) { $scheitert = true; echo $was . ': ' . $e->getMessage() . "\n"; }

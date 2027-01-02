@@ -11,10 +11,10 @@ final class FertigAnsicht extends Ansicht {
     /** Stelle für Tag und Uhrzeit im Text von „Termin mitteilen“, solange nichts gewählt ist (app.js setzt sie ein). */
     public const TERMIN_OFFEN = '[Tag und Uhrzeit]';
 
-    /** Hauptknopf, Stift, „Erledigt ohne SMS“ und der Haken für die Akte in einem Formular: der Haken gilt für beide Knöpfe. */
+    /** Hauptknopf, „Antworten“ (Text vorher ändern oder anderer Weg), „Erledigt ohne SMS“ und der Haken für die Akte in einem Formular: der Haken gilt für beide Knöpfe. */
     public static function sofortKnoepfe(array $s, \Closure $formular, bool $akteGeht, bool $kraeftig, bool $feldAuf): string {
         return $formular('vorgang-erledigt', '<button class="' . ($kraeftig ? 'primary' : 'secondary') . ' mit-icon" type="submit" name="aktion" value="vorgang-sofort" data-wartet="Wird geschickt …"' . (($s['stimmt'] ?? '') !== '' ? ' title="' . tf_h($s['titel']) . '"' : '') . '>' . self::sym('sms') . tf_h(($s['stimmt'] ?? '') !== '' ? self::STIMMT : $s['titel']) . '</button>'
-            . '<button type="button" class="ib" data-tf-auf="tf-schreiben" aria-controls="tf-schreiben" aria-expanded="' . ($feldAuf ? 'true' : 'false') . '" title="Text vor dem Senden ändern" aria-label="Text vor dem Senden ändern">' . self::sym('bearbeiten') . '</button>'
+            . AntwortAnsicht::knopf(false, $feldAuf)
             . '<button class="secondary mit-icon" type="submit" title="Erledigen, ohne eine Nachricht zu schicken">' . self::symbol('haken') . 'Erledigt ohne SMS</button>'
             . ($akteGeht ? self::haken('akte', 'Auch in die Akte', true) : ''), 'tf-sofort', ['marke' => $s['marke']]);
     }

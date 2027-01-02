@@ -69,6 +69,7 @@ try {
         $mailFertig = Patientenpost::abgleichen(dk_modul());
         // Befund mitgeteilt: Ergebnis der SMS und E-Mails holen; Gescheitertes öffnet das Dokument wieder
         \PraxisherzDokumente\Mitteilen::abgleichen(dk_modul());
+        \PraxisherzDokumente\MailAntwort::abgleichen(dk_modul());
         \PraxisherzDokumente\Merkblatt::abgleichen(dk_modul());
         if ($mailFertig) echo "E-Mails an Patienten: $mailFertig fertig.\n";
         if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);

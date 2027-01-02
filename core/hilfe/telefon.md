@@ -20,9 +20,9 @@ Unter „Neu“ steht Dringendes oben. Rechts sehen Sie, worum es geht: die Aufn
 Stimmt der Patient oben nicht, klicken Sie dort auf die Lupe („Anderer Patient“) und suchen den richtigen.
 
 #### Antworten
-Klicken Sie auf [[Zurückrufen]] oder [[SMS schreiben]]. Für die SMS wählen Sie einen fertigen Text. Mit dem Haken „Danach als erledigt markieren“ heißt der Knopf [[Senden und erledigt]]. Ohne Haken heißt er [[SMS senden]], und das Anliegen bleibt offen.
+Klicken Sie auf [[Zurückrufen]] oder [[Antworten]]. Rechts öffnet sich das Schreibfeld, der übliche Weg ist schon gewählt: SMS, E-Mail oder KIM. Wählen Sie einen fertigen Text oder schreiben Sie selbst. Wechseln Sie den Weg, bleibt Ihr Text stehen. Mit dem Haken „Danach als erledigt markieren“ heißt der Knopf zum Beispiel [[SMS senden und erledigt]]. Ohne Haken heißt er [[SMS senden]], und das Anliegen bleibt offen.
 
-![Ein Anliegen mit den Knöpfen „Zurückrufen“, „SMS schreiben“ und „Erledigt“](telefon-anliegen.png "Alle Schritte stehen in einer Zeile. Seltenes steht unter „Mehr“.")
+![Ein Anliegen mit den Knöpfen „Zurückrufen“, „Antworten“ und „Erledigt“](telefon-anliegen.png "Alle Schritte stehen in einer Zeile. Seltenes steht unter „Mehr“.")
 
 #### In die Akte schreiben
 Klappen Sie „In die Akte schreiben“ auf, wenn etwas in T2med stehen soll. Dieser Schritt ist freiwillig.
@@ -42,7 +42,9 @@ Ist das Anliegen noch offen, klicken Sie auf [[Erledigt]]. Das nächste öffnet 
 
 > Tipp: Gehört eine E-Mail gar nicht ins Telefon, zum Beispiel ein Arztbrief? Klicken Sie auf [[Mehr]] und auf [[Nach Dokumente geben]]. Patient und Notizen gehen mit.
 
-> Klappt nicht: Fehlt [[SMS schreiben]], steht am Anliegen keine Handynummer. An Festnetznummern verschickt Praxisherz keine SMS.
+> Klappt nicht: Fehlt [[Antworten]] oder ein Weg, ist er nicht hinterlegt oder nicht eingerichtet. Für eine SMS braucht das Anliegen eine Handynummer, an Festnetznummern geht keine.
+
+> Tipp: Den Standardweg legen Sie beim Patienten oder beim Kontakt unter **Praxis → Verzeichnis** fest.
 
 ## Einer Praxis per KIM antworten {#kim}
 Schreibt eine andere Praxis per KIM nur Text, steht die Nachricht bei den Anliegen und trägt die Marke „KIM“. Im Alltag müssen Sie nichts an T2med weitergeben.
@@ -54,11 +56,15 @@ Klicken Sie das Anliegen an. Sie sehen Absender, Betreff und Text.
 Geht es um einen Patienten, suchen Sie ihn oben. Praxisherz schlägt hier niemanden vor, denn geschrieben hat eine Praxis.
 
 #### Antworten
-Klicken Sie auf [[Per KIM antworten]], schreiben Sie den Text und klicken Sie auf [[Senden und erledigt]]. Die Antwort geht immer an den Absender. Ihre Signatur kommt von selbst darunter.
+Klicken Sie auf [[Antworten]], schreiben Sie den Text und klicken Sie auf [[Per KIM senden und erledigt]]. Die Antwort geht immer an den Absender. Ihre Signatur kommt von selbst darunter. Mit [[+ PDF anhängen]] geben Sie PDFs mit, das ✕ nimmt eines wieder weg.
 
 > Danach: Mit [[Rückgängig]] halten Sie die Antwort einige Sekunden lang auf. Ihr Text steht am Anliegen unter „Bearbeitung“.
 
-> Klappt nicht: Fehlt [[Per KIM antworten]], ist das Senden per KIM nicht eingerichtet. Antworten Sie dann in T2med. Der Admin richtet es unter **Einrichtung → Verbindungen → KIM** ein.
+> Tipp: Ruft eine Praxis, ein Heim oder eine Klinik an, deren KIM-Adresse im Verzeichnis steht, antworten Sie genauso per KIM. Der Betreff ist neutral vorbelegt. Schreiben Sie dort keine Namen hinein. Patienten bekommen nie KIM.
+
+> Tipp: Fehlt die KIM-Adresse, klicken Sie auf [[KIM-Adresse suchen]]. Steht der Anrufer noch nicht im Verzeichnis, klicken Sie neben seiner Nummer auf [[Als Kontakt anlegen]]. Beides erscheint, wenn das KIM-Verzeichnis eingerichtet ist.
+
+> Klappt nicht: Fehlt [[Antworten]] an einer KIM-Nachricht, ist das Senden per KIM nicht eingerichtet. Antworten Sie dann in T2med. Der Admin richtet es unter **Einrichtung → Verbindungen → KIM** ein.
 
 > Achtung: Steht „Nicht verschickt“, „Unzustellbar“ oder „Bitte prüfen“ am Anliegen, kam die Antwort vielleicht nicht an. Rufen Sie die Praxis an und klicken Sie dann auf [[Gesehen]]. Praxisherz schickt nichts von selbst noch einmal.
 

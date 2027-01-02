@@ -70,6 +70,23 @@ $a = Speicher::pdo()->query("SELECT an, wer, grund FROM kim_antworten WHERE auft
 Vorgaenge::einsammeln();
 check($a === ['an' => 'heim@anbieter.kim.telematik', 'wer' => 'Anna Muster', 'grund' => 'Das KIM-Postfach ist ausgeschaltet.'] && $stand($id) === 'fehler' && str_contains(Kim::satz(Vorgaenge::stand($id)['kim'][0]), 'ausgeschaltet'), 'Auftrag gelesen, Stand am Anliegen: ' . json_encode($a));
 
+// Neue KIM-Nachricht aus einem anderen Anliegen mit PDF: Auftrag und Anhang des Telefons kann Dokumente lesen
+dk_verzeichnis("$dir/patienten", [['name' => 'Heim Beispiel', 'telefon' => '030 1234595', 'kim' => 'heim@anbieter.kim.telematik']]);
+@unlink("$dir/ax/kim/dokumente.json");
+KimAustausch::anbieten();
+check(Kim::kann()['neu'] && Kim::kann()['anhaenge'] === 5 && Kim::kann()['anhang_max'] === PraxisherzDokumente\Kim::PDF_MAX, 'Angebot vom Telefon gelesen');
+$rid = (int)array_column(Faxen::zentralWege(), 'rid', 'kim')['heim@anbieter.kim.telematik'];
+$pdf = dk_text_pdf([['Medikamentenplan Beispiel']]);
+Kim::ablegen(str_repeat('b', 32), 'neu', $andere = '20270102_101500_anruf-1a2b', 0, ['text' => 'Anbei der Plan.', 'wer' => 'Anna Muster', 'betreff' => 'Plan', 'an' => ['rid' => $rid, 'bid' => 0, 'wert' => hash('sha256', 'heim@anbieter.kim.telematik')]], [['name' => 'Plan.pdf', 'daten' => $pdf]]);
+check(Kim::liegt(str_repeat('b', 32)) && count(glob("$dir/ax/kim/anhaenge/*")) === 1, 'Auftrag mit Anhang liegt da');
+file_put_contents("$dir/ax/kim/auftraege/" . str_repeat('b', 32) . '.json', str_replace('"ab":0', '"ab":' . (time() - 1), (string)file_get_contents("$dir/ax/kim/auftraege/" . str_repeat('b', 32) . '.json')));
+KimAustausch::ablehnen();
+$a = Speicher::pdo()->query("SELECT art, an, wer, grund, stand FROM kim_antworten WHERE auftrag = '" . str_repeat('b', 32) . "'")->fetch(PDO::FETCH_ASSOC);
+check($a === ['art' => 'neu', 'an' => 'heim@anbieter.kim.telematik', 'wer' => 'Anna Muster', 'grund' => 'Das KIM-Postfach ist ausgeschaltet.', 'stand' => 'fehler'] && !glob("$dir/ax/kim/anhaenge/*") && !glob("$dir/dokumente/kimanhang/*"), 'neue Nachricht gelesen, Anhänge weg: ' . json_encode($a, JSON_UNESCAPED_UNICODE));
+$gemeldet = [];
+Kim::staende(static function (string $job, array $d) use (&$gemeldet): void { $gemeldet[$job] = $d; });
+check(($gemeldet[str_repeat('b', 32)]['art'] ?? '') === 'neu' && $gemeldet[str_repeat('b', 32)]['kennung'] === $andere && str_contains(Kim::satz($gemeldet[str_repeat('b', 32)]), 'ausgeschaltet'), 'das Telefon versteht den Stand');
+
 // Telefon entfernt: Dokumente gibt nichts mehr her
 Kim::abmelden();
 check(!KimAustausch::bereit() && !KimAustausch::telefonStill(), 'entfernt: nicht mehr bereit');

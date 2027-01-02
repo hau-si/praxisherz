@@ -18,6 +18,9 @@ final class Connections {
     /** Stand der KI-Rechner vom KI-Dienst (ki_rechner.py): an/aus, wartende Aufträge, Zeiten, öffentlicher SSH-Schlüssel – keine Inhalte. */
     public static string $kiRechner = '/var/lib/praxisherz/ki/rechner.json';
 
+    /** Zeichen eines Client-Zertifikats in base64 (64 KB, wie P12_MAX in kim_suche.py). */
+    public const P12_MAX = 87384;
+
     public function __construct(private Database $db) {}
 
     public static string $ablageStand = '/var/lib/praxisherz/ablage/status.json';
@@ -55,6 +58,8 @@ final class Connections {
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'postfach_offen' => array_values(array_filter((array)($s['postfach_offen'] ?? []), fn($o) => is_array($o) && is_string($o['id'] ?? null) && is_string($o['text'] ?? null))),
+            // Konnektor für die Suche im KIM-Verzeichnis (ohne Schlüssel); kim_suche = eingerichtet, KimSuche::an()
+            'kim_konnektor' => is_array($s['kim_konnektor'] ?? null) ? $s['kim_konnektor'] : null, 'kim_suche' => ($s['kim_suche'] ?? false) === true,
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
     }
@@ -517,6 +522,23 @@ final class Connections {
         self::kennung($d['id']);
         foreach (['an', 'ohne_passwort', 'alles'] as $k) $d[$k] = ($in[$k] ?? false) === true;
         $this->write(['action' => 'kim', 'daten' => $d + ['passwort' => (string)($in['passwort'] ?? '')]]);
+    }
+
+    /** Konnektor für die Suche im KIM-Verzeichnis speichern; $in['p12'] = Client-Zertifikat als base64 (leer = unverändert). */
+    public function saveKimKonnektor(array $in): void {
+        $d = [];
+        foreach (['host', 'port', 'sicher'] as $k) $d[$k] = trim((string)($in[$k] ?? ''));
+        $p12 = (string)($in['p12'] ?? '');
+        if (strlen($p12) > self::P12_MAX || !preg_match('#^[A-Za-z0-9+/]*={0,2}$#D', $p12)) throw new Problem('Das Client-Zertifikat ist zu groß oder unlesbar. Bitte die .p12-Datei aus dem Konnektor wählen (höchstens 64 KB).', 422);
+        if ($p12 === '' && (string)($in['kennwort'] ?? '') !== '') throw new Problem('Zum Kennwort fehlt die .p12-Datei des Client-Zertifikats.', 422);
+        $this->write(['action' => 'kim-konnektor', 'daten' => $d + ['p12' => $p12, 'kennwort' => $p12 === '' ? '' : (string)($in['kennwort'] ?? ''), 'client_entfernen' => ($in['client_entfernen'] ?? false) === true]]);
+    }
+
+    /** Konnektor prüfen, entfernen oder sein Zertifikat bestätigen ('' = vergessen). */
+    public function kimKonnektor(string $was, string $abdruck = ''): void {
+        if (!in_array($was, ['kim-konnektor-pruefen', 'kim-konnektor-zertifikat', 'kim-konnektor-entfernen'], true)) throw new Problem('Unbekannte Aktion.', 422);
+        if ($abdruck !== '' && !preg_match('/^[0-9a-f]{64}$/D', $abdruck)) throw new Problem('Abdruck des Zertifikats ungültig.', 422);
+        $this->write(['action' => $was] + ($was === 'kim-konnektor-zertifikat' ? ['abdruck' => $abdruck] : []));
     }
 
     /** Postfach entfernen, prüfen oder sein Zertifikat bestätigen ('' = vergessen). */

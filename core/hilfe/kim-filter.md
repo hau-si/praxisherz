@@ -50,6 +50,8 @@ Seltene Ausnahmen stehen unter [Was kommt wann in T2med an?](#was-wann).
 - [ ] **Der T2med-Betreuer weiß Bescheid.** Der T2med-Support kennt diesen Weg nicht. Bei Problemen mit KIM stellen Sie zuerst [zurück](#zurueck) und rufen dann dort an.
 - [ ] **Die alten Werte sind notiert.** Öffnen Sie in T2med die Einstellungen zu Ihrem KIM-Konto. Fotografieren oder schreiben Sie alles ab: Server, Ports, Verschlüsselung, Benutzername und Abrufintervall. Heften Sie den Zettel zu den Server-Unterlagen. Das Passwort gehört nicht darauf.
 
+> Tipp: Zum Konnektor und zur Suche nach KIM-Adressen gibt es eine [eigene Anleitung](/hilfe/verbindungen#kim-konnektor).
+
 > Tipp: Die Einstellung heißt in T2med „KIM-Schnittstelle konfigurieren“. Finden Sie sie nicht, hilft Ihr T2med-Betreuer.
 
 ## T2med umstellen {#umstellen}

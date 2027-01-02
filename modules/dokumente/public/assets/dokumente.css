@@ -932,3 +932,32 @@ html.dk-lesen .zieh-meldung { z-index: 950; }
   .dk-sk .dk-mtknopf { grid-column: 1 / -1; }
   .dk-gesehen > .dk-nk > .dk-klein { width: 100%; }
 }
+
+/* „Antworten“: das Schreibfeld der Basis steht neben dem Dokument; die Liste macht dafür Platz (wie beim Schreiben auf dem Fax) */
+@media (min-width: 901px) {
+  .dk-raster:has(.dk-antwortfeld:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .dk-raster:has(.dk-antwortfeld:not([hidden])) > .vg-spalte { display: none; }
+  .dk-arbeit:has(> .dk-antwortfeld:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); gap: 16px; align-items: start; }
+  .dk-arbeit:has(> .dk-antwortfeld:not([hidden])) > :not(.dk-dok, .dk-antwortfeld) { grid-column: 1 / -1; }
+  .dk-arbeit > .dk-antwortfeld { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
+}
+html.dk-lesen .dk-antwortfeld { display: none; }
+.dk-antwortfeld form { margin: 0; }
+.dk-antwortfeld textarea { box-sizing: border-box; font-size: 15px; }
+.dk-antwortfeld.dk-zieh, .dk-faxform.dk-zieh { outline: 2px dashed #1f6f5c; outline-offset: -4px; }
+.dk .ph-aw-an .dk-link { margin-left: auto; }
+.dk .ph-aw-anhang .dk-anhangneu { padding: 0; background: none; }
+.dk .ph-aw-anhang .dk-anhangneu :is(label, button) { position: relative; display: inline-flex; min-height: 34px; margin: 0; padding: 5px 12px; border: 1px solid #dce5e2; background: #ffffff; cursor: pointer; }
+.dk .ph-aw-anhang .dk-anhangneu label:focus-within { outline: 2px solid #1f6f5c; outline-offset: 2px; }
+.dk .ph-aw-anhang li[hidden] { display: none; }
+.dk-kimsuche { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.dk-kimsuche[hidden], .dk-kimsuche:not(:has(span)):has(> [hidden]), .dk-kimsuche:has(> [data-kim-suche][hidden]) { display: none; }
+.dk-kimsuche button { margin: 0; }
+.dk-faxwege { margin: 0 0 4px; }
+.dk-kimneuknopf { margin: 0 0 10px; }
+.dk-kimneuknopf .button { margin: 0; }
+.dk [data-dk-kimempf] { width: 100%; }
+[data-dk-sendeteil][hidden] { display: none; }
+.dk .ph-aw-anhang .dk-anhangneu :is(label, button) { border-radius: 8px; }
+.dk-antwortfeld .ph-aw-senden { margin-top: 12px; }
+@media (max-width: 760px) { .dk-antwortfeld { padding-bottom: 96px; } }      /* die Leiste unten verdeckt sonst die letzten Knöpfe */

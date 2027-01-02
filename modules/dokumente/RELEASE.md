@@ -1,5 +1,17 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.11
+
+- **Ein Knopf „Antworten“ für alle Wege zum Absender:** KIM, Fax, E-Mail und Anrufen stehen oben im Schreibfeld, das Dokument bleibt daneben lesbar. Gezeigt wird nur, was im Verzeichnis steht und eingerichtet ist.
+- Vorgewählt ist der „Standardweg für Antworten“ aus dem Verzeichnis, sonst KIM vor Fax; auf eine E-Mail antworten Sie per E-Mail. Beim Wechseln bleibt der Text stehen.
+- Ist das Fax vorgewählt, schreiben Sie wie bisher mit einem Klick direkt auf das Fax. Das geht jetzt auch bei Dokumenten aus KIM und E-Mail, wenn die Faxnummer des Absenders im Verzeichnis steht.
+- **Mehrere PDF-Dateien per KIM:** bis zu fünf, zusammen höchstens 10 MB, auch durch Ziehen auf das Feld. Das Fax selbst lässt sich mit „✕“ weglassen.
+- „Senden und erledigt“ legt das Dokument gleich weg; „Rückgängig“ holt es zurück. Die Antwort per E-Mail geht ohne Anhang und mit neutralem Betreff hinaus.
+- **Ausgang:** Der Knopf heißt jetzt „KIM-Nachricht“, auch mit PDF-Dateien. KIM-Nachrichten aus einem Anliegen im Telefon stehen unter „Gesendet“.
+- **„Senden“ am Dokument** geht jetzt auch per KIM.
+- **KIM-Verzeichnis:** Hat ein Absender keine KIM-Adresse oder fehlt ein Empfänger, lässt sich gleich dort suchen. An KIM-Dokumenten von unbekannten Absendern steht „Als Kontakt anlegen“.
+- Das Senden ist mit einem nachgebauten Clientmodul geprüft, nicht an einem echten.
+
 ## 0.1.2-beta.10
 
 - **Vidieren:** Das Feld heißt jetzt „Text zur Aufgabe oder Vermerk“. Erst schreiben, dann die Aufgabe anklicken: „Medikamentenplan anpassen – Medikament halbieren“.

@@ -216,7 +216,10 @@ if ($modul === 'telefon') {
     $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel', $druckerliste);
     // Seite „Anrufe“: erfundener Stand statt der Verbindung zur Anlage (ein Gespräch, ein Telefon klingelt, zwei Wartende).
     $listeSpool = $daten . '/kontaktliste/spool/telefon';      // vor bootstrap.php merken: es belegt $daten womöglich neu
+    $kimAustausch = $daten . '/austausch/dokumente_telefon';
     require_once $root . '/modules/telefon/src/bootstrap.php';
+    // KIM aus dem Anliegen (init-telefon-antworten.php, tests/browser/test_telefon_antworten.py), wenn es den Ordner gibt
+    if (is_dir($kimAustausch . '/kim/auftraege')) PraxisherzTelefon\Vorgaenge::$austauschDokumente = $kimAustausch;
     PraxisherzTelefon\Anrufe::$ami = static fn(string $name, array $felder): array => match ($name) {
         'DeviceStateList' => [['event' => 'DeviceStateChange', 'device' => 'PJSIP/201', 'state' => 'INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/202', 'state' => 'RINGING'],
             ['event' => 'DeviceStateChange', 'device' => 'PJSIP/203', 'state' => 'NOT_INUSE'], ['event' => 'DeviceStateChange', 'device' => 'PJSIP/204', 'state' => 'NOT_INUSE']],

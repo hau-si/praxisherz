@@ -233,7 +233,7 @@ final class Wissen {
      * Über diese Nummer oder Adresse kommen Briefe verschiedener Absender (Faxdienst per E-Mail, Scanner der Praxis, „noreply“, eigenes Postfach)? Eingetragen als
      * eine Einrichtung, trüge danach jeder dieser Briefe deren Namen.
      */
-    private static function sammelt(array $d, string $fax, string $adr): bool {
+    public static function sammelt(array $d, string $fax, string $adr): bool {
         if ($adr !== '') {
             if (preg_match('/^(?:no-?_?reply|do-?not-?reply|(?:e-?)?fax|scan|scanner|kopierer|drucker|mailer-daemon|postmaster)[^@]{0,20}@/', $adr)) return true;
             foreach (Post::alle() as $p) if (in_array($adr, [mb_strtolower((string)($p['adresse'] ?? '')), mb_strtolower((string)($p['nutzer'] ?? ''))], true)) return true;

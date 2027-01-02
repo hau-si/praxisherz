@@ -5,8 +5,8 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.3-beta.3"
-core_api = "28"
+version = "0.1.3-beta.4"
+core_api = "31"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
 [system]
@@ -208,11 +208,11 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 # Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schlüssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.
 paths = ["/var/lib/praxisherz/telefon"]
 settings = ["/var/lib/praxisherz/telefon/anlage.json"]
-# Lässt sich neu laden oder erzeugen: Firmware, Sprachmodelle, erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs.
+# Lässt sich neu laden oder erzeugen (kim-anhang: PDFs, die auf das Abschicken warten, höchstens einen Tag): Firmware, Sprachmodelle, erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs.
 exclude = ["/var/lib/praxisherz/telefon/.cache", "/var/lib/praxisherz/telefon/firmware", "/var/lib/praxisherz/telefon/piper", "/var/lib/praxisherz/telefon/kokoro", "/var/lib/praxisherz/telefon/whisper",
     "/var/lib/praxisherz/telefon/asterisk", "/var/lib/praxisherz/telefon/prov", "/var/lib/praxisherz/telefon/prov-stand", "/var/lib/praxisherz/telefon/t2med",
     "/var/lib/praxisherz/telefon/stimmproben", "/var/lib/praxisherz/telefon/kienzlefon/kokoro", "/var/lib/praxisherz/telefon/kienzlefon/run",
-    "/var/lib/praxisherz/telefon/kienzlefon/spool", "/var/lib/praxisherz/telefon/kienzlefon/wartemusik-upload", "/var/lib/praxisherz/telefon/telefon-details.json"]
+    "/var/lib/praxisherz/telefon/kienzlefon/spool", "/var/lib/praxisherz/telefon/kienzlefon/wartemusik-upload", "/var/lib/praxisherz/telefon/telefon-details.json", "/var/lib/praxisherz/telefon/kim-anhang"]
 
 [[backup.optional]]
 id = "ansagen"

@@ -26,7 +26,7 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Praxisherz-Rechte` | `PRAXISHERZ_RECHTE` | Rechte aus `[[rights]]`, mit Komma getrennt; leer möglich |
 | `X-Praxisherz-Csrf` | `PRAXISHERZ_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Praxisherz-Bestaetigt` | `PRAXISHERZ_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
-| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste, notruf = Knöpfe des Notfallrufs, setzt nur der Rahmen der Basis ein, druckwahl = es gibt je PC Drucker zu wählen, für die Suche), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
+| `X-Praxisherz-Menue` | `PRAXISHERZ_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, rechte je Anwendung – fehlt bei Admins des Moduls; für die Suche –, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste, notruf = Knöpfe des Notfallrufs, setzt nur der Rahmen der Basis ein, druckwahl = es gibt je PC Drucker zu wählen, für die Suche, kimsuche = die Suche im KIM-Verzeichnis ist eingerichtet), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
 | `X-Praxisherz-Drucker` | `PRAXISHERZ_DRUCKER` | Drucker für diese Anfrage (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat): der des PCs, an dem der Browser sitzt, sonst der für alle; im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()`, siehe „Drucker je PC“ |
 | `X-Praxisherz-Praxis` | `PRAXISHERZ_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Praxisherz-Pfad` | `PRAXISHERZ_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
@@ -1806,6 +1806,18 @@ steht nie ein Text, ein Name oder eine Adresse im Klartext. Alle Dateien entsteh
 | `weg` | `t2med`, `t2med-zurueck` | die Nachricht liegt nicht mehr im KIM-Postfach |
 | `abgeholt` | `t2med` | nach der Freigabe nicht mehr im KIM-Postfach, vermutlich von T2med abgeholt |
 
+**KIM aus anderen Anliegen und mit PDF (ab Dokumente 0.1.2-beta.11 und Telefon 0.1.3-beta.4):**
+
+- `kim/dokumente.json` nennt zusätzlich `"neu": true` (Dokumente kennt `art: "neu"`), `"anhaenge": 5` (Zahl der PDFs je Auftrag) und `"anhang_max": <Byte zusammen>`. Fehlt eine Angabe,
+  bietet das Telefon das Passende nicht an.
+- `art: "neu"`: KIM-Nachricht zu einem Anliegen, das nicht per KIM kam (Anruf, Fax oder E-Mail einer Praxis oder eines Heims). `kennung` = Kennung dieses Anliegens. Auch hier steht
+  **kein Empfänger im Auftrag**, sondern in `box` ein Verweis auf das Verzeichnis: `{text, wer, betreff, an: {rid, bid, wert}}`. `bid` = Bereich, 0 = die Einrichtung; `wert` = SHA-256
+  (hex) der klein geschriebenen KIM-Adresse, die der Mensch gesehen hat. Dokumente schlägt die Adresse selbst nach; weicht sie ab oder fehlt sie, ist der Stand `fehler` und es geht
+  nichts hinaus. `betreff` höchstens 120 Zeichen, nie Name oder Inhalt. Stände wie bei `antwort`.
+- PDFs (bei `antwort` und `neu`): `kim/anhaenge/<32 Hex des Auftrags>-<1…5>.enc` = `sodium_crypto_box_seal` über die Bytes des PDFs; `box` nennt dazu `anhaenge: [{n, name, sha256,
+  groesse}]`. Das Telefon schreibt erst die Anhänge, dann den Auftrag, und nimmt beim Zurückziehen erst den Auftrag, dann die Anhänge weg. Dokumente prüft Zahl, Größe, Prüfwert und Art
+  (nur PDF) und löscht die Dateien nach dem Auftrag; fehlt oder passt eine nicht, ist der Stand `fehler`. Anhänge ohne Auftrag löscht Dokumente nach einem Tag.
+
 Aufträge bearbeitet der Dienst `praxisherz-dokumente-post` (jede Minute). Ist kein Postfach eingeschaltet, meldet `praxisherz-dokumente-verarbeiten` sie als `fehler`.
 
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
@@ -1824,6 +1836,16 @@ für E-Mail, SMS und Erinnerungen.
   (ohne Titel, Reihenfolge egal; zweiter Vorname oder „von“ nur auf einer Seite geht auch); `null` = keiner oder nicht eindeutig.
   Python (Hilfsprogramme ohne PHP) liest die Datei `/var/lib/praxisherz/patienten/patienten.sqlite` selbst nur mit `mode=ro`
   (Beispiel `modules/telefon/lib/anrufername.agi`); Tests setzen den Ordner über `PRAXISHERZ_PATIENTEN_ORDNER`.
+- **Antworten (Fassung 17, `core_api = "31"`):** `\PraxisherzPatienten::antwortKontakt($kontakt)` nennt den festen Eintrag zu einer Nummer oder Adresse mit allen Wegen zurück (`rid`, `bid`,
+  `name`, `telefon`, `fax`, `email`, `kim`, `antwortweg`; eigene Wege des Bereichs, was fehlt von der Einrichtung), `null` = unbekannt oder mehrdeutig. `antwortweg` (auch am Patienten:
+  `$e['antwortweg']`) ist der Standardweg: `''` = automatisch, sonst `kim`, `fax`, `sms`, `mail`, `telefon`. Er wählt nur vor (`\PraxisherzPatienten::antwortWeg($angeboten, $wunsch)`), ersetzt
+  nie eine Einwilligung und sendet nie von selbst. Hat ein Patient keinen, gilt `\PraxisherzPatienten::antwortVorgabe()` (Voreinstellung der Praxis), außer bei der Antwort auf eine E-Mail.
+  `festWege()` liefert zusätzlich `fach` (Fachrichtung) und `aerzte` (je Zeile „Name, Fachrichtung“) einer Arztpraxis und sucht auch darin.
+- **KIM-Verzeichnis (`core_api = "31"`):** Module suchen nie selbst. Ein Knopf `<button type="button" class="secondary" data-kim-suche data-name="…" hidden>` öffnet den Suchdialog der Basis;
+  sie zeigt ihn nur, wenn die Suche eingerichtet ist und die Person das Verzeichnis nutzen darf. `data-rid`/`data-bid` = die Adresse gehört an diesen Eintrag (sonst legt der Dialog auf Wunsch einen neuen
+  an), `data-telefon`/`data-fax`/`data-email`/`data-kim` = bekannte Angaben für die Neuanlage oder den Abgleich. Nach dem Übernehmen meldet `document` das Ereignis `ph-kim-kontakt` mit `{rid, bid, name, kim}`.
+  `data-ort` füllt das Feld „Ort“ vor. Nur die Basis selbst nutzt `data-kim-fuellen` (Formular eines neuen Eintrags ausfüllen) und `data-kim-oeffnen` (danach den Eintrag öffnen). Der Dialog ruft
+  `POST /patienten/kim-suche` und `/patienten/kim-uebernehmen` (Kopfzeile `X-Praxisherz-Suche: 1`); übernommen wird nur eine Adresse aus dem eigenen Suchergebnis, ersetzt nur nach Rückfrage.
 - **Geschlecht (Fassung 9):** `$e['geschlecht']` = `male` | `female` | `other` | `''` (nicht bekannt), aus der Spalte „Geschlecht“ der Liste aus T2med oder von
   Hand, nie geraten. `\PraxisherzPatienten::geschlecht(['nummer', 'vorname', 'nachname', 'geburtsdatum'])` liefert es nur bei einem sicheren Treffer
   (weder Nummer noch Geburtsdatum oder Name widersprechen, ohne Nummer nur Name **und** Geburtsdatum; ältere Basis: Methode fehlt, vorher `method_exists` prüfen). Module füllen damit nur leere Felder, eine Angabe aus dem

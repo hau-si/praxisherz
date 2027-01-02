@@ -1,0 +1,28 @@
+# Praxisherz: eine Suche im KIM-Verzeichnis ausführen (core/lib/praxisherz/kim_suche.py). Zugang und Schlüssel bleiben bei root; Auftrag und
+# Ergebnis liegen nur im Arbeitsspeicher (/run), höchstens 5 Minuten (praxisherz-t2med-geraet.timer räumt auf). Eigener Dienst, damit eine
+# langsame Antwort keine anderen Aufträge aufhält; er arbeitet die Suchen nacheinander ab, also nie zwei Verbindungen zugleich.
+[Unit]
+Description=Praxisherz Suche im KIM-Verzeichnis
+After=network-online.target
+# Mehrere Suchen kurz nacheinander sind normal; die Wartezeit nach Fehlern hält der Dienst selbst ein.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen kim-suche
+TimeoutStartSec=600
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=-/run/praxisherz/kimsuche -/run/praxisherz/kimsuche-dienst

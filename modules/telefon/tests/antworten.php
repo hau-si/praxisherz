@@ -68,7 +68,7 @@ check($erster($liste($ueb, ['typ' => 'rezeptbestellung', 'abgabe' => 'In der Pra
 check($erster(['daten' => ['abgabe' => 'In der Praxis abholen'] + $rezept['daten']] + $rezept) === 'Rezept zum Abholen', 'einzelnes Rezept zum Abholen');
 check($erster(['typ' => 'sonstiges', 'daten' => ['anliegen' => 'Frage zum Rezept']]) === 'Bitte zurückrufen' && $erster(['typ' => 'termin', 'daten' => []]) === 'Termin: bitte zurückrufen', 'andere Arten wie bisher');
 check(!Antworttexte::gemischt($taste1()) && Antworttexte::gemischt($liste($ueb, ['typ' => 'rezeptbestellung'])) && Antworttexte::gemischt($liste(['typ' => 'rezeptbestellung'], ['typ' => 'sonstiges'])) && !Antworttexte::gemischt($liste($ueb, $ueb)), 'mehrere Wünsche erkannt');
-// Ein zweiter Wunsch darf nicht mit „Senden und erledigt“ verschwinden
+// Ein zweiter Wunsch darf nicht mit „SMS senden und erledigt“ verschwinden
 foreach (['Eine Überweisung zum Kardiologen und mein Rezept bitte.' => true, 'Eine Überweisung zum Orthopäden und Ibuprofen 600.' => true, 'Ramipril 5 mg, und rufen Sie mich bitte zurück.' => true,
     'Eine Überweisung zum Kardiologen, vielen Dank und auf Wiederhören.' => false, 'Eine Überweisung zum Kardiologen und zum Orthopäden.' => false, 'Ich brauche Ramipril 5 mg und Bisoprolol. Rückruf ist nicht nötig.' => false] as $text => $soll)
     check(Antworttexte::gemischt($taste1($text)) === $soll, "Taste 1, zweiter Wunsch: „{$text}“");
@@ -257,7 +257,7 @@ $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
 check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, '<h2 class="tf-name">Rezept</h2>') && str_contains($html, 'Homepage 30.11.'), 'Akteneintrag am Anliegen');
-check(!str_contains($html, 'data-sms-text="Guten Tag Max Mustermann') && substr_count($html, 'data-sms-text=') === 1 && str_contains($html, 'data-sms-text="Guten Tag, bitte rufen Sie uns an') && str_contains($html, 'data-frage="Nicht hinterlegt – senden?"') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS schreiben') && !str_contains($html, 'value="vorgang-sofort"'), 'kein Patient zugeordnet: SMS-Karte erst auf Klick, nur der neutrale Text, Rückfrage: ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(!str_contains($html, 'data-sms-text="Guten Tag Max Mustermann') && substr_count($html, 'data-sms-text=') === 1 && str_contains($html, 'data-sms-text="Guten Tag, bitte rufen Sie uns an') && str_contains($html, 'data-frage="Nicht hinterlegt – senden?"') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section data-weg-teil="sms" class="tf-weg tf-sms"') && preg_match('/<section class="ph-antwort tf-schreiben" id="tf-schreiben"[^>]* hidden>/', $html) === 1 && str_contains($html, '</svg>Antworten</button>') && !str_contains($html, 'SMS schreiben') && substr_count($html, 'data-weg=') === 1 && !str_contains($html, 'value="vorgang-sofort"'), 'kein Patient zugeordnet: SMS-Karte erst auf Klick, nur der neutrale Text, Rückfrage: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && str_contains($html, 'Zum Schreiben muss die Akte in T2med offen sein') && !str_contains($html, 'value="vorgang-akte"'), 'ohne Aufruf: Anleitung');
 check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
@@ -545,6 +545,12 @@ foreach ([[$chr, ['vorname' => 'Christian', 'nachname' => 'Beispiel'] + $tf, 'Gu
     [$hans, ['geburtsdatum' => '01.02.1960'] + $tf, 'Guten Tag Herr Beispiel']] as [$p, $d, $soll])
     check(($ist = $zu($p, $d)) === $soll, "zugeordnet: $ist statt $soll");
 check($satz(['vorname' => 'Otto', 'nachname' => 'Mustermann'], $erika) === 'Guten Tag Frau Mustermann, Erika Mustermann', 'von Hand gewählter Patient gilt');
+// „Antworten“: ohne eigenen Weg gilt die Voreinstellung der Praxis, auf eine E-Mail bleibt E-Mail vorgewählt
+$wunsch = PraxisherzTelefon\AntwortAnsicht::wunsch(...);
+mkdir("$dir/weg", 0700);
+zentral("$dir/weg", static fn($v) => $v::antwortVorgabeSpeichern('sms'));
+check($wunsch(null, ['antwortweg' => '']) === 'sms' && $wunsch(null, ['antwortweg' => 'mail']) === 'mail' && $wunsch(null, ['antwortweg' => ''], 'email') === ''
+    && $wunsch(['antwortweg' => ''], null) === '' && $wunsch(null, null) === '', 'Voreinstellung für Patienten');
 if ($ordnerVor !== null) zentral($ordnerVor, static fn() => null);
 // Erkannte Arten und Mischsymbol (Wunsch des Nutzers 19.12.2026)
 $basis = ['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']], 'kommentare' => []];
@@ -563,19 +569,19 @@ $wege = static function (array $daten, bool $waehlen) use ($v, $praxis): array {
     return array_map(static fn(string $a, string $t): string => ($a === 'primary' ? '*' : '') . $t, $m[1], $m[2]);
 };
 $gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung'], ['typ' => 'termin']]];
-check($wege($gemischt, true) === ['*Zurückrufen', 'SMS schreiben', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
-check($wege($gemischt, false) === ['*Erledigt', 'SMS schreiben'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
-check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS schreiben', 'Zurückrufen'], 'nur Rezept ohne sicheren Patienten: Erledigt kräftig, SMS nur als Feld, Zurückrufen direkt sichtbar');
-// SMS-Feld: Rezept vom Anrufbeantworter vorbelegt und mit „Senden und erledigt“; bei zwei Wünschen bleibt das Anliegen offen
+check($wege($gemischt, true) === ['*Zurückrufen', 'Antworten', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
+check($wege($gemischt, false) === ['*Erledigt', 'Antworten'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
+check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'Antworten', 'Zurückrufen'], 'nur Rezept ohne sicheren Patienten: Erledigt kräftig, SMS nur als Feld, Zurückrufen direkt sichtbar');
+// SMS-Feld: Rezept vom Anrufbeantworter vorbelegt und mit „SMS senden und erledigt“; bei zwei Wünschen bleibt das Anliegen offen
 $hatNummer = zentral("$dir/patienten-feld", static fn($z) => $z::eintrag($z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.02.1960', 'nummer' => '4711', 'handy' => '0170 1234567'], 'patient', 'Test')));
 $smsFeld = static function (array $x) use ($v, $praxis, $hatNummer): string {
     $x = $x + ['kommentare' => []] + $v;
     $x['daten'] += ['telefon' => '01701234567'];
     $h = Ansicht::start([$x], 'neu', ['neu' => 1, 'erledigt' => 3], $x, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'zugeordnet' => $hatNummer, 'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
-    return preg_match('/<section class="tf-weg tf-sms">.*?<\/section>/s', $h, $m) ? $m[0] : '';
+    return preg_match('/<section [^>]*class="tf-weg tf-sms".*?<\/section>/s', $h, $m) ? $m[0] : '';
 };
 $h = $smsFeld($taste1('Ich brauche Ramipril 5 mg.'));
-check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept liegt auf Ihrer Versichertenkarte/', $h) === 1 && str_contains($h, 'Senden und erledigt') && preg_match('/class="vg-chip on"[^>]*>E-Rezept auf der Karte</', $h) === 1, 'Rezeptwunsch vom Band: Rezepttext vorgewählt');
+check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept liegt auf Ihrer Versichertenkarte/', $h) === 1 && str_contains($h, 'SMS senden und erledigt') && preg_match('/class="vg-chip on"[^>]*>E-Rezept auf der Karte</', $h) === 1, 'Rezeptwunsch vom Band: Rezepttext vorgewählt');
 $h = $smsFeld($liste(['typ' => 'rezeptbestellung', 'medikamente' => 'Ramipril'], ['typ' => 'sonstiges', 'anliegen' => 'Bitte um Rückruf']));
-check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept/', $h) === 1 && !str_contains($h, 'Senden und erledigt') && preg_match('/data-offen="1"[^>]*>E-Rezept auf der Karte</', $h) === 1 && preg_match('/data-offen="1"[^>]*>Erledigt</', $h) === 0, 'zwei Wünsche: nach der SMS zum Rezept bleibt das Anliegen offen');
+check(preg_match('/<textarea[^>]*>[^<]*Ihr E-Rezept/', $h) === 1 && !str_contains($h, 'senden und erledigt') && preg_match('/data-offen="1"[^>]*>E-Rezept auf der Karte</', $h) === 1 && preg_match('/data-offen="1"[^>]*>Erledigt</', $h) === 0, 'zwei Wünsche: nach der SMS zum Rezept bleibt das Anliegen offen');
 echo "antworten.php: alles in Ordnung\n";

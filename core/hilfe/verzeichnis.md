@@ -3,10 +3,10 @@ titel: Verzeichnis: Patienten und feste Nummern
 kurz: Handynummer und E-Mail eines Patienten ändern, die Liste aus T2med einlesen und wichtige Nummern speichern.
 gruppe: Im Praxisalltag
 reihe: 45
-suche: verzeichnis telefonbuch adressbuch patient patienten patientenliste handynummer e-mail kontaktdaten einwilligung liste einlesen csv import feste nummern krankenhaus apotheke
+suche: verzeichnis telefonbuch adressbuch patient patienten patientenliste handynummer e-mail kontaktdaten einwilligung liste einlesen csv import feste nummern krankenhaus apotheke standardweg antworten am liebsten per voreinstellung kim-adresse arztpraxis facharzt fachrichtung ärzte altenpflegeheim kim-verzeichnis
 programm: /verwaltung/patienten
 symbol: adressbuch
-stand: 27.12.2026
+stand: 02.01.2027
 seiten: /verwaltung/patienten?art=fest#feste-nummern /verwaltung/patienten?ansicht=einlesen#einlesen
 ---
 Aus dem Verzeichnis kennt Praxisherz Namen, Nummern und Wünsche Ihrer Patienten. Alle Programme benutzen es.
@@ -43,6 +43,26 @@ Wählen Sie bei Dokumenten, Rechnungen, SMS und Erinnerungen, was der Patient ge
 Haben Sie Handynummer und E-Mail mit dem Patienten durchgesehen, klicken Sie auf [[Heute geprüft]].
 
 > Danach: Unter „Daten geprüft“ steht das heutige Datum.
+
+## Festlegen, wie Sie am liebsten antworten {#antwortweg}
+Manche Patienten möchten lieber angerufen werden, manche Heime bekommen alles per Fax. Diesen Weg schlägt Praxisherz beim Antworten zuerst vor.
+
+#### Eintrag öffnen
+Öffnen Sie den Patienten und gehen Sie zu „Wünsche und Einwilligungen“, Zeile „Antworten“. Bei einer festen Nummer heißt es „Antworten am liebsten per“.
+
+#### Weg anklicken
+Klicken Sie auf den Weg und dann auf [[Speichern]].
+
+- **Automatisch:** Das Programm wählt selbst, was gerade am besten passt.
+- **Nummer oder Adresse fehlt:** Dann steht das gleich darunter. Bis Sie sie eintragen, gilt „Automatisch“.
+- **Stationen und Wohnbereiche** benutzen den Weg ihres Hauses.
+
+#### Voreinstellung für alle Patienten
+Öffnen Sie **Praxis → Verzeichnis → Antworten an Patienten** und wählen Sie den Weg Ihrer Praxis. Er gilt für jeden Patienten ohne eigenen Weg. Hat ein Patient eine E-Mail geschrieben, bleibt E-Mail vorgewählt.
+
+> Danach: Beim Antworten ist dieser Weg schon ausgewählt. Sie können jedes Mal einen anderen nehmen.
+
+> Achtung: Der Weg ist keine Einwilligung. Was Sie per E-Mail oder SMS schicken dürfen, steht in den anderen Zeilen.
 
 ## Vertretungspatient markieren {#vertretung}
 Der Patient kommt nur zur Vertretung, etwa im Urlaub seiner Praxis? Markieren Sie ihn, dann schlägt Praxisherz nichts mehr vor, was Sache seiner Hausarztpraxis ist.
@@ -138,15 +158,38 @@ Klicken Sie auf [[Auswahl speichern]]. Der T2med-Server liest neu. Danach sehen 
 
 > Klappt nicht: Steht dort „Der Agent auf dem T2med-Server ist zu alt“, aktualisieren Sie ihn dort mit einem Klick am Symbol neben der Uhr ([so geht es](/verwaltung/t2med?reiter=auswertung#agent-neu)) und lesen Sie dann oben unter „Lesen“ noch einmal. Bis dahin übernimmt Praxisherz nichts.
 
-## Nummer eines Krankenhauses oder Pflegeheims speichern {#feste-nummern}
+## Arztpraxis, Apotheke oder Altenpflegeheim speichern {#feste-nummern}
 
 #### Feste Nummer anlegen
 Öffnen Sie **Praxis → Verzeichnis**, klicken Sie auf [[Feste Nummern]] und dann oben auf das Plus.
 
 #### Angaben eintragen
-Tippen Sie Name, Telefon und Fax ein und wählen Sie ein passendes Symbol. Klicken Sie auf [[Speichern]].
+Tippen Sie den Namen ein und wählen Sie die Art, zum Beispiel Arztpraxis, Apotheke oder Altenpflegeheim. Tragen Sie Telefon und Fax ein und klicken Sie auf [[Speichern]].
+
+#### Fachrichtung und Ärzte einer Praxis
+Bei einer Arztpraxis erscheinen zwei Felder mehr: die Fachrichtung und „Ärztinnen und Ärzte“. Schreiben Sie je Zeile einen Namen, auf Wunsch mit Fachrichtung nach einem Komma. Die Suche findet die Praxis dann auch über den Namen eines Arztes oder das Fach.
 
 #### Stationen ergänzen
 Hat ein Haus mehrere Nummern, klicken Sie am Eintrag auf das Plus („Bereich hinzufügen“). So bekommt jede Station ihre eigene Nummer.
 
 > Danach: Ruft die Station an, steht ihr Name am Telefon. Beim Faxen finden Sie die Nummer über die Suche.
+
+## KIM-Adresse suchen oder abgleichen {#kim}
+Praxisherz sucht KIM-Adressen von Praxen, Krankenhäusern und Apotheken im KIM-Verzeichnis der Telematikinfrastruktur. Die Knöpfe erscheinen, sobald ein Admin den Konnektor unter **Einrichtung → Verbindungen → KIM** eingetragen hat.
+
+#### Adresse suchen
+Öffnen Sie unter **Praxis → Verzeichnis** die feste Nummer und klicken Sie auf [[KIM-Adresse suchen]]. Praxisherz sucht gleich nach Name und Ort. Kürzen Sie den Namen, wenn nichts kommt.
+
+#### Übernehmen
+Vergleichen Sie Name und Anschrift und klicken Sie auf [[Übernehmen]]. Steht schon eine andere Adresse da, fragt Praxisherz vorher.
+
+#### Später abgleichen
+Ist eine Adresse eingetragen, heißt der Knopf [[Abgleichen]]. Er zeigt, ob sie noch so im KIM-Verzeichnis steht. Von selbst ändert sich nichts.
+
+#### Neuen Kontakt anlegen
+Klicken Sie bei den festen Nummern auf [[Aus dem KIM-Verzeichnis anlegen]], suchen Sie und klicken Sie auf [[Als Kontakt anlegen]]. Gibt es den Kontakt schon, zeigt Praxisherz ihn.
+
+#### Nachricht schreiben
+Hat der Eintrag eine KIM-Adresse, klicken Sie oben auf [[KIM-Nachricht]]. Dafür brauchen Sie Zugang zu Dokumente.
+
+> Klappt nicht: Nicht jede Praxis steht mit einer KIM-Adresse im Verzeichnis. Fragen Sie dort nach und tippen Sie die Adresse von Hand ein.

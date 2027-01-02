@@ -153,6 +153,8 @@ Diese Aufgaben haben genau eine Stelle. Module und neue Funktionen nutzen sie un
 | Patientenverzeichnis lesen | `PraxisherzPatienten::verzeichnis()`, `finden()`; automatisch zuordnen nur mit `Verzeichnis::sicher()` |
 | Patientenverzeichnis ändern | `PraxisherzPatienten::melden()`, neue Patientennummer `PraxisherzPatienten::neu()` |
 | Patient wählen und anzeigen | `Praxisherz.patientWahl`, `Praxisherz.telefonbuchSuche`, `PraxisherzModul::patientKarte()`, `PraxisherzKarte` |
+| „Antworten“ an den Absender | `PraxisherzPatienten::antwortKontakt()`, `antwortWeg()`, Voreinstellung `antwortVorgabe()`; ein Knopf, Wege nur aus hinterlegten Angaben |
+| KIM-Adresse im KIM-Verzeichnis suchen | `core/php/KimSuche.php` mit Dienst `kim_suche.py`; Knöpfe mit dem Dialog in `core.js` |
 | Patient im Tab, Übergabe an ein Modul | `Praxisherz.patient`, `PraxisherzUebergabe` |
 | T2med lesen | `PraxisherzFhir` (kein eigenes cURL; Ausnahme `FhirClient` der Kasse) |
 | In die Akte schreiben | `PraxisherzRueckweg::ablegen()` mit `PraxisherzMarke`; Anamnese, Befund, Therapie, Procedere nur mit `eintrag()` (feste Eintragsart, kein Kürzel, keine Auswahl) |
