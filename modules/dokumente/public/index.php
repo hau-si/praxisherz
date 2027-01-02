@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Beilagen, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Geschwister, Ki, Kim, KimAnsicht, KimAustausch, KimFilter, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Beilagen, Dokumente, Erinnern, FaxAnsicht, Faxen, Foto, Frist, Geschwister, Ki, Kim, KimAnsicht, KimAustausch, KimFilter, MailAnsicht, Mailarchiv, Merkblatt, MerkblattAnsicht, Mitteilen, Patientenpost, Post, PostAnsicht, Praxistage, Qr, Rueck, Speicher, Uebergabe, Uebernahme, Verarbeitung, Vertretung, Vidierknoepfe, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -861,10 +861,10 @@ try {
                     dk_weiter($base . '/einstellungen#post', 'post-teil');
                 case 'post-filter':
                     KimFilter::speichern($_POST);
-                    dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', KimFilter::raeumt() ? 'filter-raeumt' : (KimFilter::an() ? 'filter-an' : 'filter-aus'));
+                    dk_weiter($base . '/einstellungen/kim-filter', KimFilter::raeumt() ? 'filter-raeumt' : (KimFilter::an() ? 'filter-an' : 'filter-aus'));
                 case 'post-filter-rechner':
                     KimFilter::zulassen($text('adresse'));
-                    dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', 'filter-rechner');
+                    dk_weiter($base . '/einstellungen/kim-filter', 'filter-rechner');
                 case 'post-filter-geben':
                     $n = KimFilter::geben($text('post'), (int)$text('zahl'));
                     dk_weiter($base . '/einstellungen#post', $n > 0 ? 'filter-geben' : 'filter-nichts');
@@ -893,13 +893,24 @@ try {
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
-            if (in_array($aktion, ['post-filter', 'post-filter-rechner'], true)) dk_weiter($base . '/einstellungen?filter=1#post-kimfilter', '', $e->getMessage());
+            if (in_array($aktion, ['post-filter', 'post-filter-rechner'], true)) dk_weiter($base . '/einstellungen/kim-filter', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
             if ($aktion === 'merkblatt-speichern') dk_weiter($zurueck . '?m=' . $id . '#m' . $id, '', $e->getMessage());
             dk_weiter($teil !== '' ? $base . '/einstellungen#' . $teil : (string)$dieser, '', $e->getMessage());
         }
     }
 
+    if ($rel === '/einstellungen/kim-filter') {
+        // Abschnitt für Einrichtung → Verbindungen → KIM: core.js holt ihn und setzt ihn dort ein; wer die Adresse öffnet, landet auf der Seite der Basis
+        if (!$r['admin']) $k->verweigern();
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        if (($_SERVER['HTTP_X_PRAXISHERZ_TEIL'] ?? '') !== 'kim-filter') { header('Location: ' . KimFilter::BASIS, true, 303); $GLOBALS['dk_ort'] = KimFilter::BASIS; exit; }
+        try { Post::abgleichen(); } catch (Throwable) { /* gezeigt wird der letzte Stand */ }
+        header('Cache-Control: no-store'); header('Content-Type: text/html; charset=utf-8');
+        $f = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(dk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
+        echo '<div data-teil="kim-filter">' . PostAnsicht::filter(Ansicht::meldung(is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null, $f)) . '</div>';
+        exit;
+    }
     if ($rel === '/einstellungen/kim-filter.crt') {
         if (!$r['admin']) $k->verweigern();
         if (($zert = KimFilter::zertifikat()) === '') { http_response_code(404); echo 'Noch kein Zertifikat vorhanden.'; exit; }

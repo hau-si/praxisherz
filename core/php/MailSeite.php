@@ -200,7 +200,9 @@ final class MailSeite {
                 . $this->form('postfach-entfernen', ['id' => $fid], '<button class="danger" data-loeschen="KIM-Konto entfernen?">Entfernen</button>') . '</div></div>'
                 . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . ((int)($f['smtp_port'] ?? 0) > 0 ? $this->pruefzeile('Senden', 'kimsenden:' . $fid) : '') . $this->zertifikat($f) . $this->weiter($fid) . '</details>';
         }
-        return $o . '<details class="fold" id="kim-neu"' . (!$alle || $offen === 'neu' ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KIM-Adresse hinzufügen</h3></summary>' . $this->kimFormular(null) . '</details></section>';
+        return $o . '<details class="fold" id="kim-neu"' . (!$alle || $offen === 'neu' ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KIM-Adresse hinzufügen</h3></summary>' . $this->kimFormular(null) . '</details>'
+            // „KIM-Filter für T2med“: Das Modul Dokumente kennt Stand und Regeln, core.js setzt seinen Abschnitt hier ein
+            . ($alle && ($a = $this->abrufer()) ? '<div id="kim-filter" data-kim-filter="' . V::h($a[1]) . '/kim-filter" aria-live="polite"><p class="muted">KIM-Filter für T2med wird geladen …</p></div>' : '') . '</section>';
     }
 
     private function kimFormular(?array $f): string {

@@ -142,6 +142,12 @@ $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
 `offen`, `zu`, `netz` (offen, aber `$ip` liegt in keinem freigegebenen Netz), `aus` (Firewall nicht eingeschaltet) oder `''` (unbekannt, nie als offen zeigen). Öffnen kann ein Modul nichts; es verlinkt auf
 `/verwaltung/sicherheit?bereich=firewall`.
 
+## KIM-Filter in der Basis (ab `core_api = "30"`)
+
+Einrichtung → Verbindungen → KIM holt den Abschnitt „KIM-Filter für T2med“ vom Modul, das Postfächer abruft: `GET /<modul>/einstellungen/kim-filter` mit dem Kopf `X-Praxisherz-Teil: kim-filter`.
+Antwort: `<div data-teil="kim-filter">…</div>` ohne Rahmen, leer, wenn es nichts zu zeigen gibt; ohne den Kopf leitet das Modul auf die Seite der Basis. Formulare schickt `core.js` mit demselben Kopf an das
+Modul, das Modul leitet danach wieder auf diese Adresse. Nur für Admins.
+
 ## Löschfristen (Einrichtung → Übersichten, ab `core_api = "28"`)
 
 Fristen stellt ein Basis-Admin nur in der Basis ein. Module beschreiben sie, fragen sie ab und löschen danach. **Oberste Regel: Ohne Zutun der Praxis ändert sich keine Frist, und im

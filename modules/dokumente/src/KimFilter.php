@@ -21,25 +21,29 @@ final class KimFilter {
     public const STUFEN = ['durchreichen' => 'Nur durchreichen zum Testen', 'briefe' => 'Arztbriefe nur an Praxisherz', 'alles' => 'Arztbriefe und freie KIM-Mails nur an Praxisherz'];
     public const PORT = 11995;              // POP3 für T2med (module.toml, [[firewall]])
     public const PORT_SMTP = 11465;         // Durchreiche zum Senden, nur mit eingetragenem SMTP-Port des Clientmoduls
+    public const BASIS = '/verwaltung/verbindungen?v=kim#kim-filter';   // dort zeigt ihn die Basis
     public const QUELLEN_MAX = 20;
     public const BEHALTEN = 3;              // Tage, die Übernommenes im KIM-Postfach bleibt, solange T2med über den Filter abruft
     public const STILL = 24;                // Stunden ohne Abruf durch T2med, geschlossene Tage zählen nicht
     private const GESCHEITERT = 1800;       // so lange darf jede Sitzung von T2med scheitern, bevor ein Hinweis erscheint
     public const WARTEN_AB = 7;             // so viele Versuche (alle 10 Minuten) = länger als eine Stunde nicht entschlüsselt
     private const FEHLT_AB = 300;           // so lange darf der Dienst fehlen (Neustart, Update), bevor ein Hinweis erscheint
-    private const LEER = ['an' => false, 'modus' => 'durchreichen', 'quellen' => [], 'smtp_port' => 0];
+    private const LEER = ['an' => false, 'modus' => 'durchreichen', 'quellen' => [], 'senden' => false];
 
     /** Für Tests: Ordner der offenen Anschlüsse (sonst /proc/net). */
     public static string $proc = '/proc/net';
 
     // ---- Einstellung -----------------------------------------------------------------------------------------------
-    /** @return array{an:bool,modus:string,quellen:list<string>,smtp_port:int} */
+    /** @return array{an:bool,modus:string,quellen:list<string>,senden:bool} */
     public static function laden(): array {
         $w = json_decode(Speicher::wert('kimfilter', ''), true);
         if (!is_array($w)) return self::LEER;
         return ['an' => ($w['an'] ?? false) === true, 'modus' => isset(self::STUFEN[$w['modus'] ?? '']) ? $w['modus'] : 'durchreichen',
-            'quellen' => array_values(array_filter(array_map(self::ip(...), (array)($w['quellen'] ?? [])), 'strlen')), 'smtp_port' => (int)($w['smtp_port'] ?? 0)];
+            'quellen' => array_values(array_filter(array_map(self::ip(...), (array)($w['quellen'] ?? [])), 'strlen')), 'senden' => ($w['senden'] ?? (int)($w['smtp_port'] ?? 0) > 0) === true];
     }
+
+    /** Hat die Praxis den Filter schon einmal eingestellt? */
+    public static function gespeichert(): bool { return Speicher::wert('kimfilter', '') !== ''; }
 
     public static function an(): bool { return self::laden()['an']; }
 
@@ -72,11 +76,12 @@ final class KimFilter {
             $quellen[$ip] = $ip;
         }
         if (count($quellen) > self::QUELLEN_MAX) throw new \InvalidArgumentException('Höchstens ' . self::QUELLEN_MAX . ' T2med-Rechner.');
-        $port = trim(is_string($f['smtp_port'] ?? null) ? $f['smtp_port'] : '');
-        if ($port !== '' && (!ctype_digit($port) || (int)$port > 65535)) throw new \InvalidArgumentException('Der SMTP-Port ist eine Zahl bis 65535.');
         $an = !empty($f['an']);
+        $senden = !empty($f['senden']);
+        if ($an && $senden && !array_filter(self::konten(), static fn(array $p): bool => (int)$p['smtp_port'] > 0)) throw new \InvalidArgumentException(
+            'Damit T2med über Praxisherz senden kann, tragen Sie zuerst oben beim KIM-Konto unter „Senden per KIM“ den SMTP-Port des Clientmoduls ein.');
         if ($an) self::pruefen($modus);
-        self::ablegen(['an' => $an, 'modus' => $modus, 'quellen' => array_values($quellen), 'smtp_port' => (int)$port]);
+        self::ablegen(['an' => $an, 'modus' => $modus, 'quellen' => array_values($quellen), 'senden' => $senden]);
     }
 
     /** Geht diese Stufe mit den Postfächern, wie sie jetzt eingestellt sind? */
@@ -143,7 +148,7 @@ final class KimFilter {
             return;
         }
         $neu = (string)json_encode(['format' => 1, 'modus' => $raeumt ? 'durchreichen' : $e['modus'], 'quellen' => $e['quellen'], 'konten' => array_map(static fn(array $p): array => ['id' => $p['id'], 'adresse' => mb_strtolower(trim((string)$p['adresse'])),
-            'host' => (string)$p['host'], 'port' => (int)$p['port'], 'sicher' => (string)$p['sicher'], 'abdruck' => (string)$p['abdruck'], 'smtp_port' => $e['smtp_port'], 'sperre' => Post::sperrdatei((string)$p['adresse'])]
+            'host' => (string)$p['host'], 'port' => (int)$p['port'], 'sicher' => (string)$p['sicher'], 'abdruck' => (string)$p['abdruck'], 'smtp_port' => $e['senden'] ? (int)$p['smtp_port'] : 0, 'sperre' => Post::sperrdatei((string)$p['adresse'])]
             + (($raeumt || !$p['an']) && self::rest($p['id']) > 0 ? ['rest' => true] : []) + ($p['an'] ? [] : ['modus' => 'durchreichen']), $konten)],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (is_file($datei) && @file_get_contents($datei) === $neu) return;
@@ -420,7 +425,7 @@ final class KimFilter {
         $jetzt ??= time();
         $h = [];
         $neu = static function (string $titel, string $text, string $stufe) use (&$h, $base): void {
-            $h[] = ['titel' => $titel, 'text' => $text, 'marke' => '', 'stufe' => $stufe, 'zahl' => 0, 'link' => $base . '/einstellungen#post-kimfilter'];
+            $h[] = ['titel' => $titel, 'text' => $text, 'marke' => '', 'stufe' => $stufe, 'zahl' => 0, 'link' => $base . '/einstellungen/kim-filter'];
         };
         $konten = self::konten();
         if (!$konten) $neu('T2med bekommt keine KIM-Nachrichten', 'Der KIM-Filter ist an, aber Praxisherz ruft kein KIM-Postfach ab. Die Nachrichten bleiben beim Anbieter liegen.', 'err');

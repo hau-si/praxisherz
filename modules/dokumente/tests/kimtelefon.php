@@ -32,7 +32,7 @@ $fach = ['id' => '0a0b0c0d', 'art' => 'kim', 'adresse' => 'praxis@anbieter.kim.t
     'sicher' => 'ohne', 'smtp_port' => 1, 'smtp_fachdienst' => 'smtp.example.org:465'];
 dk_postfaecher("$dir/verbindungen/dokumente.json", [$fach]);
 Post::abgleichen();
-KimFilter::speichern(['an' => '1', 'marke' => KimFilter::marke(), 'modus' => 'alles', 'quellen' => '192.0.2.20', 'smtp_port' => '']);
+KimFilter::speichern(['an' => '1', 'marke' => KimFilter::marke(), 'modus' => 'alles', 'quellen' => '192.0.2.20']);
 Vorgaenge::schluesselSicherstellen($k);
 Vorgaenge::einsammeln();
 KimAustausch::anbieten();

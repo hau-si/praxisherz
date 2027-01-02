@@ -40,7 +40,7 @@ $basis = static function (array $mehr = []) use ($dir, $kim): void { dk_postfaec
 $basis();
 $pdo = Speicher::pdo();
 $lauf = static function () use ($k, $id): void { $alle = json_decode(Speicher::wert('post'), true); foreach ($alle as &$q) if ($q['id'] === $id && $q['stand']) $q['stand']['zeit'] = time() - 3600; Speicher::setzen('post', json_encode($alle)); Post::lauf($k); };
-$stufe = static fn(string $modus, bool $an = true) => KimFilter::speichern(($an ? ['an' => '1'] : []) + ['marke' => KimFilter::marke(), 'modus' => $modus, 'quellen' => '192.0.2.20', 'smtp_port' => '']);
+$stufe = static fn(string $modus, bool $an = true) => KimFilter::speichern(($an ? ['an' => '1'] : []) + ['marke' => KimFilter::marke(), 'modus' => $modus, 'quellen' => '192.0.2.20']);
 $t2da = static function (int $vor = 0) use ($dir, $id): void { file_put_contents("$dir/run/dokumente/kimfilter.json", json_encode(['zuletzt' => [$id => ['zeit' => time() - $vor, 'gut' => time() - $vor, 'ok' => true]]])); };
 $nie = static function () use ($dir): void { @unlink("$dir/run/dokumente/kimfilter.json"); Speicher::setzen('kimfilter_zuletzt', '{}'); };
 /** Arztbrief mit diesen PDFs ins Postfach, abrufen, fertig aufbereitet; liefert die Dokumente. */
@@ -200,9 +200,9 @@ check($knopf($d4[0]) === '' && !str_contains($aufruf("/dokumente/?id={$d4[0]}", 
 wirft(static fn() => KimFilter::freigeben($id, 'k4', 'Anna Muster'), 'hält gerade nichts zurück', 'auch nicht über das Telefon');
 wirft(static fn() => KimFilter::zurueck($id, 'k5', 'Anna Muster'), 'nicht mehr zurücknehmen', 'T2med kann sie am Filter vorbei geholt haben');
 wirft(static fn() => Post::umgangSpeichern($id, []), 'löscht gerade noch', '„Löschen“ bleibt an, bis alles weg ist');
-check(str_contains(PostAnsicht::fold(''), 'Eine Nachricht, die Praxisherz übernommen hat, liegt noch im KIM-Postfach'), 'Hinweis in den Einstellungen');
+check(str_contains(PostAnsicht::filter(), 'Eine Nachricht, die Praxisherz übernommen hat, liegt noch im KIM-Postfach'), 'Hinweis in den Einstellungen');
 $lauf(); Post::abgleichen();
-check(!$da('k4') && $da('k5') && !KimFilter::raeumt() && !isset($auftrag()['konten'][0]['rest']) && !str_contains(PostAnsicht::fold(''), 'löscht noch'), 'nächster Abruf: Übernommenes weg, Freigegebenes liegt für T2med');
+check(!$da('k4') && $da('k5') && !KimFilter::raeumt() && !isset($auftrag()['konten'][0]['rest']) && !str_contains(PostAnsicht::filter(), 'löscht noch'), 'nächster Abruf: Übernommenes weg, Freigegebenes liegt für T2med');
 $t2holt('k5'); $lauf();
 $stufe('alles');
 $brief('k6', ['a']);

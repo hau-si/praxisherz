@@ -4,12 +4,12 @@ kurz: Warum Arztbriefe mal in T2med und mal in Praxisherz landen und wie Sie T2m
 gruppe: Für Admins: einrichten
 reihe: 167
 suche: kim filter kimfilter t2med umstellen doppelt fehlt verschwunden arztbrief earztbrief eau eeb clientmodul durchreichen zurückhalten abruf abrufintervall postfach server pop3 smtp port 11995 11465 ssl tls zertifikat abdruck gop 86901 an t2med geben rückweg
-programm: /dokumente/einstellungen?filter=1#post-kimfilter
+programm: /verwaltung/verbindungen?v=kim#kim-filter
 symbol: filter
 aufgaben: nein
 stand: 02.01.2027
 ---
-Mit dem KIM-Filter holt T2med seine KIM-Nachrichten über den Praxisherz-Server. Arztbriefe landen dann nur noch in Praxisherz, alles andere wie bisher in T2med. Dafür ändern Sie in T2med einmal drei Angaben: Server, Port und Verschlüsselung. Planen Sie eine halbe Stunde ein, dazu einige Tage zum Testen.
+Mit dem KIM-Filter holt T2med seine KIM-Nachrichten über den Praxisherz-Server. Arztbriefe landen dann nur noch in Praxisherz, alles andere wie bisher in T2med. Dafür tragen Sie in T2med die KIM-Verbindung einmal neu ein. Planen Sie eine halbe Stunde ein, dazu einige Tage zum Testen.
 
 **Im Alltag müssen Sie nichts an T2med weitergeben.** Was T2med braucht, bekommt es von selbst.
 
@@ -49,54 +49,56 @@ Seltene Ausnahmen stehen unter [Was kommt wann in T2med an?](#was-wann).
 - [ ] **Der T2med-Betreuer weiß Bescheid.** Der T2med-Support kennt diesen Weg nicht. Bei Problemen mit KIM stellen Sie zuerst [zurück](#zurueck) und rufen dann dort an.
 - [ ] **Die alten Werte sind notiert.** Öffnen Sie in T2med die Einstellungen zu Ihrem KIM-Konto. Fotografieren oder schreiben Sie alles ab: Server, Ports, Verschlüsselung, Benutzername und Abrufintervall. Heften Sie den Zettel zu den Server-Unterlagen. Das Passwort gehört nicht darauf.
 
-> Tipp: Die Felder heißen in T2med vielleicht etwas anders als hier. Gesucht ist die Stelle, an der das KIM-Clientmodul eingetragen ist. Finden Sie sie nicht, hilft Ihr T2med-Betreuer.
+> Tipp: Die Einstellung heißt in T2med „KIM-Schnittstelle konfigurieren“. Finden Sie sie nicht, hilft Ihr T2med-Betreuer.
 
 ## T2med umstellen {#umstellen}
 Am besten geht es, wenn gerade niemand eine eAU oder einen Arztbrief verschickt.
 
 #### KIM-Filter öffnen
-Öffnen Sie in Praxisherz [Dokumente → Einstellungen](/dokumente/einstellungen?filter=1#post-kimfilter), dann „Postfächer abrufen“ und darunter „KIM-Filter für T2med“.
+Öffnen Sie in Praxisherz [Einrichtung → Verbindungen → KIM](/verwaltung/verbindungen?v=kim#kim-filter) und darunter „KIM-Filter für T2med“.
 
 #### Zum Testen einschalten
 Setzen Sie den Haken bei „KIM-Filter einschalten“. Wählen Sie „Nur durchreichen zum Testen“. T2med bekommt dann weiter alles.
 
 #### T2med-Rechner eintragen
-Tragen Sie die IP-Adresse des Rechners ein, auf dem T2med KIM abruft. Meist ist das der T2med-Server, nicht das Clientmodul. Kennen Sie die Adresse nicht, lassen Sie das Feld leer: Praxisherz zeigt sie Ihnen nach dem ersten Versuch. Klicken Sie auf [[Speichern]].
+Tragen Sie die IP-Adresse des Rechners ein, auf dem T2med KIM abruft. Meist ist das der T2med-Server, nicht das Clientmodul. Kennen Sie die Adresse nicht, lassen Sie das Feld leer: Praxisherz zeigt sie Ihnen nach dem ersten Versuch. Klicken Sie auf [[KIM-Filter speichern]].
 
 > Danach: Unter „Das tragen Sie in T2med ein“ stehen der bisherige und der neue Wert nebeneinander.
 
-#### Nur ein Server in T2med?
-Kann man in T2med für Abholen und Senden zwei verschiedene Server eintragen? Dann ändern Sie nur das Abholen und machen mit dem nächsten Schritt weiter.
+#### Auch über Praxisherz senden
+Lassen Sie den Haken „T2med sendet auch über Praxisherz“ gesetzt. T2med sieht dann beim Abholen und Senden dasselbe Zertifikat. Den SMTP-Port nimmt Praxisherz vom KIM-Konto weiter oben auf der Seite; fehlt er dort, tragen Sie ihn unter „Senden per KIM“ ein.
 
-Gibt es nur ein Feld für beides, läuft auch das Senden über Praxisherz. Tragen Sie dafür beim KIM-Filter den „SMTP-Port des Clientmoduls“ ein und klicken Sie auf [[Speichern]]. Es ist der SMTP-Port, der bisher in T2med steht.
+Soll T2med weiter direkt über das Clientmodul senden, nehmen Sie den Haken heraus und lassen in T2med die Werte bei SMTP, wie sie waren.
 
 #### Firewall prüfen {#firewall}
 Beim KIM-Filter steht, ob die Firewall den Port freigibt. Steht dort „frei“, ist nichts zu tun.
 
 Sonst öffnen Sie **Einrichtung → Sicherheit → Firewall**. Bei „Ports der Module“ muss der Haken bei Dokumente mit Port 11995 gesetzt sein, für das Senden auch bei 11465. Oft ist das schon so. Fehlt ein Haken, setzen Sie ihn, klicken auf [[Firewall laden]] und dann auf [[Firewall bestätigen]].
 
-#### In T2med die neuen Werte eintragen {#werte}
-Nehmen Sie die Werte von der Seite des KIM-Filters. Ändern Sie nur diese Angaben, der neue Wert steht hier fett:
+#### In T2med die alte Verbindung löschen {#werte}
+Öffnen Sie in T2med „KIM-Schnittstelle konfigurieren“. Prüfen Sie noch einmal, ob alle Werte auf Ihrem Zettel stehen, auch der Benutzername, und ob Sie das Passwort kennen. Löschen Sie dann dort die Verbindung.
+
+> Achtung: Nur die Werte zu ändern genügt nicht. T2med merkt sich den Fingerprint des Clientmoduls und meldet sonst „Connection failed“. Erst beim neuen Eintragen liest es den neuen Fingerprint, in diesem Fall den von Praxisherz.
+
+#### Mit den neuen Werten neu eintragen
+Legen Sie die Verbindung unter „KIM-Schnittstelle konfigurieren“ neu an. Nehmen Sie die neuen Werte von der Seite des KIM-Filters, sie stehen hier fett:
 
 | In T2med | Bisher | Neu |
 |---|---|---|
-| Server zum Abholen | Clientmodul | **IP-Adresse des Praxisherz-Servers** |
-| POP3-Port (Abholen) | vom Clientmodul | **11995** |
-| Verschlüsselung beim Abholen | je nach Praxis | **SSL/TLS** (nicht STARTTLS, nicht „keine“) |
-| Benutzername | Ihr KIM-Benutzername | **bleibt** |
-| Passwort | Ihr KIM-Passwort | **bleibt** |
-| SMTP-Port (Senden) | vom Clientmodul | **bleibt**; nur bei gemeinsamem Server **11465** |
-| Verschlüsselung beim Senden | vom Clientmodul | **bleibt** |
+| SMTP-IP-Adresse | Clientmodul | **IP-Adresse des Praxisherz-Servers** |
+| SMTP-Port | vom Clientmodul | **11465** |
+| TLS (bei SMTP) | vom Clientmodul | **wie bisher** |
+| POP3-IP-Adresse | Clientmodul | **IP-Adresse des Praxisherz-Servers** |
+| POP3-Port | vom Clientmodul | **11995** |
+| TLS (bei POP3) | je nach Praxis | **an** |
+| Benutzername, Passwort | Ihre KIM-Zugangsdaten | **wie bisher** |
 
-Der Benutzername ist oft lang und enthält Zeichen wie „#“ und die Adresse Ihres KIM-Anbieters. Das ist richtig so, ändern Sie daran nichts.
+Die Angaben zu SMTP gelten, wenn beim KIM-Filter der Haken „T2med sendet auch über Praxisherz“ gesetzt ist. Ohne den Haken tragen Sie bei SMTP wieder die alten Werte ein.
 
-#### Fingerprint in T2med erneuern {#fingerprint}
-T2med kann sich den Fingerprint des Clientmoduls merken. Dann lehnt es Praxisherz zunächst ab und meldet „Connection failed“. Verbinden Sie das Clientmodul in T2med mit den neuen Werten neu, damit T2med den Fingerprint neu einliest. Notieren Sie vorher Benutzername, Passwort und alte Werte.
+Der Benutzername ist oft lang und enthält Zeichen wie „#“ und die Adresse Ihres KIM-Anbieters. Das ist richtig so, tragen Sie ihn genau wie vorher ein.
 
-Gibt es in T2med nur einen Fingerprint für Abholen und Senden? Dann lassen Sie auch das Senden über Praxisherz laufen: Tragen Sie beim KIM-Filter den „SMTP-Port des Clientmoduls“ ein und in T2med bei SMTP den Praxisherz-Server mit Port `11465`. Beide Wege zeigen dann dasselbe Zertifikat.
-
-#### Zertifikat bestätigen
-Fragt T2med, ob es dem Server vertrauen soll, vergleichen Sie die lange Zeichenfolge („Abdruck“, SHA-256) mit der beim KIM-Filter. Ist sie gleich, bestätigen Sie. Das ist nur einmal nötig. Ist sie anders, bestätigen Sie nicht und prüfen die IP-Adresse.
+#### Fingerprint vergleichen {#fingerprint}
+T2med zeigt jetzt den neuen Fingerprint. Vergleichen Sie ihn mit dem Wert beim KIM-Filter unter „Zertifikat (Fingerprint in T2med)“. Ist er anders, prüfen Sie die IP-Adresse und die Ports.
 
 #### In T2med abrufen
 Rufen Sie KIM in T2med einmal ab. Laden Sie in Praxisherz die Seite des KIM-Filters neu.
@@ -114,7 +116,7 @@ Gehen Sie die Liste am selben Tag durch. Nehmen Sie einen Testpatienten.
 Lassen Sie den KIM-Filter so einige Tage laufen. Auf der Seite steht, wie viele Nachrichten er zurückgehalten hätte.
 
 #### Danach die Stufe wählen
-Kam alles in T2med an, wählen Sie beim KIM-Filter eine andere [Stufe](#stufen) und klicken auf [[Speichern]].
+Kam alles in T2med an, wählen Sie beim KIM-Filter eine andere [Stufe](#stufen) und klicken auf [[KIM-Filter speichern]].
 
 #### Noch einmal testen
 Schicken Sie wieder einen eArztbrief an sich selbst. Er muss jetzt im Posteingang von Praxisherz stehen und darf in T2med nicht ankommen.
@@ -164,15 +166,15 @@ Der Grund steht meist auf der Seite des KIM-Filters.
 Meldet T2med selbst einen Fehler:
 
 - **„Connection failed“ oder „keine Verbindung“:** Laden Sie die Seite des KIM-Filters neu. Steht dort weiter „T2med war noch nie hier“ und nichts von „Abgewiesen“, kommt T2med nicht bis zu Praxisherz: IP-Adresse, Port 11995 und [Firewall](#firewall) prüfen.
-- **Zertifikat oder Verschlüsselung:** Steht beim Abholen SSL/TLS? Nimmt T2med das Zertifikat von Praxisherz nicht an, [erneuern Sie den Fingerprint](#fingerprint). Hilft das nicht, klicken Sie beim KIM-Filter auf „Zertifikat herunterladen“ und fragen den T2med-Support, wo es einzutragen ist. Geht das nicht, stellen Sie [zurück](#zurueck).
-- **T2med kann nicht mehr senden:** In T2med steht beim Senden jetzt der Praxisherz-Server. Tragen Sie dort wieder das Clientmodul ein. Geht nur ein gemeinsamer Server, tragen Sie beim KIM-Filter den SMTP-Port ein und in T2med `11465`.
+- **Zertifikat oder Verschlüsselung:** Steht beim Abholen SSL/TLS? Nimmt T2med das Zertifikat von Praxisherz nicht an, [löschen Sie in T2med die Verbindung und tragen sie neu ein](#werte). Hilft das nicht, klicken Sie beim KIM-Filter auf „Zertifikat herunterladen“ und fragen den T2med-Support, wo es einzutragen ist. Geht das nicht, stellen Sie [zurück](#zurueck).
+- **T2med kann nicht mehr senden:** In T2med steht beim Senden jetzt der Praxisherz-Server. Tragen Sie dort wieder das Clientmodul ein. Geht nur ein gemeinsamer Server, setzen Sie beim KIM-Filter den Haken „T2med sendet auch über Praxisherz“ und tragen in T2med den Port `11465` ein.
 
 ### T2med kann sich nicht anmelden {#anmeldung}
 Lehnt das Clientmodul das Passwort von T2med ab, fragt der KIM-Filter damit erst nach einer Stunde wieder, danach alle sechs Stunden. Sonst könnte der Anbieter Ihr KIM-Konto sperren.
 
 - Prüfen Sie Benutzername und Passwort in T2med. Ein neues Passwort gilt sofort.
 - Prüfen Sie, ob der Praxisausweis freigeschaltet ist.
-- Stimmt das Passwort und Sie wollen nicht warten? Nehmen Sie den Haken bei „KIM-Filter einschalten“ heraus, klicken Sie auf [[Speichern]], setzen Sie ihn wieder und speichern Sie noch einmal. In T2med ändern Sie nichts.
+- Stimmt das Passwort und Sie wollen nicht warten? Nehmen Sie den Haken bei „KIM-Filter einschalten“ heraus, klicken Sie auf [[KIM-Filter speichern]], setzen Sie ihn wieder und speichern Sie noch einmal. In T2med ändern Sie nichts.
 
 ## Der Praxisherz-Server ist aus {#server-aus}
 T2med bekommt so lange keine KIM-Nachrichten. Sie warten beim KIM-Anbieter.
@@ -187,13 +189,13 @@ T2med bekommt so lange keine KIM-Nachrichten. Sie warten beim KIM-Anbieter.
 Halten Sie die Reihenfolge ein. Praxisherz behält Übernommenes drei Tage lang im KIM-Postfach. Ruft T2med zu früh wieder direkt ab, holt es diese Arztbriefe noch einmal.
 
 #### Zuerst den KIM-Filter ausschalten
-Nehmen Sie beim KIM-Filter den Haken bei „KIM-Filter einschalten“ heraus und klicken Sie auf [[Speichern]].
+Nehmen Sie beim KIM-Filter den Haken bei „KIM-Filter einschalten“ heraus und klicken Sie auf [[KIM-Filter speichern]].
 
 #### Kurz warten
 Praxisherz löscht jetzt im KIM-Postfach alles, was es schon übernommen hat. Im Posteingang bleibt es natürlich stehen. Steht beim KIM-Filter, dass noch Nachrichten gelöscht werden, warten Sie einige Minuten und laden die Seite neu.
 
 #### Dann T2med zurückstellen
-Ist der Hinweis weg, tragen Sie in T2med die alten Werte von Ihrem Zettel ein: Server, Port und Verschlüsselung. Rufen Sie einmal ab.
+Ist der Hinweis weg, löschen Sie in T2med unter „KIM-Schnittstelle konfigurieren“ die Verbindung und tragen sie mit den alten Werten von Ihrem Zettel neu ein. So liest T2med auch wieder den Fingerprint des Clientmoduls. Rufen Sie einmal ab.
 
 > Danach: T2med fragt wieder direkt beim Clientmodul. Es ist alles wie vor der Umstellung, auch die Arztbriefe landen wieder mal hier, mal dort.
 

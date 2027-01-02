@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.4-beta.14
+
+- **KIM-Filter für T2med** steht jetzt unter Einrichtung → Verbindungen → KIM, beim KIM-Konto. Braucht Dokumente ab 0.1.2-beta.7.
+- Anleitung: In T2med wird die Verbindung unter „KIM-Schnittstelle konfigurieren“ gelöscht und neu eingetragen, damit es den neuen Fingerprint liest.
+- Schnittstelle 30: Die Seite der Basis zeigt den Abschnitt, den das Modul Dokumente dafür liefert.
+- Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.4-beta.13
 
 - Anleitung zum KIM-Filter: Hilfe, wenn T2med keine Verbindung bekommt.

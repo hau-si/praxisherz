@@ -2640,3 +2640,16 @@ fieldset.api-zu * { cursor: not-allowed; }
   .fr-zeile { grid-template-columns: minmax(0, 1fr); gap: 8px; } .fr-wahl select, .fr-suche input { min-height: 44px; max-width: none; } .fr-bald button.link { min-height: 44px; }
   .fr-speichern { bottom: calc(66px + env(safe-area-inset-bottom)); padding: 10px 14px; } .fr-speichern button, .fr-knoepfe > * { flex: 1 1 140px; min-height: 44px; } .fr-zahlen { gap: 10px 24px; }
 }
+/* Einrichtung → Verbindungen → KIM: Abschnitt „KIM-Filter für T2med“ aus dem Modul Dokumente */
+.kf { max-width: 760px; } .kf h4 { margin: 16px 0 6px; } .kf ul { margin: 0 0 12px; padding-left: 20px; } .kf li { margin: 0 0 6px; } .kf-fehler { color: var(--error); }
+.kf-stufen { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.kf-stufen > legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.kf-werte { width: auto; max-width: 100%; margin: 0 0 12px; border-collapse: collapse; font-size: 14px; }
+.kf-werte :is(th, td) { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; font-weight: 400; white-space: normal; min-width: 0; }
+.kf-werte tbody :is(th, td) { border-bottom: 1px solid var(--line); }
+.kf-werte thead th { color: var(--muted); font-size: 13px; }
+.kf-werte .neu :is(th, td:last-child) { font-weight: 700; }
+.kf-werte code { white-space: nowrap; }
+@media (max-width: 700px) { .kf-werte :is(th, td) { padding-right: 8px; font-size: 13px; } }
+.kf-fw { margin: 0 0 10px; }
+.kf-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--gelb-1); }

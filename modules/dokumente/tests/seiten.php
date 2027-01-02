@@ -73,6 +73,9 @@ check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt', 'anna'), '<a hre
 check($folge($s, ['<div class="vg-kopf"><h2>Dokumente</h2>', 'data-dk-sort', 'data-dk-aktualisieren', '<nav class="vg-reiter"', 'class="vg-ablage"', 'data-dk-q']), 'Reihenfolge der Listenspalte: ' . json_encode($stellen($s, ['vg-kopf', 'data-dk-aktualisieren', 'vg-reiter', 'vg-ablage', 'data-dk-q'])));
 check(str_contains($s, '<a class="ib" href="/dokumente/" data-dk-aktualisieren title="Liste aktualisieren" aria-label="Liste aktualisieren">'), 'Aktualisieren ohne Auswahl: nur die Liste');
 check(code(aufruf($dir, '/dokumente/', 'gast')) === 403, 'ohne Recht kein Zugang');
+check(code(aufruf($dir, '/dokumente/einstellungen/kim-filter', 'anna')) === 403, 'Abschnitt des KIM-Filters nur für Admins');
+check(code($s = aufruf($dir, '/dokumente/einstellungen/kim-filter', 'admin')) === 303 && str_contains($s, '#ORT=/verwaltung/verbindungen?v=kim#kim-filter'), 'KIM-Filter: die Adresse im Modul führt zur Basis');
+check(code($s = aufruf($dir, '/dokumente/einstellungen/kim-filter', 'admin', null, ['HTTP_X_PRAXISHERZ_TEIL' => 'kim-filter'])) === 200 && str_contains($s, '<div data-teil="kim-filter">'), 'KIM-Filter: Abschnitt für die Basis');
 check(code(aufruf($dir, '/dokumente/einstellungen/kim-filter.crt', 'anna')) === 403 && code(aufruf($dir, '/dokumente/einstellungen/kim-filter.crt', 'admin')) === 404, 'Zertifikat des KIM-Filters nur für Admins');
 check(code(aufruf($dir, '/dokumente/einstellungen', 'anna')) === 403 && code(aufruf($dir, '/dokumente/vidieren', 'anna')) === 403, 'Einstellungen nur Admin, Vidieren nur mit Recht');
 check(ort(aufruf($dir, '/dokumente/', 'erika')) === '/dokumente/vidieren', 'wer nur vidiert, landet dort');

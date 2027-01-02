@@ -5,8 +5,8 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.2-beta.6"
-core_api = "29"
+version = "0.1.2-beta.7"
+core_api = "30"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]

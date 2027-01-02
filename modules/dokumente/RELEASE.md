@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.2-beta.7
+
+- **KIM-Filter** wird jetzt unter Einrichtung → Verbindungen → KIM eingestellt; alte Links führen dorthin.
+- Statt eines eigenen SMTP-Ports gibt es den Haken „T2med sendet auch über Praxisherz“; den Port nimmt der Filter vom KIM-Konto. Braucht die Basis ab 0.22.4-beta.14.
+- Nur mit Tests geprüft, nicht an einem echten T2med.
+
 ## 0.1.2-beta.6
 
 - **KIM-Filter:** Scheitert die Verbindung von T2med vor der Anmeldung, nennt die Seite den Grund (Zertifikat, TLS nicht eingeschaltet, alte Verschlüsselung).

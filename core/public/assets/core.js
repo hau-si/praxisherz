@@ -6758,3 +6758,43 @@ document.addEventListener('DOMContentLoaded', function () {
   suche.addEventListener('input', filtern);
   filtern();
 })();
+
+/* Einrichtung → Verbindungen → KIM: „KIM-Filter für T2med“ kommt aus dem Modul Dokumente. Speichern tauscht nur diesen Abschnitt, Ungespeichertes am KIM-Konto bleibt stehen. */
+(function () {
+  var ort = document.querySelector('[data-kim-filter]');
+  if (!ort) return;
+  var weg = ort.getAttribute('data-kim-filter'), lauf = false;
+  function zeigen(text, erst) {
+    var neu = new DOMParser().parseFromString(text, 'text/html').querySelector('[data-teil="kim-filter"]');
+    if (!neu) throw new Error('teil');
+    ort.replaceChildren.apply(ort, Array.from(neu.childNodes));
+    ort.removeAttribute('id');                                     // die Sprungmarke trägt jetzt der Abschnitt selbst
+    var d = ort.querySelector('details');
+    if (d && erst && location.hash === '#kim-filter') { d.open = true; d.scrollIntoView(); }
+    if (d && !erst) { d.open = true; var m = d.querySelector('p.notice, p.error'); if (m) m.scrollIntoView({ block: 'nearest' }); }
+  }
+  function holen(url, o) {
+    return fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, o, { headers: { 'X-Praxisherz-Teil': 'kim-filter' } })).then(function (r) {
+      if (!r.ok) throw new Error('http');
+      return r.text();
+    });
+  }
+  function melden(text) {
+    var p = document.createElement('p');
+    p.className = 'error'; p.setAttribute('role', 'alert'); p.textContent = text;
+    return p;
+  }
+  holen(weg).then(function (t) { zeigen(t, true); }).catch(function () {
+    ort.replaceChildren(melden('Der KIM-Filter ließ sich nicht laden. Bitte die Seite neu laden; bleibt es dabei, das Modul Dokumente aktualisieren.'));
+  });
+  ort.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (lauf) return;
+    lauf = true;
+    holen(e.target.getAttribute('action'), { method: 'POST', body: new URLSearchParams(new FormData(e.target)) }).then(function (t) { zeigen(t, false); }).catch(function () {
+      ort.querySelectorAll('[data-kf-weg]').forEach(function (x) { x.remove(); });
+      var p = melden('Das hat nicht geklappt. Bitte die Seite neu laden und prüfen, ob die Änderung gespeichert ist.');
+      p.setAttribute('data-kf-weg', ''); e.target.prepend(p); p.scrollIntoView({ block: 'nearest' });
+    }).then(function () { lauf = false; });
+  });
+})();
